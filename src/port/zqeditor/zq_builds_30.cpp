@@ -315,11 +315,113 @@ void alias(Tape &t, const TapeField &f, const std::string &key)
     t.f.push_back(x);
 }
 
+// Older run arguments that several newer script configs share (upstream's readers give each of
+// them the one array): an item's InitD (its action, pickup and sprite scripts), a DMap's
+// subscreen InitD (its active and passive subscreen scripts). The older array holds the
+// arguments of the first of them with a script, else the first's.
+struct SharedArgs
+{
+    const char *older;          // "initd" + N
+    const char *configs[3];     // newer configs, in that order (NULL ends)
+};
+
+static const SharedArgs g_shared_args[] = {
+    { "initd", { "sc.action", "sc.pickup", "sc.sprite" } },
+    { "sub_initd", { "sc.asub", "sc.psub", NULL } } };
+
+void shared_args_newer(Tape &t, const SharedArgs &s)
+{
+    const char *from = NULL;
+
+    for(int c = 0; c < 3 && s.configs[c]; ++c)
+    {
+        const TapeField *f = t.find((std::string(s.configs[c]) + ".script").c_str());
+
+        if(!f)
+            return;     // not a tape of this kind
+
+        if(!from && f->value != 0)
+            from = s.configs[c];
+    }
+
+    if(!from || from == s.configs[0])
+        return;         // the first's: the general names below
+
+    for(int q = 0; q < 8; ++q)
+    {
+        char k[48], o[32];
+        snprintf(k, sizeof(k), "%s.initd%d", from, q);
+        snprintf(o, sizeof(o), "%s%d", s.older, q);
+        const TapeField *f = t.find(k);
+
+        if(f)
+        {
+            const TapeField copy = *f;
+            alias(t, copy, o);
+        }
+        else if(!t.find(o))
+        {
+            TapeField x;            // past the config's run argument count: 0
+            x.key = o;
+            x.value = 0;
+            t.f.push_back(x);
+        }
+    }
+}
+
+// an older weapon's script and run arguments ("w.script", "w.initd3": items before 63, enemies
+// before 54) and the newer weapon data's ("wd.sc.script", or "wd.script" before its version 5)
+void weapon_aliases(Tape &t, const TapeField &f, bool newer)
+{
+    const std::string &k = f.key;
+
+    if(newer)
+    {
+        if(k == "wd.sc.script" || k == "wd.script")
+            alias(t, f, "w.script");
+        else if(k.compare(0, 8, "wd.initd") == 0 || k.compare(0, 11, "wd.sc.initd") == 0)
+            alias(t, f, "w." + k.substr(k.rfind("initd")));
+    }
+    else if(k == "w.script")
+    {
+        alias(t, f, "wd.sc.script");
+        alias(t, f, "wd.script");
+    }
+    else if(k.compare(0, 7, "w.initd") == 0)
+    {
+        alias(t, f, "wd.sc." + k.substr(2));
+        alias(t, f, "wd." + k.substr(2));
+    }
+}
+
 // newer: the tape holds the newer layout's fields and gets the older names beside them (or the
 // other way round)
 void add_config_aliases(Tape &t, bool newer)
 {
     const size_t n = t.f.size();
+
+    if(newer)
+        for(size_t s = 0; s < sizeof(g_shared_args) / sizeof(g_shared_args[0]); ++s)
+            shared_args_newer(t, g_shared_args[s]);
+    else if(t.find("collect_script"))
+    {
+        // an older item's one InitD is each of its newer configs' (sc.action's below)
+        for(int q = 0; q < 8; ++q)
+        {
+            char k[16];
+            snprintf(k, sizeof(k), "initd%d", q);
+
+            if(const TapeField *f = t.find(k))
+            {
+                const TapeField copy = *f;
+                char a[32];
+                snprintf(a, sizeof(a), "sc.pickup.initd%d", q);
+                alias(t, copy, a);
+                snprintf(a, sizeof(a), "sc.sprite.initd%d", q);
+                alias(t, copy, a);
+            }
+        }
+    }
 
     for(size_t i = 0; i < n; ++i)
     {
@@ -370,6 +472,8 @@ void add_config_aliases(Tape &t, bool newer)
                k.compare(0, 3, "sc.") != 0 && k.find(".sc.") == std::string::npos)
                 alias(t, f, k.substr(0, dot) + ".sc." + k.substr(dot + 1));
         }
+
+        weapon_aliases(t, f, newer);
     }
 }
 
@@ -674,6 +778,8 @@ bool rebuild(Schema schema, const std::vector<byte> &data, size_t at, int from, 
             t.f[i].value = weap_v;
     }
 
+    // the record's own fields: the older names added beside them are only for the older layout
+    const size_t own = t.f.size();
     add_config_aliases(t, true);
 
     if(!tape_rebuild(schema, t, to, out))
@@ -700,7 +806,7 @@ bool rebuild(Schema schema, const std::vector<byte> &data, size_t at, int from, 
 
     const TapeIndex ui(up);
 
-    for(size_t i = 0; i < t.f.size() && lost.empty(); ++i)
+    for(size_t i = 0; i < own && lost.empty(); ++i)
     {
         const TapeField &f = t.f[i];
 
@@ -718,6 +824,22 @@ bool rebuild(Schema schema, const std::vector<byte> &data, size_t at, int from, 
 
             if(!blank && blank_config_blob(f.key, f.bytes))
                 blank = true;
+
+            // a run argument of a config with a script comes back as it was, 0 included: the one
+            // array an older layout's configs share (an item's InitD) would otherwise hand this
+            // script another script's arguments
+            if(blank && f.bytes.empty())
+            {
+                const size_t d = f.key.rfind(".initd");
+
+                if(d != std::string::npos && d > 0)
+                {
+                    const TapeField *sc = t.find((f.key.substr(0, d) + ".script").c_str());
+
+                    if(sc && sc->value != 0 && (g ? g->value : 0) != f.value)
+                        blank = false;
+                }
+            }
 
             if(!blank)
                 lost = f.key;
