@@ -3,6 +3,7 @@
 #endif                            //prevent indirectly including windows.h
 
 #include "precompiled.h" //always first
+#include "port/game/zc_rng.h"       // the game's random numbers (2.55/3.0: upstream's generators)
 
 #include <deque>
 #include <map>
@@ -8385,17 +8386,17 @@ void do_rnd(const bool v)
 	long temp = SH::get_arg(sarg2, v) / 10000;
 
 	if(temp > 0)
-		set_register(sarg1, (rand() % temp) * 10000);
+		set_register(sarg1, (zc_game_rand() % temp) * 10000);
 	else if(quest_saved_by_250_build(21))
 	{
 		// The early 2.50 betas took rand() % n as it came: 0 to |n|-1 for a negative n
 		// (and a crash for 0, which returns 0 here).
-		set_register(sarg1, temp ? (rand() % temp) * 10000 : 0);
+		set_register(sarg1, temp ? (zc_game_rand() % temp) * 10000 : 0);
 	}
 	else if(quest_saved_by_250_build(27))
 		set_register(sarg1, 0); // 2.50 RC4 to 2.50.1 RC3: 0 for any n <= 0
 	else if(temp < 0)
-		set_register(sarg1, (rand() % (-temp)) * -10000);
+		set_register(sarg1, (zc_game_rand() % (-temp)) * -10000);
 	else
 		set_register(sarg1, 0); // Just return 0. (Do not log an error)
 }
@@ -12365,7 +12366,8 @@ int run_script(const byte type, const word script, const byte i)
             if(scommand == ZASM30_CHOOSEVARG)
             {
                 if(!args.empty())
-                    value = args[rand() % args.size()];
+                    value = args[zc_rng_upstream ? zc_rand_range((int)args.size() - 1)     // upstream's zc_rand(n - 1)
+                                                 : zc_game_rand() % args.size()];
             }
             else if(!args.empty())
             {

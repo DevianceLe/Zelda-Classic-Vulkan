@@ -21,6 +21,7 @@
 #endif                            //prevent indirectly including windows.h
 
 #include "precompiled.h" //always first
+#include "port/game/zc_rng.h"       // the game's random numbers (2.55/3.0: upstream's generators)
 
 #include "zelda.h"
 #include "guys.h"
@@ -96,7 +97,7 @@ int select_dropitem(int item_set, int x, int y)
     if(total_chance==0)
         return -1;
         
-    int item_chance=(rand()%total_chance)+1;
+    int item_chance=(zc_game_rand()%total_chance)+1;
     
     int drop_item=-1;
     

@@ -310,14 +310,14 @@ bool ePatra30::animate(int index)
     if((wpn>wEnemyWeapons || (wpn >= wScript1 && wpn <= wScript10)) && (dmisc5==1 || dmisc5== 3) && (!dmisc25 || (dmisc25 == 1 && !flycnt && !flycnt2) || (dmisc25 == 2 && (flycnt || flycnt2)) || (dmisc25 == 3 && flycnt2 && !flycnt)))
     {
         int timeneeded = 48;
-        int patbreath = (rand()%50+50);
+        int patbreath = (zc_game_rand()%50+50);
         if((patbreath % 4) == 0) ++patbreath;
         if(dmisc28 == q30patratBREATH)
             timeneeded = 48 + patbreath;
         if(dmisc28 == q30patratSTREAM)
             timeneeded = 48 + 96;
-        if(((((dmisc18 > 0 || ((editorflags & Q30_EFLAG10) && !flycnt && !flycnt2)) && !(rand() % zc_max(dmisc18, 1L))) || //New 1/N chance
-            (dmisc18 == 0 && !(rand()&127)) //Old hardcoded firing chance
+        if(((((dmisc18 > 0 || ((editorflags & Q30_EFLAG10) && !flycnt && !flycnt2)) && !(zc_game_rand() % zc_max(dmisc18, 1L))) || //New 1/N chance
+            (dmisc18 == 0 && !(zc_game_rand()&127)) //Old hardcoded firing chance
             || (dmisc18 == -1 && loopcnt > 0 && ((clk2 == (int)floor(halfsize + 0.5) && (!flag3 || !newtiles))
             || (clk4 == 10 && flag3 && newtiles))))
             && (clk6 >= 0) //if not in the middle of firing...
@@ -382,7 +382,7 @@ bool ePatra30::animate(int index)
     {
         do
         {
-            randeye = ((flycnt2 > 0) ? (rand() % zc_max(1, flycnt2)) : 0);
+            randeye = ((flycnt2 > 0) ? (zc_game_rand() % zc_max(1, flycnt2)) : 0);
             randeye += (index + flycnt + 1);
             ++randattempts;
         } while(((esPatra30*)guys.spr(randeye))->clk5 < 0 && randattempts < 10);
@@ -391,8 +391,8 @@ bool ePatra30::animate(int index)
     if(dmisc20)
     {
         const long remain = dmisc6 - q30_safemod(misc, dmisc6);
-        if((dmisc18 > 0 && !(rand() % zc_max(dmisc18, 1L))) ||
-           (dmisc18 == 0 && !(rand()&127)) ||
+        if((dmisc18 > 0 && !(zc_game_rand() % zc_max(dmisc18, 1L))) ||
+           (dmisc18 == 0 && !(zc_game_rand()&127)) ||
            (dmisc18 == -1 && (loopcnt > 0 || dmisc20 == 4) && ((clk2 == (int)floor(halfsize + 0.5) && (!flag3 || !newtiles) && dmisc20 != 2 && dmisc20 != 4)
            || (clk2 == 10 && dmisc20 != 4 && ((flag3 && newtiles) || dmisc20 == 2))
            || (((((q30_safemod(misc, dmisc6) == 0 && (loopcnt == 0 && !dmisc21)) || loopcnt > 1 || loopcnt == -1) && clk2 <= 53 && clk2 >= 51 && flag3) || (!flag3 && loopcnt > 0 && clk2 == 1)) && dmisc20 == 4))))
@@ -607,8 +607,8 @@ bool ePatra30::animate(int index)
                             break;
 
                         default: //old behavior, all eyes can fire any time
-                            if((((dmisc18 && !(rand() % zc_max(dmisc18, 1L))) ||
-                                (!dmisc18 && !(rand()&127))) && (s->clk5 >= 0 || !flag3 || !newtiles)
+                            if((((dmisc18 && !(zc_game_rand() % zc_max(dmisc18, 1L))) ||
+                                (!dmisc18 && !(zc_game_rand()&127))) && (s->clk5 >= 0 || !flag3 || !newtiles)
                                 && s->clk5 >= dmisc19) && (!(editorflags & Q30_EFLAG7) || (loopcnt == 0 &&
                                 (dmisc20 != 2 && (basesize*((double)dmisc6 - q30_safemod(misc, dmisc6))) > 48))))
                             {
@@ -663,7 +663,7 @@ void ePatra30::FirePatraWeapon()
     case q30patrat8SHOT:
     case q30patrat4SHOTDIAG:
     case q30patrat4SHOTRAND:
-        if(dmisc28 != q30patrat4SHOTRAND || (rand()%2))
+        if(dmisc28 != q30patrat4SHOTRAND || (zc_game_rand()%2))
         {
             const int dd[4] = { l_up, l_down, r_up, r_down };
 
@@ -692,7 +692,7 @@ void ePatra30::FirePatraWeapon()
             break;
 
         weapon *w = last_ewpn();
-        if(dmisc28 == q30patratBREATH) w->angle += ((rand()%41 - 20)/100.0)*PI;
+        if(dmisc28 == q30patratBREATH) w->angle += (zc_rand_range(20, -20)/100.0)*PI;     // upstream's zc_rand(20, -20)
         double anglestore = w->angle;
         const bool fast = dmisc28 == q30patrat1SHOTFAST || dmisc28 == q30patrat3SHOTFAST || dmisc28 == q30patrat5SHOTFAST;
         if(fast) w->step *= 2;

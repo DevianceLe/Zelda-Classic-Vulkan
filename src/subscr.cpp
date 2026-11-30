@@ -9,6 +9,7 @@
 //--------------------------------------------------------
 
 #include "precompiled.h" //always first
+#include "port/game/zc_rng.h"       // the game's random numbers (2.55/3.0: upstream's generators)
 
 #include "subscr.h"
 #include "zelda.h"
@@ -2994,8 +2995,15 @@ void magicgauge(BITMAP *dest,int x,int y, int container, int notlast_tile, int n
     }
     
     int containers=game->get_maxmagic()/zc_mp_per_block();
-    int tile=rand()%32767, cset=rand()%15;
-    bool mod_value=(rand()%2)!=0;
+    int tile=0, cset=0;
+    bool mod_value=false;
+
+    if(!zc_rng_upstream)    // 2.53: 3 draws for each gauge piece; upstream draws none (only for its oldest replays)
+    {
+        tile=rand()%32767;
+        cset=rand()%15;
+        mod_value=(rand()%2)!=0;
+    }
     
     if(container<containers)
     {
@@ -3062,8 +3070,15 @@ void lifegauge(BITMAP *dest,int x,int y, int container, int notlast_tile, int no
     delay=delay;
     
     int containers=game->get_maxlife()/zc_hp_per_heart();
-    int tile=rand()%32767, cset=rand()%15;
-    bool mod_value=(rand()%2)!=0;
+    int tile=0, cset=0;
+    bool mod_value=false;
+
+    if(!zc_rng_upstream)    // 2.53: 3 draws for each gauge piece; upstream draws none (only for its oldest replays)
+    {
+        tile=rand()%32767;
+        cset=rand()%15;
+        mod_value=(rand()%2)!=0;
+    }
     
     if(container<containers)
     {
@@ -3923,7 +3938,7 @@ int subscreen_color(miscQdata *misc, int c1, int c2)
             break;
             
         default:
-            ret=(rand()*1000)%256;
+            ret=(zc_game_rand()*1000)%256;
             break;
         }
         
@@ -3976,7 +3991,7 @@ int subscreen_cset(miscQdata *misc,int c1, int c2)
             break;
             
         default:
-            ret=(rand()*1000)%256;
+            ret=(zc_game_rand()*1000)%256;
             break;
         }
         
@@ -4099,7 +4114,7 @@ FONT *ss_font(int fontnum)
         break;
         
     default:
-        fontnum=rand()%ssfMAX;
+        fontnum=zc_game_rand()%ssfMAX;
         tempfont=ss_font(fontnum);
         break;
     }
@@ -4570,7 +4585,7 @@ void show_custom_subscreen(BITMAP *dest, miscQdata *misc, subscreen_group *css, 
                         break;
                         
                     default:
-                        t=(rand()*100000)%32767;
+                        t=(zc_game_rand()*100000)%32767;
                         break;
                     }
                 }
@@ -6093,7 +6108,7 @@ int sso_y(subscreen_object *tempsso)
         break;
         
     default:
-        y=(rand()*1000)%64;
+        y=(zc_game_rand()*1000)%64;
         break;
     }
     
@@ -6173,7 +6188,7 @@ int sso_x(subscreen_object *tempsso)
         break;
         
     default:
-        x=(rand()*1000)%64;
+        x=(zc_game_rand()*1000)%64;
         break;
     }
     
@@ -6359,7 +6374,7 @@ int sso_h(subscreen_object *tempsso)
         break;
         
     default:
-        h=(rand()*1000)%64;
+        h=(zc_game_rand()*1000)%64;
         break;
     }
     
@@ -6545,7 +6560,7 @@ int sso_w(subscreen_object *tempsso)
         break;
         
     default:
-        w=(rand()*1000)%64;
+        w=(zc_game_rand()*1000)%64;
         break;
     }
     

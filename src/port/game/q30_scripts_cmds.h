@@ -125,14 +125,18 @@ static void zasm30_sweep_bitmaps(bool sweep)
 
 // ---- RNG and stack objects (a list of user objects, ids from 1) ---------------------------------
 
-static std::map<long, unsigned int> zasm30_rngs;
+static std::map<long, int> zasm30_rngs;          // a randgen object: its generator, zc_rng_user[n]
 static std::map<long, std::vector<long> > zasm30_stacks;
 static long zasm30_next_stack = 0x7E300001;     // Z30_STACK_BASE + 1 (below)
 
-static unsigned int z30_rng_next(unsigned int &seed)
+// a randgen object's generator, as upstream's checkRNG: the null object (RandGen) is the engine's own
+static zc_mt *z30_rng(long ref)
 {
-    seed = seed * 1103515245u + 12345u;
-    return (seed >> 8) & 0x7FFFFFFF;
+    if(ref == 0)
+        return &zc_rng_main;
+
+    std::map<long, int>::const_iterator it = zasm30_rngs.find(ref);
+    return it == zasm30_rngs.end() ? NULL : &zc_rng_user[it->second];
 }
 
 // ---- script files and directories ------------------------------------------------------------
@@ -1860,7 +1864,7 @@ static int z30_summon_enemy(enemy *e, int id, int count, int limit, bool random_
     if(limit > 0 && existing >= limit)
         return 0;
 
-    const int n = random_count ? (rand() % count) + 1 : count;
+    const int n = random_count ? (zc_game_rand() % count) + 1 : count;
     const int home = q30_region_sprite_screen(e->getUID());
     int ret = 0;
 
@@ -3988,61 +3992,80 @@ static bool zasm30_command(word cmd)
         return true;
     }
 
-    // -- rng objects ----------------------------------------------------------------------------
+    // -- rng objects: upstream's generators (zc_rng_user; see zc_rng.h), its draws ----------------
     case Z30C_LOADRNG:
     {
+        // upstream: the new object takes the generator numbered by how many objects there are (no draw, no seed)
+        if(zasm30_rngs.size() >= ZC_USER_RNGS)
+        {
+            ri->d[2] = 0;
+            return true;
+        }
+
         const long id = zasm30_object_id_new();     // (upstream's shared object ids)
-        zasm30_rngs[id] = (unsigned int)rand();
+        zasm30_rngs[id] = 0;
+        zasm30_rngs[id] = (int)zasm30_rngs.size() - 1;
         Z30_REF(RNG) = id;
         ri->d[2] = id;
         return true;
     }
-    case Z30C_RNGRAND1:
+    case Z30C_RNGRAND1:                     // (no arguments: the result in rEXP1)
     {
-        unsigned int &seed = zasm30_rngs[Z30_REF(RNG)];
-        set_register(sarg1, (long)(z30_rng_next(seed)) * 10000L);
+        zc_mt *g = z30_rng(Z30_REF(RNG));
+        ri->d[2] = g ? (long)zc_rand_range(214748, -214748, g) * 10000L : -10000L;
         return true;
     }
     case Z30C_RNGRAND2:
     {
-        long bound = get_register(sarg1) / 10000;
-        unsigned int &seed = zasm30_rngs[Z30_REF(RNG)];
-        set_register(sarg1, bound ? (long)(z30_rng_next(seed) % bound) * 10000L : 0);
+        zc_mt *g = z30_rng(Z30_REF(RNG));
+        set_register(sarg1, g ? (long)zc_rand_range((int)(get_register(sarg1) / 10000), 0, g) * 10000L : -10000L);
         return true;
     }
     case Z30C_RNGRAND3:
     {
-        long low = get_register(sarg1) / 10000, high = get_register(sarg2) / 10000;
-        if(high < low) zc_swap(low, high);
-        unsigned int &seed = zasm30_rngs[Z30_REF(RNG)];
-        set_register(sarg1, (low + (long)(z30_rng_next(seed) % (high - low + 1))) * 10000L);
+        zc_mt *g = z30_rng(Z30_REF(RNG));
+        set_register(sarg1, g ? (long)zc_rand_range((int)(get_register(sarg1) / 10000), (int)(get_register(sarg2) / 10000), g) * 10000L
+                              : -10000L);
         return true;
     }
     case Z30C_RNGLRAND1:
     {
-        unsigned int &seed = zasm30_rngs[Z30_REF(RNG)];
-        ri->d[2] = (long)z30_rng_next(seed);
+        zc_mt *g = z30_rng(Z30_REF(RNG));
+        ri->d[2] = g ? (long)(int)zc_mt_next(g) : -10000L;
         return true;
     }
     case Z30C_RNGLRAND2:
     {
-        long high = get_register(sarg1);
-        unsigned int &seed = zasm30_rngs[Z30_REF(RNG)];
-        ri->d[2] = high > 0 ? (long)(z30_rng_next(seed) % high) : 0;
+        zc_mt *g = z30_rng(Z30_REF(RNG));
+        ri->d[2] = g ? (long)zc_rand_range((int)get_register(sarg1), 0, g) : -10000L;
         return true;
     }
     case Z30C_RNGLRAND3:
     {
-        long low = get_register(sarg1), high = get_register(sarg2);
-        if(high < low) zc_swap(low, high);
-        unsigned int &seed = zasm30_rngs[Z30_REF(RNG)];
-        ri->d[2] = low + (long)(z30_rng_next(seed) % (unsigned long)(high - low + 1));
+        zc_mt *g = z30_rng(Z30_REF(RNG));
+        ri->d[2] = g ? (long)zc_rand_range((int)get_register(sarg1), (int)get_register(sarg2), g) : -10000L;
         return true;
     }
     case Z30C_RNGSEED:
-    case Z30C_RNGRSEED:
+        if(zc_mt *g = z30_rng(Z30_REF(RNG)))
+            zc_mt_seed(g, (unsigned int)(int)get_register(sarg1));
+        return true;
+    case Z30C_RNGRSEED:                     // (no arguments: the new seed in rEXP1)
     {
-        zasm30_rngs[Z30_REF(RNG)] = (unsigned int)get_register(sarg1);
+        // upstream's user_rng::srand(): the time, plus or minus the product of two of its draws
+        zc_mt *g = z30_rng(Z30_REF(RNG));
+
+        if(!g)
+        {
+            ri->d[2] = -10000L;
+            return true;
+        }
+
+        const int64_t r1 = (int)zc_mt_next(g), r2 = (int)zc_mt_next(g);
+        const int sign = ((int)zc_mt_next(g) % 2) ? 1 : -1;
+        const int32_t seed = (int32_t)((int64_t)time(0) + r1 * r2 * sign);
+        zc_mt_seed(g, (unsigned int)seed);
+        ri->d[2] = seed;
         return true;
     }
     case Z30C_RNGFREE:

@@ -1,6 +1,7 @@
 // 3.0 combo triggers and combo extras. See q30_triggers.h.
 
 #include "precompiled.h" //always first
+#include "zc_rng.h"       // the game's random numbers (2.55/3.0: upstream's generators)
 
 #include <string.h>
 #include <stdio.h>
@@ -3058,7 +3059,7 @@ bool conditions(const H &h, size_t idx, bool &hasitem, bool side_effects)
         if(t.chance_numerator <= 0 || t.chance_denominator <= 0)
             return false;
 
-        if((rand() % t.chance_denominator) >= t.chance_numerator)
+        if(zc_rand_range(t.chance_denominator - 1) >= t.chance_numerator)     // upstream's zc_rand(d - 1)
             return false;
     }
 
@@ -3804,7 +3805,7 @@ void queue_warp(int type)
     case cSTAIRB: case cSWIMWARPB: case cDIVEWARPB: case cPITB: case cAWARPB: case cSWARPB: letter = 1; break;
     case cSTAIRC: case cSWIMWARPC: case cDIVEWARPC: case cPITC: case cAWARPC: case cSWARPC: letter = 2; break;
     case cSTAIRD: case cSWIMWARPD: case cDIVEWARPD: case cPITD: case cAWARPD: case cSWARPD: letter = 3; break;
-    case cSTAIRR: case cPITR: case cAWARPR: case cSWARPR: letter = rand() % 4; break;
+    case cSTAIRR: case cPITR: case cAWARPR: case cSWARPR: letter = zc_game_rand() % 4; break;
     default: letter = 0;
     }
 
@@ -4730,7 +4731,7 @@ void handle_shooter(const Q30Combo *c, PosInfo &timer, int wx, int wy)
     }
     else
     {
-        int rate = splitrate ? (rand() % (highrate - lowrate + 1) + lowrate) : lowrate;
+        int rate = splitrate ? zc_rand_range(highrate, lowrate) : lowrate;     // upstream's zc_rand(high, low)
         timer.type_clk = (word)zc_max(1, rate);
 
         if(instashot || timer.type_clk == 1)
@@ -4751,7 +4752,7 @@ void trigger_stepfx(const H &h, const Q30Combo *c, bool stepped)
     int wpdir = a_int(c->attributes[10]);
 
     if(wpdir > r_down || wpdir < 0)
-        wpdir = rand() & 3;
+        wpdir = zc_game_rand() & 3;
 
     int damg = a_int(c->attributes[0]);
 
@@ -5236,7 +5237,7 @@ void trigger_armos_grave(const H &h, const Q30Combo *c)
     {
     case cARMOS:
         if(c->usrflags & 0x1)
-            id2 = a_int(c->attributes[8 + ((c->usrflags & 0x2) ? (rand() % 2) : 0)]);
+            id2 = a_int(c->attributes[8 + ((c->usrflags & 0x2) ? (zc_game_rand() % 2) : 0)]);
         else
         {
             for(int i = 0; i < eMAXGUYS; ++i)
@@ -5258,7 +5259,7 @@ void trigger_armos_grave(const H &h, const Q30Combo *c)
 
     case cGRAVE:
         if(c->usrflags & 0x1)
-            id2 = a_int(c->attributes[8 + ((c->usrflags & 0x2) ? (rand() % 2) : 0)]);
+            id2 = a_int(c->attributes[8 + ((c->usrflags & 0x2) ? (zc_game_rand() % 2) : 0)]);
         else
         {
             for(int i = 0; i < eMAXGUYS; ++i)

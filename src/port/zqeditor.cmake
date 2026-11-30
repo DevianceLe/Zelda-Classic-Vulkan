@@ -49,6 +49,7 @@ set(ZQEDITOR_SOURCES
 	${ZCPORT_DIR}/game/ui_dialogs_layer.cpp
 	${ZCPORT_DIR}/game/ui_video.cpp
 	${ZCPORT_DIR}/game/jwin_port.cpp
+	${ZCPORT_DIR}/game/zc_rng.cpp
 	${ZCPORT_DIR}/zqeditor/jwin_zq.cpp
 	${ZCPORT_DIR}/zqeditor/autotest.cpp
 	${ZCPORT_DIR}/zqeditor/image_loaders.cpp

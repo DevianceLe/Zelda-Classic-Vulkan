@@ -11,6 +11,7 @@
 #include "precompiled.h" //always first
 
 #include "port/game/q30_scripts.h"
+#include "port/game/zc_rng.h"       // the game's random numbers (2.55/3.0: upstream's generators)
 #include "port/game/q30_triggers.h"
 #include "port/game/q30_regions.h"
 
@@ -172,7 +173,7 @@ int random_layer_enemy()
         return eNONE;
     }
     
-    int ret=rand()%cnt;
+    int ret=zc_game_rand()%cnt;
     cnt=0;
     
     for(int i=0; i<6; ++i)
@@ -241,7 +242,7 @@ int q30_summon_layered_enemies(enemy *e, int count, int limit, bool random_count
     if(limit > 0 && existing >= limit)
         return 0;
 
-    const int n = random_count ? (rand() % count) + 1 : count;
+    const int n = random_count ? (zc_game_rand() % count) + 1 : count;
 
     for(int i = 0; i < n; ++i)
     {
@@ -249,8 +250,8 @@ int q30_summon_layered_enemies(enemy *e, int count, int limit, bool random_count
 
         for(int k = 0; k < 20; ++k)
         {
-            int x2 = 16*((rand()%12)+2) - q30_region_offset_x();
-            int y2 = 16*((rand()%7)+2) - q30_region_offset_y();
+            int x2 = 16*((zc_game_rand()%12)+2) - q30_region_offset_x();
+            int y2 = 16*((zc_game_rand()%7)+2) - q30_region_offset_y();
 
             if((!e->m_walkflag(x2,y2,0)) && ((abs(x2-Link.getX())>=32) || (abs(y2-Link.getY())>=32)))
             {
@@ -630,7 +631,7 @@ enemy::enemy(fix X,fix Y,int Id,int Clk) : sprite()
     }
     canfreeze = count_enemy = true;
     mainguy = !(flags & guy_doesntcount);
-    dir = rand()&3;
+    dir = zc_game_rand()&3;
     
     if((wpn==ewBomb || wpn==ewSBomb) && family!=eeOTHER && family!=eeFIRE && (family!=eeWALK || dmisc2 != e2tBOMBCHU))
         wpn = 0;
@@ -1344,26 +1345,26 @@ void enemy::FireBreath(bool seeklink)
         switch(dir)
         {
         case down:
-            fire_angle=PI*((rand()%20)+10)/40;
+            fire_angle=PI*((zc_game_rand()%20)+10)/40;
             wx=x;
             wy=y+8;
             break;
             
         case -1:
         case up:
-            fire_angle=PI*((rand()%20)+50)/40;
+            fire_angle=PI*((zc_game_rand()%20)+50)/40;
             wx=x;
             wy=y-8;
             break;
             
         case left:
-            fire_angle=PI*((rand()%20)+30)/40;
+            fire_angle=PI*((zc_game_rand()%20)+30)/40;
             wx=x-8;
             wy=y;
             break;
             
         case right:
-            fire_angle=PI*((rand()%20)+70)/40;
+            fire_angle=PI*((zc_game_rand()%20)+70)/40;
             wx=x+8;
             wy=y;
             break;
@@ -1399,7 +1400,7 @@ void enemy::FireBreath(bool seeklink)
     if(!ew && q30_active())
         return;
     
-    if(!seeklink && (rand()&4) && ew)
+    if(!seeklink && (zc_game_rand()&4) && ew)
     {
         ew->angular=true;
         ew->angle=fire_angle;
@@ -1407,7 +1408,7 @@ void enemy::FireBreath(bool seeklink)
     
     if(ew && wpn==ewFlame && wpnsbuf[ewFLAME].frames>1)
     {
-        ew->aframe=rand()%wpnsbuf[ewFLAME].frames;
+        ew->aframe=zc_game_rand()%wpnsbuf[ewFLAME].frames;
         ew->tile+=ew->aframe;
     }
     
@@ -1496,7 +1497,7 @@ void enemy::FireWeapon()
         if(bc<=40)  // Not too many enemies
         {
             int kids = guys.Count();
-            int bats=(rand()%zc_max(1,dmisc4))+1;
+            int bats=(zc_game_rand()%zc_max(1,dmisc4))+1;
             
             for(int i=0; i<bats; i++)
             {
@@ -1523,7 +1524,7 @@ void enemy::FireWeapon()
         
         if(kids<40)
         {
-            int newguys=(rand()%3)+1;
+            int newguys=(zc_game_rand()%3)+1;
             bool summoned=false;
             
             for(int i=0; i<newguys; i++)
@@ -1535,8 +1536,8 @@ void enemy::FireWeapon()
                 for(int k=0; k<20; ++k)
                 {
                     // (a 3.0 scrolling region: upstream places them on its top-left screen)
-                    x2=16*((rand()%12)+2)-q30_region_offset_x();
-                    y2=16*((rand()%7)+2)-q30_region_offset_y();
+                    x2=16*((zc_game_rand()%12)+2)-q30_region_offset_x();
+                    y2=16*((zc_game_rand()%7)+2)-q30_region_offset_y();
                     
                     if((!m_walkflag(x2,y2,0))&&((abs(x2-Link.getX())>=32)||(abs(y2-Link.getY())>=32)))
                     {
@@ -2082,7 +2083,7 @@ int enemy::takehit(weapon *w)
     if(get_bit(quest_rules,qr_BOMBDARKNUTFIX) && (wpnId==wBomb || wpnId==wSBomb))
     {
         double ddir=atan2(double(wpny-y),double(x-wpnx));
-        wpnDir=rand()&3;
+        wpnDir=zc_game_rand()&3;
         
         if((ddir<=(((-1)*PI)/4))&&(ddir>(((-3)*PI)/4)))
         {
@@ -3000,7 +3001,7 @@ void enemy::newdir_8(int newrate,int newhoming,int special,int dx1,int dy1,int d
     // can move straight, check if it wants to turn
     if(canmove(dir,step,special,dx1,dy1,dx2,dy2))
     {
-        if(grumble && (rand()&4)<grumble) //Homing
+        if(grumble && (zc_game_rand()&4)<grumble) //Homing
         {
             int w = Lwpns.idFirst(wBait);
             
@@ -3033,7 +3034,7 @@ void enemy::newdir_8(int newrate,int newhoming,int special,int dx1,int dy1,int d
         }
         
         // Homing added.
-        if(newhoming && (rand()&255)<newhoming)
+        if(newhoming && (zc_game_rand()&255)<newhoming)
         {
             ndir = lined_up(8,true);
             
@@ -3045,7 +3046,7 @@ void enemy::newdir_8(int newrate,int newhoming,int special,int dx1,int dy1,int d
             return;
         }
         
-        int r=rand();
+        int r=zc_game_rand();
         
         if(newrate>0 && !(r%newrate))
         {
@@ -3073,7 +3074,7 @@ void enemy::newdir_8(int newrate,int newhoming,int special,int dx1,int dy1,int d
     
     for(; i<32; i++)  // Try random dir
     {
-        ndir=(rand()&7)+8;
+        ndir=(zc_game_rand()&7)+8;
         
         if(canmove(ndir,step,special,dx1,dy1,dx2,dy2))
             break;
@@ -3087,7 +3088,7 @@ void enemy::newdir_8(int newrate,int newhoming,int special,int dx1,int dy1,int d
                 goto ok;
         }
         
-        ndir = (q30_sideview_gravity(tmpscr)) ? (rand()&1 ? left : right) : -1;  // Sideview enemies get trapped if their dir becomes -1
+        ndir = (q30_sideview_gravity(tmpscr)) ? (zc_game_rand()&1 ? left : right) : -1;  // Sideview enemies get trapped if their dir becomes -1
     }
     
 ok:
@@ -3342,7 +3343,7 @@ void enemy::newdir(int newrate,int newhoming,int special)
 {
     int ndir=-1;
     
-    if(grumble && (rand()&3)<grumble)
+    if(grumble && (zc_game_rand()&3)<grumble)
     {
         int w = Lwpns.idFirst(wBait);
         
@@ -3372,7 +3373,7 @@ void enemy::newdir(int newrate,int newhoming,int special)
         }
     }
     
-    if((rand()&255)<newhoming)
+    if((zc_game_rand()&255)<newhoming)
     {
         ndir = lined_up(8,false);
         
@@ -3387,7 +3388,7 @@ void enemy::newdir(int newrate,int newhoming,int special)
     
     for(; i<32; i++)
     {
-        int r=rand();
+        int r=zc_game_rand();
         
         if((r&15)<newrate)
             ndir=(r>>4)&3;
@@ -3406,7 +3407,7 @@ void enemy::newdir(int newrate,int newhoming,int special)
                 goto ok;
         }
         
-        ndir = (q30_sideview_gravity(tmpscr)) ? (rand()&1 ? left : right) : -1; // Sideview enemies get trapped if their dir becomes -1
+        ndir = (q30_sideview_gravity(tmpscr)) ? (zc_game_rand()&1 ? left : right) : -1; // Sideview enemies get trapped if their dir becomes -1
     }
     
 ok:
@@ -3579,7 +3580,7 @@ void enemy::halting_walk(int newrate,int newhoming,int special,int newhrate, int
         {
             clk2=0;
         }
-        else if((rand()&15)<newhrate)
+        else if((zc_game_rand()&15)<newhrate)
         {
             clk2=haltcnt;
             return;
@@ -3635,7 +3636,7 @@ void enemy::halting_walk_8(int newrate,int newhoming, int newclk,int special,int
         {
             clk2=0;
         }
-        else if((rand()&15)<newhrate)
+        else if((zc_game_rand()&15)<newhrate)
         {
             newdir_8(newrate,newhoming,special);
             clk2=haltcnt;
@@ -3724,7 +3725,7 @@ void enemy::floater_walk(int newrate,int newclk,fix ms,fix ss,int s,int p, int g
     case 2:                                                 // normal
         step=ms;
         
-        if(clk2>48 && !(rand()%768))
+        if(clk2>48 && !(zc_game_rand()%768))
         {
             step=ss*s;
             movestatus=3;
@@ -3829,7 +3830,7 @@ void enemy::place_on_axis(bool floater, bool solid_ok)
 {
     int lx=zc_min(zc_max(int(Link.getX())&0xF0,32),208);
     int ly=zc_min(zc_max(int(Link.getY())&0xF0,32),128);
-    int pos2=rand()%23;
+    int pos2=zc_game_rand()%23;
     int tried=0;
     bool last_resort,placed=false;
     // A 3.0 scrolling region (upstream's place_on_axis): the place is on the enemy's own screen
@@ -4635,7 +4636,7 @@ waves2:
             ddir=atan2(double(fix(fakey)-(Link.y)),double(Link.x-fix(fakex)));
         }
 
-        int lookat=rand()&15;
+        int lookat=zc_game_rand()&15;
         
         if((ddir<=(((-5)*PI)/8))&&(ddir>(((-7)*PI)/8)))
         {
@@ -5605,7 +5606,7 @@ eTektite::eTektite(fix X,fix Y,int Id,int Clk) : enemy(X,Y,Id,Clk)
     clk=-15;
     
     if(!BSZ)
-        clk*=rand()%3+1;
+        clk*=zc_game_rand()%3+1;
         
     // avoid divide by 0 errors
     if(dmisc1 == 0)
@@ -5637,7 +5638,7 @@ bool eTektite::animate(int index)
         switch(misc)
         {
         case 0:                                               // normal
-            if(!(rand()%dmisc1))
+            if(!(zc_game_rand()%dmisc1))
             {
                 misc=1;
                 clk2=32;
@@ -5648,7 +5649,7 @@ bool eTektite::animate(int index)
         case 1:                                               // waiting to pounce
             if(--clk2<=0)
             {
-                int r=rand();
+                int r=zc_game_rand();
                 misc=2;
                 step=0-((dstep)/100.0);                           // initial speed
                 clk3=(r&1)+2;                                       // left or right
@@ -5766,7 +5767,7 @@ bool eTektite::animate(int index)
                     step=0-step;
                     y--;
                 }
-                else if(rand()%dmisc2)                                 //land and wait
+                else if(zc_game_rand()%dmisc2)                                 //land and wait
                 {
                     clk=misc=0;
                 }                                                   //land and jump again
@@ -6032,7 +6033,7 @@ bool eLeever::animate(int index)
             {
             case -1:  //submerged
             {
-                if((dmisc1==2)&&(rand()&255))
+                if((dmisc1==2)&&(zc_game_rand()&255))
                 {
                     break;
                 }
@@ -6071,7 +6072,7 @@ bool eLeever::animate(int index)
                     break;
                 }
                 
-                int d2=rand()&1;
+                int d2=zc_game_rand()&1;
                 
                 if(LinkDir()>=left)
                 {
@@ -6742,7 +6743,7 @@ eTrap2::eTrap2(fix X,fix Y,int Id,int Clk) : enemy(X,Y,Id,Clk)
     count_enemy=false;
     step=2;
     
-    if(dmisc1==1 || (dmisc1==0 && rand()&2))
+    if(dmisc1==1 || (dmisc1==0 && zc_game_rand()&2))
     {
         dir=(x<=112)?right:left;
     }
@@ -6901,17 +6902,17 @@ bool eRock::animate(int index)
     
     if(++clk2==0)                                             // start it
     {
-        x=(rand()&0xF0)+q30_rock_x();    // (a 3.0 scrolling region: its own screen's column, from the top of the view)
+        x=(zc_game_rand()&0xF0)+q30_rock_x();    // (a 3.0 scrolling region: its own screen's column, from the top of the view)
         y=q30_rock_top();
         clk3=0;
-        clk2=rand()&15;
+        clk2=zc_game_rand()&15;
     }
     
     if(clk2>16)                                               // move it
     {
         if(clk3<=0)                                             // start bounce
         {
-            dir=rand()&1;
+            dir=zc_game_rand()&1;
             
             if(x<q30_rock_x()+32)  dir=1;
             
@@ -6953,7 +6954,7 @@ bool eRock::animate(int index)
         else if(y<q30_rock_bottom())
             clk3=0;                                               // next bounce
         else
-            clk2 = -(rand()&63);                                  // back to top
+            clk2 = -(zc_game_rand()&63);                                  // back to top
     }
     
     return enemy::animate(index);
@@ -7031,17 +7032,17 @@ bool eBoulder::animate(int index)
     
     if(++clk2==0)                                             // start it
     {
-        x=(rand()&0xF0)+q30_rock_x();
+        x=(zc_game_rand()&0xF0)+q30_rock_x();
         y=q30_rock_top()-32;
         clk3=0;
-        clk2=rand()&15;
+        clk2=zc_game_rand()&15;
     }
     
     if(clk2>16)                                               // move it
     {
         if(clk3<=0)                                             // start bounce
         {
-            dir=rand()&1;
+            dir=zc_game_rand()&1;
             
             if(x<q30_rock_x()+32)  dir=1;
             
@@ -7083,7 +7084,7 @@ bool eBoulder::animate(int index)
         else if(y<q30_rock_bottom())
             clk3=0;                                               // next bounce
         else
-            clk2 = -(rand()&63);                                  // back to top
+            clk2 = -(zc_game_rand()&63);                                  // back to top
     }
     
     return enemy::animate(index);
@@ -7190,11 +7191,11 @@ bool eProjectile::animate(int index)
         {
             if(timer==0)
             {
-                unsigned r=rand();
+                unsigned r=zc_game_rand();
                 
                 if(!(r&63))
                 {
-                    timer=rand()%50+50;
+                    timer=zc_game_rand()%50+50;
                 }
             }
             
@@ -7214,7 +7215,7 @@ bool eProjectile::animate(int index)
         
         else // Not breath type
         {
-            unsigned r=rand();
+            unsigned r=zc_game_rand();
             
             if(!(r&63) && !LinkInRange(minRange))
             {
@@ -7306,7 +7307,7 @@ bool eNPC::animate(int index)
     case 1:
         halting_walk(rate, homing, 0, hrate, 48);
         
-        if(clk2==1 && (misc < dmisc1) && !(rand()&15))
+        if(clk2==1 && (misc < dmisc1) && !(zc_game_rand()&15))
         {
             newdir(rate, homing, 0);
             clk2=48;
@@ -7530,7 +7531,7 @@ bool eZora::animate(int index)
     case 0:                                                 // reposition him
     {
         int t=0;
-        int pos2=rand()%160 + 16;
+        int pos2=zc_game_rand()%160 + 16;
         bool placed=false;
         // (a 3.0 scrolling region: the screen it came from, upstream's screen_spawned)
         int hox, hoy;
@@ -7605,7 +7606,7 @@ eStalfos::eStalfos(fix X,fix Y,int Id,int Clk) : enemy(X,Y,Id,Clk)
     dummy_bool[0]=false;
     shield= (flags&(inv_left | inv_right | inv_back |inv_front)) != 0;
     
-    if(dmisc9==e9tARMOS && rand()&1)
+    if(dmisc9==e9tARMOS && zc_game_rand()&1)
     {
         step=(dmisc10)/100.0;
         
@@ -7886,8 +7887,8 @@ bool eStalfos::animate(int index)
                 }
                 /*
                  * Boomerang-throwers have a halt count of 1
-                 * Zols have a halt count of (rand()&7)<<4
-                 * Gels have a halt count of ((rand()&7)<<3)+2
+                 * Zols have a halt count of (zc_game_rand()&7)<<4
+                 * Gels have a halt count of ((zc_game_rand()&7)<<3)+2
                  * Everything else has 48
                  */
                 else
@@ -7900,11 +7901,11 @@ bool eStalfos::animate(int index)
                     {
                         if(dmisc2==e2tSPLITHIT) // Zol
                         {
-                            halting_walk(rate,homing,0,hrate,(rand()&7)<<4);
+                            halting_walk(rate,homing,0,hrate,(zc_game_rand()&7)<<4);
                         }
                         else if(frate<=8 && starting_hp==1) // Gel
                         {
-                            halting_walk(rate,homing,0,hrate,((rand()&7)<<3)+2);
+                            halting_walk(rate,homing,0,hrate,((zc_game_rand()&7)<<3)+2);
                         }
                         else // Other
                         {
@@ -7981,7 +7982,7 @@ bool eStalfos::animate(int index)
             default:
                 if(misc==1)
                 {
-                    dir=(rand()%4);
+                    dir=(zc_game_rand()%4);
                     step=8;
                 }
                 
@@ -8036,7 +8037,7 @@ bool eStalfos::animate(int index)
         
         if(wpn==ewFIRETRAIL && wpnsbuf[ewFIRETRAIL].frames>1)
         {
-            ew->aframe=rand()%wpnsbuf[ewFIRETRAIL].frames;
+            ew->aframe=zc_game_rand()%wpnsbuf[ewFIRETRAIL].frames;
             ew->tile+=ew->aframe;
         }
     }
@@ -8097,7 +8098,7 @@ bool eStalfos::animate(int index)
                 fired=false;
             }
             
-            clk5+=(rand()&3);
+            clk5+=(zc_game_rand()&3);
             
             if((clk5>24)&&(clk5<52))
             {
@@ -8115,7 +8116,7 @@ bool eStalfos::animate(int index)
         }
         
         case e1tFIREOCTO: //Fire Octo
-            timer=rand()%50+50;
+            timer=zc_game_rand()%50+50;
             break;
             
         default:
@@ -8129,7 +8130,7 @@ bool eStalfos::animate(int index)
      * - not carrying Link
      * - one in 0xF chance
      */
-    if(clk2==1 && (multishot < dmisc6) && dmisc1 != e1tEACHTILE && !haslink && !(rand()&15))
+    if(clk2==1 && (multishot < dmisc6) && dmisc1 != e1tEACHTILE && !haslink && !(zc_game_rand()&15))
     {
 #if 1
         newdir(rate, homing, grumble);
@@ -8368,7 +8369,7 @@ void eStalfos::vire_hop()
         if(clk2<=0)
         {
             //z=0;
-            if(!canmove(dir,(fix)2,spw_none) || m_walkflag(x,y,spw_none) || (rand()&15)>=hrate)
+            if(!canmove(dir,(fix)2,spw_none) || m_walkflag(x,y,spw_none) || (zc_game_rand()&15)>=hrate)
                 clk2=(wpn==ewBrang ? 1 : 16*jump_width/step);
         }
         
@@ -8483,7 +8484,7 @@ void eStalfos::break_shield()
 
 eKeese::eKeese(fix X,fix Y,int Id,int Clk) : enemy(X,Y,Id,Clk)
 {
-    dir=(rand()&7)+8;
+    dir=(zc_game_rand()&7)+8;
     step=0;
     movestatus=1;
     c=0;
@@ -8659,13 +8660,13 @@ bool eWizzrobe::animate(int index)
 			{
 				if(isdungeon())
 				{
-					x=((rand()%12)+2)*16;
-					y=((rand()%7)+2)*16;
+					x=((zc_game_rand()%12)+2)*16;
+					y=((zc_game_rand()%7)+2)*16;
 				}
 				else
 				{
-					x=((rand()%14)+1)*16;
-					y=((rand()%9)+1)*16;
+					x=((zc_game_rand()%14)+1)*16;
+					y=((zc_game_rand()%9)+1)*16;
 				}
                         
 				if(q30_home_place(this) && wizzrobe_spot_ok(x,y))
@@ -8717,13 +8718,13 @@ bool eWizzrobe::animate(int index)
                     {
                         if(isdungeon())
                         {
-                            x=((rand()%12)+2)*16;
-                            y=((rand()%7)+2)*16;
+                            x=((zc_game_rand()%12)+2)*16;
+                            y=((zc_game_rand()%7)+2)*16;
                         }
                         else
                         {
-                            x=((rand()%14)+1)*16;
-                            y=((rand()%9)+1)*16;
+                            x=((zc_game_rand()%14)+1)*16;
+                            y=((zc_game_rand()%9)+1)*16;
                         }
                         
                         if(q30_home_place(this) && wizzrobe_spot_ok(x,y))
@@ -8869,7 +8870,7 @@ void eWizzrobe::wizzrobe_attack_for_real()
         if(bc<=40)
         {
             int kids = guys.Count();
-            int bats=(rand()%3)+1;
+            int bats=(zc_game_rand()%3)+1;
             
             for(int i=0; i<bats; i++)
             {
@@ -8894,7 +8895,7 @@ void eWizzrobe::wizzrobe_attack_for_real()
         
         if(kids<200)
         {
-            int newguys=(rand()%3)+1;
+            int newguys=(zc_game_rand()%3)+1;
             bool summoned=false;
             
             for(int i=0; i<newguys; i++)
@@ -8906,8 +8907,8 @@ void eWizzrobe::wizzrobe_attack_for_real()
                 for(int k=0; k<20; ++k)
                 {
                     // (a 3.0 scrolling region: upstream places them on its top-left screen)
-                    x2=16*((rand()%12)+2)-q30_region_offset_x();
-                    y2=16*((rand()%7)+2)-q30_region_offset_y();
+                    x2=16*((zc_game_rand()%12)+2)-q30_region_offset_x();
+                    y2=16*((zc_game_rand()%7)+2)-q30_region_offset_y();
                     
                     if(!m_walkflag(x2,y2,0) && (abs(x2-Link.getX())>=32 || abs(y2-Link.getY())>=32))
                     {
@@ -8961,7 +8962,7 @@ void eWizzrobe::wizzrobe_attack()
             int jy=y;
             int jdir=-1;
             
-            switch(rand()&7)
+            switch(zc_game_rand()&7)
             {
             case 0:
                 jx-=32;
@@ -9067,7 +9068,7 @@ void eWizzrobe::wizzrobe_attack()
         }
         else
         {
-            if((rand()%500)>=400)
+            if((zc_game_rand()%500)>=400)
             {
                 wizzrobe_attack_for_real();
                 fclk=30;
@@ -9075,7 +9076,7 @@ void eWizzrobe::wizzrobe_attack()
         }
     }
     
-    if(misc==0 && (rand()&127)==0)
+    if(misc==0 && (zc_game_rand()&127)==0)
         misc=2;
         
     if(misc==2 && clk3==4)
@@ -9500,14 +9501,14 @@ bool eAquamentus::animate(int index)
         sfx(wpnsfx(wpn),pan(int(x)));
     }
     
-    if(clk3<-80 && !(rand()&63))
+    if(clk3<-80 && !(zc_game_rand()&63))
     {
         clk3=32;
     }
     
     if(!((clk4+1)&63))
     {
-        int d2=(rand()%3)+1;
+        int d2=(zc_game_rand()%3)+1;
         
         if(d2>=left)
         {
@@ -9639,7 +9640,7 @@ eGohma::eGohma(fix X,fix Y,int Id,int Clk) : enemy((fix)128,(fix)48,Id,0)
     hxsz=48;
     clk4=0;
     yofs=playing_field_offset+1;
-    dir=rand()%3+1;
+    dir=zc_game_rand()%3+1;
     
     //nets+5340;
 }
@@ -9663,7 +9664,7 @@ bool eGohma::animate(int index)
         if(clk4&64)
             dir^=1;
         else
-            dir=rand()%3+1;
+            dir=zc_game_rand()%3+1;
     }
     
     if((clk&63)==3)
@@ -10087,7 +10088,7 @@ bool eGanon::animate(int index)
         misc=0;
         
     case 0:
-        if(++clk2>72 && !(rand()&3))
+        if(++clk2>72 && !(zc_game_rand()&3))
         {
             addEwpn(x,y,z,wpn,3,wdp,dir,getUID());
             sfx(wpnsfx(wpn),pan(int(x)));
@@ -10102,7 +10103,7 @@ bool eGanon::animate(int index)
     case 2:
         if(--Stunclk<=0)
         {
-            int r=rand();
+            int r=zc_game_rand();
             
             if(r&1)
             {
@@ -10226,7 +10227,7 @@ void eGanon::draw(BITMAP *dest)
     {
     case 0:
         if((clk&3)==3)
-            tile=(rand()%5)*2+o_tile;
+            tile=(zc_game_rand()%5)*2+o_tile;
             
         if(db!=999)
             break;
@@ -10366,7 +10367,7 @@ eMoldorm::eMoldorm(fix X,fix Y,int Id,int Clk) : enemy(X,Y,Id,Clk)
         x=128;
         y=48;
     }
-    dir=(rand()&7)+8;
+    dir=(zc_game_rand()&7)+8;
     superman=1;
     fading=fade_invisible;
     hxofs=1000;
@@ -10876,7 +10877,7 @@ eManhandla::eManhandla(fix X,fix Y,int Id,int Clk) : enemy(X,Y,Id,0)
     Clk=Clk;
     
     superman=1;
-    dir=(rand()&7)+8;
+    dir=(zc_game_rand()&7)+8;
     armcnt=dmisc2?8:4;//((id==eMANHAN)?4:8);
     
     for(int i=0; i<armcnt; i++)
@@ -11284,11 +11285,11 @@ bool esManhandla::animate(int index)
     
     if(--clk2<=0)
     {
-        clk2=unsigned(rand())%5+5;
+        clk2=unsigned(zc_game_rand())%5+5;
         clk3^=1;
     }
     
-    if(!(rand()&127))
+    if(!(zc_game_rand()&127))
     {
         addEwpn(x,y,z,wpn,3,wdp,dir,getUID());
         sfx(wpnsfx(wpn),pan(int(x)));
@@ -11482,9 +11483,9 @@ bool eGleeok::animate(int index)
     
     if(!dmisc3)
     {
-        if(++clk2>72 && !(rand()&3))
+        if(++clk2>72 && !(zc_game_rand()&3))
         {
-            int i=rand()%misc;
+            int i=zc_game_rand()%misc;
             enemy *head = ((enemy*)guys.spr(index+i+1));
             addEwpn(head->x,head->y,head->z,wpn,3,wdp,dir,getUID());
             sfx(wpnsfx(wpn),pan(int(x)));
@@ -11493,10 +11494,10 @@ bool eGleeok::animate(int index)
     }
     else
     {
-        if(++clk2>100 && !(rand()&3))
+        if(++clk2>100 && !(zc_game_rand()&3))
         {
-            enemy *head = ((enemy*)guys.spr(rand()%misc+index+1));
-            head->timer=rand()%50+50;
+            enemy *head = ((enemy*)guys.spr(zc_game_rand()%misc+index+1));
+            head->timer=zc_game_rand()%50+50;
             clk2=0;
         }
     }
@@ -11630,7 +11631,7 @@ esGleeok::esGleeok(fix X,fix Y,int Id,int Clk, sprite * prnt) : enemy(X,Y,Id,Clk
     clk2=clk;                                                 // how long to wait before moving first time
     clk=0;
     mainguy=count_enemy=false;
-    dir=rand();
+    dir=zc_game_rand();
     clk3=((dir&2)>>1)+2;                                      // left or right
     dir&=1;                                                   // up or down
     dmisc5=vbound(dmisc5,1,255);
@@ -11728,7 +11729,7 @@ bool esGleeok::animate(int index)
             
             if(y>= (int)parent->y + dmisc5*8) dir = up;
             
-            if(y<= (int)parent->y + 10 && !(rand()&31))
+            if(y<= (int)parent->y + 10 && !(zc_game_rand()&31))
             {
                 dir^=1;
             }
@@ -11757,13 +11758,13 @@ bool esGleeok::animate(int index)
                     clk3=left;
                 }
                 
-                if(y <= (int)parent->y+(dmisc5*6) && !(rand()&15))
+                if(y <= (int)parent->y+(dmisc5*6) && !(zc_game_rand()&15))
                 {
                     clk3^=1;                                        // x jig
                 }
                 else
                 {
-                    if(y<=(int)parent->y+(dmisc5*4) && !(rand()&31))
+                    if(y<=(int)parent->y+(dmisc5*4) && !(zc_game_rand()&31))
                     {
                         clk3^=1;                                      // x switch back
                     }
@@ -11782,8 +11783,8 @@ bool esGleeok::animate(int index)
             
             for(int i=1; i<dmisc5; i++)
             {
-                nxoffset[i] = (rand()%3);
-                nyoffset[i] = (rand()%3);
+                nxoffset[i] = (zc_game_rand()%3);
+                nyoffset[i] = (zc_game_rand()%3);
             }
         }
         
@@ -11808,7 +11809,7 @@ bool esGleeok::animate(int index)
         cs=8;
         clk=-24;
         clk2=40;
-        dir=(rand()&7)+8;
+        dir=(zc_game_rand()&7)+8;
         step=8.0/9.0;
     }
     break;
@@ -11900,7 +11901,7 @@ void esGleeok::draw2(BITMAP *dest)
 ePatra::ePatra(fix ,fix ,int Id,int Clk) : enemy((fix)128,(fix)48,Id,Clk)
 {
     adjusted=false;
-    dir=(rand()&7)+8;
+    dir=(zc_game_rand()&7)+8;
     //step=0.25;
     flycnt=dmisc1;
     flycnt2=dmisc2;
@@ -12074,7 +12075,7 @@ bool ePatra::animate(int index)
     
     if(dmisc5==1)
     {
-        if(!(rand()&127))
+        if(!(zc_game_rand()&127))
         {
             addEwpn(x,y,z,wpn,3,wdp,dir,getUID());
             sfx(wpnsfx(wpn),pan(int(x)));
@@ -12137,7 +12138,7 @@ bool ePatra::animate(int index)
             {
                 if(dmisc5==2)
                 {
-                    if(!(rand()&127))
+                    if(!(zc_game_rand()&127))
                     {
                         addEwpn(guys.spr(i)->x,guys.spr(i)->y,guys.spr(i)->z,wpn,3,wdp,dir,getUID());
                         sfx(wpnsfx(wpn),pan(int(x)));
@@ -12341,7 +12342,7 @@ void esPatra::draw(BITMAP *dest)
 ePatraBS::ePatraBS(fix ,fix ,int Id,int Clk) : enemy((fix)128,(fix)48,Id,Clk)
 {
     adjusted=false;
-    dir=(rand()&7)+8;
+    dir=(zc_game_rand()&7)+8;
     step=0.25;
     //flycnt=6; flycnt2=0;
     flycnt=dmisc1;
@@ -13600,7 +13601,7 @@ void loadguys()
             if(currscr<128)
                 sfx(WAV_SCALE);
                 
-            addguy(120,64,Guy, (dlevel||BSZ)?-15:startguy[rand()&7], true);
+            addguy(120,64,Guy, (dlevel||BSZ)?-15:startguy[zc_game_rand()&7], true);
             q30_guy_look(q30_guy, q30_gtile, q30_gcs);
             Link.Freeze();
         }
@@ -13899,9 +13900,9 @@ void load_default_enemies()
     {
         if(rockID>=0)
         {
-            addenemy(rand()&0xF0, 0, rockID, 0);
-            addenemy(rand()&0xF0, 0, rockID, 0);
-            addenemy(rand()&0xF0, 0, rockID, 0);
+            addenemy(zc_game_rand()&0xF0, 0, rockID, 0);
+            addenemy(zc_game_rand()&0xF0, 0, rockID, 0);
+            addenemy(zc_game_rand()&0xF0, 0, rockID, 0);
         }
     }
     
@@ -13940,15 +13941,15 @@ void nsp(bool random)
 {
     if(random)
     {
-        if(rand()%2)
+        if(zc_game_rand()%2)
         {
-            sle_x = (rand()%2) ? 0 : 240;
-            sle_y = (rand()%10)*16;
+            sle_x = (zc_game_rand()%2) ? 0 : 240;
+            sle_y = (zc_game_rand()%10)*16;
         }
         else
         {
-            sle_y = (rand()%2) ? 0 : 160;
-            sle_x = (rand()%15)*16;
+            sle_y = (zc_game_rand()%2) ? 0 : 160;
+            sle_x = (zc_game_rand()%15)*16;
         }
         
         return;
@@ -14338,7 +14339,7 @@ int placeenemy(int i)
     }
     
     if(frees > 0)
-        return freeposcache[rand()%frees];
+        return freeposcache[zc_game_rand()%frees];
         
     return -1;
 }
@@ -14427,7 +14428,7 @@ void loadenemies()
     //if(true)                    // enemies appear at random places
     //{
     //int set=loadside*9;
-    int pos=rand()%9;
+    int pos=zc_game_rand()%9;
     int clk=-15,x=0,y=0,fastguys=0;
     int i=0,guycnt=0;
     
@@ -15094,7 +15095,7 @@ bool parsemsgcode()
     {
         int odds = (int)(grab_next_argument());
         
-        if(!((rand()%(2*odds))/odds))
+        if(!((zc_game_rand()%(2*odds))/odds))
             goto switched;
             
         (void)grab_next_argument();

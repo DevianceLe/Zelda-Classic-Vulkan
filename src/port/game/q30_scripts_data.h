@@ -1568,7 +1568,7 @@ static bool z30d_script_load_enemies()
         return false;
     }
 
-    int pos = rand() % 9, clk = -15, fastguys = 0, guycnt = 0, loadcnt = 10;
+    int pos = zc_game_rand() % 9, clk = -15, fastguys = 0, guycnt = 0, loadcnt = 10;
 
     for(int i = 0; i < loadcnt && tmpscr->enemy[i] > 0; ++i)
     {

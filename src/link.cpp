@@ -15,6 +15,7 @@
 #endif                            //prevent indirectly including windows.h
 
 #include "precompiled.h" //always first
+#include "port/game/zc_rng.h"       // the game's random numbers (2.55/3.0: upstream's generators)
 
 #include <string.h>
 #include <set>
@@ -3154,7 +3155,7 @@ void LinkClass::checkstab()
             
             if(whimsyid>-1)
             {
-                whimsypower = rand()%zc_max(itemsbuf[current_item_id(itype_whimsicalring)].misc1,1) ?
+                whimsypower = zc_game_rand()%zc_max(itemsbuf[current_item_id(itype_whimsicalring)].misc1,1) ?
                               0 : current_item_power(itype_whimsicalring);
             }
             
@@ -3653,7 +3654,7 @@ void LinkClass::check_slash_block(int bx, int by)
         if(isCuttableItemType(type2))
         {
             int it=-1;
-            int r=rand()%100;
+            int r=zc_game_rand()%100;
             
             if(r<15)
             {
@@ -4931,7 +4932,7 @@ void LinkClass::addsparkle(int wpn)
     int wpn2 = (itemtype==itype_cbyrna) ? itemsbuf[itemid].wpn4 : itemsbuf[itemid].wpn2;
     int wpn3 = (itemtype==itype_cbyrna) ? itemsbuf[itemid].wpn5 : itemsbuf[itemid].wpn3;
     // Either one (wpn2) or the other (wpn3). If both are present, randomise.
-    int sparkle_type = (!wpn2 ? (!wpn3 ? 0 : wpn3) : (!wpn3 ? wpn2 : (rand()&1 ? wpn2 : wpn3)));
+    int sparkle_type = (!wpn2 ? (!wpn3 ? 0 : wpn3) : (!wpn3 ? wpn2 : (zc_game_rand()&1 ? wpn2 : wpn3)));
     int direction=w->dir;
     
     if(sparkle_type)
@@ -4968,8 +4969,8 @@ void LinkClass::addsparkle(int wpn)
                 direction=(q30_active() && (direction < 0 || direction > 7)) ? -1 : oppositeDir[direction];    // (2.55/3.0: as upstream 2.55.18)
         }
         
-        Lwpns.add(new weapon((fix)(w->x+(itemtype==itype_cbyrna ? 2 : rand()%4)+(h*4)),
-                             (fix)(w->y+(itemtype==itype_cbyrna ? 2 : rand()%4)+(v*4)),
+        Lwpns.add(new weapon((fix)(w->x+(itemtype==itype_cbyrna ? 2 : zc_game_rand()%4)+(h*4)),
+                             (fix)(w->y+(itemtype==itype_cbyrna ? 2 : zc_game_rand()%4)+(v*4)),
                              w->z,sparkle_type==wpn3 ? wFSparkle : wSSparkle,sparkle_type,0,direction,itemid,getUID()));
     }
 }
@@ -4997,8 +4998,8 @@ void LinkClass::addsparkle2(int type1, int type2)
         return;
     }
     
-    Lwpns.add(new weapon((fix)((Lwpns.spr(arrow)->x-3)+(rand()%7)),
-                         (fix)((Lwpns.spr(arrow)->y-3)+(rand()%7)),
+    Lwpns.add(new weapon((fix)((Lwpns.spr(arrow)->x-3)+(zc_game_rand()%7)),
+                         (fix)((Lwpns.spr(arrow)->y-3)+(zc_game_rand()%7)),
                          Lwpns.spr(arrow)->z, wPhantom, type2,0,0,((weapon*)Lwpns.spr(arrow))->parentitem,-1));
 }
 
@@ -5910,7 +5911,7 @@ bool LinkClass::animate(int)
             
             int index2 = 0;
             
-            if(tmpscr->flags5 & fRANDOMTIMEDWARP) index2=rand()%4;
+            if(tmpscr->flags5 & fRANDOMTIMEDWARP) index2=zc_game_rand()%4;
             
             sdir = dir;
             dowarp(1,index2);
@@ -5949,7 +5950,7 @@ bool LinkClass::animate(int)
             else if(combobuf[tmpscr->data[i]].type==cAWARPR)
             {
                 awarp=true;
-                ind=rand()%4;
+                ind=zc_game_rand()%4;
             }
             
             if(awarp)
@@ -5999,7 +6000,7 @@ bool LinkClass::animate(int)
             else if(combobuf[tmpscr->ffdata[i]].type==cAWARPR)
             {
                 awarp=true;
-                ind=rand()%4;
+                ind=zc_game_rand()%4;
             }
             
             if(awarp)
@@ -14077,7 +14078,7 @@ void LinkClass::checkspecial2(int *ls)
                 }
                 
                 sdir=dir;
-                dowarp(0,rand()%4);
+                dowarp(0,zc_game_rand()%4);
                 return;
             }
             
@@ -14254,7 +14255,7 @@ void LinkClass::checkspecial2(int *ls)
         else if(types[i]==cPITR)
         {
             types[i]=cPIT;
-            index=rand()%4;
+            index=zc_game_rand()%4;
         }
         
         if(types[i]==cSTAIR)
@@ -14279,7 +14280,7 @@ void LinkClass::checkspecial2(int *ls)
         else if(types[i]==cSTAIRR)
         {
             types[i]=cSTAIR;
-            index=rand()%4;
+            index=zc_game_rand()%4;
         }
         
         if(types[i]==cCAVE2)
@@ -20114,7 +20115,7 @@ void dospecialmoney(int index)
     {
         if(game->get_spendable_rupies()<10 && !current_item_power(itype_wallet)) return;
         
-        unsigned si=(rand()%24)*3;
+        unsigned si=(zc_game_rand()%24)*3;
         
         for(int i=0; i<3; i++)
             prices[i]=gambledat[si++];

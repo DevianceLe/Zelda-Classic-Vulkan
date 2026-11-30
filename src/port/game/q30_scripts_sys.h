@@ -2520,14 +2520,17 @@ static bool zasm30_sys_command(word cmd)
     // -- numbers ---------------------------------------------------------------------------------
     case Z30C_SRNDR:
     case Z30C_SRNDV:
-        srand((unsigned int)SH::get_arg(sarg1, cmd == Z30C_SRNDV));     // (not divided: the decimals count too)
+        // upstream's do_srnd: the engine's generator takes it (not divided: the decimals count too)
+        zc_mt_seed(&zc_rng_main, (unsigned int)SH::get_arg(sarg1, cmd == Z30C_SRNDV));
         return true;
     case Z30C_SRNDRND:
     {
-        const int r1 = rand(), r2 = rand(), sign = (rand() % 2) ? 1 : -1;
-        const int32_t seed = (int32_t)(int64_t)((int64_t)time(0) + (int64_t)r1 * (int64_t)r2 * sign);
+        // upstream's do_srndrnd: the time, plus or minus the product of two 32-bit draws
+        const int64_t r1 = zc_rand32(), r2 = zc_rand32();
+        const int sign = zc_rand_range(1) ? 1 : -1;
+        const int32_t seed = (int32_t)((int64_t)time(0) + r1 * r2 * sign);
         set_register(sarg1, seed);
-        srand((unsigned int)seed);
+        zc_mt_seed(&zc_rng_main, (unsigned int)seed);
         return true;
     }
     case Z30C_LPOWERR:

@@ -13,6 +13,7 @@
 #define __GTHREAD_HIDE_WIN32API 1
 
 #include "precompiled.h" //always first
+#include "port/game/zc_rng.h"       // the game's random numbers (2.55/3.0: upstream's generators)
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -1770,7 +1771,8 @@ int choose_opening_shape()
         return atoi(force);
 
     // Pick a bit
-    bitCounter=rand()%numBits+1;
+    bitCounter = zc_rng_upstream ? zc_rand32()%numBits+1    // 2.55/3.0: upstream's zc_rand()%numBits+1
+                                 : rand()%numBits+1;
     
     for(int i=0; i<bosMAX; i++)
     {
@@ -10642,94 +10644,121 @@ bool drunk()
     return ((!(frame%((rand()%100)+1)))&&(rand()%MAXDRUNKCLOCK<Link.DrunkClock()));
 }
 
+#ifdef ZC_PORT
+// 2.55/3.0 quests: upstream's drunk inputs. Once a frame (game_loop) each of the 11 controls Up, Down, Left,
+// Right, A, B, Start, L, R, P and Ex1 rolls on upstream's own drunk generator, and a rolled control's input is
+// inverted for that frame. (2.53's drunk() rolls from rand() at every read and drops half of the inputs.)
+static bool zc_drunk_toggle[11];
+
+void zc_run_drunk_rng()
+{
+    for(int i = 0; i < 11; ++i)
+    {
+        // upstream's runDrunkRNG: zc_oldrand(&drunk_rng) each time, the && as there
+        if((!(frame % ((int)(zc_mt_next(&zc_rng_drunk) % 32768u) % 100 + 1)))
+           && ((int)(zc_mt_next(&zc_rng_drunk) % 32768u) % MAXDRUNKCLOCK < Link.DrunkClock()))
+            zc_drunk_toggle[i] = ((int)(zc_mt_next(&zc_rng_drunk) % 32768u) % 2) != 0;
+        else
+            zc_drunk_toggle[i] = false;
+    }
+}
+
+// a Drunk* input: upstream's toggle for 2.55/3.0 quests (idx -1: a control upstream never makes drunk),
+// 2.53's roll for the others
+#define ZC_DRUNK_INPUT(idx, plain) (zc_rng_upstream ? (((idx) >= 0 && zc_drunk_toggle[idx]) ? !(plain) : (plain)) \
+                                                    : (drunk() ? ((rand() % 2) ? 0 : !(plain)) : (plain)))
+#else
+#define ZC_DRUNK_INPUT(idx, plain) (drunk() ? ((rand() % 2) ? 0 : !(plain)) : (plain))
+#endif
+
 bool DrunkUp()
 {
-    return drunk()?(rand()%2)?0:!Up():Up();
+    return ZC_DRUNK_INPUT(0, Up());
 }
 bool DrunkDown()
 {
-    return drunk()?(rand()%2)?0:!Down():Down();
+    return ZC_DRUNK_INPUT(1, Down());
 }
 bool DrunkLeft()
 {
-    return drunk()?(rand()%2)?0:!Left():Left();
+    return ZC_DRUNK_INPUT(2, Left());
 }
 bool DrunkRight()
 {
-    return drunk()?(rand()%2)?0:!Right():Right();
+    return ZC_DRUNK_INPUT(3, Right());
 }
 bool DrunkcAbtn()
 {
-    return drunk()?(rand()%2)?0:!cAbtn():cAbtn();
+    return ZC_DRUNK_INPUT(4, cAbtn());
 }
 bool DrunkcBbtn()
 {
-    return drunk()?(rand()%2)?0:!cBbtn():cBbtn();
+    return ZC_DRUNK_INPUT(5, cBbtn());
 }
 bool DrunkcSbtn()
 {
-    return drunk()?(rand()%2)?0:!cSbtn():cSbtn();
+    return ZC_DRUNK_INPUT(6, cSbtn());
 }
 bool DrunkcMbtn()
 {
-    return drunk()?(rand()%2)?0:!cMbtn():cMbtn();
+    return ZC_DRUNK_INPUT(-1, cMbtn());
 }
 bool DrunkcLbtn()
 {
-    return drunk()?(rand()%2)?0:!cLbtn():cLbtn();
+    return ZC_DRUNK_INPUT(7, cLbtn());
 }
 bool DrunkcRbtn()
 {
-    return drunk()?(rand()%2)?0:!cRbtn():cRbtn();
+    return ZC_DRUNK_INPUT(8, cRbtn());
 }
 bool DrunkcPbtn()
 {
-    return drunk()?(rand()%2)?0:!cPbtn():cPbtn();
+    return ZC_DRUNK_INPUT(9, cPbtn());
 }
 
 bool DrunkrUp()
 {
-    return drunk()?(rand()%2)?0:!rUp():rUp();
+    return ZC_DRUNK_INPUT(0, rUp());
 }
 bool DrunkrDown()
 {
-    return drunk()?(rand()%2)?0:!rDown():rDown();
+    return ZC_DRUNK_INPUT(1, rDown());
 }
 bool DrunkrLeft()
 {
-    return drunk()?(rand()%2)?0:!rLeft():rLeft();
+    return ZC_DRUNK_INPUT(2, rLeft());
 }
 bool DrunkrRight()
 {
-    return drunk()?(rand()%2)?0:!rRight():rRight();
+    return ZC_DRUNK_INPUT(3, rRight());
 }
 bool DrunkrAbtn()
 {
-    return drunk()?(rand()%2)?0:!rAbtn():rAbtn();
+    return ZC_DRUNK_INPUT(4, rAbtn());
 }
 bool DrunkrBbtn()
 {
-    return drunk()?(rand()%2)?0:!rBbtn():rBbtn();
+    return ZC_DRUNK_INPUT(5, rBbtn());
 }
 bool DrunkrSbtn()
 {
-    return drunk()?(rand()%2)?0:!rSbtn():rSbtn();
+    return ZC_DRUNK_INPUT(6, rSbtn());
 }
 bool DrunkrMbtn()
 {
-    return drunk()?(rand()%2)?0:!rMbtn():rMbtn();
+    return ZC_DRUNK_INPUT(-1, rMbtn());
 }
 bool DrunkrLbtn()
 {
-    return drunk()?(rand()%2)?0:!rLbtn():rLbtn();
+    return ZC_DRUNK_INPUT(7, rLbtn());
 }
 bool DrunkrRbtn()
 {
-    return drunk()?(rand()%2)?0:!rRbtn():rRbtn();
+    return ZC_DRUNK_INPUT(8, rRbtn());
 }
 bool DrunkrPbtn()
 {
-    return drunk()?(rand()%2)?0:!rPbtn():rPbtn();
+    return ZC_DRUNK_INPUT(9, rPbtn());
 }
 
 void eat_buttons()

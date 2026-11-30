@@ -14,6 +14,7 @@
 // upstream keeps it: the text as the file has it, ascii (STR v11+) or binary encoded.
 
 #include "precompiled.h" //always first
+#include "zc_rng.h"       // the game's random numbers (2.55/3.0: upstream's generators)
 
 #include <map>
 #include <string>
@@ -1727,7 +1728,7 @@ bool parsemsgcode(const Command &command_in)
     {
         const int odds = command.arg(0);
         last_arg = 1;
-        if(!odds || !(rand() % odds))
+        if(!odds || !(zc_game_rand() % odds))
             goto switched;
         return true;
     }

@@ -101,40 +101,40 @@ static void z30_explode(sprite *s, int type, bool hero)
 
             if(type == 0)       // Twilight
             {
-                particles.add(new pTwilight(fix(bx + j), fix(by + i), layer, 0, 0, (rand() % 8) + i * 4));
+                particles.add(new pTwilight(fix(bx + j), fix(by + i), layer, 0, 0, (zc_game_rand() % 8) + i * 4));
                 p = (particle *)particles.spr(particles.Count() - 1);
                 p->step = 3;
 
                 if(!hero)
                 {
                     p->cset = s->cs;
-                    p->color = rand() % 4 + 1;
+                    p->color = zc_game_rand() % 4 + 1;
                 }
             }
             else if(type == 1)  // Sands of Hours
             {
-                particles.add(new pTwilight(fix(bx + j), fix(by + i), layer, 1, 2, (rand() % 16) + i * 2));
+                particles.add(new pTwilight(fix(bx + j), fix(by + i), layer, 1, 2, (zc_game_rand() % 16) + i * 2));
                 p = (particle *)particles.spr(particles.Count() - 1);
                 p->step = 4;
 
-                if(rand() % 10 < 2)
+                if(zc_game_rand() % 10 < 2)
                 {
-                    p->color = hero ? 1 : rand() % 4 + 1;
+                    p->color = hero ? 1 : zc_game_rand() % 4 + 1;
                     p->cset = hero ? 0 : s->cs;
                 }
             }
             else                // explode
             {
-                particles.add(new pFaroresWindDust(fix(bx + j), fix(by + i), layer, 6, buf[i * 16 + j], rand() % 96));
+                particles.add(new pFaroresWindDust(fix(bx + j), fix(by + i), layer, 6, buf[i * 16 + j], zc_game_rand() % 96));
                 p = (particle *)particles.spr(particles.Count() - 1);
                 p->angular = true;
-                p->angle = rand();
+                p->angle = zc_game_rand();
                 p->step = (((double)j) / 8);
                 p->yofs = s->yofs;
 
                 if(!hero)
                 {
-                    p->color = rand() % 4 + 1;
+                    p->color = zc_game_rand() % 4 + 1;
                     p->cset = s->cs;
                 }
             }

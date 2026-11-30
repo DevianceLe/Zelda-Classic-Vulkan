@@ -10,6 +10,7 @@
 //--------------------------------------------------------
 
 #include "precompiled.h" //always first
+#include "port/game/zc_rng.h"       // the game's random numbers (2.55/3.0: upstream's generators)
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -1326,7 +1327,7 @@ void StunGuy(int j,int stun)
     if(((enemy*)guys.spr(j))->z==0 && canfall(((enemy*)guys.spr(j))->id))
     {
         ((enemy*)guys.spr(j))->stunclk=zc_min(360,stun*4);
-        ((enemy*)guys.spr(j))->fall=-zc_min(FEATHERJUMP,(stun*8)+rand()%5);
+        ((enemy*)guys.spr(j))->fall=-zc_min(FEATHERJUMP,(stun*8)+zc_game_rand()%5);
     }
 }
 
@@ -1697,7 +1698,7 @@ int init_game()
     }
     q30_region_forget();        // 3.0 scrolling regions: none until a screen is loaded
 
-    srand(replay_seed(time(0)));
+    zc_game_srand(replay_seed(time(0)));      // also upstream's generators (port/game/zc_rng.h)
     //introclk=intropos=msgclk=msgpos=dmapmsgclk=0;
 	draw_screen_clip_rect_x1=0; //Prevent the ending sequence from carrying over through 'Reset System' -Z
 	draw_screen_clip_rect_x2=255;
@@ -1780,6 +1781,9 @@ int init_game()
     //setPackfilePassword(NULL);
 
     sprite::q30_uids_start(q30_active(), &Link);    // 2.55/3.0: upstream's sprite uid numbering
+#ifdef ZC_PORT
+    zc_rng_upstream = q30_active();                 // 2.55/3.0: upstream's random numbers from here on
+#endif
 
     // 2.55/3.0: upstream's init_game_vars sets Playing before the first screen loads, so the play
     // time also counts the frames before the opening (the fade into a dark start room)
@@ -3079,8 +3083,8 @@ void do_magic_casting()
         
         if(magiccastclk>=0&&magiccastclk<64)
         {
-            Link.setX(tempx+((rand()%3)-1));
-            Link.setY(tempy+((rand()%3)-1));
+            Link.setX(tempx+((zc_game_rand()%3)-1));
+            Link.setY(tempy+((zc_game_rand()%3)-1));
         }
         
         if(magiccastclk==64)
@@ -3110,19 +3114,19 @@ void do_magic_casting()
                     {
                         if(itemsbuf[magicitem].misc1==1)  // Twilight
                         {
-                            particles.add(new pTwilight(Link.getX()+j, Link.getY()-Link.getZ()+i, 5, 0, 0, (rand()%8)+i*4));
+                            particles.add(new pTwilight(Link.getX()+j, Link.getY()-Link.getZ()+i, 5, 0, 0, (zc_game_rand()%8)+i*4));
                             int k=particles.Count()-1;
                             particle *p = (particle*)(particles.spr(k));
                             p->step=3;
                         }
                         else if(itemsbuf[magicitem].misc1==2)  // Sands of Hours
                         {
-                            particles.add(new pTwilight(Link.getX()+j, Link.getY()-Link.getZ()+i, 5, 1, 2, (rand()%16)+i*2));
+                            particles.add(new pTwilight(Link.getX()+j, Link.getY()-Link.getZ()+i, 5, 1, 2, (zc_game_rand()%16)+i*2));
                             int k=particles.Count()-1;
                             particle *p = (particle*)(particles.spr(k));
                             p->step=4;
                             
-                            if(rand()%10 < 2)
+                            if(zc_game_rand()%10 < 2)
                             {
                                 p->color=1;
                                 p->cset=0;
@@ -3130,12 +3134,12 @@ void do_magic_casting()
                         }
                         else
                         {
-                            particles.add(new pFaroresWindDust(Link.getX()+j, Link.getY()-Link.getZ()+i, 5, 6, linktilebuf[i*16+j], rand()%96));
+                            particles.add(new pFaroresWindDust(Link.getX()+j, Link.getY()-Link.getZ()+i, 5, 6, linktilebuf[i*16+j], zc_game_rand()%96));
                             
                             int k=particles.Count()-1;
                             particle *p = (particle*)(particles.spr(k));
                             p->angular=true;
-                            p->angle=rand();
+                            p->angle=zc_game_rand();
                             p->step=(((double)j)/8);
                             p->yofs=Link.getYOfs();
                         }
@@ -3492,6 +3496,10 @@ void do_dcounters()
 
 void game_loop()
 {
+#ifdef ZC_PORT
+    if(zc_rng_upstream)
+        zc_run_drunk_rng();     // 2.55/3.0: upstream's drunk inputs, rolled first thing each frame
+#endif
 
     //  walkflagx=0; walkflagy=0;
     if(fadeclk>=0)
