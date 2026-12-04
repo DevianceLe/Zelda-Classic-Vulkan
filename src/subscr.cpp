@@ -4114,6 +4114,14 @@ FONT *ss_font(int fontnum)
         break;
         
     default:
+        if(zc_rng_upstream)
+        {
+            // 2.55/3.0: upstream's to_real_font and get_zc_font give a font number they don't know the Zelda
+            // font, with no draw (its random font is only for its oldest replays, SUBSCRCOMPAT_FONT_RAND)
+            tempfont=zfont;
+            break;
+        }
+
         fontnum=zc_game_rand()%ssfMAX;
         tempfont=ss_font(fontnum);
         break;

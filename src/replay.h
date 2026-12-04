@@ -40,6 +40,9 @@ bool replay_unthrottled();
 // recording (records it) or playing back (returns the recorded one).
 unsigned int replay_seed(unsigned int live_seed);
 
+// The replay frame being computed (the -framedump numbering): the random-number trace's frames (zc_rng.h).
+int replay_current_frame();
+
 // updatescr(): the 256x224 bitmap about to be shown this frame.
 void replay_capture_frame(BITMAP *frame);
 

@@ -1259,6 +1259,11 @@ void start(int argc, char *argv[])
 
 } // namespace
 
+int replay_current_frame()
+{
+    return g_frame;
+}
+
 // Playing back, before any step moved the mouse (ffscript.cpp: 2.55/3.0 quests then read it at the
 // game's top-left corner, as upstream's replays have it).
 bool replay_mouse_unset()

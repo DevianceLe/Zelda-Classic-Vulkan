@@ -1783,6 +1783,7 @@ int init_game()
     sprite::q30_uids_start(q30_active(), &Link);    // 2.55/3.0: upstream's sprite uid numbering
 #ifdef ZC_PORT
     zc_rng_upstream = q30_active();                 // 2.55/3.0: upstream's random numbers from here on
+    zc_rng_frame = replay_current_frame;            // (the draw trace's frame numbers, ZC_RNG_TRACE)
 #endif
 
     // 2.55/3.0: upstream's init_game_vars sets Playing before the first screen loads, so the play

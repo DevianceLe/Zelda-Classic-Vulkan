@@ -36,8 +36,10 @@ extern bool zc_rng_upstream;                    // the loaded quest is 2.55 or 3
 void zc_mt_seed(zc_mt *m, unsigned int seed);
 unsigned int zc_mt_next(zc_mt *m);
 
-// the game's rand(): upstream's zc_oldrand() for 2.55/3.0 quests, the platform's rand() for 2.53 ones
+// the game's rand(): upstream's zc_oldrand() for 2.55/3.0 quests, the platform's rand() for 2.53 ones.
+// The game's calls carry their source line (the macro below) for the draw trace.
 int zc_game_rand();
+int zc_game_rand_at(const char *file, int line);
 // upstream's zc_rand(): the whole 32-bit value (2.55/3.0 quests; rand() for 2.53 ones when m is 0)
 int zc_rand32(zc_mt *m = 0);
 // upstream's zc_rand(upper, lower): upper and lower included, swapped when lower > upper
@@ -46,6 +48,15 @@ int zc_rand_range(int upper, int lower = 0, zc_mt *m = 0);
 void zc_game_srand(unsigned int seed);
 // upstream's drunk inputs, rolled once a frame from zc_rng_drunk (zc_sys.cpp; game_loop calls it)
 void zc_run_drunk_rng();
+
+// The draw trace, for lining our draws up with upstream's: with ZC_RNG_TRACE=<file> every draw from the main
+// generator of a 2.55/3.0 quest is written there as "<frame> <source:line> <kind> <value>" (kind: old for
+// zc_oldrand, 32 for zc_rand, r<lo>..<hi> for zc_rand(hi, lo)), seeds as "<frame> seed <value>". The frame is
+// the replay's (the -framedump numbering) once the player sets zc_rng_frame.
+extern int (*zc_rng_frame)();
+#ifndef ZC_RNG_IMPL
+#define zc_game_rand() zc_game_rand_at(__FILE__, __LINE__)
+#endif
 
 #else   // the Allegro reference build: the platform's rand() everywhere
 

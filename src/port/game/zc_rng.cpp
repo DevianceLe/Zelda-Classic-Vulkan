@@ -2,12 +2,48 @@
 //
 // Written from scratch for zcport (MT19937 after Matsumoto and Nishimura, the parameters of std::mt19937).
 
+#define ZC_RNG_IMPL       // (no source-line macro for the definitions here)
 #include "zc_rng.h"
+
+#include <stdio.h>
+#include <string.h>
 
 zc_mt zc_rng_main;
 zc_mt zc_rng_drunk;
 zc_mt zc_rng_user[ZC_USER_RNGS];
 bool zc_rng_upstream = false;
+int (*zc_rng_frame)() = NULL;
+
+// ---- the draw trace (ZC_RNG_TRACE) -------------------------------------------------------------------
+static FILE *g_trace = NULL;
+static int g_trace_state = 0;       // 0: not looked at yet, 1: on, -1: off
+
+static bool trace_on()
+{
+    if(g_trace_state == 0)
+    {
+        const char *p = getenv("ZC_RNG_TRACE");
+        g_trace = p && *p ? fopen(p, "w") : NULL;
+        g_trace_state = g_trace ? 1 : -1;
+    }
+
+    return g_trace_state > 0;
+}
+
+static void trace(const char *file, int line, const char *kind, int value)
+{
+    if(!trace_on())
+        return;
+
+    const char *base = file ? file : "?";
+
+    for(const char *q = base; file && *q; ++q)
+        if(*q == '/' || *q == '\\')
+            base = q + 1;
+
+    fprintf(g_trace, "%d %s:%d %s %d\n", zc_rng_frame ? zc_rng_frame() : -1, base, line, kind, value);
+    fflush(g_trace);
+}
 
 void zc_mt_seed(zc_mt *m, unsigned int seed)
 {
@@ -44,12 +80,24 @@ unsigned int zc_mt_next(zc_mt *m)
     return y;
 }
 
-int zc_game_rand()
+int zc_game_rand_at(const char *file, int line)
 {
     if(zc_rng_upstream)
-        return (int)(zc_mt_next(&zc_rng_main) % 32768u);    // zc_oldrand(): zc_rand(0x7fff, 0)
+    {
+        const int v = (int)(zc_mt_next(&zc_rng_main) % 32768u);    // zc_oldrand(): zc_rand(0x7fff, 0)
+
+        if(g_trace_state >= 0)
+            trace(file, line, "old", v);
+
+        return v;
+    }
 
     return rand();
+}
+
+int zc_game_rand()
+{
+    return zc_game_rand_at(NULL, 0);
 }
 
 int zc_rand32(zc_mt *m)
@@ -57,7 +105,12 @@ int zc_rand32(zc_mt *m)
     if(!m && !zc_rng_upstream)
         return rand();
 
-    return (int)zc_mt_next(m ? m : &zc_rng_main);
+    const int v = (int)zc_mt_next(m ? m : &zc_rng_main);
+
+    if(!m && g_trace_state >= 0)
+        trace(NULL, 0, "32", v);
+
+    return v;
 }
 
 int zc_rand_range(int upper, int lower, zc_mt *m)
@@ -76,13 +129,25 @@ int zc_rand_range(int upper, int lower, zc_mt *m)
     }
 
     // as upstream: signed(unsigned(zc_rand(rng)) % unsigned((upper - lower) + 1)) + lower
-    return (int)(zc_mt_next(m ? m : &zc_rng_main) % (unsigned int)((upper - lower) + 1)) + lower;
+    const int v = (int)(zc_mt_next(m ? m : &zc_rng_main) % (unsigned int)((upper - lower) + 1)) + lower;
+
+    if(!m && g_trace_state >= 0)
+    {
+        char k[48];
+        snprintf(k, sizeof(k), "r%d..%d", lower, upper);
+        trace(NULL, 0, k, v);
+    }
+
+    return v;
 }
 
 void zc_game_srand(unsigned int seed)
 {
     srand(seed);
     zc_mt_seed(&zc_rng_main, seed);
+
+    if(g_trace_state >= 0)
+        trace("seed", 0, "seed", (int)seed);
     zc_mt_seed(&zc_rng_drunk, seed);
 
     for(int k = 0; k < ZC_USER_RNGS; ++k)
