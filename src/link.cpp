@@ -9734,10 +9734,10 @@ int LinkClass::q30_drown_water(bool drownonly)
 static bool q30_old_walk_step = false;
 
 // upstream's movexy check_drown_fall: off a ladder, on water Link would drown in or fully over
-// pits
+// pits (walking through walls never drowns, a97a39fb9)
 bool LinkClass::q30_drown_fall()
 {
-    return !q30_old_walk_step && !ladderx && !laddery && (q30_pit_fully_over() || q30_drown_water() > 0);
+    return !q30_old_walk_step && !ladderx && !laddery && (q30_pit_fully_over() || (!toogam && q30_drown_water() > 0));
 }
 
 bool LinkClass::q30_move_xy(double dx, double dy, bool shove)
