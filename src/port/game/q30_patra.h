@@ -265,17 +265,17 @@ bool ePatra30::animate(int index)
             {
                 if(loopcnt>0)
                 {
-                    volatile double base_x =  cos(a2+PI/2)*labs(dmisc31);
-                    volatile double base_y = -sin(a2+PI/2)*labs(dmisc31);
-                    volatile double ring_x = sin(pos2*PI*2/(dmisc1 == 0 ? 1 : dmisc1))*(double)(labs(dmisc31)-labs(dmisc29));
-                    volatile double ring_y = cos(pos2*PI*2/(dmisc1 == 0 ? 1 : dmisc1))*(double)(labs(dmisc31)-labs(dmisc29));
+                    volatile double base_x =  zc_cos(a2+PI/2)*labs(dmisc31);
+                    volatile double base_y = -zc_sin(a2+PI/2)*labs(dmisc31);
+                    volatile double ring_x = zc_sin(pos2*PI*2/(dmisc1 == 0 ? 1 : dmisc1))*(double)(labs(dmisc31)-labs(dmisc29));
+                    volatile double ring_y = zc_cos(pos2*PI*2/(dmisc1 == 0 ? 1 : dmisc1))*(double)(labs(dmisc31)-labs(dmisc29));
                     guys.spr(i)->x = q30_zf(base_x - ring_x);
                     guys.spr(i)->y = q30_zf(base_y + ring_y);
                 }
                 else
                 {
-                    guys.spr(i)->x = q30_zf( cos(a2+PI/2)*labs(dmisc29));
-                    guys.spr(i)->y = q30_zf(-sin(a2+PI/2)*labs(dmisc29));
+                    guys.spr(i)->x = q30_zf( zc_cos(a2+PI/2)*labs(dmisc29));
+                    guys.spr(i)->y = q30_zf(-zc_sin(a2+PI/2)*labs(dmisc29));
                 }
 
                 temp_x=guys.spr(i)->x;
@@ -283,13 +283,13 @@ bool ePatra30::animate(int index)
             }
             else //Oval
             {
-                circle_x =  cos(a2+PI/2)*labs(dmisc29);
-                circle_y = -sin(a2+PI/2)*labs(dmisc29);
+                circle_x =  zc_cos(a2+PI/2)*labs(dmisc29);
+                circle_y = -zc_sin(a2+PI/2)*labs(dmisc29);
 
                 if(loopcnt>0)
                 {
-                    guys.spr(i)->x = q30_zf( cos(a2+PI/2)*labs(dmisc29));
-                    guys.spr(i)->y = q30_zf((-sin(a2+PI/2)-cos(pos2*PI*2/(dmisc1 == 0 ? 1 : dmisc1)))*labs(dmisc31));
+                    guys.spr(i)->x = q30_zf( zc_cos(a2+PI/2)*labs(dmisc29));
+                    guys.spr(i)->y = q30_zf((-zc_sin(a2+PI/2)-zc_cos(pos2*PI*2/(dmisc1 == 0 ? 1 : dmisc1)))*labs(dmisc31));
                 }
                 else
                 {
@@ -301,7 +301,7 @@ bool ePatra30::animate(int index)
                 temp_y=circle_y;
             }
 
-            guys.spr(i)->dir = q30_patra_ring_dir(atan2(double(temp_y),double(temp_x)));
+            guys.spr(i)->dir = q30_patra_ring_dir(zc_atan2(double(temp_y),double(temp_x)));
             guys.spr(i)->x += x;
             guys.spr(i)->y += y;
         }
@@ -455,17 +455,17 @@ bool ePatra30::animate(int index)
                 {
                     if(loopcnt>0)
                     {
-                        volatile double base_x =  cos(a2+PI/2)*labs(dmisc32);
-                        volatile double base_y = -sin(a2+PI/2)*labs(dmisc32);
-                        volatile double ring_x = sin(pos2*PI*2/(dmisc2==0?1:dmisc2))*(double)(labs(dmisc32)-labs(dmisc30));
-                        volatile double ring_y = cos(pos2*PI*2/(dmisc2==0?1:dmisc2))*(double)(labs(dmisc32)-labs(dmisc30));
+                        volatile double base_x =  zc_cos(a2+PI/2)*labs(dmisc32);
+                        volatile double base_y = -zc_sin(a2+PI/2)*labs(dmisc32);
+                        volatile double ring_x = zc_sin(pos2*PI*2/(dmisc2==0?1:dmisc2))*(double)(labs(dmisc32)-labs(dmisc30));
+                        volatile double ring_y = zc_cos(pos2*PI*2/(dmisc2==0?1:dmisc2))*(double)(labs(dmisc32)-labs(dmisc30));
                         s->x = q30_zf(base_x - ring_x);
                         s->y = q30_zf(base_y + ring_y);
                     }
                     else
                     {
-                        s->x = q30_zf( cos(a2+PI/2)*labs(dmisc30));
-                        s->y = q30_zf(-sin(a2+PI/2)*labs(dmisc30));
+                        s->x = q30_zf( zc_cos(a2+PI/2)*labs(dmisc30));
+                        s->y = q30_zf(-zc_sin(a2+PI/2)*labs(dmisc30));
                     }
 
                     temp_x=s->x;
@@ -473,13 +473,13 @@ bool ePatra30::animate(int index)
                 }
                 else
                 {
-                    circle_x =  cos(a2+PI/2)*labs(dmisc30);
-                    circle_y = -sin(a2+PI/2)*labs(dmisc30);
+                    circle_x =  zc_cos(a2+PI/2)*labs(dmisc30);
+                    circle_y = -zc_sin(a2+PI/2)*labs(dmisc30);
 
                     if(loopcnt>0)
                     {
-                        s->x = q30_zf( cos(a2+PI/2)*labs(dmisc30));
-                        s->y = q30_zf((-sin(a2+PI/2)-cos(pos2*PI*2/(dmisc2 == 0 ? 1 : dmisc2)))*labs(dmisc32));
+                        s->x = q30_zf( zc_cos(a2+PI/2)*labs(dmisc30));
+                        s->y = q30_zf((-zc_sin(a2+PI/2)-zc_cos(pos2*PI*2/(dmisc2 == 0 ? 1 : dmisc2)))*labs(dmisc32));
                     }
                     else
                     {
@@ -491,7 +491,7 @@ bool ePatra30::animate(int index)
                     temp_y=circle_y;
                 }
 
-                s->dir = q30_patra_ring_dir(atan2(double(temp_y),double(temp_x)));
+                s->dir = q30_patra_ring_dir(zc_atan2(double(temp_y),double(temp_x)));
                 s->x += x;
                 s->y = y-s->y;
 
@@ -552,7 +552,7 @@ bool ePatra30::animate(int index)
                                 else
                                 {
                                     if(add_ewpn(sx,sy,sz,dir))
-                                        q30_set_angle(last_ewpn(), atan2(double(LinkY()-y),double(LinkX()-x)));
+                                        q30_set_angle(last_ewpn(), zc_atan2(double(LinkY()-y),double(LinkX()-x)));
                                     sfx(firesfx,pan(int(x)));
                                     s->clk5 = 0;
                                     clk5 = 0;
@@ -562,7 +562,7 @@ bool ePatra30::animate(int index)
                             if(s->clk5 == -16)
                             {
                                 if(add_ewpn(sx,sy,sz,dir))
-                                    q30_set_angle(last_ewpn(), atan2(double(LinkY()-y),double(LinkX()-x)));
+                                    q30_set_angle(last_ewpn(), zc_atan2(double(LinkY()-y),double(LinkX()-x)));
                                 sfx(firesfx,pan(int(x)));
                             }
                             break;

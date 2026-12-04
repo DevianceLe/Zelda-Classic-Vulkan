@@ -20,6 +20,7 @@
 #include "zsys.h"
 #include "tiles.h"
 #include "mem_debug.h"
+#include "port/game/q30_math.h"     // zc_sin & co.: upstream's deterministic trig for 2.55/3.0 quests
 
 extern RGB_MAP rgb_table;
 extern COLOR_MAP trans_table;
@@ -1702,7 +1703,7 @@ int combo_tile(const newcombo &c, int x, int y)
         
     case 1: //cOLD_EYEBALL_A
     {
-        double ddir=atan2((double)(y-LinkModifiedY()-playing_field_offset), (double)(LinkModifiedX()-x));
+        double ddir=zc_atan2((double)(y-LinkModifiedY()-playing_field_offset), (double)(LinkModifiedX()-x));
         
         if((ddir<=(((-5)*PI)/8))&&(ddir>(((-7)*PI)/8)))
         {
@@ -1742,7 +1743,7 @@ int combo_tile(const newcombo &c, int x, int y)
     
     case 3: // 4-way Eyeball (up-down-left-right)
     {
-        double ddir=atan2((double)(y-LinkModifiedY()-playing_field_offset), (double)(LinkModifiedX()-x));
+        double ddir=zc_atan2((double)(y-LinkModifiedY()-playing_field_offset), (double)(LinkModifiedX()-x));
         
         if((ddir<=(((-2)*PI)/8))&&(ddir>(((-6)*PI)/8)))
         {
@@ -1766,7 +1767,7 @@ int combo_tile(const newcombo &c, int x, int y)
     
     case 2: //cOLD_EYEBALL_B
     {
-        double ddir=atan2((double)(y-LinkModifiedY()-playing_field_offset), (double)(LinkModifiedX()-x));
+        double ddir=zc_atan2((double)(y-LinkModifiedY()-playing_field_offset), (double)(LinkModifiedX()-x));
         
         if((ddir<=(((-6)*PI)/8))&&(ddir>(((-8)*PI)/8)))
         {

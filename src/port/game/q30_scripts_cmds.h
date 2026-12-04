@@ -2975,9 +2975,9 @@ static void z30_npc_move_command(word cmd)
     case Z30C_NPCMOVEANGLE:
     case Z30C_NPCCANMOVEANGLE:
     {
-        const double radians = a * 3.14159265358979 / 180.0;
-        dx = cos(radians) * b;
-        dy = sin(radians) * b;
+        const double radians = a * PI / 180.0;    // (upstream's PI and deterministic trig)
+        dx = zc_cos(radians) * b;
+        dy = zc_sin(radians) * b;
         break;
     }
 
@@ -4186,8 +4186,8 @@ static bool zasm30_command(word cmd)
 
         case Z30C_HEROMOVEATANGLE:
         case Z30C_HEROCANMOVEATANGLE:
-            dx = cos(a * 3.14159265358979 / 180.0) * b;
-            dy = sin(a * 3.14159265358979 / 180.0) * b;
+            dx = zc_cos(a * PI / 180.0) * b;      // (upstream's PI and deterministic trig)
+            dy = zc_sin(a * PI / 180.0) * b;
             break;
 
         default:
@@ -4836,7 +4836,7 @@ static bool zasm30_command(word cmd)
             }
 
             w->angular = true;
-            w->angle = atan2(vy, vx);
+            w->angle = zc_atan2(vy, vx);
             w->step = fix(sqrt(vx * vx + vy * vy));
         }
         else if(w->angular)

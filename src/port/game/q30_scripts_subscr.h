@@ -979,8 +979,10 @@ static void z30_sub_draw_page(BITMAP *dest, bool hide_selector = false)
 
 static bool z30_anim_dither(int x, int y, double perc)     // upstream dither_staticcheck
 {
-    const double s = sin((double)(x * double(x) + y * double(y)));
-    const double c = cos(double(x) * y);
+    // (its deterministic trig while a replay plays, libm otherwise)
+    const bool det = replay_active();
+    const double s = det ? q30_sin((double)(x * double(x) + y * double(y))) : sin((double)(x * double(x) + y * double(y)));
+    const double c = det ? q30_cos(double(x) * y) : cos(double(x) * y);
     return fabs(s - c) < perc * 2.0;
 }
 

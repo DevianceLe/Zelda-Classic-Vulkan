@@ -2,6 +2,7 @@
 
 #include "precompiled.h" //always first
 #include "zc_rng.h"       // the game's random numbers (2.55/3.0: upstream's generators)
+#include "q30_math.h"     // upstream's deterministic trig (2.55/3.0)
 
 #include <string.h>
 #include <stdio.h>
@@ -1016,15 +1017,15 @@ double compare_point_line(double x, double y, double x1, double y1, double x2, d
 double slope_normal(const SlopeInfo &s, zr tx, zr ty, zr tw, zr th, zr &sinangle, zr &cosangle)
 {
     zr cx = tx + tw / 2 - 10000, cy = ty + th / 2 - 10000;
-    double angle = atan2(ztod(s.y2 - s.y1), ztod(s.x2 - s.x1));
+    double angle = zc_atan2(ztod(s.y2 - s.y1), ztod(s.x2 - s.x1));
 
     if(compare_point_line(ztod(cx), ztod(cy), ztod(s.x1), ztod(s.y1), ztod(s.x2), ztod(s.y2)) < 0)
         angle -= Q30_PI / 2;
     else
         angle += Q30_PI / 2;
 
-    sinangle = zfromd(sin(angle));
-    cosangle = zfromd(cos(angle));
+    sinangle = zfromd(zc_sin(angle));
+    cosangle = zfromd(zc_cos(angle));
 
     if(s.x2 == s.x1)
         sinangle = 0;
@@ -1060,7 +1061,7 @@ zr line_point_dist(const SlopeInfo &s, zr tx, zr ty)
     }
 
     double ax = fabs(ztod(tx - cx)), ay = fabs(ztod(ty - cy));
-    return zfromd(sqrt(pow(ax, 2) + pow(ay, 2)));
+    return zfromd(sqrt(zc_pow(ax, 2) + zc_pow(ay, 2)));
 }
 
 enum { BS_UP, BS_DOWN, BS_AWAY0, BS_TOWARD0 };
@@ -1198,7 +1199,7 @@ int q30_check_slope(int tx, int ty, int tw, int th, bool fallthrough, bool platf
         if(s.ignore(sn, cs, fallthrough, false))
             continue;
 
-        int ret = sin(angle) < 0 ? -1 : 1;
+        int ret = zc_sin(angle) < 0 ? -1 : 1;
 
         if(ret < 0 || !platformonly)
             return ret;
@@ -1229,7 +1230,7 @@ int q30_check_new_slope(int tx, int ty, int tw, int th, int otx, int oty, bool f
         if(s.ignore(sn, cs, fallthrough, false))
             continue;
 
-        int ret = sin(angle) < 0 ? -1 : 1;
+        int ret = zc_sin(angle) < 0 ? -1 : 1;
 
         if(ret < 0 || !platformonly)
             return ret;
@@ -1299,7 +1300,7 @@ bool q30_slide_slope(int tx, int ty, int tw, int th, int &dx, int &dy, int &id)
 
         zr sn, cs;
         double angle = slope_normal(s, tx, ty, tw, th, sn, cs);
-        double sinangle = (s.x1 == s.x2) ? 0 : sin(angle);
+        double sinangle = (s.x1 == s.x2) ? 0 : zc_sin(angle);
 
         if(sinangle >= 0)   // upstream's sign() is never 0
             continue;
@@ -4539,7 +4540,7 @@ bool trigger_shooter(const Q30Combo *c, int wx, int wy)
         }
         else
         {
-            double at_player = atan2(-dy, -dx);
+            double at_player = zc_atan2(-dy, -dx);
 
             switch(a_int(zdeg))
             {

@@ -12,6 +12,7 @@
 
 #include "port/game/q30_scripts.h"
 #include "port/game/zc_rng.h"       // the game's random numbers (2.55/3.0: upstream's generators)
+#include "port/game/q30_math.h"     // zc_sin & co.: upstream's deterministic trig for 2.55/3.0 quests
 #include "port/game/q30_triggers.h"
 #include "port/game/q30_regions.h"
 
@@ -2082,7 +2083,7 @@ int enemy::takehit(weapon *w)
     // This obscure quest rule...
     if(get_bit(quest_rules,qr_BOMBDARKNUTFIX) && (wpnId==wBomb || wpnId==wSBomb))
     {
-        double ddir=atan2(double(wpny-y),double(x-wpnx));
+        double ddir=zc_atan2(double(wpny-y),double(x-wpnx));
         wpnDir=zc_game_rand()&3;
         
         if((ddir<=(((-1)*PI)/4))&&(ddir>(((-3)*PI)/4)))
@@ -4626,14 +4627,14 @@ waves2:
     case q30_a4FRM4EYEB:
     {
         tilerows = 2;
-        double ddir=atan2(double(y-(Link.y)),double(Link.x-x));
+        double ddir=zc_atan2(double(y-(Link.y)),double(Link.x-x));
 
         // 2.55/3.0: upstream looks from the middle of a bigger enemy's tiles (its whole pixels)
         if(q30_active())
         {
             const int fakex = int(x) + 8*(zc_max(1,(int)txsz)-1);
             const int fakey = int(y) + 8*(zc_max(1,(int)tysz)-1);
-            ddir=atan2(double(fix(fakey)-(Link.y)),double(Link.x-fix(fakex)));
+            ddir=zc_atan2(double(fix(fakey)-(Link.y)),double(Link.x-fix(fakex)));
         }
 
         int lookat=zc_game_rand()&15;
@@ -6455,7 +6456,7 @@ bool eTrap::animate(int index)
     {
         ox = x;
         oy = y;
-        double ddir=atan2(double(y-(Link.y)),double(Link.x-x));
+        double ddir=zc_atan2(double(y-(Link.y)),double(Link.x-x));
         
         if((ddir<=(((-1)*PI)/4))&&(ddir>(((-3)*PI)/4)))
         {
@@ -7166,7 +7167,7 @@ bool eProjectile::animate(int index)
         removearmos(x,y);
     }
     
-    double ddir=atan2(double(y-(Link.y)),double(Link.x-x));
+    double ddir=zc_atan2(double(y-(Link.y)),double(Link.x-x));
     
     if((ddir<=(((-1)*PI)/4))&&(ddir>(((-3)*PI)/4)))
     {
@@ -7282,7 +7283,7 @@ bool eNPC::animate(int index)
     {
     case 0:
     {
-        double ddir=atan2(double(y-(Link.y)),double(Link.x-x));
+        double ddir=zc_atan2(double(y-(Link.y)),double(Link.x-x));
         
         if((ddir<=(((-1)*PI)/4))&&(ddir>(((-3)*PI)/4)))
         {
@@ -7359,7 +7360,7 @@ void eSpinTile::facelink()
     }
     else
     {
-        double ddir=atan2(double(y-(Link.y)),double(Link.x-x));
+        double ddir=zc_atan2(double(y-(Link.y)),double(Link.x-x));
         
         if((ddir <= -5.0*PI/8.0) && (ddir > -7.0*PI/8.0))
         {
@@ -7414,7 +7415,7 @@ bool eSpinTile::animate(int index)
     if(misc==96)
     {
         facelink();
-        double ddir=atan2(double((Link.y)-y),double(Link.x-x));
+        double ddir=zc_atan2(double((Link.y)-y),double(Link.x-x));
         angular=true;
         angle=ddir;
         step=(dstep/100.0);
@@ -7468,7 +7469,7 @@ void eZora::facelink()
     }
     else
     {
-        double ddir=atan2(double(y-(Link.y)),double(Link.x-x));
+        double ddir=zc_atan2(double(y-(Link.y)),double(Link.x-x));
         
         if((ddir<=(((-5)*PI)/8))&&(ddir>(((-7)*PI)/8)))
         {
@@ -8058,7 +8059,7 @@ bool eStalfos::animate(int index)
             }
             else //turn to face Link
             {
-                double ddir=atan2(double(y-(Link.y)),double(Link.x-x));
+                double ddir=zc_atan2(double(y-(Link.y)),double(Link.x-x));
                 
                 if((ddir<=(((-2)*PI)/8))&&(ddir>(((-6)*PI)/8)))
                 {
@@ -12001,13 +12002,13 @@ bool ePatra::animate(int index)
                 //maybe playing_field_offset here?
                 if(loopcnt>0)
                 {
-                    guys.spr(i)->x =  cos(a2+PI/2)*56*size - sin(pos2*PI*2/(dmisc1 == 0 ? 1 : dmisc1))*28*size;
-                    guys.spr(i)->y = -sin(a2+PI/2)*56*size + cos(pos2*PI*2/(dmisc1 == 0 ? 1 : dmisc1))*28*size;
+                    guys.spr(i)->x =  zc_cos(a2+PI/2)*56*size - zc_sin(pos2*PI*2/(dmisc1 == 0 ? 1 : dmisc1))*28*size;
+                    guys.spr(i)->y = -zc_sin(a2+PI/2)*56*size + zc_cos(pos2*PI*2/(dmisc1 == 0 ? 1 : dmisc1))*28*size;
                 }
                 else
                 {
-                    guys.spr(i)->x =  cos(a2+PI/2)*28*size;
-                    guys.spr(i)->y = -sin(a2+PI/2)*28*size;
+                    guys.spr(i)->x =  zc_cos(a2+PI/2)*28*size;
+                    guys.spr(i)->y = -zc_sin(a2+PI/2)*28*size;
                 }
                 
                 temp_x=guys.spr(i)->x;
@@ -12015,13 +12016,13 @@ bool ePatra::animate(int index)
             }
             else
             {
-                circle_x =  cos(a2+PI/2)*42;
-                circle_y = -sin(a2+PI/2)*42;
+                circle_x =  zc_cos(a2+PI/2)*42;
+                circle_y = -zc_sin(a2+PI/2)*42;
                 
                 if(loopcnt>0)
                 {
-                    guys.spr(i)->x =  cos(a2+PI/2)*42;
-                    guys.spr(i)->y = (-sin(a2+PI/2)-cos(pos2*PI*2/(dmisc1 == 0 ? 1 : dmisc1)))*21;
+                    guys.spr(i)->x =  zc_cos(a2+PI/2)*42;
+                    guys.spr(i)->y = (-zc_sin(a2+PI/2)-zc_cos(pos2*PI*2/(dmisc1 == 0 ? 1 : dmisc1)))*21;
                 }
                 else
                 {
@@ -12033,7 +12034,7 @@ bool ePatra::animate(int index)
                 temp_y=circle_y;
             }
             
-            double ddir=atan2(double(temp_y),double(temp_x));
+            double ddir=zc_atan2(double(temp_y),double(temp_x));
             
             if((ddir<=(((-5)*PI)/8))&&(ddir>(((-7)*PI)/8)))
             {
@@ -12152,13 +12153,13 @@ bool ePatra::animate(int index)
                 {
                     if(loopcnt>0)
                     {
-                        guys.spr(i)->x =  cos(a2+PI/2)*56*size - sin(pos2*PI*2/(dmisc2==0? 1 : dmisc2))*28*size;
-                        guys.spr(i)->y = -sin(a2+PI/2)*56*size + cos(pos2*PI*2/(dmisc2==0?1:dmisc2))*28*size;
+                        guys.spr(i)->x =  zc_cos(a2+PI/2)*56*size - zc_sin(pos2*PI*2/(dmisc2==0? 1 : dmisc2))*28*size;
+                        guys.spr(i)->y = -zc_sin(a2+PI/2)*56*size + zc_cos(pos2*PI*2/(dmisc2==0?1:dmisc2))*28*size;
                     }
                     else
                     {
-                        guys.spr(i)->x =  cos(a2+PI/2)*28*size;
-                        guys.spr(i)->y = -sin(a2+PI/2)*28*size;
+                        guys.spr(i)->x =  zc_cos(a2+PI/2)*28*size;
+                        guys.spr(i)->y = -zc_sin(a2+PI/2)*28*size;
                     }
                     
                     temp_x=guys.spr(i)->x;
@@ -12166,13 +12167,13 @@ bool ePatra::animate(int index)
                 }
                 else
                 {
-                    circle_x =  cos(a2+PI/2)*42*size;
-                    circle_y = -sin(a2+PI/2)*42*size;
+                    circle_x =  zc_cos(a2+PI/2)*42*size;
+                    circle_y = -zc_sin(a2+PI/2)*42*size;
                     
                     if(loopcnt>0)
                     {
-                        guys.spr(i)->x =  cos(a2+PI/2)*42*size;
-                        guys.spr(i)->y = (-sin(a2+PI/2)-cos(pos2*PI*2/(dmisc2 == 0 ? 1 : dmisc2)))*21*size;
+                        guys.spr(i)->x =  zc_cos(a2+PI/2)*42*size;
+                        guys.spr(i)->y = (-zc_sin(a2+PI/2)-zc_cos(pos2*PI*2/(dmisc2 == 0 ? 1 : dmisc2)))*21*size;
                     }
                     else
                     {
@@ -12184,7 +12185,7 @@ bool ePatra::animate(int index)
                     temp_y=circle_y;
                 }
                 
-                double ddir=atan2(double(temp_y),double(temp_x));
+                double ddir=zc_atan2(double(temp_y),double(temp_x));
                 
                 if((ddir<=(((-5)*PI)/8))&&(ddir>(((-7)*PI)/8)))
                 {
@@ -12423,13 +12424,13 @@ bool ePatraBS::animate(int index)
         {
             int pos2 = ((enemy*)guys.spr(i))->misc;
             double a2 = patra_ring_angle(clk2-pos2*90/(dmisc1==0?1:dmisc1), 45);
-            temp_x =  cos(a2+PI/2)*45;
-            temp_y = -sin(a2+PI/2)*45;
+            temp_x =  zc_cos(a2+PI/2)*45;
+            temp_y = -zc_sin(a2+PI/2)*45;
             
             if(loopcnt>0)
             {
-                guys.spr(i)->x =  cos(a2+PI/2)*45;
-                guys.spr(i)->y = (-sin(a2+PI/2)-cos(pos2*PI*2/(dmisc1==0?1:dmisc1)))*22.5;
+                guys.spr(i)->x =  zc_cos(a2+PI/2)*45;
+                guys.spr(i)->y = (-zc_sin(a2+PI/2)-zc_cos(pos2*PI*2/(dmisc1==0?1:dmisc1)))*22.5;
             }
             else
             {
@@ -12437,7 +12438,7 @@ bool ePatraBS::animate(int index)
                 guys.spr(i)->y = temp_y;
             }
             
-            double ddir=atan2(double(temp_y),double(temp_x));
+            double ddir=zc_atan2(double(temp_y),double(temp_x));
             
             if((ddir<=(((-5)*PI)/8))&&(ddir>(((-7)*PI)/8)))
             {
@@ -12487,7 +12488,7 @@ void ePatraBS::draw(BITMAP *dest)
     
     if(get_bit(quest_rules,qr_NEWENEMYTILES))
     {
-        double ddir=atan2(double(y-(Link.y)),double(Link.x-x));
+        double ddir=zc_atan2(double(y-(Link.y)),double(Link.x-x));
         
         if((ddir<=(((-5)*PI)/8))&&(ddir>(((-7)*PI)/8)))
         {

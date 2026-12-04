@@ -4,6 +4,7 @@
 
 #include "precompiled.h" //always first
 #include "port/game/zc_rng.h"       // the game's random numbers (2.55/3.0: upstream's generators)
+#include "port/game/q30_math.h"     // zc_sin & co.: upstream's deterministic trig for 2.55/3.0 quests
 
 #include <deque>
 #include <map>
@@ -3734,6 +3735,8 @@ static long q30_link_zlong(fix f)
 #define Z30_BAD_FFC_VALUE (zasm30_ffscript_version ? 0 : -10000)
 
 bool replay_mouse_unset();      // replay.cpp
+extern int q30_game_frame_base;  // zelda.cpp (upstream's global frame counter = frame - this - 1)
+bool replay_active();           // replay.cpp (upstream's dither check takes its deterministic trig in a replay)
 bool q30_active();
 
 // 2.55/3.0 quests: upstream's Input->Mouse[] X and Y (get_mouse_state). Upstream's replays keep the
@@ -3745,7 +3748,8 @@ static bool q30_mouse_xy(int index, long &ret)
     if(!q30_active())
         return false;
 
-    const int offset = (quakeclk > 0) ? 56 + int(sin(double(quakeclk * 2 - frame)) * 4) : playing_field_offset;
+    // (upstream's trig and its global frame counter, frame - q30_game_frame_base - 1)
+    const int offset = (quakeclk > 0) ? 56 + int(q30_sin(double(quakeclk * 2 - (frame - q30_game_frame_base - 1))) * 4) : playing_field_offset;
 
     if(replay_mouse_unset())
     {
@@ -8276,15 +8280,15 @@ void do_trig(const bool v, const byte type)
     switch(type)
     {
     case 0:
-        set_register(sarg1, long(sin(rangle) * 10000.0));
+        set_register(sarg1, long(zc_sin(rangle) * 10000.0));
         break;
         
     case 1:
-        set_register(sarg1, long(cos(rangle) * 10000.0));
+        set_register(sarg1, long(zc_cos(rangle) * 10000.0));
         break;
         
     case 2:
-        set_register(sarg1, long(tan(rangle) * 10000.0));
+        set_register(sarg1, long(zc_tan(rangle) * 10000.0));
         break;
     }
 }
@@ -8294,7 +8298,7 @@ void do_asin(const bool v)
     double temp = double(SH::get_arg(sarg2, v)) / 10000.0;
     
     if(temp >= -1 && temp <= 1)
-        set_register(sarg1, long(asin(temp) * 10000.0));
+        set_register(sarg1, long(zc_asin(temp) * 10000.0));
     else
     {
         Z_scripterrlog("Script attempted to pass %ld into ArcSin!\n",temp);
@@ -8307,7 +8311,7 @@ void do_acos(const bool v)
     double temp = double(SH::get_arg(sarg2, v)) / 10000.0;
     
     if(temp >= -1 && temp <= 1)
-        set_register(sarg1, long(acos(temp) * 10000.0));
+        set_register(sarg1, long(zc_acos(temp) * 10000.0));
     else
     {
         Z_scripterrlog("Script attempted to pass %ld into ArcCos!\n",temp);
@@ -8320,7 +8324,7 @@ void do_arctan()
     double xpos = ri->d[0] / 10000.0;
     double ypos = ri->d[1] / 10000.0;
     
-    set_register(sarg1, long(atan2(ypos, xpos) * 10000.0));
+    set_register(sarg1, long(zc_atan2(ypos, xpos) * 10000.0));
 }
 
 void do_abs(const bool v)
@@ -8334,7 +8338,7 @@ void do_log10(const bool v)
     double temp = double(SH::get_arg(sarg1, v)) / 10000.0;
     
     if(temp > 0)
-        set_register(sarg1, long(log10(temp) * 10000.0));
+        set_register(sarg1, long(zc_log10(temp) * 10000.0));
     else if(temp == 0)
     {
         Z_eventlog("Script tried to calculate log of 0\n");
@@ -8352,7 +8356,7 @@ void do_naturallog(const bool v)
     double temp = double(SH::get_arg(sarg1, v)) / 10000.0;
     
     if(temp > 0)
-        set_register(sarg1, long(log(temp) * 10000.0));
+        set_register(sarg1, long(zc_log(temp) * 10000.0));
     else if(temp == 0)
     {
         Z_eventlog("Script tried to calculate ln of 0\n");
@@ -8438,7 +8442,7 @@ void do_power(const bool v)
         return;
     }
     
-    set_register(sarg1, long(pow(temp2, temp) * 10000.0));
+    set_register(sarg1, long(zc_pow(temp2, temp) * 10000.0));
 }
 
 void do_ipower(const bool v)
@@ -8453,7 +8457,7 @@ void do_ipower(const bool v)
         return;
     }
     
-    set_register(sarg1, long(pow(temp2, temp) * 10000.0));
+    set_register(sarg1, long(zc_pow(temp2, temp) * 10000.0));
 }
 
 void do_sqroot(const bool v)
@@ -9487,11 +9491,11 @@ string inttobase(word base, long x, word mindigits)
     static const char coeff[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     
     string s2;
-    word digits = zc_max(mindigits - 1, word(floor(log(double(x)) / log(double(base)))));
+    word digits = zc_max(mindigits - 1, word(floor(zc_log(double(x)) / zc_log(double(base)))));
     
     for(int i = digits; i >= 0; i--)
     {
-        s2 += coeff[word(floor(x / pow(double(base), i))) % base];
+        s2 += coeff[word(floor(x / zc_pow(double(base), i))) % base];
     }
     
     return s2;

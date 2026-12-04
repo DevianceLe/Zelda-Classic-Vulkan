@@ -11,6 +11,7 @@
 
 #include "precompiled.h" //always first
 #include "port/game/zc_rng.h"       // the game's random numbers (2.55/3.0: upstream's generators)
+#include "port/game/q30_math.h"     // zc_sin & co.: upstream's deterministic trig for 2.55/3.0 quests
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -1365,7 +1366,7 @@ void add_grenade(int wx, int wy, int wz, int size, int parentid)
 fix distance(int x1, int y1, int x2, int y2)
 
 {
-    return (fix)sqrt(pow((double)abs(x1-x2),2)+pow((double)abs(y1-y2),2));
+    return (fix)sqrt(zc_pow((double)abs(x1-x2),2)+zc_pow((double)abs(y1-y2),2));
 }
 
 bool getClock()
@@ -3861,7 +3862,10 @@ void game_loop()
         // Earthquake!
         if(quakeclk>0)
         {
-            playing_field_offset=original_playing_field_offset+((int)(sin((double)(--quakeclk*2-frame))*4));
+            if(q30_active())    // 2.55/3.0: upstream's trig and global frame counter (frame - q30_game_frame_base - 1)
+                playing_field_offset=original_playing_field_offset+((int)(q30_sin((double)(--quakeclk*2-(frame-q30_game_frame_base-1)))*4));
+            else
+                playing_field_offset=original_playing_field_offset+((int)(sin((double)(--quakeclk*2-frame))*4));
         }
         else
         {

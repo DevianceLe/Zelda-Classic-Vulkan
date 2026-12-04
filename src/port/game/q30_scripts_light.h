@@ -41,8 +41,10 @@ struct Z30Dither
 
     static bool staticcheck(int x, int y, double filt)
     {
-        const double s = sin((double)((x * double(x)) + (y * double(y))));
-        const double c = cos(double(x) * y);
+        // upstream's dither_staticcheck: its deterministic trig while a replay plays, libm otherwise
+        const bool det = replay_active();
+        const double s = det ? q30_sin((double)((x * double(x)) + (y * double(y)))) : sin((double)((x * double(x)) + (y * double(y))));
+        const double c = det ? q30_cos(double(x) * y) : cos(double(x) * y);
         return fabs(s - c) < filt;
     }
 
@@ -323,9 +325,12 @@ static int z30_wave_rad(int rad)
     if(rate <= 0 || !size || !clk)
         return rad;
 
-    const double turns = (clk % (unsigned)(rate * 2)) / double(rate * 2);
-    const double scaled = size * sin(turns * 2 * PI);
-    const int offset = (int)(scaled < 0 ? scaled - 0.5 : scaled + 0.5);
+    // (as upstream works it: each step's rounding pinned, its deterministic trig, zc::math::Round's float
+    // floor(x + 0.5))
+    volatile double turns = (clk % (unsigned)(rate * 2)) / double(rate * 2);
+    volatile double factor = turns * (2 * PI);
+    volatile double scaled = size * q30_sin(factor);
+    const int offset = (int)floorf(float(scaled) + 0.5f);
     return vbound(rad + offset, 0, 65535);
 }
 

@@ -29,6 +29,7 @@
 #include "link.h"
 #include "mem_debug.h"
 #include "port/game/q30_triggers.h"
+#include "port/game/q30_math.h"     // zc_sin & co.: upstream's deterministic trig for 2.55/3.0 quests
 #include "port/game/q30_regions.h"
 
 extern LinkClass Link;
@@ -164,7 +165,7 @@ void getdraggeditem(int j)
 void weapon::seekLink()
 {
     angular = true;
-    angle = atan2(double(LinkY()-y),double(LinkX()-x));
+    angle = zc_atan2(double(LinkY()-y),double(LinkX()-x));
     
     if(angle==-PI || angle==PI) dir=left;
     else if(angle==-PI/2) dir=up;
@@ -207,7 +208,7 @@ void weapon::seekEnemy(int j)
         return;
     }
     
-    angle = atan2(double(GuyY(j)-y),double(GuyX(j)-x));
+    angle = zc_atan2(double(GuyY(j)-y),double(GuyX(j)-x));
     
     if(angle==-PI || angle==PI) dir=left;
     else if(angle==-PI/2) dir=up;
@@ -248,7 +249,7 @@ int weapon::seekEnemy2(int j)
     }
     
     //al_trace("Guy: %d, gx: %f, gy: %f, x: %f, y: %f\n", j, float(GuyX(j)), float(GuyY(j)), float(dummy_fix[0]), float(dummy_fix[1]));
-    angle = atan2(double(GuyY(j)-dummy_fix[1]),double(GuyX(j)-dummy_fix[0]));
+    angle = zc_atan2(double(GuyY(j)-dummy_fix[1]),double(GuyX(j)-dummy_fix[0]));
     
     if(angle==-PI || angle==PI) dir=left;
     else if(angle==-PI/2) dir=up;
@@ -1771,10 +1772,10 @@ bool weapon::animate_body(int)
         
         int speed = parentitem>-1 ? zc_max(itemsbuf[parentitem].misc1,1) : 1;
         int radius = parentitem>-1 ? zc_max(itemsbuf[parentitem].misc2,8) : 8;
-        double xdiff = -(sin((double)clk/speed) * radius);
-        double ydiff = (cos((double)clk/speed) * radius);
+        double xdiff = -(zc_sin((double)clk/speed) * radius);
+        double ydiff = (zc_cos((double)clk/speed) * radius);
         
-        double ddir=atan2(double(ydiff),double(xdiff));
+        double ddir=zc_atan2(double(ydiff),double(xdiff));
         
         if((ddir<=(((-5)*PI)/8))&&(ddir>(((-7)*PI)/8)))
             dir=r_up;

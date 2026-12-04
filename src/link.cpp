@@ -16,6 +16,7 @@
 
 #include "precompiled.h" //always first
 #include "port/game/zc_rng.h"       // the game's random numbers (2.55/3.0: upstream's generators)
+#include "port/game/q30_math.h"     // zc_sin & co.: upstream's deterministic trig for 2.55/3.0 quests
 
 #include <string.h>
 #include <set>
@@ -2883,6 +2884,7 @@ attack:
     }
     
     double a2 = fairyclk*2*PI/80 + (PI/2);
+    double a2d = fairyclk*4.5 + 90;     // 2.55/3.0: upstream's angle, in degrees
     int hearts=0;
     //  int htile = QHeader.dat_flags[ZQ_TILES] ? 2 : 0;
     int htile = 2;
@@ -2903,13 +2905,26 @@ attack:
             ny=y;
         }
         
-        double tx = cos(a2)*53  +nx;
-        double ty = -sin(a2)*53 +ny+playing_field_offset;
+        double tx, ty;
+
+        if(zc_rng_upstream)
+        {
+            // 2.55/3.0: upstream's CosD/SinD take whole degrees (an int16) through its deterministic trig
+            tx = int(zc_cos(int16_t(a2d)*PI/180)*53 + nx);
+            ty = int(-zc_sin(int16_t(a2d)*PI/180)*53 + ny+playing_field_offset);
+        }
+        else
+        {
+            tx = cos(a2)*53  +nx;
+            ty = -sin(a2)*53 +ny+playing_field_offset;
+        }
+
         overtile8(dest,htile,int(tx),int(ty),1,0);
         a2-=PI/4;
+        a2d-=45;
         ++hearts;
     }
-    while(a2>PI/2 && hearts<8);
+    while((zc_rng_upstream ? a2d>90 : a2>PI/2) && hearts<8);
     
     xofs=oxofs;
     yofs=oyofs;

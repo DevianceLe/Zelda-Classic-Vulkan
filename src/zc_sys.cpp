@@ -14,6 +14,7 @@
 
 #include "precompiled.h" //always first
 #include "port/game/zc_rng.h"       // the game's random numbers (2.55/3.0: upstream's generators)
+#include "port/game/q30_math.h"     // zc_sin & co.: upstream's deterministic trig for 2.55/3.0 quests
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -1931,9 +1932,9 @@ void black_opening(BITMAP *dest,int x,int y,int a,int max_a)
         double a0=angle;
         double a2=angle+P23;
         double a4=angle+P43;
-        triangle(tmp_scr, x+int(cos(a0)*r), y-int(sin(a0)*r),
-                 x+int(cos(a2)*r), y-int(sin(a2)*r),
-                 x+int(cos(a4)*r), y-int(sin(a4)*r),
+        triangle(tmp_scr, x+int(zc_cos(a0)*r), y-int(zc_sin(a0)*r),
+                 x+int(zc_cos(a2)*r), y-int(zc_sin(a2)*r),
+                 x+int(zc_cos(a4)*r), y-int(zc_sin(a4)*r),
                  0);
         break;
     }
@@ -3536,11 +3537,11 @@ void draw_wavy(BITMAP *source, BITMAP *target, int amplitude, bool interpol)
         if(j&1 && interpol)
         {
             // Add 288*2048 to ensure it's never negative. It'll get modded out.
-            ofs=288*2048+int(sin((double(i+j)*2*PI/amp2))*amplitude);
+            ofs=288*2048+int(zc_sin((double(i+j)*2*PI/amp2))*amplitude);
         }
         else
         {
-            ofs=288*2048-int(sin((double(i+j)*2*PI/amp2))*amplitude);
+            ofs=288*2048-int(zc_sin((double(i+j)*2*PI/amp2))*amplitude);
         }
         
         if(ofs)
@@ -4978,7 +4979,7 @@ void wavyout(bool showlink)
                 
                 if((j<i)&&(j&1))
                 {
-                    ofs=int(sin((double(i+j)*2*PI/zc_field_h()))*amplitude);
+                    ofs=int(zc_sin((double(i+j)*2*PI/zc_field_h()))*amplitude);
                 }
                 
                 framebuf->line[j+playing_field_offset][k]=wavebuf->line[j+playing_field_offset][k+ofs+16];
@@ -5053,7 +5054,7 @@ void wavyin()
                 
                 if((j<(zc_field_h()-1-i))&&(j&1))
                 {
-                    ofs=int(sin((double(i+j)*2*PI/zc_field_h()))*amplitude);
+                    ofs=int(zc_sin((double(i+j)*2*PI/zc_field_h()))*amplitude);
                 }
                 
                 framebuf->line[j+playing_field_offset][k]=wavebuf->line[j+playing_field_offset][k+ofs+16];

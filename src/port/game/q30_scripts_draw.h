@@ -409,15 +409,15 @@ static double z30d_vbound(double v, double lo, double hi) { return v < lo ? lo :
 
 static void z30d_rgb_xyz(double &r, double &g, double &b, double &x, double &y, double &z)
 {
-    r = r > 0.04045 ? pow((r + 0.055) / 1.055, 2.4) : r / 12.92;
-    g = g > 0.04045 ? pow((g + 0.055) / 1.055, 2.4) : g / 12.92;
-    b = b > 0.04045 ? pow((b + 0.055) / 1.055, 2.4) : b / 12.92;
+    r = r > 0.04045 ? zc_pow((r + 0.055) / 1.055, 2.4) : r / 12.92;
+    g = g > 0.04045 ? zc_pow((g + 0.055) / 1.055, 2.4) : g / 12.92;
+    b = b > 0.04045 ? zc_pow((b + 0.055) / 1.055, 2.4) : b / 12.92;
     x = r * 0.4124 + g * 0.3576 + b * 0.1805;
     y = r * 0.2126 + g * 0.7152 + b * 0.0722;
     z = r * 0.0193 + g * 0.1192 + b * 0.9505;
-    x = x > 0.008856 ? pow(x, 1.0 / 3.0) : (7.787 * x) + (16.0 / 116.0);
-    y = y > 0.008856 ? pow(y, 1.0 / 3.0) : (7.787 * y) + (16.0 / 116.0);
-    z = z > 0.008856 ? pow(z, 1.0 / 3.0) : (7.787 * z) + (16.0 / 116.0);
+    x = x > 0.008856 ? zc_pow(x, 1.0 / 3.0) : (7.787 * x) + (16.0 / 116.0);
+    y = y > 0.008856 ? zc_pow(y, 1.0 / 3.0) : (7.787 * y) + (16.0 / 116.0);
+    z = z > 0.008856 ? zc_pow(z, 1.0 / 3.0) : (7.787 * z) + (16.0 / 116.0);
 }
 
 static void z30d_rgb_to(const RGB &c, double arr[], int color_space)
@@ -508,12 +508,12 @@ static void z30d_rgb_to(const RGB &c, double arr[], int color_space)
             break;
         }
 
-        double h = atan2(CIEb, CIEa);
+        double h = zc_atan2(CIEb, CIEa);
         if(h > 0) h = (h / PI) * 180;
         else h = 360 - (fabs(h) / PI) * 180;
 
         arr[0] = CIEL;
-        arr[1] = sqrt(pow(CIEa, 2) + pow(CIEb, 2));
+        arr[1] = sqrt(zc_pow(CIEa, 2) + zc_pow(CIEb, 2));
         arr[2] = h;
         break;
     }
@@ -608,23 +608,23 @@ static RGB z30d_rgb_from(const double arr[], int color_space)
     case Z30D_CSPACE_LCH:
     {
         const double CIEL = arr[0];
-        const double CIEa = color_space == Z30D_CSPACE_LAB ? arr[1] : cos((arr[2] * PI) / 180.0) * arr[1];
-        const double CIEb = color_space == Z30D_CSPACE_LAB ? arr[2] : sin((arr[2] * PI) / 180.0) * arr[1];
+        const double CIEa = color_space == Z30D_CSPACE_LAB ? arr[1] : zc_cos((arr[2] * PI) / 180.0) * arr[1];
+        const double CIEb = color_space == Z30D_CSPACE_LAB ? arr[2] : zc_sin((arr[2] * PI) / 180.0) * arr[1];
         double var_y = (CIEL + 16) / 116.0;
         double var_x = CIEa / 500.0 + var_y;
         double var_z = var_y - CIEb / 200.0;
 
-        var_x = pow(var_x, 3) > 0.008856 ? pow(var_x, 3) : (var_x - 16.0 / 116.0) / 7.787;
-        var_y = pow(var_y, 3) > 0.008856 ? pow(var_y, 3) : (var_y - 16.0 / 116.0) / 7.787;
-        var_z = pow(var_z, 3) > 0.008856 ? pow(var_z, 3) : (var_z - 16.0 / 116.0) / 7.787;
+        var_x = zc_pow(var_x, 3) > 0.008856 ? zc_pow(var_x, 3) : (var_x - 16.0 / 116.0) / 7.787;
+        var_y = zc_pow(var_y, 3) > 0.008856 ? zc_pow(var_y, 3) : (var_y - 16.0 / 116.0) / 7.787;
+        var_z = zc_pow(var_z, 3) > 0.008856 ? zc_pow(var_z, 3) : (var_z - 16.0 / 116.0) / 7.787;
 
         r = var_x * 3.2406 + var_y * -1.5372 + var_z * -0.4986;
         g = var_x * -0.9689 + var_y * 1.8758 + var_z * 0.0415;
         b = var_x * 0.0557 + var_y * -0.2040 + var_z * 1.0570;
 
-        r = r > 0.0031308 ? 1.055 * pow(r, (1 / 2.4)) - 0.055 : 12.92 * r;
-        g = g > 0.0031308 ? 1.055 * pow(g, (1 / 2.4)) - 0.055 : 12.92 * g;
-        b = b > 0.0031308 ? 1.055 * pow(b, (1 / 2.4)) - 0.055 : 12.92 * b;
+        r = r > 0.0031308 ? 1.055 * zc_pow(r, (1 / 2.4)) - 0.055 : 12.92 * r;
+        g = g > 0.0031308 ? 1.055 * zc_pow(g, (1 / 2.4)) - 0.055 : 12.92 * g;
+        b = b > 0.0031308 ? 1.055 * zc_pow(b, (1 / 2.4)) - 0.055 : 12.92 * b;
         break;
     }
     default:

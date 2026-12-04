@@ -21,6 +21,7 @@
 #include "zdefs.h"
 #include "sprite.h"
 #include "tiles.h"
+#include "port/game/q30_math.h"     // zc_sin & co.: upstream's deterministic trig for 2.55/3.0 quests
 
 extern bool get_debug();
 extern bool halt;
@@ -413,8 +414,8 @@ void sprite::move(fix s)
 {
     if(angular)
     {
-        x += cos(angle)*s;
-        y += sin(angle)*s;
+        x += zc_cos(angle)*s;
+        y += zc_sin(angle)*s;
         return;
     }
     

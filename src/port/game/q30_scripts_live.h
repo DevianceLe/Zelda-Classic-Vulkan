@@ -447,7 +447,7 @@ void q30_auto_rotate(sprite *s, Zasm30SpriteState *st)
 static long z30_wpn_v(weapon *w, bool vx)
 {
     if(w->angular)
-        return (long)((vx ? cos(w->angle) : sin(w->angle)) * 10000.0 * double(w->step));
+        return (long)((vx ? zc_cos(w->angle) : zc_sin(w->angle)) * 10000.0 * double(w->step));
 
     static const signed char nd[16] = { up, down, left, right, l_up, r_up, l_down, r_down,
                                         up, r_up, right, r_down, down, l_down, left, l_up };
@@ -471,7 +471,7 @@ static void z30_wpn_set_v(weapon *w, bool vx, long value)
     const double other = z30_wpn_v(w, !vx) / 10000.0;
     const double nvx = vx ? v : other, nvy = vx ? other : v;
     w->angular = true;
-    w->angle = atan2(nvy, nvx);
+    w->angle = zc_atan2(nvy, nvx);
     w->step = fix(floor(sqrt(nvx * nvx + nvy * nvy) * 10000.0) / 10000.0);    // (upstream's zfix: 1/10000ths)
 
     // (an eweapon's: upstream divides its Distance() by 10000 as an integer, whole pixels)

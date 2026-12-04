@@ -2230,7 +2230,7 @@ static bool z30_misc_command(word cmd)
         if(temp == 0 && temp2 == 0)
             set_register(sarg2, 10000);
         else
-            set_register(sarg2, (long)(int32_t)(pow(temp2, temp) * 10000.0));
+            set_register(sarg2, (long)(int32_t)(zc_pow(temp2, temp) * 10000.0));
         return true;
     }
     case Z30C_XTOI2:        // the string at D0, as upstream's zc_xtoi (no "0x")
@@ -2546,7 +2546,7 @@ static bool zasm30_sys_command(word cmd)
         if(ex == 0 && base == 0)
             set_register(dest, 1);
         else
-            set_register(dest, (long)(int32_t)pow((double)base, (double)ex));
+            set_register(dest, (long)(int32_t)zc_pow((double)base, (double)ex));
         return true;
     }
     case Z30C_COMPAREV2:
