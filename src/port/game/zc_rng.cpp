@@ -107,7 +107,7 @@ int zc_rand32(zc_mt *m)
 
     const int v = (int)zc_mt_next(m ? m : &zc_rng_main);
 
-    if(!m && g_trace_state >= 0)
+    if((!m || m == &zc_rng_main) && g_trace_state >= 0)     // (the main generator, named or not)
         trace(NULL, 0, "32", v);
 
     return v;
@@ -131,7 +131,7 @@ int zc_rand_range(int upper, int lower, zc_mt *m)
     // as upstream: signed(unsigned(zc_rand(rng)) % unsigned((upper - lower) + 1)) + lower
     const int v = (int)(zc_mt_next(m ? m : &zc_rng_main) % (unsigned int)((upper - lower) + 1)) + lower;
 
-    if(!m && g_trace_state >= 0)
+    if((!m || m == &zc_rng_main) && g_trace_state >= 0)     // (the main generator, named or not)
     {
         char k[48];
         snprintf(k, sizeof(k), "r%d..%d", lower, upper);
