@@ -3625,6 +3625,12 @@ void q30_capture_last_shown()
         replay_capture_frame(q30_last_shown);
 }
 
+// 2.55/3.0: upstream's latest_screen_image() between frames, the picture as last shown (its wavy rows too)
+BITMAP *q30_latest_shown()
+{
+    return (q30_active() && q30_last_shown) ? q30_last_shown : framebuf;
+}
+
 void updatescr(bool allowwavy)
 {
     static BITMAP *wavybuf = create_bitmap_ex(8,256,224);

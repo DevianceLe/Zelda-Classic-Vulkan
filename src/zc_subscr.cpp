@@ -364,7 +364,10 @@ void dosubscr(miscQdata *misc)
     //make a copy of the blank playing field on the right side of scrollbuf
     blit(scrollbuf,scrollbuf,0,playing_field_offset,256,0,256,176);
     //make a copy of the complete playing field on the bottom of scrollbuf
-    blit(framebuf,scrollbuf,0,playing_field_offset,0,176,256,176);
+    // (2.55/3.0, upstream: the picture as it was last shown, wavy rows and all, and the field slides
+    // in from that copy whether or not the subscreen crawls over it)
+    BITMAP *q30_latest_shown();     // zc_sys.cpp
+    blit(q30_active() ? q30_latest_shown() : framebuf,scrollbuf,0,playing_field_offset,0,176,256,176);
 
     // 2.55/3.0 extended height mode (upstream's dosubscr): the playing field fills the picture, so
     // all of it (240 rows from the field's top) slides down from the top, and stays where the
@@ -452,7 +455,7 @@ void dosubscr(miscQdata *misc)
         else
         {
             //scroll the playing field (copy the copy we made)
-            blit(scrollbuf,framebuf,256,0,0,ay+distance+passive_subscreen_height,256,subscr_field_rows(ay));
+            blit(scrollbuf,framebuf,q30_active() ? 0 : 256,q30_active() ? 176 : 0,0,ay+distance+passive_subscreen_height,256,subscr_field_rows(ay));
         }
 
         put_both_subscrs(misc,ay,showtime,sspSCROLLING);
@@ -685,7 +688,7 @@ void dosubscr(miscQdata *misc)
         else
         {
             //scroll the playing field (copy the copy we made)
-            blit(scrollbuf,framebuf,256,0,0,ay+distance+passive_subscreen_height,256,subscr_field_rows(ay));
+            blit(scrollbuf,framebuf,q30_active() ? 0 : 256,q30_active() ? 176 : 0,0,ay+distance+passive_subscreen_height,256,subscr_field_rows(ay));
         }
 
         put_both_subscrs(misc,ay,showtime,sspSCROLLING);
