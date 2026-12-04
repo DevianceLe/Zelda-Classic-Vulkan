@@ -607,20 +607,27 @@ static long zasm30_saved_portal_uid(long i) { return (i >= 0 && i < (long)zasm30
 static int zasm30_portal_count() { return zasm30_portals.Count(); }     // (Screen->NumPortals, Portals[]: q30_scripts_data.h)
 static long zasm30_portal_uid(int i) { return zasm30_portals.spr(i)->getUID(); }
 
-// upstream's loadportal: a portal standing on the saved one's screen, if Link is there
+// upstream's loadportal: a portal standing on the saved one's screen, if Link is there or in its
+// region. The saved screens are DMap-relative (the warp adds the offset), the position relative to
+// the source screen (05c4e1fed).
 static Z30Portal *z30_load_portal(const Z30SavedPortal &s)
 {
-    if(currdmap != s.srcdmap || s.srcscr != currscr || s.destdmap < 0 || s.destdmap >= MAXDMAPS)
+    if(currdmap != s.srcdmap || s.destdmap < 0 || s.destdmap >= MAXDMAPS)
+        return NULL;
+
+    const int srcscr = s.srcscr + DMaps[s.srcdmap].xoff;
+
+    if(q30_region_screen_index(srcscr) < 0)
         return NULL;
 
     Z30Portal *p = new Z30Portal();
     p->destdmap = s.destdmap;
-    p->destscr = s.destscr + DMaps[s.destdmap].xoff;
+    p->destscr = s.destscr;
     p->weffect = s.warpfx;
     p->wsfx = s.sfx;
     p->loadgfx(s.spr);
-    p->x = fix(s.x / 10000.0);
-    p->y = fix(s.y / 10000.0);
+    p->x = fix(s.x / 10000.0) + (srcscr % 16 - currscr % 16) * 256;
+    p->y = fix(s.y / 10000.0) + (srcscr / 16 - currscr / 16) * 176;
     p->saved_data = s.uid;
     return p;
 }
@@ -970,7 +977,7 @@ static bool z30_portal_reg(const long arg, long &ret, const long value, const bo
         case Z30R_PORTALOTILE: ret = (mirror ? z30_mirror_ifield(13) : p->o_tile) * 10000; break;
         case Z30R_PORTALSAVED: ret = mirror ? Z30_MIRROR_SAVED_UID : p->saved_data; break;
         case Z30R_PORTALSCREEN:
-            ret = (mirror ? z30_mirror_ifield(3) + ((unsigned)destdmap < (unsigned)MAXDMAPS ? DMaps[destdmap].xoff : 0) : p->destscr) * 10000;
+            ret = (mirror ? z30_mirror_ifield(3) : p->destscr) * 10000;     // (DMap-relative, 05c4e1fed)
             break;
         // (upstream gives these two back as "is it unset")
         case Z30R_PORTALWARPSFX: ret = (mirror ? z30_mirror_ifield(6) : p->wsfx) ? 0 : 10000; break;
@@ -1004,10 +1011,7 @@ static bool z30_portal_reg(const long arg, long &ret, const long value, const bo
         break;
     case Z30R_PORTALSCREEN:
         if(mirror)
-        {
-            const int dm = z30_mirror_ifield(0);
-            z30_mirror_iset(3, vbound(v, 0L, 255L) - ((unsigned)dm < (unsigned)MAXDMAPS ? DMaps[dm].xoff : 0));
-        }
+            z30_mirror_iset(3, vbound(v, 0L, 255L));
         else
             p->destscr = vbound((int)v, 0, 255);
         break;

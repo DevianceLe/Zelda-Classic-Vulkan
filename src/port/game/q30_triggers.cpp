@@ -11697,8 +11697,8 @@ int q30_item_usesound2(int item)
 }
 
 // ---- the Magic Mirror (upstream HeroClass::doMirror, mirrorBonk, the mirror portal) ----------
-// Upstream's warps take the screen with the DMap's x offset already added and add it again; the
-// mirror and its portal pass it that way, so a DMap with an x offset lands where upstream lands.
+// The warps take a DMap-relative screen and add the DMap's x offset themselves; the portal's
+// screens are DMap-relative, its position relative to its screen (upstream's 05c4e1fed).
 
 extern int skipcont;
 
@@ -11798,15 +11798,26 @@ static bool g_portal_live = false, g_portal_prox = false;
 static int g_portal_at_dmap = -1, g_portal_at_scr = -1;
 static int g_portal_tile = 0, g_portal_cs = 0, g_portal_aspd = 1, g_portal_frames = 1, g_portal_aclk = 0, g_portal_aframe = 0;
 
+// the screen the portal stands on (srcscr is DMap-relative)
+static int portal_screen()
+{
+    return g_portal.srcscr + DMaps[g_portal.srcdmap].xoff;
+}
+
+// on that screen, or on another screen of its scrolling region (upstream keeps it in region pixels)
 static bool portal_here()
 {
-    return g_portal.srcdmap >= 0 && currdmap == g_portal.srcdmap && currscr == g_portal.srcscr &&
+    return g_portal.srcdmap >= 0 && currdmap == g_portal.srcdmap && q30_region_screen_index(portal_screen()) >= 0 &&
            g_portal.destdmap >= 0 && g_portal.destdmap < MAXDMAPS;
 }
 
+// its position on the current screen
+static int portal_x() { return g_portal.x + (portal_screen() % 16 - currscr % 16) * 256; }
+static int portal_y() { return g_portal.y + (portal_screen() / 16 - currscr / 16) * 176; }
+
 static bool portal_touching()
 {
-    return abs(int(Link.getX()) - g_portal.x) < 12 && abs(int(Link.getY()) - g_portal.y) < 12;
+    return abs(int(Link.getX()) - portal_x()) < 12 && abs(int(Link.getY()) - portal_y()) < 12;
 }
 
 static void portal_load()
@@ -11819,7 +11830,7 @@ static void portal_load()
     g_portal_aclk = g_portal_aframe = 0;
     g_portal_live = true;
     g_portal_at_dmap = currdmap;
-    g_portal_at_scr = currscr;
+    g_portal_at_scr = q30_region_origin();  // (it stays while Link walks through the region)
 }
 
 // A warp the mirror or its portal made that lands somewhere Link can't stand goes back.
@@ -11844,7 +11855,7 @@ static void mirror_undo(const MirrorUndo &u, int effect, int sound)
     game->set_continue_dmap(u.cont_dmap);
     Link.setX(u.x);
     Link.setY(u.y);
-    mirror_warp(u.dmap, u.scr, effect, sound);
+    mirror_warp(u.dmap, u.scr - DMaps[u.dmap].xoff, effect, sound);
 }
 
 static bool q30_check_bunny(int itemid);
@@ -11922,7 +11933,7 @@ static void do_mirror(int id)
 
     const int destscr = DMaps[destdmap].xoff + offscr;
 
-    if((offscr % 16 != destscr % 16) || unsigned(destscr) >= 0x80)
+    if((offscr / 16 != destscr / 16) || unsigned(destscr) >= 0x80)
         return;
 
     paymagiccost(id);
@@ -11932,7 +11943,7 @@ static void do_mirror(int id)
     g_portal.srcdmap = -1;
     states_mark();
     Link.setAction(none);
-    mirror_warp(destdmap, destscr, mirror.misc1, mirror.usesound);
+    mirror_warp(destdmap, offscr, mirror.misc1, mirror.usesound);
 
     const bool bonk = mirror_bonk();
 
@@ -11973,7 +11984,7 @@ static void mirror_portal_frame()
         return;
     }
 
-    if(!g_portal_live || g_portal_at_dmap != currdmap || g_portal_at_scr != currscr)
+    if(!g_portal_live || g_portal_at_dmap != currdmap || g_portal_at_scr != q30_region_origin())
     {
         portal_load();
         g_portal_prox = !portal_touching();
@@ -12006,7 +12017,7 @@ static void mirror_portal_frame()
     const MirrorUndo undo = mirror_undo_point();
     Link.setX(p.x);
     Link.setY(p.y);
-    mirror_warp(p.destdmap, p.destscr + DMaps[p.destdmap].xoff, p.warpfx, p.sfx);
+    mirror_warp(p.destdmap, p.destscr, p.warpfx, p.sfx);
 
     if(mirror_bonk())
     {
@@ -12026,7 +12037,9 @@ void q30_draw_mirror_portal(BITMAP *dest)
     if(!q30_active() || !g_portal_live || !portal_here())
         return;
 
-    overtile16(dest, g_portal_tile + g_portal_aframe, g_portal.x, g_portal.y + playing_field_offset, g_portal_cs, 0);
+    // (where the sprites are: the region's camera)
+    overtile16(dest, g_portal_tile + g_portal_aframe, portal_x() - q30_draw_cam_x, portal_y() + playing_field_offset - q30_draw_cam_y,
+               g_portal_cs, 0);
 }
 
 // Test runs (ZC_LIGHTSCAN): screens with liftable combos, torches and switch-hook targets, as
