@@ -14356,6 +14356,10 @@ int *q30_mirror_portal_field(int field)
 
 bool q30_mirror_portal_live() { return g_portal_live && portal_here(); }
 bool *q30_mirror_portal_prox() { return &g_portal_prox; }
+// the standing portal's screen's top-left in its scrolling region's pixels (0 outside one): its
+// X and Y for scripts are region-wide, as upstream's mirror_portal sprite
+int q30_mirror_portal_region_dx() { return portal_x() - g_portal.x + q30_region_origin_x(); }
+int q30_mirror_portal_region_dy() { return portal_y() - g_portal.y + q30_region_origin_y(); }
 
 // The state array again now (kind 9, a script changed the saved portals)
 void q30_states_changed()

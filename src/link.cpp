@@ -22930,6 +22930,7 @@ LinkClass::WalkflagInfo LinkClass::WalkflagInfo::operator !()
 // Enemies, items and enemy weapons of the screen he left go, as they would on a scroll; his
 // own weapons and the effects come along.
 extern sprite_list particles;
+void q30_portals_shift(int dx, int dy);     // q30_scripts_sys.h: scripts' portals
 
 void LinkClass::q30_region_handoff(int ndx, int ndy)
 {
@@ -22952,6 +22953,8 @@ void LinkClass::q30_region_handoff(int ndx, int ndy)
             moved[k]->spr(i)->x -= shx;
             moved[k]->spr(i)->y -= shy;
         }
+
+    q30_portals_shift(-shx, -shy);
 
     // and the other places they keep (a trap's home, a jumping enemy's floor, a Lanmola's trail),
     // where the hookshot was fired from and a ladder Link has out

@@ -23,6 +23,8 @@ void q30_mirror_portal_remove(bool saved);
 int *q30_mirror_portal_field(int field);    // q30_triggers.cpp: the Magic Mirror's portals' fields
 bool q30_mirror_portal_live();
 bool *q30_mirror_portal_prox();
+int q30_mirror_portal_region_dx();
+int q30_mirror_portal_region_dy();
 void q30_states_changed();                  // q30_triggers.cpp: the state array written again
 extern short ffposx[], ffposy[];            // maps.cpp: each FFC's last changer (upstream's changer_x/y)
 bool isblanktile(tiledata *buf, int i);     // tiles.cpp
@@ -645,6 +647,18 @@ void q30_portals_reset()        // a new game (the saved portals come with its s
     q30_script_audio_restore();     // (and the player's own volumes come back, as upstream's)
 }
 
+// Link's hand-off to the next screen of a scrolling region: the portals stay where they are in
+// the region (upstream keeps them in region pixels), so they move into that screen's coordinates
+// as the other sprites do (q30_region_handoff).
+void q30_portals_shift(int dx, int dy)
+{
+    for(int i = 0; i < zasm30_portals.Count(); ++i)
+    {
+        zasm30_portals.spr(i)->x += dx;
+        zasm30_portals.spr(i)->y += dy;
+    }
+}
+
 // Saved portals go with the game, as upstream saves game->user_portals in the save file: in the
 // state array at the end of globalRAM (q30_triggers.cpp), kind 9, key index << 4 | field. Only
 // 2.55/3.0 scripts make saved portals, so 2.53 games never carry any.
@@ -741,7 +755,8 @@ void q30_portals_frame()
             continue;
 
         const long saved = p->saved_data;
-        const int x = int(p->x) % 256, y = int(p->y) % 176;
+        // (its place on its own screen, from its region-wide position as upstream's p->x % 256)
+        const int x = (int(p->x) + q30_region_origin_x()) % 256, y = (int(p->y) + q30_region_origin_y()) % 176;
 
         if(q30_portal_warp(x, y, p->destdmap, p->destscr, p->weffect, p->wsfx))
             z30_portals_prox();
@@ -982,8 +997,15 @@ static bool z30_portal_reg(const long arg, long &ret, const long value, const bo
         // (upstream gives these two back as "is it unset")
         case Z30R_PORTALWARPSFX: ret = (mirror ? z30_mirror_ifield(6) : p->wsfx) ? 0 : 10000; break;
         case Z30R_PORTALWARPVFX: ret = (mirror ? z30_mirror_ifield(7) : p->weffect) ? 0 : 10000; break;
-        case Z30R_PORTALX: ret = mirror ? z30_mirror_ifield(4) * 10000L : long(p->x * 10000); break;
-        case Z30R_PORTALY: ret = mirror ? z30_mirror_ifield(5) * 10000L : long(p->y * 10000); break;
+        // (region-wide, as other sprites' positions)
+        case Z30R_PORTALX:
+            ret = mirror ? (z30_mirror_ifield(4) + q30_mirror_portal_region_dx()) * 10000L
+                         : (long)floor((double(p->x) + (ref == -1 ? 0 : q30_region_origin_x())) * 10000.0 + 0.5);
+            break;
+        case Z30R_PORTALY:
+            ret = mirror ? (z30_mirror_ifield(5) + q30_mirror_portal_region_dy()) * 10000L
+                         : (long)floor((double(p->y) + (ref == -1 ? 0 : q30_region_origin_y())) * 10000.0 + 0.5);
+            break;
         }
 
         return true;
@@ -1017,8 +1039,14 @@ static bool z30_portal_reg(const long arg, long &ret, const long value, const bo
         break;
     case Z30R_PORTALWARPSFX: if(mirror) z30_mirror_iset(6, vbound(v, 0L, 255L)); else p->wsfx = vbound((int)v, 0, 255); break;
     case Z30R_PORTALWARPVFX: if(mirror) z30_mirror_iset(7, vbound(v, 0L, 255L)); else p->weffect = vbound((int)v, 0, 255); break;
-    case Z30R_PORTALX: if(mirror) z30_mirror_iset(4, v); else p->x = fix(value / 10000.0); break;
-    case Z30R_PORTALY: if(mirror) z30_mirror_iset(5, v); else p->y = fix(value / 10000.0); break;
+    case Z30R_PORTALX:
+        if(mirror) z30_mirror_iset(4, v - q30_mirror_portal_region_dx());
+        else p->x = fix(value / 10000.0 - (ref == -1 ? 0 : q30_region_origin_x()));
+        break;
+    case Z30R_PORTALY:
+        if(mirror) z30_mirror_iset(5, v - q30_mirror_portal_region_dy());
+        else p->y = fix(value / 10000.0 - (ref == -1 ? 0 : q30_region_origin_y()));
+        break;
     }
 
     return true;
