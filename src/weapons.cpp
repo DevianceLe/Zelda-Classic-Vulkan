@@ -4286,7 +4286,9 @@ void weapon::draw(BITMAP *dest)
     case wBrang:
         cs = o_cset&15;
         
-        if(parentitem<0 || !(itemsbuf[parentitem].flags & ITEM_FLAG1))
+        // (2.55/3.0, qr_CORRECTED_EW_BRANG_ANIM (227): an enemy's boomerang keeps its sprite's own
+        // animation, as upstream draws it, instead of the old spin)
+        if(!(id == ewBrang && q30_active() && q30_quest_rule(227)) && (parentitem<0 || !(itemsbuf[parentitem].flags & ITEM_FLAG1)))
         {
             tile = o_tile;
             
