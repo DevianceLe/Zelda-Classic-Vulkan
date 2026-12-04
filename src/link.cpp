@@ -20098,6 +20098,7 @@ void dospecialmoney(int index)
         }
         rectfill(msgdisplaybuf, 0, 0, msgdisplaybuf->w, 80, 0);
         donewmsg(q30_room_info(tmpscr[tmp].catchall).str[priceindex]);
+        q30_msg_from_return_screen();
         clear_bitmap(pricesdisplaybuf);
         set_clip_state(pricesdisplaybuf, 1);
         items.del(0);

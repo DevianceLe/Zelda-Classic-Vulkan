@@ -153,6 +153,7 @@ void q30_msg_set_text(int str, const std::string &text, bool ascii);    // a scr
 // The game's side (zelda.cpp): true for newer quests, whose strings run here.
 bool q30_msg_engine();
 void q30_msg_do_new(int str);           // donewmsg
+void q30_msg_from_return_screen();      // after donewmsg: the string is the screen's Link came from (in a cave)
 void q30_msg_dismiss();                 // dismissmsg
 void q30_msg_run();                     // putmsg, then the string onto msgdisplaybuf
 void q30_msg_draw_icons();              // the "more" and scroll icons

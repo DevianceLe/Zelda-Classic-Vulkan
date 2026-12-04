@@ -55,6 +55,10 @@ void q30_trig_copycat(byte copyid);         // q30_triggers.cpp
 bool q30_msg_script_warp(int dmap, int scr, int x, int y, int effect, int sound);   // q30_scripts_cmds.h
 bool q30_msg_run_generic_frozen(int script, const long *initd, int count);          // q30_scripts_cmds.h
 
+// The string belongs to the screen Link came from, not to the cave or item cellar he is in
+// (upstream's special_warp_return_scr): a guy's, info or item string started there.
+static bool q30_msg_return_scr = false;
+
 namespace
 {
 
@@ -2166,7 +2170,10 @@ bool parsemsgcode(const Command &command_in)
     }
 
     case QMSGC_TRIGSECRETS:
-        hidden_entrance(0, true, false, -1);
+        // upstream triggers the screen the string belongs to: for a cave guy's string the one
+        // outside, which isn't shown, so the cave's secrets stay (36ac4d7a5)
+        if(!q30_msg_return_scr)
+            hidden_entrance(0, true, false, -1);
         if(command.args[0] != 0)
             setmapflag(mSECRET);
         return true;
@@ -2981,7 +2988,13 @@ void q30_msg_do_new(int str)
     if(!allocate_bmps())
         return;
 
+    q30_msg_return_scr = false;
     do_new(str);
+}
+
+void q30_msg_from_return_screen()
+{
+    q30_msg_return_scr = currscr >= 128;
 }
 
 void q30_msg_dismiss()

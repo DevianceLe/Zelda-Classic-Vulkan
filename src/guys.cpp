@@ -14711,6 +14711,8 @@ static void q30_setup_bottle_shop(int shop)
     }
 }
 
+void q30_msg_from_return_screen();     // q30_msg.cpp
+
 // Setting up special rooms
 // Also called when the Letter is used successfully.
 void setupscreen()
@@ -14944,6 +14946,7 @@ void setupscreen()
     if(str)
     {
         donewmsg(str);
+        q30_msg_from_return_screen();   // (2.55/3.0: the guy's string is the screen's outside, in a cave)
     }
     else
     {

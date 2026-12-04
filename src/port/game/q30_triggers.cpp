@@ -12566,6 +12566,7 @@ bool q30_item_pickup_string(int sprite_item, int item, bool held, int shop_pstr)
     if(shop_ok)
     {
         donewmsg(shop_pstr);
+        q30_msg_from_return_screen();   // (upstream's item_scr: in a cave, the screen outside)
         q30_enqueued_str = pstr;    // the item's own after the shop's
         return true;
     }
@@ -12573,6 +12574,7 @@ bool q30_item_pickup_string(int sprite_item, int item, bool held, int shop_pstr)
     if(pstr)
     {
         donewmsg(pstr);
+        q30_msg_from_return_screen();
         return true;
     }
 
