@@ -4984,6 +4984,14 @@ void LinkClass::addsparkle(int wpn)
                 direction=(q30_active() && (direction < 0 || direction > 7)) ? -1 : oppositeDir[direction];    // (2.55/3.0: as upstream 2.55.18)
         }
         
+        if(q30_active())    // 2.55/3.0 (upstream's addsparkle): the x offset is drawn before the y one
+        {
+            const int sx = itemtype==itype_cbyrna ? 2 : zc_game_rand()%4;
+            const int sy = itemtype==itype_cbyrna ? 2 : zc_game_rand()%4;
+            Lwpns.add(new weapon((fix)(w->x+sx+(h*4)), (fix)(w->y+sy+(v*4)),
+                                 w->z,sparkle_type==wpn3 ? wFSparkle : wSSparkle,sparkle_type,0,direction,itemid,getUID()));
+        }
+        else
         Lwpns.add(new weapon((fix)(w->x+(itemtype==itype_cbyrna ? 2 : zc_game_rand()%4)+(h*4)),
                              (fix)(w->y+(itemtype==itype_cbyrna ? 2 : zc_game_rand()%4)+(v*4)),
                              w->z,sparkle_type==wpn3 ? wFSparkle : wSSparkle,sparkle_type,0,direction,itemid,getUID()));
@@ -5013,6 +5021,14 @@ void LinkClass::addsparkle2(int type1, int type2)
         return;
     }
     
+    if(q30_active())    // 2.55/3.0 (upstream's addsparkle2): the x offset is drawn before the y one
+    {
+        const int sx = zc_game_rand()%7;
+        const int sy = zc_game_rand()%7;
+        Lwpns.add(new weapon((fix)((Lwpns.spr(arrow)->x-3)+sx), (fix)((Lwpns.spr(arrow)->y-3)+sy),
+                             Lwpns.spr(arrow)->z, wPhantom, type2,0,0,((weapon*)Lwpns.spr(arrow))->parentitem,-1));
+    }
+    else
     Lwpns.add(new weapon((fix)((Lwpns.spr(arrow)->x-3)+(zc_game_rand()%7)),
                          (fix)((Lwpns.spr(arrow)->y-3)+(zc_game_rand()%7)),
                          Lwpns.spr(arrow)->z, wPhantom, type2,0,0,((weapon*)Lwpns.spr(arrow))->parentitem,-1));
