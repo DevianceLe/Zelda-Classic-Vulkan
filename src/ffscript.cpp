@@ -3730,6 +3730,36 @@ static long q30_link_zlong(fix f)
     return (long)floor(double(f) * 10000.0 + 0.5);
 }
 
+// A sprite's X, Y or Z as a 2.55/3.0 script reads it (upstream's npc, weapon and item registers): with
+// its fraction under qr_SPRITEXY_IS_FLOAT, else upstream's int32_t(zfix), the nearest pixel with halves
+// away from 0. 2.53 quests: the whole pixel below, as always.
+static long q30_sprite_get(fix f, int origin)
+{
+    if(!q30_active())
+        return ((int)f + origin) * 10000;
+
+    if(q30_link_xy_float())
+        return q30_link_zlong(f) + origin * 10000L;
+
+    int r = f.v / 65536, rem = f.v % 65536;
+
+    if(rem >= 32768)
+        ++r;
+    else if(rem <= -32768)
+        --r;
+
+    return (long)(r + origin) * 10000;
+}
+
+// ... and as a script sets it: the fraction kept under qr_SPRITEXY_IS_FLOAT (2.55/3.0)
+static fix q30_sprite_set(long value, int origin)
+{
+    if(q30_active() && q30_link_xy_float())
+        return fix(value / 10000.0 - origin);
+
+    return (fix)(value / 10000 - origin);
+}
+
 // What an invalid FFC's registers read: 0 in 2.55/3.0 quests (upstream 3.0's ffc_get_register),
 // -1 in 2.53 quests
 #define Z30_BAD_FFC_VALUE (zasm30_ffscript_version ? 0 : -10000)
@@ -4243,7 +4273,7 @@ long get_register(const long arg)
     case ITEMX:
         if(0!=(s=checkItem(ri->itemref)))
         {
-            ret=((int)((item*)(s))->x + q30_region_origin_x())*10000;
+            ret=q30_sprite_get(((item*)(s))->x, q30_region_origin_x());
         }
         
         break;
@@ -4251,7 +4281,7 @@ long get_register(const long arg)
     case ITEMY:
         if(0!=(s=checkItem(ri->itemref)))
         {
-            ret=((int)((item*)(s))->y + q30_region_origin_y())*10000;
+            ret=q30_sprite_get(((item*)(s))->y, q30_region_origin_y());
         }
         
         break;
@@ -4259,7 +4289,7 @@ long get_register(const long arg)
     case ITEMZ:
         if(0!=(s=checkItem(ri->itemref)))
         {
-            ret=((int)((item*)(s))->z)*10000;
+            ret=q30_sprite_get(((item*)(s))->z, 0);
         }
         
         break;
@@ -4644,18 +4674,22 @@ long get_register(const long arg)
         if(GuyH::loadNPC(ri->guyref, "npc->X") != SH::_NoError)
             ret = -10000;
         else
-            ret = (long(GuyH::getNPC()->x) + q30_region_origin_x()) * 10000;
+            ret = q30_sprite_get(GuyH::getNPC()->x, q30_region_origin_x());
         break;
         
     case NPCY:
         if(GuyH::loadNPC(ri->guyref, "npc->Y") != SH::_NoError)
             ret = -10000;
         else
-            ret = (long(GuyH::getNPC()->y) + q30_region_origin_y()) * 10000;
+            ret = q30_sprite_get(GuyH::getNPC()->y, q30_region_origin_y());
         break;
         
     case NPCZ:
-        GET_NPC_VAR_FIX(z, "npc->Z") break;
+        if(GuyH::loadNPC(ri->guyref, "npc->Z") != SH::_NoError)
+            ret = -10000;
+        else
+            ret = q30_sprite_get(GuyH::getNPC()->z, 0);
+        break;
         
     case NPCXOFS:
         GET_NPC_VAR_FIX(xofs, "npc->DrawXOffset") break;
@@ -4744,19 +4778,19 @@ long get_register(const long arg)
 //LWeapon Variables
     case LWPNX:
         if(0!=(s=checkLWpn(ri->lwpn,"X")))
-            ret=((int)((weapon*)(s))->x + q30_region_origin_x())*10000;
+            ret=q30_sprite_get(((weapon*)(s))->x, q30_region_origin_x());
             
         break;
         
     case LWPNY:
         if(0!=(s=checkLWpn(ri->lwpn,"Y")))
-            ret=((int)((weapon*)(s))->y + q30_region_origin_y())*10000;
+            ret=q30_sprite_get(((weapon*)(s))->y, q30_region_origin_y());
             
         break;
         
     case LWPNZ:
         if(0!=(s=checkLWpn(ri->lwpn,"Z")))
-            ret=((int)((weapon*)(s))->z)*10000;
+            ret=q30_sprite_get(((weapon*)(s))->z, 0);
             
         break;
         
@@ -4970,19 +5004,19 @@ long get_register(const long arg)
 //EWeapon Variables
     case EWPNX:
         if(0!=(s=checkEWpn(ri->ewpn, "X")))
-            ret=((int)((weapon*)(s))->x + q30_region_origin_x())*10000;
+            ret=q30_sprite_get(((weapon*)(s))->x, q30_region_origin_x());
             
         break;
         
     case EWPNY:
         if(0!=(s=checkEWpn(ri->ewpn, "Y")))
-            ret=((int)((weapon*)(s))->y + q30_region_origin_y())*10000;
+            ret=q30_sprite_get(((weapon*)(s))->y, q30_region_origin_y());
             
         break;
         
     case EWPNZ:
         if(0!=(s=checkEWpn(ri->ewpn, "Z")))
-            ret=((int)((weapon*)(s))->z)*10000;
+            ret=q30_sprite_get(((weapon*)(s))->z, 0);
             
         break;
         
@@ -6324,7 +6358,7 @@ void set_register(const long arg, const long value)
     case ITEMX:
         if(0!=(s=checkItem(ri->itemref)))
         {
-            (s->x)=(fix)(value/10000 - q30_region_origin_x());
+            (s->x)=q30_sprite_set(value, q30_region_origin_x());
             
             // Move the Fairy enemy as well.
             if(itemsbuf[((item*)(s))->id].family==itype_fairy && itemsbuf[((item*)(s))->id].misc3)
@@ -6336,7 +6370,7 @@ void set_register(const long arg, const long value)
     case ITEMY:
         if(0!=(s=checkItem(ri->itemref)))
         {
-            (s->y)=(fix)(value/10000 - q30_region_origin_y());
+            (s->y)=q30_sprite_set(value, q30_region_origin_y());
             
             // Move the Fairy enemy as well.
             if(itemsbuf[((item*)(s))->id].family==itype_fairy && itemsbuf[((item*)(s))->id].misc3)
@@ -6683,19 +6717,19 @@ void set_register(const long arg, const long value)
 //LWeapon Variables
     case LWPNX:
         if(0!=(s=checkLWpn(ri->lwpn,"X")))
-            ((weapon*)s)->x=(fix)(value/10000 - q30_region_origin_x());
+            ((weapon*)s)->x=q30_sprite_set(value, q30_region_origin_x());
             
         break;
         
     case LWPNY:
         if(0!=(s=checkLWpn(ri->lwpn,"Y")))
-            ((weapon*)s)->y=(fix)(value/10000 - q30_region_origin_y());
+            ((weapon*)s)->y=q30_sprite_set(value, q30_region_origin_y());
             
         break;
         
     case LWPNZ:
         if(0!=(s=checkLWpn(ri->lwpn,"Z")))
-            ((weapon*)s)->z=zc_max((fix)(value/10000),(fix)0);
+            ((weapon*)s)->z=zc_max(q30_sprite_set(value, 0),(fix)0);
             
         break;
         
@@ -6904,19 +6938,19 @@ void set_register(const long arg, const long value)
 //EWeapon Variables
     case EWPNX:
         if(0!=(s=checkEWpn(ri->ewpn,"X")))
-            ((weapon*)s)->x=(fix)(value/10000 - q30_region_origin_x());
+            ((weapon*)s)->x=q30_sprite_set(value, q30_region_origin_x());
             
         break;
         
     case EWPNY:
         if(0!=(s=checkEWpn(ri->ewpn,"Y")))
-            ((weapon*)s)->y=(fix)(value/10000 - q30_region_origin_y());
+            ((weapon*)s)->y=q30_sprite_set(value, q30_region_origin_y());
             
         break;
         
     case EWPNZ:
         if(0!=(s=checkEWpn(ri->ewpn,"Z")))
-            ((weapon*)s)->z=zc_max((fix)(value/10000),(fix)0);
+            ((weapon*)s)->z=zc_max(q30_sprite_set(value, 0),(fix)0);
             
         break;
         
@@ -7131,10 +7165,15 @@ void set_register(const long arg, const long value)
         {
             // (region pixels in a 3.0 scrolling region: the current screen's offset comes off)
             const long nx = value / 10000 - q30_region_origin_x();
-            GuyH::getNPC()->x = fix(nx);
+            GuyH::getNPC()->x = q30_sprite_set(value, q30_region_origin_x());   // (2.55/3.0: its fraction, see above)
             
             if(GuyH::hasLink())
-                Link.setX(fix(nx));
+            {
+                if(q30_active() && q30_link_xy_float())
+                    Link.setXfix(GuyH::getNPC()->x);
+                else
+                    Link.setX(fix(nx));
+            }
         }
     }
     break;
@@ -7148,11 +7187,16 @@ void set_register(const long arg, const long value)
 
             if(FILE *tf = q31_enemy_trace_file())   // diagnostics (ZC_ENEMY_TRACE): who moves an enemy
                 fprintf(tf, "%d npc->Y %ld by type %d script %d\n", frame, ny, int(curScriptType), int(curScriptNum));
-            GuyH::getNPC()->y = fix(ny);
-            GuyH::getNPC()->floor_y += (ny - oldy);
+            GuyH::getNPC()->y = q30_sprite_set(value, q30_region_origin_y());   // (2.55/3.0: its fraction, see above)
+            GuyH::getNPC()->floor_y += (GuyH::getNPC()->y - oldy);
             
             if(GuyH::hasLink())
-                Link.setY(fix(ny));
+            {
+                if(q30_active() && q30_link_xy_float())
+                    Link.setYfix(GuyH::getNPC()->y);
+                else
+                    Link.setY(fix(ny));
+            }
         }
     }
     break;
@@ -7166,10 +7210,15 @@ void set_register(const long arg, const long value)
                 if(value < 0)
                     GuyH::getNPC()->z = fix(0);
                 else
-                    GuyH::getNPC()->z = fix(value / 10000);
+                    GuyH::getNPC()->z = q30_sprite_set(value, 0);
                     
                 if(GuyH::hasLink())
-                    Link.setZ(fix(value / 10000));
+                {
+                    if(q30_active() && q30_link_xy_float())
+                        Link.setZfix(q30_sprite_set(value, 0));
+                    else
+                        Link.setZ(fix(value / 10000));
+                }
             }
         }
     }
