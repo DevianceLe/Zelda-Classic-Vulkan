@@ -127,6 +127,9 @@ FONT *q30_font_newer(int id)
 
     case 75:
         return fontsdata ? (FONT *)fontsdata[FONT_GUI_MONO].dat : NULL;     // "NFont2"
+
+    case 30:
+        return deffont;             // "Allegro", FONT_ALLEGRO: the built-in 8x8 font, which deffont already is
     }
 
     return q30_upstream_font(id);
