@@ -3697,7 +3697,127 @@ void enemy::variable_walk_8(int newrate,int newhoming, int newclk,int special,in
 void enemy::floater_walk(int newrate,int newclk,fix ms,fix ss,int s,int p, int g)
 {
     ++clk2;
-    
+
+    if(q30_active())
+    {
+        // 2.55/3.0 (upstream's floater_walk): the stop roll from attributes 14 and 15, a speed-up
+        // with no step count (s < 0: a keese's attribute 18), and no landing over a pitfall (one
+        // diagonal of the hit box, as upstream's enemy::overpit)
+        bool over_pit = false;
+
+        for(int q = 0; q < hysz && !over_pit; ++q)
+            over_pit = q30_pitfall_at(int(x)+q+hxofs, int(y)+q+hyofs);
+
+        if(dmisc1 && over_pit)
+            p = 0;
+
+        switch(movestatus)
+        {
+        case 0:
+            if(clk2>=p)
+            {
+                movestatus=1;
+                clk2=0;
+            }
+
+            break;
+
+        case 1:
+            if(s >= 0)
+            {
+                if(clk2<g*s)
+                {
+                    if(!((clk2-1)%g))
+                        step+=ss;
+                }
+                else
+                {
+                    movestatus=2;
+                    clk2=0;
+                }
+            }
+            else if(step < ms)
+            {
+                if(g <= 0 || !((clk2-1)%g))     // (upstream divides by 0 there)
+                {
+                    step+=ss;
+
+                    if(step >= ms)
+                        step = ms;
+                }
+            }
+            else
+            {
+                step = ms;
+                movestatus=2;
+                clk2=0;
+            }
+
+            break;
+
+        case 2:
+            step=ms;
+
+            if(clk2>(dmisc15>0?dmisc15:48) && !(zc_game_rand()%(dmisc14>0?dmisc14:768)))
+            {
+                step = (s >= 0) ? ss*s : ms;
+                movestatus=3;
+                clk2=0;
+            }
+
+            break;
+
+        case 3:
+            if(s >= 0)
+            {
+                if(clk2<=g*s)
+                {
+                    if(over_pit)
+                    {
+                        if(dmisc1)
+                            step=ms;
+                    }
+                    else if(!(clk2%g) && !dmisc1)
+                        step-=ss;
+                }
+                else if(over_pit && !dmisc1)
+                    --clk2;
+                else
+                {
+                    movestatus=0;
+
+                    if(dmisc1 && !over_pit)
+                        step=0;
+
+                    clk2=0;
+                }
+            }
+            else if(step > 0)
+            {
+                if(over_pit)
+                {
+                    if(dmisc1)
+                        step=ms;
+                }
+                else if(g <= 0 || !(clk2%g))
+                    step-=ss;
+            }
+            else if(over_pit)
+                step+=ss;
+            else
+            {
+                movestatus=0;
+                step=0;
+                clk2=0;
+            }
+
+            break;
+        }
+
+        variable_walk_8(movestatus==2?newrate:0,homing,newclk,spw_floater);
+        return;
+    }
+
     switch(movestatus)
     {
     case 0:                                                 // paused
@@ -5570,7 +5690,7 @@ bool eGhini::animate(int index)
             if(clk4>160)
                 misc=2;
                 
-            floater_walk((misc==1)?0:rate,hrate,dstep/100.0,dstep/1000.0,10,120,10);
+            floater_walk((misc==1)?0:rate,hrate,dstep/100.0,dstep/1000.0,10,q30_active()?int(q30_dmisc[0]):120,q30_active()?int(q30_dmisc[1]):10);  // (2.55/3.0: attributes 16, 17)
             removearmos(x,y);
         }
         else if(clk4>=60)
@@ -5888,7 +6008,7 @@ void eItemFairy::draw(BITMAP *dest)
 ePeahat::ePeahat(fix X,fix Y,int Id,int Clk) : enemy(X,Y,Id,Clk)
 {
     //floater_walk(int rate,int newclk,fix ms,fix ss,int s,int p, int g)
-    floater_walk(misc?rate:0,      hrate, dstep/100.0,dstep/1000.0, 10,  80, 16);
+    floater_walk(misc?rate:0,      hrate, dstep/100.0,dstep/1000.0, 10,  q30_active()?int(q30_dmisc[0]):80, q30_active()?int(q30_dmisc[1]):16);  // (2.55/3.0: attributes 16, 17)
     dir=8;
     movestatus=1;
     clk=0;
@@ -5915,7 +6035,7 @@ bool ePeahat::animate(int index)
         misc=1;
     
     if(!watch)
-        floater_walk(misc?rate:0,      hrate, dstep/100.0,dstep/1000.0, 10,  80, 16);
+        floater_walk(misc?rate:0,      hrate, dstep/100.0,dstep/1000.0, 10,  q30_active()?int(q30_dmisc[0]):80, q30_active()?int(q30_dmisc[1]):16);  // (2.55/3.0: attributes 16, 17)
     
     if(get_bit(quest_rules,qr_ENEMIESZAXIS) && !(q30_sideview_gravity(tmpscr)))
     {
@@ -8508,7 +8628,16 @@ bool eKeese::animate(int index)
         removearmos(x,y);
     }
     
-    if(dmisc1)
+    if(q30_active())    // 2.55/3.0 (upstream): attribute 1 is 1 for a bat; the pause, speed-up rate and step from attributes 16-18
+    {
+        if(dmisc1 == 1)
+            floater_walk(rate,hrate,dstep/100,(fix)0,10,q30_dmisc[0],q30_dmisc[1]);
+        else if(q30_dmisc[2])
+            floater_walk(rate,hrate,dstep/100,fix(q30_dmisc[2]/100.0),-1,q30_dmisc[0],q30_dmisc[1]);
+        else
+            floater_walk(rate,hrate,dstep/100,dstep/1000,10,q30_dmisc[0],q30_dmisc[1]);
+    }
+    else if(dmisc1)
     {
         floater_walk(rate,hrate,dstep/100,(fix)0,10,0,0);
     }

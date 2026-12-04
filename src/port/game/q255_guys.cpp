@@ -710,6 +710,27 @@ static void read_guy(Q255Section &s, guydata &g)
     x.attributes[12] = g.misc13; x.attributes[13] = g.misc14; x.attributes[14] = g.misc15;
 #ifdef ZC_PLAYER_BUILD
     guy_data_fixes(v, g, x);
+
+    // upstream's readguys: the rest rates (attributes 16 and 17) of keese (not bats), peahats and
+    // ghinis saved before the section's compat version 4
+    if(s.cversion < 4)
+    {
+        if(g.family == eeKEESE && !g.misc1)
+        {
+            x.attributes[15] = 120;
+            x.attributes[16] = 16;
+        }
+        else if(g.family == eePEAHAT)
+        {
+            x.attributes[15] = 80;
+            x.attributes[16] = 16;
+        }
+        else if(g.family == eeGHINI)
+        {
+            x.attributes[15] = 120;
+            x.attributes[16] = 10;
+        }
+    }
 #endif
 
     // Older quests relied on the hardcoded hit sound (WAV_EHIT).
