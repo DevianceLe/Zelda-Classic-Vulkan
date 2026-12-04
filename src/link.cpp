@@ -5938,16 +5938,18 @@ bool LinkClass::animate(int)
             hopdir = -1;
         }
 
-        if(q30_active() && action == swimming)  // (the liquid he swims in may hurt him, upstream's animate)
+        // fall through
+        
+    default:
+        // (2.55/3.0: the liquid he swims in may hurt him, also while attacking in a sideview swim:
+        // upstream's animate, swimming and sideswimattacking)
+        if(q30_active() && (action == swimming || (action == attacking && q30_is_side_swim())))
         {
             auto px_int = [](double v) { return (int)(v < 0 ? ceil(v - 0.5) : floor(v + 0.5)); };
             const int wx = px_int(double(x)) + 7, wy = px_int(double(y)) + 12;
             q30_water_passive_damage(q30_ss_water(wx, wy), wx, wy, 3);
         }
 
-        // fall through
-        
-    default:
         movelink();                                           // call the main movement routine
     }
 
