@@ -17005,12 +17005,61 @@ bool LinkClass::nextcombo_solid(int d2)
     return false;
 }
 
+// 2.55/3.0 quests (upstream's check_prescroll, 7f5820d59 and e778e4e4b): past the edge of the
+// screen (or of its scrolling region) over water he would drown in or a pit he would fall into,
+// Link drowns or falls at the edge instead of scrolling; he stays put at the edge. Quests before
+// the fix keep the scroll (qr_BROKEN_SCROLL_INSTEAD_OF_DROWN_FALL: 3.0 quests before compat rule
+// 81, 2.55 quests before 2.55.10, as upstream's readrules).
+bool LinkClass::q30_check_prescroll()
+{
+    if(!q30_active() || action == inwind || toogam)
+        return true;
+
+    extern dword q255_compat_rule_version;
+    const int *v = q255_header_version;
+    const bool before_255_10 = v[0] < 2 || (v[0] == 2 && (v[1] < 55 || (v[1] == 55 && v[2] < 10)));
+
+    if(q30_quest_rule(452) || (v[0] >= 3 ? q255_compat_rule_version < 81 : before_255_10))
+        return true;
+
+    int l, t, r, b;
+    q30_region_bounds(&l, &t, &r, &b);
+
+    if(x <= fix(r - 16) && x >= fix(l) && y <= fix(b - 16) && y >= fix(t))
+        return true;
+
+    const fix tx = x, ty = y, tz = z;
+
+    if(x < fix(l)) x = fix(l);
+    else if(x > fix(r - 16)) x = fix(r - 16);
+
+    if(y < fix(t)) y = fix(t);
+    else if(y > fix(b - 16)) y = fix(b - 16);
+
+    // (the gate Link's drowning has: water can't drown him without these)
+    const bool can_drown = get_bit(quest_rules, qr_DROWN) || q30_can_side_swim();
+
+    if((can_drown && q30_drown_water(true)) || drownclk)
+        return false;
+
+    if(q30_pit_slide() || q30_pit_falling())
+        return false;
+
+    x = tx;
+    y = ty;
+    z = tz;
+    return true;
+}
+
 void LinkClass::checkscroll()
 {
     //DO NOT scroll if Link is vibrating due to Farore's Wind effect -DD
     if(action == casting)
         return;
         
+    if(!q30_check_prescroll())  // (2.55/3.0: he drowns or falls at the edge instead)
+        return;
+
     // 3.0 scrolling region: once Link's centre is past a border inside it, he goes on to that
     // screen with no scroll at the start of the next frame (animate; q30_regions.h); its other
     // borders scroll as usual
