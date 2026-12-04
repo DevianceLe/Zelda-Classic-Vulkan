@@ -179,6 +179,11 @@ struct subscreen_object
 // types in frames/speed/delay, the text colour in frame, the shadow colour in d6's high half and
 // the background colour in d5's (d5's low byte stays the infinite character).
 #define SSO_COUNTER_FULLCOLORS 0x4
+// A 2.55/3.0 button counter (upstream's SW_BtnCounter, player only): a counter object with this
+// bit in d6 shows the counter the item on button d7 (A, B, X, Y) spends for its cost d8 (0 or 1;
+// SSO_COUNTER_BTN_KEEP: "no collapse", a second cost doesn't take the place of a missing first).
+#define SSO_COUNTER_BTN        0x8
+#define SSO_COUNTER_BTN_KEEP   0x10
 
 struct subscreen_group
 {

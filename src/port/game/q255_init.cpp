@@ -2171,14 +2171,37 @@ static bool read_widget(Q255Section &s, byte ty, subscreen_object &t, std::strin
             ty_color(Q30SubTy::C_TXT2, c2[0]);
             ty_color(Q30SubTy::C_SHD2, c2[1]);
             ty_color(Q30SubTy::C_BG2, c2[2]);
+
+            // Player only: upstream's SW_BtnCounter, drawn as a counter object with SSO_COUNTER_BTN
+            // (subscr.h): the button in d7, the cost in d8, its "full" colours as a counter's
+            t.type = ssoCOUNTER;
+            put_sub_colors(t, c);
+            t.d4 = g_sub_ty.mindig;
+            t.d5 = g_sub_ty.infchar;
+            t.d6 = f1 | SSO_COUNTER_BTN | (f2 ? SSO_COUNTER_BTN_KEEP : 0);
+            t.d7 = g_sub_ty.btn;
+            t.d8 = g_sub_ty.costind;
+            t.d9 = -1;
+
+            subscreen_object f;
+            memset(&f, 0, sizeof(f));
+            put_sub_colors(f, c2);
+            t.frames = f.colortype1;
+            t.speed = f.colortype2;
+            t.delay = f.colortype3;
+            t.frame = (word)f.color1;
+            t.d6 |= SSO_COUNTER_FULLCOLORS | (int)((unsigned)(word)f.color2 << 16);
+            t.d5 = (t.d5 & 0xFF) | (int)((unsigned)(word)f.color3 << 16);
         }
+        convert = t.d7 <= 3;
+        break;
 #else
         s.skip(1 + 1 + 1 + 1 + 1);  // digits, infinite character, button, cost index
         if(s.version >= 12)
             s.skip(3 * 3);          // second colours
-#endif
         convert = false;
         break;
+#endif
 
     case WIDG_MMAPTITLE:
         t.type = ssoMINIMAPTITLE;

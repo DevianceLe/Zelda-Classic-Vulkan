@@ -3491,6 +3491,41 @@ static void update_extra_button_item(item *&it, int &id, int wpn)
         it->pickup |= ipDUMMY;
     }
 }
+
+// Upstream's SW_BtnCounter (SSO_COUNTER_BTN): the counter the item on its button spends, as
+// counter() takes it (a 2.53 ssc number or Q30_SSC_COUNTER + the counter, as q255_init.cpp's
+// sub_counter gives them), or -1 when that cost has none.
+static int q30_btn_counter_ssc(const subscreen_object &o)
+{
+    const int wpn = (o.d7 == 0 ? Awpn : o.d7 == 1 ? Bwpn : o.d7 == 2 ? Xwpn : o.d7 == 3 ? Ywpn : 0) & 0x0FFF;
+
+    if(wpn <= 0)
+        return -1;
+
+    int costs[2] = { q30_item_cost_counter(wpn, 0), q30_item_cost_counter(wpn, 1) };
+
+    if(!(o.d6 & SSO_COUNTER_BTN_KEEP) && costs[0] < 0 && costs[1] >= 0)
+    {
+        costs[0] = costs[1];
+        costs[1] = -1;
+    }
+
+    const int c = (o.d8 >= 0 && o.d8 < 2) ? costs[o.d8] : -1;
+
+    switch(c)
+    {
+    case 1: return sscRUPEES;
+    case 2: return sscBOMBS;
+    case 3: return sscARROWS;
+    case 5: return sscGENKEYNOMAGIC;
+    case 6: return sscSBOMBS;
+    }
+
+    if(c >= 7 && c <= 31)
+        return sscSCRIPT1 + (c - 7);
+
+    return (c == 0 || c == 4 || (c >= 32 && c < Q30_MAX_COUNTERS)) ? Q30_SSC_COUNTER + c : -1;
+}
 #endif
 
 void reset_subscr_items()
@@ -4374,7 +4409,22 @@ void show_custom_subscreen(BITMAP *dest, miscQdata *misc, subscreen_group *css, 
                     q30_counter_full = full;
                 }
 #endif
-                counter(dest, x, y, tempfont,subscreen_color(misc, css->objects[i].colortype1, css->objects[i].color1),subscreen_color(misc, css->objects[i].colortype2, css->objects[i].color2),subscreen_color(misc, css->objects[i].colortype3, css->objects[i].color3),css->objects[i].d2,css->objects[i].d3,css->objects[i].d4,css->objects[i].d5,css->objects[i].d6&1, css->objects[i].d7, css->objects[i].d8, css->objects[i].d9, css->objects[i].d10, (css->objects[i].d6&2)!=0);
+                int ctr_types[3] = { css->objects[i].d7, css->objects[i].d8, css->objects[i].d9 };
+#ifdef ZC_PLAYER_BUILD
+                // a 2.55/3.0 button counter (SSO_COUNTER_BTN): nothing when its item spends none
+                if(q30_sub_newer() && (css->objects[i].d6 & SSO_COUNTER_BTN))
+                {
+                    ctr_types[0] = q30_btn_counter_ssc(css->objects[i]);
+                    ctr_types[1] = ctr_types[2] = -1;
+
+                    if(ctr_types[0] < 0)
+                    {
+                        q30_counter_full = NULL;
+                        break;
+                    }
+                }
+#endif
+                counter(dest, x, y, tempfont,subscreen_color(misc, css->objects[i].colortype1, css->objects[i].color1),subscreen_color(misc, css->objects[i].colortype2, css->objects[i].color2),subscreen_color(misc, css->objects[i].colortype3, css->objects[i].color3),css->objects[i].d2,css->objects[i].d3,css->objects[i].d4,css->objects[i].d5,css->objects[i].d6&1, ctr_types[0], ctr_types[1], ctr_types[2], css->objects[i].d10, (css->objects[i].d6&2)!=0);
 #ifdef Q30_SUB_DRAW
                 q30_counter_full = NULL;
 #endif
