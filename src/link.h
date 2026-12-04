@@ -253,6 +253,7 @@ class LinkClass : public sprite
     int q30_drown_water(bool drownonly = true);
     bool q30_drown_fall();
     bool q30_check_prescroll();
+    void q30_water_passive_damage(int waterid, int px, int py, int compat);
     void q30_stop_step(double d, bool horiz);
     bool q30_solid_coord(double tx, double ty, int sdir, int mdir, double earlyterm, double &out);
     void q30_free_walk(int push);

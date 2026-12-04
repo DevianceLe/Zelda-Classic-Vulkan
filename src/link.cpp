@@ -483,6 +483,99 @@ static int q30_ripple_water(int x, int y)
     return cid;
 }
 
+// 2.55/3.0 quests: upstream's handle_water_passive_damage. Liquid set to modify HP (its flag 2)
+// hurts or heals Link standing (shallow) or swimming in it unless he has its item class
+// (attribute 10) at attribute 11's level: attribute 1 the amount, 2 the sound, 9 the frames between.
+// px, py: the point the water was found at (the FFC or combo position the hit events name).
+// compat: upstream's 1 (the ripples' water), 2 (the older shallow water check) or 3 (swimming);
+// qr_BROKEN_WATER_PASSIVE_DAMAGE (compat rule 101, so every 2.55 quest) keeps their differences.
+static int q30_dot_clk = 0;             // upstream's damageovertimeclk
+static bool q30_on_passive_dmg = false; // upstream's onpassivedmg
+
+void LinkClass::q30_water_passive_damage(int waterid, int px, int py, int compat)
+{
+    if(waterid <= 0 || waterid >= MAXCOMBOS)
+        return;
+
+    const Q30Combo *c = q30_combo(waterid);
+    extern dword q255_compat_rule_version;
+    const bool broken = q30_quest_rule(568) || q255_compat_rule_version < 101;
+    const int itype = c ? c->attributes[10] / 10000 : 0, req_lvl = c ? c->attributes[11] / 10000 : 0;
+    const int ilvl = (c && (c->usrflags & 0x2)) ? current_item(itype) : 0;
+
+    if(!c || !(c->usrflags & 0x2) || !(broken ? (ilvl <= 0 || ilvl < req_lvl) : (!itype || ilvl < req_lvl)))
+    {
+        q30_dot_clk = 0;
+        return;
+    }
+
+    q30_on_passive_dmg = true;
+
+    if(!q30_dot_clk)
+    {
+        const int curhp = game->get_life();
+        int dmg = c->attributes[1] / 10000, hitsfx = c->attributes[2] / 10000;
+        const bool hitstun = dmg < 0 && (c->usrflags & 0x40);
+
+        if(!broken)
+            compat = 0;
+
+        if(compat == 1)
+            hitsfx = 0;
+
+        const bool do_event = compat < 2;
+        px = vbound(px, 0, 255);
+        py = vbound(py, 0, 175);
+        const int ffc = q30_ffc_index_at(px, py);
+        const bool is_ffc = ffc >= 0 && tmpscr->ffdata[ffc] == waterid;
+        const long objid = is_ffc ? ffc : q30_region_rpos_of_pos((py & 0xF0) + (px >> 4));
+        // damage, hit dir, nullify, (invincible), iframes, combodata, the combo, FFC / combo position, its id
+        long ev[10] = { -dmg * 10000L, -10000L, 0, 0, 48 * 10000L, 4 * 10000L, waterid, (is_ffc ? 6 : 5) * 10000L, objid * 10000L, 0 };
+
+        if(do_event)
+            q30_throw_generic_event(Z30EV_HERO_HIT_1, ev, 10);
+
+        if(c->usrflags & 0x10)
+            ev[0] = ringpower(ev[0] / 10000) * 10000L;
+
+        if(do_event)
+            q30_throw_generic_event(Z30EV_HERO_HIT_2, ev, 10);
+
+        dmg = -ev[0] / 10000;
+
+        if(!ev[2])     // (not nullified)
+        {
+            game->set_life(vbound(game->get_life() + dmg, 0, game->get_maxlife()));
+
+            if(game->get_life() == curhp && (c->usrflags & 0x20))
+                hitsfx = 0;
+
+            if(hitsfx > 0)
+                sfx(hitsfx);
+
+            if(hitstun)
+            {
+                hclk = ev[4] / 10000;
+                hitdir = ev[1] / 10000;
+                action = gothit;
+                q30_lift_on_hit();
+            }
+        }
+    }
+
+    const int delay = c->attributes[9] / 10000;
+
+    if(delay > 0)
+    {
+        if(!q30_dot_clk || q30_dot_clk > delay)
+            q30_dot_clk = delay;
+        else
+            --q30_dot_clk;
+    }
+    else
+        q30_dot_clk = 0;
+}
+
 // dRipples::animate under qr_SHALLOW_SENSITIVE (2.55/3.0): 1 when the ripples go, 0 while they
 // stay, -1 for the 2.53 rule. They stay while Link stands in water and (as upstream) through a
 // drowning in lava or in a sideview screen, but not through a plain one, nor a swim.
@@ -833,6 +926,7 @@ static void q30_conveyor_reset()
 void LinkClass::resetflags(bool all)
 {
     q30_conveyor_reset();
+    q30_dot_clk = 0;
     refilling=REFILL_NONE;
     inwallm=false;
     inlikelike=blowcnt=whirlwind=specialcave=hclk=fairyclk=refill_why=didstuff=0;
@@ -1561,6 +1655,8 @@ int LinkClass::getSpecialCave()
 void LinkClass::init()
 {
     q30_conveyor_reset();
+    q30_dot_clk = 0;
+    q30_on_passive_dmg = false;
     // upstream's HeroClass::init: steprate = zinit.heroStep, tmp_step_boost = 0
     q30_steprate = q30_zinit_hero_step;
     q30_step_boost = 0;
@@ -5069,6 +5165,12 @@ bool LinkClass::animate(int)
             q30_region_handoff(ndx, ndy);
     }
 
+    // (2.55/3.0: a frame out of damaging liquid starts its delay over, upstream's animate)
+    if(q30_on_passive_dmg)
+        q30_on_passive_dmg = false;
+    else if(q30_dot_clk)
+        q30_dot_clk = 0;
+
     q30_cutscene_input();
     q30_slopes_begin();
 
@@ -5120,13 +5222,26 @@ bool LinkClass::animate(int)
 
             if(waterid && decorations.idCount(dRIPPLES)==0)
                 decorations.add(new dRipples(x, y, dRIPPLES, 0, wc ? int(wc->attributes[8 + 6] / 10000) : 0));   // (the water's own sprite, as upstream)
+
+            if(waterid)
+                q30_water_passive_damage(waterid, int(x)+7, int(y)+12, 1);
         }
     }
-    else if((COMBOTYPE(x,y+15)==cSHALLOWWATER)&&(COMBOTYPE(x+15,y+15)==cSHALLOWWATER) && z==0)
+    // (2.55/3.0: a whirlwind carries Link above it, upstream's 558779cf9)
+    else if((COMBOTYPE(x,y+15)==cSHALLOWWATER)&&(COMBOTYPE(x+15,y+15)==cSHALLOWWATER) && z==0 && !(q30_active() && action==inwind))
     {
         if(decorations.idCount(dRIPPLES)==0)
         {
             decorations.add(new dRipples(x, y, dRIPPLES, 0, q30_deco_sprite(x+7, y+15, false)));
+        }
+
+        if(q30_active())    // (the FFC or screen combo at x+7.5 rounded, y+15, as upstream)
+        {
+            const double wx = double(x) + 7.5;
+            const int tx = vbound(int(wx < 0 ? ceil(wx - 0.5) : floor(wx + 0.5)), 0, 255);
+            const int ty = vbound(int(double(y) < 0 ? ceil(double(y) - 0.5) : floor(double(y) + 0.5)) + 15, 0, 175);
+            const int ffc = q30_ffc_index_at(tx, ty);
+            q30_water_passive_damage(ffc >= 0 ? int(tmpscr->ffdata[ffc]) : MAPCOMBO(tx, ty), tx, ty, 2);
         }
     }
     
@@ -5821,6 +5936,13 @@ bool LinkClass::animate(int)
             q30_set_dive(0);
             action = none;
             hopdir = -1;
+        }
+
+        if(q30_active() && action == swimming)  // (the liquid he swims in may hurt him, upstream's animate)
+        {
+            auto px_int = [](double v) { return (int)(v < 0 ? ceil(v - 0.5) : floor(v + 0.5)); };
+            const int wx = px_int(double(x)) + 7, wy = px_int(double(y)) + 12;
+            q30_water_passive_damage(q30_ss_water(wx, wy), wx, wy, 3);
         }
 
         // fall through
