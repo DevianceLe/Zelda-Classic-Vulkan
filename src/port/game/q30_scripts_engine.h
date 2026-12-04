@@ -1046,7 +1046,7 @@ FILE *q31_enemy_trace_file();   // guys.cpp
 
 void q30_npc_spawn_script(sprite *spr)
 {
-    if(!zasm30_ffscript_version || !q30_scripts_active() || q30_quest_rule(357))
+    if(!zasm30_ffscript_version || !q30_scripts_active() || q30_compat_rule(357))
         return;
 
     Zasm30SpriteState *st = zasm30_npc_state(spr);

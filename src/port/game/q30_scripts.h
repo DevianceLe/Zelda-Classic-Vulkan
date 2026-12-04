@@ -285,7 +285,8 @@ void q30_generic_reload_state(int state);
 bool q30_run_npc_script(sprite *spr);
 
 // upstream loadenemies / side_load_enemies: an enemy the screen loads runs its script once on the frame
-// it comes (not its fake gravity), unless qr_ENEMIES_DONT_SCRIPT_FIRST_FRAME (357).
+// it comes (not its fake gravity), unless qr_ENEMIES_DONT_SCRIPT_FIRST_FRAME (357; on for quests saved before
+// compat rule 45, as upstream's readrules turns it on).
 void q30_npc_spawn_script(sprite *spr);
 
 // How a 2.55+ quest's enemy of a script family is built (guys.cpp).
