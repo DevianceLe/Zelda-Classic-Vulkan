@@ -8608,6 +8608,15 @@ eKeese::eKeese(fix X,fix Y,int Id,int Clk) : enemy(X,Y,Id,Clk)
     dir=(zc_game_rand()&7)+8;
     step=0;
     movestatus=1;
+
+    if(q30_active())    // 2.55/3.0 (upstream): a keese's starting step (attribute 19), and style 2 starts flying
+    {
+        if(dmisc1 != 1 && q30_dmisc[3] > 0)
+            step = q30_dmisc[3]/100.0;
+
+        if(dmisc1 == 2)
+            movestatus=2;
+    }
     c=0;
     hxofs=2;
     hxsz=12;
