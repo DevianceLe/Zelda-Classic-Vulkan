@@ -1,3 +1,33 @@
+## What's new in X.14
+
+**Playing 2.55 and 3.0 quests as in 3.0**
+
+- Random numbers come from 3.0's own generator and are drawn in the same order as in 3.0, so enemies' random moves and drops play out as in 3.0 on the same input. Subscreens no longer use up a random number every frame, and angles use 3.0's own trigonometry
+- Liquid: Link drowns or falls at the edge of the screen instead of scrolling over water or a pit; liquid set to change HP hurts or heals him while he stands or swims in it; the Walk-Through Walls cheat moves him up and down through deep water
+- Enemies: floating enemies such as keese stop, pause and speed up by their attributes and never land over a pit; enemy boomerangs keep their animation; enemy weapons use the enemy's own weapon sprite; a wizzrobe's ring of fire never falls into a pit; dropped items are picked as in 3.0; in quests from before 3.0's rule for it, enemies skip their script on their first frame
+- Combo triggers: proximity is measured from Link's exact position; generic scripts run while the game is frozen; an auto-grabbed item is taken at Link's next item check; a cave guy's or a message's Trigger Secrets acts on the screen outside
+- Sideview: falling items, solid checks, and spikes with the "Less Awful Sideview Spikes" rule, as in 3.0
+- The Magic Mirror and its portal work with DMap offsets and in scrolling regions, and script portals use region-wide positions
+- When Link dies, sprites and the message go away as in 3.0; a pit's fall goes on while Link is frozen; the hit flicker takes its speed and colour from the quest's init data
+- Subscreens draw button counters (such as the count under the A item), the opening slide shows the picture as it was last shown, and font 30 uses the built-in 8x8 font
+- Scripts read and write enemy, weapon and item X, Y and Z as 3.0 does; a script turning Link leaves him walking; weapon trail sparkles are placed as in 3.0
+- Dark rooms: the lantern's light circle is drawn the same with every compiler (the Windows build lit a 1-pixel rim)
+- Old saves of 2.55 and 3.0 quests whose hearts aren't 16 HP get the quest's own life amount, and the save list draws each save's hearts with that save's own HP per heart
+
+**ZQuest**
+
+- 2.55.19 follows its final release (published 2026-12-01)
+- Save As and New for 3.0 builds before prerelease 205 keep FFC and item scripts
+- Saving as an older 3.0 build keeps the editor names (the `.zinfo` side file)
+
+**Testing**
+
+- Every check now runs on both Windows and Linux (CachyOS) machines, with the same results on both
+- The deep sweep plays 984 spots of 900 frames in the 93 newer quests: 856 match 3.0 exactly (464 in X.13), 73 differ only where the scene is random (413), and 55 still differ (107)
+- The shorter sweep of 442 spots: 440 match 3.0 exactly; one of the 2 left shows the time of day
+
+**Tested:** the 2.53 quests are unchanged on Windows and Linux (four re-saves byte for byte, and the recorded 1st Quest run, all 2,478 frames); the 93 newer quests open and re-save unchanged in ZQuest; their openings were compared with 3.0, on 3.0's own random seed, after every change.
+
 ## What's new in X.13
 
 The version is now named X.13: the "X" is the brand, and the quest format is unchanged.
@@ -318,8 +348,9 @@ The version is now named X.13: the "X" is the brand, and the quest format is unc
 
 - **2.53 quests are unchanged:** the 1st, 2nd and 5th Quests and Dream's Realm re-save byte for byte as before, and a recorded 1st Quest run plays exactly the same on all 2,478 frames.
 - All 93 2.55 and 3.0 Nightly quests in the PureZC collection load, and ZQuest re-saves each of them unchanged. ZQuest opens and saves every quest in the collection that loads (836) and reloads the same data.
-- 2.55 and 3.0 Nightly features are compared with ZC 3.0's own player on the same input: the openings of the 93 newer quests after every change, a sweep of 442 spots in those quests (364 match exactly, 42 still differ, the rest only where the scene is random) and a deeper one of 984 spots, Mystical Harps screen by screen, and the feature test suite in `tests/feature_suite` (all 31 of its features that aren't random exactly as 3.0, 7 more differing only where the scene is random; 933 of 939 3.0 script commands behaving as 3.0's).
+- 2.55 and 3.0 Nightly features are compared with ZC 3.0's own player on the same input: the openings of the 93 newer quests after every change, a sweep of 442 spots in those quests (440 match exactly, 2 still differ) and a deeper one of 984 spots (856 match exactly, 55 still differ, the rest only where the scene is random), Mystical Harps screen by screen, and the feature test suite in `tests/feature_suite` (all 31 of its features that aren't random exactly as 3.0, 7 more differing only where the scene is random; 933 of 939 3.0 script commands behaving as 3.0's).
 - The whole PureZC collection (842 quests) was toured screen by screen with this version's code: no crash and no hang.
+- These checks run on Windows and on Linux (CachyOS) machines, and both give the same results.
 - Running without Vulkan was tried on Windows (32-bit and 64-bit, player and ZQuest), with Vulkan hidden from the game: both came up on Direct3D 11 with their menus. Software drawing works too. Linux, macOS and Android haven't been tried without Vulkan.
 - Every platform has been run on real hardware: Windows (32-bit, 64-bit and ARM64), Linux (x86_64 and ARM64), macOS (Apple Silicon and Intel) and the Nintendo Switch.
 - This version's changes for identical results on ARM were checked by reading the generated code; they haven't been run on ARM hardware yet.
@@ -328,7 +359,7 @@ The version is now named X.13: the "X" is the brand, and the quest format is unc
 
 - 6 of 3.0's script values (values from the machine's own settings or clock, a stack write past the stack's end, one line 3.0's own test run prints); no quest in the collection uses them
 - Copying a whole array into an engine array (such as ArrayCopy into Screen->D)
-- A save made with an older version for a 2.55 or 3.0 quest whose hearts aren't 16 HP keeps its old life amount; a new save is right
+- A save made before 2.53.444.10, for a 2.55 or 3.0 quest whose hearts aren't 16 HP, keeps its old life amount when that amount is itself a whole number of the quest's hearts (Kirby's Castle is one); a new save is right. The save list shows an older version's save with 16 HP hearts until it's saved again
 - Android hasn't been tried with 2.55 or 3.0 Nightly quests
 
 The full list is on the [compatibility page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/blob/main/COMPATIBILITY.md#what-still-doesnt-work).
