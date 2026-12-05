@@ -23,7 +23,7 @@ android {
         minSdk 26          // Vulkan, AAudio
         targetSdk 35
         versionCode 1
-        versionName "X.14"
+        versionName "X.15-PRE"
         externalNativeBuild {
             cmake {
                 arguments "-DANDROID_PLATFORM=android-26",
