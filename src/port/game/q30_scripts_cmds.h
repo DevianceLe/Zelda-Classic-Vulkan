@@ -2551,6 +2551,11 @@ static bool z30_run_generic_frozen(word script)
     Zasm30Instance *in = zasm30_instance(SCRIPT_GENERICFROZEN, depth);
     const bool saved_skip = q30_skip_script_draws;  // (it draws its own frames, as upstream)
     q30_skip_script_draws = false;
+    // upstream's script_menu_buf: the screen as it was when the script started, under its draws
+    BITMAP *menu = create_bitmap_ex(8, framebuf->w, framebuf->h);
+
+    if(menu)
+        blit(framebuf, menu, 0, 0, 0, 0, framebuf->w, framebuf->h);
 
     while(in->doscript && !Quit)
     {
@@ -2559,9 +2564,16 @@ static bool z30_run_generic_frozen(word script)
         zasm30_run(SCRIPT_GENERICFROZEN, script, depth);
         clear_bitmap(framebuf);
         animate_combos();
+
+        if(menu)
+            blit(menu, framebuf, 0, 0, 0, 0, framebuf->w, framebuf->h);
+
         doScriptMenuDraws();
         advanceframe(true);
     }
+
+    if(menu)
+        destroy_bitmap(menu);
 
     script_drawing_commands.Clear();
     q30_skip_script_draws = saved_skip;

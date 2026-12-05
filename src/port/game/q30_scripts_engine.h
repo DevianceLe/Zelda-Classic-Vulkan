@@ -623,11 +623,14 @@ void q30_set_generic_script_runner(void (*fn)(word));
 void q30_set_music_player(void (*fn)(long));
 void q30_play_music(long ref);
 
-// Combo triggers can start a generic script.
+static bool z30_run_generic_frozen(word script);    // q30_scripts_cmds.h
+
+// A combo trigger's generic script runs frozen there and then, as upstream's do_trigger_combo
+// (runGenericFrozenEngine): the game waits, frame after frame, until it quits.
 static void zasm30_launch_generic_slot(word slot)
 {
     if(slot < Q30_GENERIC_SLOTS)
-        zasm30_generic_launch(slot);
+        z30_run_generic_frozen(slot);
 }
 
 extern void (*q30_sprite_appearance_hook)(sprite *, int *, int *, fix *);
