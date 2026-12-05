@@ -370,6 +370,80 @@ w->z = z30_wfix(z);
     z30_wtermv_clamp(w, st);
 }
 
+// ---- an item's fall in sideview (upstream item::animate) -----------------------------------------
+
+bool q30_item_sv_solid(sprite *s);              // zc_sprite.cpp: upstream sprite::on_sideview_solid
+dword q30_item_moveflags(item *i, long *fakez); // q30_scripts_engine.h
+
+// A 2.55/3.0 quest's item on a screen with sideview gravity, in zfix steps as upstream: it falls
+// while nothing holds it up (can_drop), stops on a platform or ladder top it falls onto, and lands
+// on a solid floored to an 8 px row (its hit box's bottom, unless qr_ITEMS_HARDCODED_SIDEVIEW_HITBOX).
+// False for older quests and other screens: items.cpp's 2.53 fall.
+bool q30_item_sideview_fall(item *it)
+{
+    if(!q30_active() || !q30_sideview_gravity(tmpscr))
+        return false;
+
+    static const Zasm30SpriteState none = Zasm30SpriteState();
+    const Zasm30SpriteState *pst = zasm30_sprite_state_if(it->getUID());
+    const Zasm30SpriteState &st = pst ? *pst : none;
+    long fakez = 0;
+    const dword mf = q30_item_moveflags(it, &fakez);
+    const bool hardcoded = q30_quest_rule(578);     // qr_ITEMS_HARDCODED_SIDEVIEW_HITBOX
+    const bool platforms = !q30_quest_rule(179);    // qr_ITEMS_IGNORE_SIDEVIEW_PLATFORMS
+    const int foot = hardcoded ? 16 : it->hyofs + it->hysz;
+    const long termv = z30_wtermv(st), grav = z30_wgrav(st);
+    long y = z30_wz(it->y), fall = z30_wz(it->fall);
+
+    if(!q30_quest_rule(463) && fall > termv)    // handle_termv (unless qr_OLD_TERMINAL_VELOCITY)
+        fall = termv;
+
+    // upstream's can_drop, where the item is now
+    bool drop;
+
+    if(hardcoded)
+    {
+        const int ix = int(it->x), iy = q30_zfix_int(y);
+        drop = !(_walkflag(ix, iy + 16, 0) || (platforms && iy % 16 == 0
+                 && (q30_sideview_platform_at(ix + 4, iy + 16) || q30_sideview_platform_at(ix + 12, iy + 16))));
+    }
+    else
+        drop = !q30_item_sv_solid(it);
+
+    const bool held = (it->pickup & ipDUMMY) || (it->pickup & ipCHECK);
+    const bool goes = (fall < 0 && !q30_quest_rule(563)) || drop;     // qr_BROKEN_SIDEVIEW_SPRITE_JUMP
+
+    if(goes && (!held || it->miscellaneous[15] == eeGANON) && (mf & Z30MV_OBEYS_GRAV))
+    {
+        if(platforms && q30_sideview_platform_at(int(it->x) + 4, q30_zfix_int(y + fall / 100) + foot - 1))
+        {
+            y += fall / 100;
+            y -= long((q30_zfix_int(y) + (hardcoded ? 0 : foot)) % 16) * 10000;    // to the ladder's top
+            fall = 0;
+        }
+        else
+        {
+            y += fall / 100;
+
+            if(fall / 100 == 0 && fall > 0)
+                fall *= 2;
+
+            if(fall <= termv)
+                fall += grav;
+        }
+    }
+    else if(!drop && !held && fall != 0)
+    {
+        y = (y >= 0 ? y / 10000 : -((-y + 9999) / 10000)) * 10000;     // zfix doFloor
+        y -= long((y / 10000 + (hardcoded ? 0 : foot)) % 8) * 10000;
+        fall = 0;
+    }
+
+    it->y = z30_wfix(y);
+    it->fall = z30_wfix(fall);
+    return true;
+}
+
 // ---- falling into pits and drowning (upstream weapon::animate, sprite::check_pits / check_water) ----
 
 enum { Z30MV_CAN_WATERDROWN = 1 << 3 };

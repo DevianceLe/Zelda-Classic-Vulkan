@@ -168,6 +168,12 @@ static bool q30_conveyor_sv_solid(sprite *s, bool hardcoded, bool is_item)
     return by >= 176 && currscr >= 0x70 && !(tmpscr->flags2 & wfDOWN);
 }
 
+// upstream sprite::on_sideview_solid for an item (its sideview fall: q30_weapon_fx.h)
+bool q30_item_sv_solid(sprite *s)
+{
+    return q30_conveyor_sv_solid(s, q30_quest_rule(578), true);    // qr_ITEMS_HARDCODED_SIDEVIEW_HITBOX
+}
+
 // upstream sprite::check_conveyor for an item (its hit box unless qr_ITEM_CONVEYORS_IGNORE_HITBOX) or a
 // weapon that obeys conveyors; the combo it is on, or -1
 int q30_sprite_conveyor(sprite *s, bool is_item, dword moveflags, long fakez)

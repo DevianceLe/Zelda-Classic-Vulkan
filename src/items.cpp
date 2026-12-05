@@ -66,6 +66,7 @@ extern int q30_item_field[4];   // sprite.cpp: the playing field items live in (
 
 #ifdef ZC_PLAYER_BUILD
 bool q30_switch_hooked(sprite *s, int ffc);    // q30_triggers.cpp
+bool q30_item_sideview_fall(item *it);         // q30_weapon_fx.h: 2.55/3.0 quests' items in sideview
 #endif
 
 bool item::animate(int)
@@ -77,6 +78,10 @@ bool item::animate(int)
         // no fall, no animation, its clocks stay)
         if(q30_switch_hooked(this, -1))
             return false;
+
+        if(q30_item_sideview_fall(this))
+            ;   // (upstream's fall, landing and ladder tops)
+        else
 #endif
         if(is_side_view())
         {
