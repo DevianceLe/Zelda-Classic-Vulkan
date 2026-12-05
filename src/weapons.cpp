@@ -381,6 +381,29 @@ weapon::~weapon()
     }
 }
 
+extern int q30_shooter_sprite;          // (below: a shooter combo's sprite for LOADGFX)
+extern bool q30_shooter_sprite_used;
+int q30_guy_wpnsprite(int id);          // q30_scripts_regs.h
+
+// upstream's _ewpn_sprite: the weapons an enemy fires in its own weapon sprite, when it has one
+static int q30_ewpn_sprite(int id, int parentid)
+{
+    switch(id)
+    {
+    case ewLitBomb: case ewBomb: case ewLitSBomb: case ewSBomb: case ewBrang: case ewFireball:
+    case ewFireball2: case ewRock: case ewArrow: case ewSword: case ewMagic: case ewFlame:
+    case ewFlame2: case ewFireTrail: case ewWind:
+        break;
+
+    default:
+        return -1;
+    }
+
+    sprite *e = parentid > -1 ? guys.getByUID(parentid) : NULL;
+    const int spr = e ? q30_guy_wpnsprite(e->id & 0xFFF) : 0;
+    return (spr > 0 && spr < MAXWPNS) ? spr : -1;
+}
+
 weapon::weapon(fix X,fix Y,fix Z,int Id,int Type,int pow,int Dir, int Parentitem, int prntid, bool isDummy) : sprite(), parentid(prntid)
 {
     q30_dying_frame = false;
@@ -410,7 +433,15 @@ weapon::weapon(fix X,fix Y,fix Z,int Id,int Type,int pow,int Dir, int Parentitem
 	linkedItem = -1;
     
     int defaultw, itemid = parentitem;
-    
+
+    // 2.55/3.0: an enemy's weapon in the enemy's own weapon sprite, as upstream's _ewpn_sprite
+    // (a shooter combo's sprite still comes first)
+    const int q30_shooter_kept = q30_shooter_sprite;
+    const bool q30_shooter_used_kept = q30_shooter_sprite_used;
+
+    if(q30_active() && q30_shooter_sprite < 0)
+        q30_shooter_sprite = q30_ewpn_sprite(id, parentid);
+
     if(id>wEnemyWeapons)
     {
         canfreeze=true;
@@ -1334,7 +1365,13 @@ weapon::weapon(fix X,fix Y,fix Z,int Id,int Type,int pow,int Dir, int Parentitem
         LOADGFX(0);
         break;
     }
-    
+
+    if(q30_shooter_kept < 0)    // (the enemy's sprite was this weapon's alone)
+    {
+        q30_shooter_sprite = q30_shooter_kept;
+        q30_shooter_sprite_used = q30_shooter_used_kept;
+    }
+
     if(q30_active())
     {
         q30_weapon_default_moveflags(this); // (upstream: the weapons that fall by default)

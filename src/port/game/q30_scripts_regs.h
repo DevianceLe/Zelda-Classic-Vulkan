@@ -995,6 +995,12 @@ static int z30_map_get(const std::map<int, int> &m, int key)
     return it == m.end() ? 0 : it->second;
 }
 
+// an enemy's weapon sprite (the enemy editor's, or its npcdata's WeaponSprite); 0 for none
+int q30_guy_wpnsprite(int id)
+{
+    return z30_map_get(zasm30_guy_wpnsprite, id);
+}
+
 bool q30_item_has_display_name(int id) { return zasm30_item_display_names.count(id) != 0; }
 
 static std::string z30_item_display_name(int id)
