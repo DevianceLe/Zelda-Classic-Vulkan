@@ -608,10 +608,11 @@ void q30_region_sprlog()
     if(!screenscrolling)
     {
         // (whole pixels as upstream's zfix getInt, the nearest with halves away from 0: a Link at
-        // y -0.5 is logged at -1, as upstream's "h" step)
+        // y -0.5 is logged at -1, as upstream's "h" step; in a scrolling region that is his region
+        // place, so a Link 2.5 px above the screen's top there is at 173.5, logged 174)
         auto px = [](double v) { return (int)(v < 0 ? std::ceil(v - 0.5) : std::floor(v + 0.5)); };
-        hx = px(double(Link.getX())) + ox;
-        hy = px(double(Link.getY())) + oy;
+        hx = px(double(Link.getX()) + ox);
+        hy = px(double(Link.getY()) + oy);
     }
 
     fprintf(f, "%d scr %02X hero %d %d view %d %d", frame, currscr, hx, hy, vx, vy);
