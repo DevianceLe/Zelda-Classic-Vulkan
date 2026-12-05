@@ -20872,13 +20872,17 @@ void takeitem(int id)
     }
 }
 
+void q30_autograb_take();      // q30_triggers.cpp: the triggers' auto-grabbed items
+
 // Attempt to pick up an item. (-1 = check items touching Link.)
 void LinkClass::checkitems(int index)
 {
     int tmp=currscr>=128?1:0;
-    
+
     if(index==-1)
     {
+        q30_autograb_take();    // (2.55/3.0: those first, as upstream's force-grabbed items)
+
         int ibx, iby, ibw, ibh;
 
         if(q30_item_box(bigHitbox, &ibx, &iby, &ibw, &ibh))     // newer quests: Link's item box

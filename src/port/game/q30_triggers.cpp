@@ -2347,6 +2347,33 @@ void q30_put_hi_items(const std::vector<long> &v)
         (*a)[i] = v[i];
 }
 
+// A trigger's item with "Auto-grab" (upstream's set_forcegrab): Link takes it at his next item
+// check, before anything else there (HeroClass::checkitems), not in the middle of the trigger.
+static std::vector<long> g_autograb;
+
+void q30_autograb_take()
+{
+    if(g_autograb.empty())
+        return;
+
+    const int act = Link.getAction();
+    const bool holding = act == landhold1 || act == landhold2 || act == waterhold1 || act == waterhold2;
+    std::vector<long> uids;
+    uids.swap(g_autograb);
+
+    for(size_t i = 0; i < uids.size(); ++i)
+        for(int j = 0; j < items.Count(); ++j)
+            if(items.spr(j)->getUID() == uids[i])
+            {
+                // (a held-up item waits while one is held up or a linked string is still to come)
+                if((((item *)items.spr(j))->pickup & ipHOLDUP) && (holding || linkedmsgclk))
+                    g_autograb.push_back(uids[i]);
+                else
+                    Link.checkitems(j);
+                break;
+            }
+}
+
 namespace
 {
 
@@ -3400,7 +3427,7 @@ void results(const H &h, const Q30Trigger &t, size_t idx, bool &hasitem, bool &u
 
             if(t.flags.get(Q30TF_AUTOGRABITEM) && itm)
             {
-                Link.checkitems(items.Count() - 1);     // pick up at once
+                g_autograb.push_back(itm->getUID());    // (taken at Link's next item check)
             }
         }
     }
