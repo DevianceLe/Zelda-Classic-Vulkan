@@ -4872,7 +4872,7 @@ bool LinkClass::checkdamagecombos(int dx, int dy)
     return checkdamagecombos(dx,dx,dy,dy);
 }
 
-bool LinkClass::checkdamagecombos(int dx1, int dx2, int dy1, int dy2, int layer, bool solid) //layer = -1, solid = false
+bool LinkClass::checkdamagecombos(int dx1, int dx2, int dy1, int dy2, int layer, bool solid, bool do_health_check) //layer = -1, solid = false (without do_health_check: only whether it would hurt)
 {
     if(hclk || superman)
         return false;
@@ -4931,6 +4931,9 @@ bool LinkClass::checkdamagecombos(int dx1, int dx2, int dy1, int dy2, int layer,
     {
         if((itemid<0) || (tmpscr->flags5&fDAMAGEWITHBOOTS) || (4<<current_item_power(itype_boots)<(abs(hp_modmin))) || (solid && bootsnosolid) || !checkmagiccost(itemid))
         {
+            if(!do_health_check)
+                return true;
+
             int q30_hdir = dir^1, q30_iframes = 48;
             const int q30_hit = q30_hit_events(-hp_modmin, global_ring!=current_ring, q30_hdir, q30_iframes, 4,
                                                layer>-1 ? MAPCOMBO2(layer,dx1,dy1) : MAPCOMBO(dx1,dy1));
@@ -4967,7 +4970,7 @@ bool LinkClass::checkdamagecombos(int dx1, int dx2, int dy1, int dy2, int layer,
             sfx(q30_hero_hurt_sfx(),pan(int(x)));
             return true;
         }
-        else paymagiccost(itemid); // Boots are successful
+        else if(do_health_check) paymagiccost(itemid); // Boots are successful
     }
     
     return false;
@@ -12773,7 +12776,9 @@ void LinkClass::checkpushblock()
         t = combobuf[i==0 ? MAPCOMBO(bx,by) : MAPCOMBO2(i-1,bx,by)].type;
         
         // Solid damage combos use pushing>0, hence the code is here.
-        if(combo_class_buf[t].modify_hp_amount && _walkflag(bx,by,1) && pushing>0 && hclk<1 && action!=casting && !get_bit(quest_rules, qr_NOSOLIDDAMAGECOMBOS))
+        // (2.55+ with qr_LESS_AWFUL_SIDESPIKES: in sideview not down, nor up off a ladder; the spikes below are)
+        if(combo_class_buf[t].modify_hp_amount && _walkflag(bx,by,1) && pushing>0 && hclk<1 && action!=casting && !get_bit(quest_rules, qr_NOSOLIDDAMAGECOMBOS)
+           && !(q30_active() && q30_quest_rule(Q30_QR_LESS_AWFUL_SIDESPIKES) && isSideview() && (dir == down || (dir == up && !q30_on_svladder))))
         {
             // Bite Link
             checkdamagecombos(bx+8-(tmpscr->csensitive),
@@ -12782,12 +12787,29 @@ void LinkClass::checkpushblock()
                               by+zc_max((bigHitbox?tmpscr->csensitive:(tmpscr->csensitive+1)/2)-1,0), i-1, true);
             return;
         }
-        if(isSideview() && // Check for sideview damage combos
+        if(isSideview() && !(q30_active() && q30_quest_rule(361)) && // Check for sideview damage combos (2.55+: not with qr_NO_SIDEVIEW_SOLID_DAMAGE)
                 hclk<1 && action!=casting) // ... but only if Link could be hurt
         {
-		
+
+		// 2.55/3.0 with qr_LESS_AWFUL_SIDESPIKES (upstream): spikes under Link hurt him only when
+		// both his feet are on them (standing, and not on a sideview ladder unless pressing down),
+		// and spikes his body overlaps do
+		if(q30_active() && q30_quest_rule(Q30_QR_LESS_AWFUL_SIDESPIKES))
+		{
+			if(q30_sideview_solid(0, false, 0) && (!q30_on_svladder || DrunkDown()))
+			{
+				if(checkdamagecombos(x+4, x+4, y+16, y+18, i-1, false, false) && checkdamagecombos(x+12, x+12, y+16, y+18, i-1, false, false))
+				{
+					if(checkdamagecombos(x+4, x+12, y+16, y+18, i-1))
+						return;
+				}
+			}
+
+			if(checkdamagecombos(x+4, x+12, y+8, y+15, i-1))
+				return;
+		}
 		//old 2.50.2-ish code for 2.50.0 sideview quests for er_OLDSIDEVIEWSPIKES
-		if ( get_bit(quest_rules, qr_OLDSIDEVIEWSPIKES ) )
+		else if ( get_bit(quest_rules, qr_OLDSIDEVIEWSPIKES ) )
 		{
 			checkdamagecombos(x+8-(fix)(tmpscr->csensitive),
                                          x+8+(zc_max(tmpscr->csensitive-1,0)),

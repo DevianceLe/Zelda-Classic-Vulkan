@@ -290,7 +290,7 @@ class LinkClass : public sprite
     bool  lookaheadraftflag(int d);
     void checkhit();
     bool checkdamagecombos(int dx, int dy);
-    bool checkdamagecombos(int dx1, int dx2, int dy1, int dy2, int layer = -1, bool solid = false);
+    bool checkdamagecombos(int dx1, int dx2, int dy1, int dy2, int layer = -1, bool solid = false, bool do_health_check = true);
     void checkscroll();
     void q30_region_handoff(int ndx, int ndy);  // 3.0 scrolling region: on to the next screen, no scroll
     void checkspecial(bool q30_other = false);  // (q30_other: another screen of a 3.0 region, its enemies gone)
