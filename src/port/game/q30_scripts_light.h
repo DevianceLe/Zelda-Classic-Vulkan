@@ -126,6 +126,19 @@ static void z30_ditherblit(BITMAP *dest, BITMAP *src, int color, int dtype, int 
 
 // ---- light shapes ------------------------------------------------------------------------------
 
+// One step of upstream's lampcone, ceil((k/66.0) * range): its k/66 is a correctly rounded constant.
+// MSVC's /fp:fast multiplies by 1/66 instead, one ulp off, and at some ranges (66, 110, ... for k 15)
+// the step came out one more on Windows only. The divisor is read from memory, so it can't.
+static volatile double z30_cone_66 = 66.0;
+
+static int z30_cone_step(int k, int range)
+{
+    volatile double frac = (k < 0 ? -k : k) / z30_cone_66;
+    volatile double prod = frac * range;
+    const int s = (int)ceil(prod);
+    return k < 0 ? -s : s;
+}
+
 // Upstream's lampcone polygon for each direction, in 66ths of the cone's range. The orthogonal
 // cones start from the apex and end at a point given from it again (the last pair); the
 // diagonal ones are steps from the apex all the way round.
@@ -137,7 +150,7 @@ static void z30_lampcone_points(int sx, int sy, int range, int dir, std::vector<
                                             { -14, -4 }, { -6, 0 }, { -18, 4 }, { -12, 12 }, { -4, 18 },
                                             { 0, 6 }, { 4, 14 }, { 1, 1 }, { 18, 6 }, { 12, 4 }, { 3, 0 } };
 
-    #define Z30_STEP(k) ((int)ceil(((k) < 0 ? -(k) : (k)) / 66.0 * range) * ((k) < 0 ? -1 : 1))
+    #define Z30_STEP(k) z30_cone_step((k), range)
 
     pts.clear();
     pts.push_back(sx);
