@@ -38,6 +38,7 @@
 #include "q255.h"
 #include "zq_tape.h"
 #include "zq_builds.h"
+#include "zq_zinfo.h"
 
 extern FONT *lfont;
 extern int q255_header_version[3];          // the open quest's program version (q255_basic.cpp)
@@ -1754,6 +1755,12 @@ int save_as_format(int fmt, const char *path, std::string &why)
                 too_new += (too_new.empty() ? "" : ", ") + sec_name(p.id);
         }
 
+        // the editor names in a .zinfo file beside the quest (zq_zinfo.h): its section version
+        int side_v = 0;
+
+        if(zq_zinfo_side(NULL, &side_v) && (!F.v[S_ZINFO] || side_v > F.v[S_ZINFO]))
+            too_new += (too_new.empty() ? "" : ", ") + std::string("ZINF (its .zinfo file)");
+
         if(!too_new.empty())
         {
             why = "It holds parts in versions newer than " + format_name(fmt) + " holds: " + too_new;
@@ -1771,19 +1778,45 @@ int save_as_format(int fmt, const char *path, std::string &why)
     if(ret)
     {
         remove(tmp.c_str());
+        remove(zq_zinfo_path(tmp.c_str()).c_str());
         return ret;
     }
 
-    // the editor names beside the quest: not laid out for older builds yet
-    FILE *side = fopen((tmp + ".zinfo").c_str(), "rb");
-
-    if(side)
+    // A quest that keeps its editor names beside it: the 3.0 Nightly save wrote them next to the
+    // temporary file (zq_zinfo_path) as one ZINF section, unpacked (upstream's writezinfo). The
+    // build's own ZQuest writes the same section to the same file, in its own ZINF version: it is
+    // laid out again below with the quest's sections.
+    const std::string side_tmp = zq_zinfo_path(tmp.c_str());
+    Sec side;
+    bool has_side = false;
     {
-        fclose(side);
-        remove((tmp + ".zinfo").c_str());
-        remove(tmp.c_str());
-        why = "its editor names are kept in a .zinfo file beside it, which isn't written for older 3.0 builds yet";
-        return 2;
+        std::vector<byte> b;
+        FILE *sf = fopen(side_tmp.c_str(), "rb");
+
+        if(sf)
+        {
+            byte buf[4096];
+            size_t n;
+
+            while((n = fread(buf, 1, sizeof(buf), sf)) > 0)
+                b.insert(b.end(), buf, buf + n);
+
+            fclose(sf);
+            remove(side_tmp.c_str());
+            has_side = true;
+
+            if(b.size() < 12 || b.size() - 12 != le32(b, 8))
+            {
+                remove(tmp.c_str());
+                why = "its .zinfo file couldn't be read back";
+                return 3;
+            }
+
+            side.id = ((dword)b[0] << 24) | ((dword)b[1] << 16) | ((dword)b[2] << 8) | (dword)b[3];
+            side.v = le16(b, 4);
+            side.cv = le16(b, 6);
+            side.data.assign(b.begin() + 12, b.end());
+        }
     }
 
     File30 q;
@@ -1843,6 +1876,14 @@ int save_as_format(int fmt, const char *path, std::string &why)
         kept.push_back(s);
     }
 
+    if(has_side)
+    {
+        std::string w = "it isn't a ZINF section";
+
+        if(side.id != section_id(S_ZINFO) || !down_section(side, F, w))
+            fails += (fails.empty() ? "" : "; ") + w + " (its .zinfo file)";
+    }
+
     if(!fails.empty())
     {
         why = "These parts can't be written as " + format_name(fmt) + " yet: " + fails;
@@ -1858,6 +1899,41 @@ int save_as_format(int fmt, const char *path, std::string &why)
         remove(out_tmp.c_str());
         why = "The file couldn't be written.";
         return 3;
+    }
+
+    // the editor names' file beside the saved quest, as the build writes it: the section alone,
+    // unpacked, first to a temporary file that then replaces it
+    if(has_side)
+    {
+        const std::string side_path = zq_zinfo_path(path), side_out = side_path + ".zqsave.tmp";
+        std::vector<byte> b;
+        b.push_back((byte)(side.id >> 24));
+        b.push_back((byte)(side.id >> 16));
+        b.push_back((byte)(side.id >> 8));
+        b.push_back((byte)side.id);
+        put16(b, side.v);
+        put16(b, side.cv);
+        put32(b, (dword)side.data.size());
+        b.insert(b.end(), side.data.begin(), side.data.end());
+        FILE *sf = fopen(side_out.c_str(), "wb");
+        bool ok = sf != NULL && fwrite(&b[0], 1, b.size(), sf) == b.size();
+
+        if(sf && fclose(sf) != 0)
+            ok = false;
+
+        if(ok)
+        {
+            remove(side_path.c_str());
+            ok = rename(side_out.c_str(), side_path.c_str()) == 0;
+        }
+
+        if(!ok)
+        {
+            remove(side_out.c_str());
+            remove(out_tmp.c_str());
+            why = "The quest's editor names couldn't be written to " + side_path + ".";
+            return 7;
+        }
     }
 
     remove(path);
