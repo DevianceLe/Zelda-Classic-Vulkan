@@ -2876,14 +2876,22 @@ bool conditions(const H &h, size_t idx, bool &hasitem, bool side_effects)
 
     if(t.trigprox)
     {
-        int hx = hero_x + 8;
-        int hy = hero_y + ((t.flags.get(Q30TF_PROX_USE_SOL_HITBOX) && !get_bit(quest_rules, qr_LTTPCOLLISION)) ? 12 : 8);
-        double d;
+        // upstream: Link's exact place (zfix, 1/10000), and the distance in whole pixels as a
+        // zfix's getInt (cut to 1/10000, then the nearest pixel), so a Link 23.6 px away is 24 away
+        const int64_t lx10k = llround(double(Link.getX()) * 10000.0) + 80000;
+        const int64_t ly10k = llround(double(Link.getY()) * 10000.0)
+                             + ((t.flags.get(Q30TF_PROX_USE_SOL_HITBOX) && !get_bit(quest_rules, qr_LTTPCOLLISION)) ? 120000 : 80000);
+        const int64_t cx10k = center_x * 10000LL, cy10k = center_y * 10000LL;
+        auto zint = [](int64_t v) { return (long)(v / 10000 + (v % 10000) / 5000); };
+        long d;
 
         if(t.flags.get(Q30TF_PROX_USE_SQUARE))
-            d = zc_max(q30_abs(hx - center_x), q30_abs(hy - center_y));
+            d = zc_max(zint(lx10k > cx10k ? lx10k - cx10k : cx10k - lx10k), zint(ly10k > cy10k ? ly10k - cy10k : cy10k - ly10k));
         else
-            d = sqrt((double)(hx - center_x) * (hx - center_x) + (double)(hy - center_y) * (hy - center_y));
+        {
+            const double xd = (cx10k - lx10k) / 10000.0, yd = (cy10k - ly10k) / 10000.0;
+            d = zint((int64_t)(sqrt(xd * xd + yd * yd) * 10000.0));
+        }
 
         if(t.flags.get(Q30TF_INVERTPROX))
         {
