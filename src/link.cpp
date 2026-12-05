@@ -22190,7 +22190,9 @@ void LinkClass::reset_swordcharge()
 
 void LinkClass::reset_hookshot()
 {
-    if(action!=rafting && action!=landhold1 && action!=landhold2)
+    // (2.55/3.0: upstream leaves a walking Link walking, so a script turning him each frame
+    // doesn't stop his walk animation)
+    if(action!=rafting && action!=landhold1 && action!=landhold2 && !(action==walking && q30_active()))
     {
         action=none;
     }
