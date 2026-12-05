@@ -459,6 +459,10 @@ void q30_hero_script_tile(int *tile);  // q30_scripts_regs.h: Hero->ScriptTile a
 void q30_bunny_check(bool on);              // off while the subscreen draws or chooses (nests)
 void q30_bunny_reset();                     // a game starts or continues
 void q30_set_bunny_ltm(long ltm);           // readers
+void q30_set_sprite_flicker(int speed, int color, int transp);    // readers (init data)
+int q30_hit_flicker(bool hero, bool alive);     // link.cpp: 0 drawn, 1 hidden, 2 in the flicker colour
+BITMAP *q30_flicker_begin(BITMAP *dest);        // draw the sprite onto this, then q30_flicker_end
+void q30_flicker_end(BITMAP *dest);
 void q30_set_item_bunny(int item, bool usable);     // readers; item -1 clears all
 bool q30_item_bunny(int item);
 // Item pickups (2.55/3.0): an item's own pickup flags (applied when an item sprite is made,

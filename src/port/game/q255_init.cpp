@@ -298,6 +298,7 @@ static void set_level_items(zinitdata &temp, int level, bool map, bool compass, 
 // percent, light radius, transdark percent, darkness colour. Handed to the script engine.
 static byte g_init_light[6];
 static long g_init_bunny_ltm = 0;   // the tile modifier on Link while he's a bunny (q30_triggers.cpp)
+static byte g_init_flicker[3] = { 1, 0, 0 };    // the hit flicker's speed, colour, transparency passes (link.cpp)
 static word g_init_subscr_speed = 1;  // the active subscreen's slide speed multiplier, 1-85
 word q30_init_subscr_speed = 1;       // the kept one: zc_subscr.cpp moves 3 rows a frame times this
 // The custom counters' (7 and up, upstream's crCUSTOM1-100) start and max values, which zinitdata
@@ -701,7 +702,7 @@ static void read_init_new(Q255Section &s, zinitdata &temp)
     read_screen_data_init(s);           // screen script data
 
     if(v >= 38)
-        s.skip(3);  // sprite flicker
+        s.read(g_init_flicker, 3);  // sprite flicker: speed, colour, transparency passes
     if(v >= 39)
         s.skip(4);  // air drag
 
@@ -838,6 +839,7 @@ int q255_read_initdata(Q255Section &s)
     const byte light_defaults[6] = { 0, 0, 20, 24, 0, BLACK };
     memcpy(g_init_light, light_defaults, sizeof(g_init_light));
     g_init_bunny_ltm = 0;
+    g_init_flicker[0] = 1, g_init_flicker[1] = 0, g_init_flicker[2] = 0;
     g_init_subscr_speed = 1;    // upstream's default: 3 rows a frame
     memset(g_init_ctr, 0, sizeof(g_init_ctr));
     memset(g_init_mctr, 0, sizeof(g_init_mctr));
@@ -859,6 +861,7 @@ int q255_read_initdata(Q255Section &s)
             link_animation_speed = (zinit.linkanimationstyle == las_zelda3slow) ? 2 : 1;
             q30_set_light_init(g_init_light[0], g_init_light[1], g_init_light[2], g_init_light[3], g_init_light[4], g_init_light[5]);
         q30_set_bunny_ltm(g_init_bunny_ltm);
+        q30_set_sprite_flicker(g_init_flicker[0], g_init_flicker[1], g_init_flicker[2]);
         q30_init_subscr_speed = g_init_subscr_speed;
         memcpy(g_kept_ctr, g_init_ctr, sizeof(g_kept_ctr));
         memcpy(g_kept_mctr, g_init_mctr, sizeof(g_kept_mctr));
@@ -1094,6 +1097,7 @@ int q255_read_initdata(Q255Section &s)
         link_animation_speed = (zinit.linkanimationstyle == las_zelda3slow) ? 2 : 1;
         q30_set_light_init(g_init_light[0], g_init_light[1], g_init_light[2], g_init_light[3], g_init_light[4], g_init_light[5]);
         q30_set_bunny_ltm(g_init_bunny_ltm);
+        q30_set_sprite_flicker(g_init_flicker[0], g_init_flicker[1], g_init_flicker[2]);
         q30_init_subscr_speed = g_init_subscr_speed;
         memcpy(g_kept_ctr, g_init_ctr, sizeof(g_kept_ctr));
         memcpy(g_kept_mctr, g_init_mctr, sizeof(g_kept_mctr));

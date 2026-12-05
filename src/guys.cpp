@@ -2524,8 +2524,15 @@ void enemy::draw(BITMAP *dest)
     {
         if(family !=eeGANON && hclk>0 && get_bit(quest_rules,qr_ENEMIESFLICKER))
         {
-            if((frame&1)==1)
+            const int fl = q30_hit_flicker(false, hp > 0);   // (2.53: drawn every other frame)
+
+            if(fl == 0)
                 sprite::draw(dest);
+            else if(fl == 2)    // (2.55/3.0: the flicker colour)
+            {
+                sprite::draw(q30_flicker_begin(dest));
+                q30_flicker_end(dest);
+            }
         }
         else
         {

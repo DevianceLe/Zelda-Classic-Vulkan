@@ -2191,6 +2191,87 @@ static void q30_ss_linktile(int *tile, int *flip, int *extend, int state, int di
         linktile(tile, flip, extend, state, dir, style);
 }
 
+// ---- 2.55/3.0: the hit flicker (init data: speed, colour, transparency passes) -------------------
+static int q30_flicker_speed = 1, q30_flicker_color = 0, q30_flicker_transp = 0;
+static BITMAP *q30_flicker_bmp = NULL;
+
+void q30_set_sprite_flicker(int speed, int color, int transp)
+{
+    q30_flicker_speed = speed;
+    q30_flicker_color = color;
+    q30_flicker_transp = transp;
+}
+
+// How a hurt (or invincible) Link or enemy is drawn this frame under qr_HEROFLICKER /
+// qr_ENEMIESFLICKER: 0 as ever, 1 not at all, 2 in the flicker colour. 2.53 hides every other
+// frame; a newer quest flickers at its flicker speed (upstream's is_hitflickerframe: Link on the
+// second half of each period, enemies on the first), to its flicker colour if it has one.
+int q30_hit_flicker(bool hero, bool alive)
+{
+    if(!q30_active())
+        return (frame & 1) == (hero ? 1 : 0) ? 1 : 0;
+
+    const int fr = q30_flicker_speed;
+
+    if(fr && (frame % (fr * 2) >= fr) != hero)
+        return 0;
+
+    if(!q30_flicker_color)
+        return 1;
+
+    return alive ? 2 : 0;   // (upstream: colour 0 once the sprite is dead, drawn as ever)
+}
+
+// The flicker colour's drawing: the sprite goes onto a cleared bitmap the size of dest, then every
+// pixel it covers becomes the colour (or the colour blended into it, transparency passes times
+// through trans_table2: upstream's monocolor) on dest.
+BITMAP *q30_flicker_begin(BITMAP *dest)
+{
+    if(!q30_flicker_bmp || q30_flicker_bmp->w != dest->w || q30_flicker_bmp->h != dest->h)
+    {
+        if(q30_flicker_bmp)
+            destroy_bitmap(q30_flicker_bmp);
+
+        q30_flicker_bmp = create_bitmap_ex(8, dest->w, dest->h);
+    }
+
+    if(q30_flicker_bmp)
+        clear_bitmap(q30_flicker_bmp);
+
+    return q30_flicker_bmp ? q30_flicker_bmp : dest;
+}
+
+void q30_flicker_end(BITMAP *dest)
+{
+    if(!q30_flicker_bmp || q30_flicker_bmp->w != dest->w || q30_flicker_bmp->h != dest->h)
+        return;
+
+    const int x0 = dest->clip ? dest->cl : 0, x1 = dest->clip ? dest->cr : dest->w;
+    const int y0 = dest->clip ? dest->ct : 0, y1 = dest->clip ? dest->cb : dest->h;
+
+    for(int y = y0; y < y1; ++y)
+    {
+        const byte *src = (const byte *)q30_flicker_bmp->line[y];
+        byte *dst = (byte *)dest->line[y];
+
+        for(int x = x0; x < x1; ++x)
+        {
+            byte c = src[x];
+
+            if(!c)
+                continue;
+
+            if(q30_flicker_transp)
+                for(int q = 0; q < q30_flicker_transp; ++q)
+                    c = trans_table2.data[c][q30_flicker_color];
+            else
+                c = (byte)q30_flicker_color;
+
+            dst[x] = c;
+        }
+    }
+}
+
 #define linktile q30_ss_linktile    // (LinkClass::draw only; undone after it)
 
 void LinkClass::draw(BITMAP* dest)
@@ -2397,9 +2478,13 @@ attack:
                     yofs-=!(frame%zc_max(60-itemsbuf[agonyid].misc1,3));
                 }
                 
-                if(!(get_bit(quest_rules,qr_LINKFLICKER)&&((superman||hclk)&&(frame&1))))
-                {
+                const int q30_fl = (get_bit(quest_rules,qr_LINKFLICKER)&&(superman||hclk)) ? q30_hit_flicker(true, game->get_life() > 0) : 0;
+                if(q30_fl == 0)
                     masked_draw(dest);
+                else if(q30_fl == 2 && !superman)   // (2.55/3.0: the flicker colour)
+                {
+                    masked_draw(q30_flicker_begin(dest));
+                    q30_flicker_end(dest);
                 }
             }
             
@@ -2937,9 +3022,13 @@ attack:
         yofs-=!(frame%zc_max(60-itemsbuf[agonyid].misc1,3));
     }
     
-    if(!(get_bit(quest_rules,qr_LINKFLICKER)&&((superman||hclk)&&(frame&1))))
-    {
+    const int q30_fl = (get_bit(quest_rules,qr_LINKFLICKER)&&(superman||hclk)) ? q30_hit_flicker(true, game->get_life() > 0) : 0;
+    if(q30_fl == 0)
         masked_draw(dest);
+    else if(q30_fl == 2 && !superman)   // (2.55/3.0: the flicker colour)
+    {
+        masked_draw(q30_flicker_begin(dest));
+        q30_flicker_end(dest);
     }
     
     //draw held items after Link so they don't go behind his head
