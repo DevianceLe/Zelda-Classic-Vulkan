@@ -969,8 +969,12 @@ void LinkClass::Freeze()
 {
     if (action != inwind)
     {
-        q30_ss = q30_is_side_swim();    // (2.55/3.0: upstream's sideswimfreeze)
-        action = freeze;
+        // (2.55/3.0: a pit's fall goes on, as upstream's fallclk puts the falling action back)
+        if(!q30_pit_falling())
+        {
+            q30_ss = q30_is_side_swim();    // (2.55/3.0: upstream's sideswimfreeze)
+            action = freeze;
+        }
         // also cancel Link's attack
         attackclk = 0;
     }
