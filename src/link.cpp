@@ -5773,6 +5773,9 @@ bool LinkClass::animate(int)
             // animation, or after it with qr_ONDEATH_RUNS_AFTER_DEATH_ANIM (662)
             const bool ondeath = q30_active(), ondeath_after = ondeath && q30_quest_rule(662);
 
+            if(ondeath)     // (and every sprite and the message are off before it and after it)
+                ALLOFF(true, true);
+
             if(ondeath && !ondeath_after)
                 q30_run_ondeath();
 
@@ -5784,6 +5787,9 @@ bool LinkClass::animate(int)
                 q30_run_ondeath();
                 Playing = false;
             }
+
+            if(ondeath)
+                ALLOFF(true, true);
 
             return true;
         }
