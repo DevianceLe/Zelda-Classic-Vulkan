@@ -58,7 +58,7 @@ What that means in practice:
 2. **Modern foundations.** SDL3 for windows, input and audio, Vulkan for graphics (Direct3D, OpenGL or Metal where there's no Vulkan), and our own compatibility layer instead of Allegro.
 3. **Everywhere people play.** Windows, Linux, macOS and Nintendo Switch homebrew today, Android next.
 4. **Every generation of quest.** The player runs 2.55 and 3.0 Nightly quests alongside 2.53 ones, and it never saves a newer quest as an older one.
-5. **An editor for all of it.** ZQuest will become the place where quests convert between the older and newer formats, in both directions.
+5. **An editor for all of it.** ZQuest opens quests from every version, 1.90 to 3.0 Nightly, saves each in the version it was made in, and converts older quests up to newer formats. It never saves a quest as an older version.
 
 ## Project status
 
