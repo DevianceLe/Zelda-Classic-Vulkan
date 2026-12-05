@@ -147,25 +147,40 @@ int q30_get_conveyor(int x, int y, bool check_rates)
 
 // (q30_zfix_int: zfix's getInt, rounding half away from zero: a sprite's conveyor speeds are whole pixels)
 
+// a fix as upstream's zfix value (1/10000ths)
+static long q30_sv_zf(fix f)
+{
+    const double d = double(f) * 10000.0;
+    return (long)(d < 0 ? d - 0.5 : d + 0.5);
+}
+
 // upstream sprite::on_sideview_solid: an item also stands on sideview platforms and ladder tops
-// (uses_sideview_platforms: items, unless qr_ITEMS_IGNORE_SIDEVIEW_PLATFORMS; on a tile's edge only)
+// (uses_sideview_platforms: items, unless qr_ITEMS_IGNORE_SIDEVIEW_PLATFORMS; on a tile's edge only).
+// Its x and bottom are zfix: _walkflag truncates them, the platform check rounds them (getInt).
 static bool q30_conveyor_sv_solid(sprite *s, bool hardcoded, bool is_item)
 {
     if(!(q30_sideview_gravity(tmpscr)))
         return false;
 
-    const int lx = hardcoded ? int(s->x) : int(s->x) + s->hxofs;
-    const int by = hardcoded ? int(s->y) + 16 : int(s->y) + s->hyofs + s->hysz;
-    const bool platforms = is_item && !q30_quest_rule(179) && (by % 16) == 0;
+    const long zx = q30_sv_zf(s->x) + (hardcoded ? 0 : s->hxofs * 10000L);
+    const long zby = q30_sv_zf(s->y) + (hardcoded ? 16 : s->hyofs + s->hysz) * 10000L;
+    const int by = (int)(zby / 10000L), rby = q30_zfix_int(zby);
+    const bool platforms = is_item && !q30_quest_rule(179) && (rby % 16) == 0;
 
     for(int xo = zc_min(4, s->hxsz / 2); xo < s->hxsz; xo += 8)
-        if(_walkflag(lx + xo, by, 1) || (platforms && q30_sideview_platform_at(lx + xo, by)))
-            return true;
+    {
+        const long zl = zx + xo * 10000L;
 
-    if(_walkflag(lx + s->hxsz - 1, by, 1) || (platforms && q30_sideview_platform_at(lx + s->hxsz - 1, by)))
+        if(_walkflag((int)(zl / 10000L), by, 1) || (platforms && q30_sideview_platform_at(q30_zfix_int(zl), rby)))
+            return true;
+    }
+
+    const long zl = zx + (s->hxsz - 1) * 10000L;
+
+    if(_walkflag((int)(zl / 10000L), by, 1) || (platforms && q30_sideview_platform_at(q30_zfix_int(zl), rby)))
         return true;
 
-    return by >= 176 && currscr >= 0x70 && !(tmpscr->flags2 & wfDOWN);
+    return zby >= 1760000L && currscr >= 0x70 && !(tmpscr->flags2 & wfDOWN);
 }
 
 // upstream sprite::on_sideview_solid for an item (its sideview fall: q30_weapon_fx.h)

@@ -403,8 +403,10 @@ bool q30_item_sideview_fall(item *it)
 
     if(hardcoded)
     {
-        const int ix = int(it->x), iy = q30_zfix_int(y);
-        drop = !(_walkflag(ix, iy + 16, 0) || (platforms && iy % 16 == 0
+        // (_walkflag truncates the zfix x and y, the platform check rounds them)
+        const long zx = z30_wz(it->x);
+        const int ix = q30_zfix_int(zx), iy = q30_zfix_int(y);
+        drop = !(_walkflag((int)(zx / 10000L), (int)((y + 160000L) / 10000L), 0) || (platforms && iy % 16 == 0
                  && (q30_sideview_platform_at(ix + 4, iy + 16) || q30_sideview_platform_at(ix + 12, iy + 16))));
     }
     else
