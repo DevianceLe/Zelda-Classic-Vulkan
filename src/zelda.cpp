@@ -623,6 +623,8 @@ void q30_run_onsave();          // q30_scripts_engine.h
 void q30_msg_draw_icons();
 void q30_msg_init();
 bool q30_msg_nofreeze();
+void q30_note_loaded_quest(gamedata *g);        // q30_triggers.cpp: whose quest is loaded
+int q30_old_save_life_shortfall(gamedata *g);   // q30_triggers.cpp: a save before 2.53.444.10's max life
 
 FONT *q30_font_newer(int id);       // q30_fonts.cpp (ZQuest's subscreen layout editor uses it too)
 
@@ -1588,7 +1590,9 @@ int load_quest(gamedata *g, bool report)
         if(strcmp(g->version,QHeader.minver) < 0)
             ret = qe_minver;
     }
-    
+
+    q30_note_loaded_quest(ret ? NULL : g);  // (the file select screen: which saves are of this quest)
+
     if(ret && report)
     {
         system_pal();
@@ -2261,7 +2265,11 @@ int init_game()
         game->set_life(zc_init_life());     // (2.55/3.0: the init data's HP, upstream's counter[crLIFE])
     }
     else if(q30_active())
+    {
+        // (a save made before 2.53.444.10: the max life its new game lacked in the quest's HP)
+        game->set_maxlife(game->get_maxlife() + q30_old_save_life_shortfall(game));
         game->set_life(q30_continue_life());
+    }
     else
     {
         if(game->get_cont_percent())
@@ -2276,7 +2284,7 @@ int init_game()
             game->set_life(game->get_cont_hearts()*HP_PER_HEART);
         }
     }
-    
+
     if(firstplay)
         game->set_hasplayed(1);
         

@@ -2286,17 +2286,25 @@ static byte right_arrow_str[] = {133,0};
 
 static int savecnt;
 
+int q30_save_list_hearts(gamedata *g, int &maxlife);    // q30_triggers.cpp: a save's HP per heart and max life
+void q30_mark_save_hearts(gamedata *g);                 // q30_triggers.cpp: keeps it in a 2.55/3.0 quest's save
+extern int zc_hp_per_heart_shown;                       // q255_init.cpp: lifemeter draws with it
+
 static void list_save(int save_num, int ypos)
 {
     bool r = refreshpal;
-    
+
     if(save_num<savecnt)
     {
-        game->set_maxlife(saves[save_num].get_maxlife());
-        game->set_life(saves[save_num].get_maxlife());
+        int maxlife;
+        const int hp = q30_save_list_hearts(saves+save_num, maxlife);     // (each save's own HP per heart)
+        game->set_maxlife(maxlife);
+        game->set_life(maxlife);
         wpnsbuf[iwQuarterHearts].tile = 4;
         //boogie!
-        lifemeter(framebuf,144,ypos+((game->get_maxlife()>16*(zc_hp_per_heart()))?8:0),0,0);
+        zc_hp_per_heart_shown = hp;
+        lifemeter(framebuf,144,ypos+((game->get_maxlife()>16*hp)?8:0),0,0);
+        zc_hp_per_heart_shown = 0;
         textout_ex(framebuf,zfont,saves[save_num].get_name(),72,ypos+16,1,0);
         
         if(saves[save_num].get_quest())
@@ -2799,6 +2807,7 @@ static bool register_name()
             gamedata *oldgame = game;
             game = saves+s;
             saves[s].set_maxlife(zc_init_maxlife());
+            q30_mark_save_hearts(saves+s);      // (2.55/3.0: the HP per heart it's in)
             //saves[s].items[itype_ring]=0;
             removeItemsOfFamily(&saves[s], itemsbuf, itype_ring);
             int maxringid = getHighestLevelOfFamily(&zinit, itemsbuf, itype_ring);
@@ -3058,8 +3067,9 @@ bool load_custom_game(int file)
             }
             
             load_quest(saves+file);
-            
+
             saves[file].set_maxlife(zc_init_maxlife());
+            q30_mark_save_hearts(saves+file);   // (2.55/3.0: the HP per heart it's in)
             flushItemCache();
             
             //messy hack to get this to work properly since game is not initialized -DD
@@ -4300,10 +4310,14 @@ static void list_saves2()
   {
     if(listpos+i<savecnt)
     {
-      game->set_maxlife( saves[listpos+i].get_maxlife());
-      game->set_life( saves[listpos+i].get_maxlife());
+      int maxlife;
+      const int hp = q30_save_list_hearts(saves+listpos+i, maxlife);    // (each save's own HP per heart)
+      game->set_maxlife(maxlife);
+      game->set_life(maxlife);
       //boogie!
-      lifemeter(framebuf,144,i*24+56+((game->get_maxlife()>16*(zc_hp_per_heart()))?8:0),0,0);
+      zc_hp_per_heart_shown = hp;
+      lifemeter(framebuf,144,i*24+56+((game->get_maxlife()>16*hp)?8:0),0,0);
+      zc_hp_per_heart_shown = 0;
       textout_ex(framebuf,zfont,saves[listpos+i].get_name(),72,i*24+72,1,0);
 
       if(saves[listpos+i].get_quest())

@@ -2167,12 +2167,123 @@ void q30_chart_set(int di, byte v)
     }
 }
 
+// ---- the HP per heart a save's life is in ----------------------------------------------------
+// 2.55/3.0 quests choose their HP per heart. Upstream keeps it in each save (its gamedata's
+// generic 7), and its file select screen draws each save's hearts with it. Ours keep it in one
+// more array at the end of globalRAM (magic, HP per heart), written with each save of a 2.55/3.0
+// quest; 2.53 quests never get it. Saves made before 2.53.444.10 kept such a quest's life as if a
+// heart were 16 HP (a new game's max life was the init data's hearts x 16); saves made from then
+// until this array came keep the quest's own HP, with no array either.
+const long Q30_HEARTS_MAGIC = 0x51333048;   // "Q30H"
+static std::string g_loaded_qstpath;        // the save whose quest is loaded: its quest file and number
+static int g_loaded_quest = -1;
+
+static ZScriptArray *save_hearts_array(gamedata *g, bool create)
+{
+    for(size_t i = g->globalRAM.size(); i > 0; --i)
+    {
+        ZScriptArray &a = g->globalRAM[i - 1];
+
+        if(a.Size() == 2 && a[0] == Q30_HEARTS_MAGIC)
+            return &a;
+    }
+
+    if(!create)
+        return NULL;
+
+    g->globalRAM.resize(g->globalRAM.size() + 1);
+    ZScriptArray &a = g->globalRAM.back();
+    a.Resize(2);
+    a[0] = Q30_HEARTS_MAGIC;
+    a[1] = 0;
+    return &a;
+}
+
+// zelda.cpp load_quest: the save whose quest was just loaded (NULL: none loaded)
+void q30_note_loaded_quest(gamedata *g)
+{
+    g_loaded_qstpath = g ? g->qstpath : "";
+    g_loaded_quest = g ? g->get_quest() : -1;
+}
+
+// A save of the loaded 2.55/3.0 quest is kept (save_game, or a new save on the file select
+// screen): the HP per heart its life is in goes with it.
+void q30_mark_save_hearts(gamedata *g)
+{
+    if(g && q30_active())
+        (*save_hearts_array(g, true))[1] = zc_hp_per_heart();
+}
+
+// When a save's states (above) were last written: their id is the time << 6, kept in 32 bits, so
+// the time is known to 2^26 seconds, counted here from November 2026, when this player began
+// writing them. False: the save has no states.
+static bool save_states_time(gamedata *g, int64_t &t)
+{
+    for(size_t i = g->globalRAM.size(); i > 0; --i)
+    {
+        ZScriptArray &a = g->globalRAM[i - 1];
+
+        if(a.Size() >= 2 && a[0] == Q30_STATE_MAGIC)
+        {
+            const int64_t since = 1793491200, wrap = (int64_t)1 << 26;     // 2026-11-01 00:00 UTC
+            const int64_t low = (int64_t)(((uint32_t)a[1] >> 6) & (uint32_t)(wrap - 1));
+            t = since + ((low - since) % wrap + wrap) % wrap;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// What a save of the loaded 2.55/3.0 quest that keeps no HP per heart lacks in max life. A game
+// started before 2.53.444.10 began at the init data's hearts x 16 where the quest's own HP give
+// zc_init_maxlife(); heart containers and the rest added the quest's own amounts either way, so
+// the difference stays, even after later versions saved it. Such a save is told by its states,
+// last written before that change came (2026-11-22 05:18 UTC), or by a max life that is the old
+// start plus whole hearts of the quest and not the new start plus whole hearts, so a save started
+// since is never changed. One that fits both can't be told apart and is left as it is.
+int q30_old_save_life_shortfall(gamedata *g)
+{
+    if(!g || !q30_active() || save_hearts_array(g, false))
+        return 0;
+
+    const int hp = zc_hp_per_heart(), was = zinit.hc * HP_PER_HEART, now = zc_init_maxlife();
+    const int m = g->get_maxlife();
+    int64_t t = 0;
+
+    if(hp <= 0 || was == now)
+        return 0;
+
+    const bool old = (save_states_time(g, t) && t < 1795324699) || ((m - was) % hp == 0 && (m - now) % hp != 0);
+    return old ? zc_max(now - was, hp - m) : 0;
+}
+
+// The file select screen (title.cpp): the HP per heart to draw a save's hearts with, and its max
+// life as the game will load it. A save that keeps none (a 2.53 quest's, or one made before it
+// was kept): the loaded quest's when the save is of it, else 2.53's 16.
+int q30_save_list_hearts(gamedata *g, int &maxlife)
+{
+    maxlife = g->get_maxlife();
+
+    if(ZScriptArray *a = save_hearts_array(g, false))
+        return (*a)[1] > 0 && (*a)[1] < 256 ? (int)(*a)[1] : HP_PER_HEART;
+
+    if(!q30_active() || g_loaded_quest != g->get_quest() || g_loaded_qstpath != g->qstpath)
+        return HP_PER_HEART;
+
+    maxlife += q30_old_save_life_shortfall(g);
+    return zc_hp_per_heart();
+}
+
 // title.cpp save_game: what changed since the last flush goes into the state array before the
-// game is copied to its save slot (2.55/3.0 quests only)
+// game is copied to its save slot (2.55/3.0 quests only), and the HP per heart its life is in
 void q30_states_flush_for_save()
 {
     if(q30_active())
+    {
         states_flush();
+        q30_mark_save_hearts(game);
+    }
 }
 
 // globalRAM is being remade (initZScriptArrayRAM): the counter array has to be looked for again.

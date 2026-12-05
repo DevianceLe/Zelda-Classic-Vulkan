@@ -386,9 +386,16 @@ static void q255_set_hearts(int hp, int mp, int hero, int ene)
 
 bool q30_active();
 
+// The file select screen draws each save's hearts with the HP per heart that save is in
+// (title.cpp, q30_save_list_hearts); 0 the rest of the time.
+int zc_hp_per_heart_shown = 0;
+
 // upstream's gamedata getters: 0 (a byte) means the default
 int zc_hp_per_heart()
 {
+    if(zc_hp_per_heart_shown)
+        return zc_hp_per_heart_shown;
+
     return !q30_active() ? HP_PER_HEART : (byte)q255_gauge_hp_per_heart ? (byte)q255_gauge_hp_per_heart : 16;
 }
 
