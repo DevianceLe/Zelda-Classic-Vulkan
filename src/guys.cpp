@@ -8945,6 +8945,8 @@ bool eWizzrobe::animate(int index)
     return enemy::animate(index);
 }
 
+void q30_weapon_no_pitfall(weapon *w);  // q30_weapon_fx.h
+
 void eWizzrobe::wizzrobe_attack_for_real()
 {
     if(wpn==0)  // Edited enemies
@@ -8957,6 +8959,7 @@ void eWizzrobe::wizzrobe_attack_for_real()
     }
     else if(dmisc2 == 1) // ring of fire
     {
+        const int q30_first = Ewpns.Count();
         addEwpn(x,y,z,wpn,0,wdp,up,getUID());
         addEwpn(x,y,z,wpn,0,wdp,down,getUID());
         addEwpn(x,y,z,wpn,0,wdp,left,getUID());
@@ -8965,7 +8968,10 @@ void eWizzrobe::wizzrobe_attack_for_real()
         addEwpn(x,y,z,wpn,0,wdp,r_up,getUID());
         addEwpn(x,y,z,wpn,0,wdp,l_down,getUID());
         addEwpn(x,y,z,wpn,0,wdp,r_down,getUID());
-	    
+
+        for(int i = q30_first; q30_active() && i < Ewpns.Count(); ++i)
+            q30_weapon_no_pitfall((weapon*)Ewpns.spr(i));     // (2.55/3.0: upstream's never fall in pits)
+
 	if (  emulation_patches[emu8WAYSHOTSFX] ) sfx(WAV_FIRE,pan(int(x))); 
 	else
 	{

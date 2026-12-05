@@ -179,6 +179,13 @@ void q30_weapon_default_moveflags(weapon *w)
     }
 }
 
+// upstream's eWizzrobe ring of fire: its eight weapons never fall into pits
+void q30_weapon_no_pitfall(weapon *w)
+{
+    if(Zasm30SpriteState *st = zasm30_sprite_state_if(w->getUID()))
+        st->move_flags &= ~Z30MV_CAN_PITFALL;
+}
+
 // the fix fields as upstream's zfix values (1/10000ths; a 16.16 fix holds each such value exactly)
 static long z30_wz(fix f)
 {
