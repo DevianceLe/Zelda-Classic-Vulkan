@@ -15875,7 +15875,7 @@ bool LinkClass::dowarp(int type, int index)
         homescr = currscr = wscr + DMaps[currdmap].xoff;
         loadscr(0,currdmap,currscr,-1,overlay);
         
-        if(tmpscr->flags&fDARK)
+        if((tmpscr->flags&fDARK) && !q30_new_darkroom())   // (2.55/3.0: not with qr_NEW_DARKROOM)
         {
             if(get_bit(quest_rules,qr_FADE))
             {
@@ -17163,7 +17163,7 @@ void LinkClass::stepout() // Step out of item cellars and passageways
     loadscr(0,currdmap,currscr,255,false);                                   // bogus direction
     draw_screen(tmpscr,false);
     
-    if((tmpscr->flags&fDARK) == 0)
+    if((tmpscr->flags&fDARK) == 0 || q30_new_darkroom())   // (2.55/3.0: lit with qr_NEW_DARKROOM)
     {
         darkroom = naturaldark = false;
         fade(DMaps[currdmap].color,true,true);

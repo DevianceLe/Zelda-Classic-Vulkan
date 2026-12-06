@@ -418,6 +418,8 @@ int q30_combo_type(int id);
 int q30_combo_flag(int id);
 // A 2.55/3.0 combo set to work only through generic triggers (its type does nothing by itself).
 bool q30_only_gentrig(int id);
+// 2.55/3.0 qr_NEW_DARKROOM: dark screens get the darkness drawn over them, no palette fade.
+bool q30_new_darkroom();
 
 // ---- hooks the game calls; each does nothing for a 2.53 quest ---------------------
 

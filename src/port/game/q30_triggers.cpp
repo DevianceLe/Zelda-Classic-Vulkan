@@ -12327,6 +12327,8 @@ static bool new_darkroom()
     return q30_active() && rule(qr30_NEW_DARKROOM);
 }
 
+bool q30_new_darkroom() { return new_darkroom(); }
+
 namespace
 {
 struct InstallPaletteHooks
