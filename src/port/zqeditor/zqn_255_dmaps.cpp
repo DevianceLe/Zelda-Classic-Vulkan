@@ -235,7 +235,8 @@ bool zqn255_music_list(int target, Zqn255MusicList &out)
                 if(f)
                 {
                     const long sm = (short)f->value;
-                    m = sm <= 0 ? (sm < -1 ? -1 : sm) : find_or_make_midi(out.music, from_old_midi((int)sm - 3, true));
+                    // -1 the DMap's music, any other value of 0 or less none (upstream 355f74d55)
+                    m = sm <= 0 ? (sm == -1 ? -1 : 0) : find_or_make_midi(out.music, from_old_midi((int)sm - 3, true));
                 }
             }
             else if(const TapeField *f = t.find("music"))

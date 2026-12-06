@@ -1633,9 +1633,10 @@ bool zqn255_map_screens(int target, std::vector<std::vector<byte> > &recs, int v
             return false;
         }
 
-        // readmapscreen before 37, keep_music false: a MIDI of its own can't become a music object
+        // readmapscreen before 37, keep_music false: a MIDI of its own can't become a music object;
+        // -1 is the DMap's music, any other value of 0 or less none (upstream 355f74d55)
         if(!t255 && v < 37)
-            c.music = c.screen_midi > 0 ? -1 : (c.screen_midi < -1 ? -1 : c.screen_midi);
+            c.music = c.screen_midi > 0 ? -1 : (c.screen_midi == -1 ? -1 : 0);
 
         Zqn255Out o;
 

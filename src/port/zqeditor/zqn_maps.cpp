@@ -2742,9 +2742,10 @@ ZqNewerRegistration g_reg_dmaps(ID_DMAPS, zqn_dmaps, "DMaps for 2.55.18 and 3.0"
 
 int zqn_screen_music_index(short screen_midi, int dmap_entries, std::vector<int> &midis)
 {
-    // vbound(m, 0, -1) for none or the DMap's music; otherwise find_or_make_midi_music
+    // -1 the DMap's music, any other value of 0 or less none (upstream 355f74d55: -2 and below
+    // became the DMap's music before); otherwise find_or_make_midi_music
     if(screen_midi <= 0)
-        return screen_midi < -1 ? -1 : screen_midi;
+        return screen_midi == -1 ? -1 : 0;
 
     int midi = screen_midi_30(screen_midi);
 

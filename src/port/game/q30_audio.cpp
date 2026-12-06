@@ -1542,13 +1542,14 @@ long q30_screen_music(int index)
     if(it != g_screen_music.end())
         return -1;
 
-    // no music object: what the 2.53 field says, as upstream reads an old screen
+    // no music object: what the 2.53 field says, as upstream reads an old screen: -1 the DMap's
+    // music, any other value of 0 or less none (upstream 355f74d55)
     if(index >= 0 && (size_t)index < TheMaps.size())
     {
         short m = TheMaps[index].screen_midi;
 
-        if(m == -2 || m == 0)
-            return m == -2 ? 0 : -1;
+        if(m <= 0 && m != -1)
+            return 0;
     }
 
     return -1;
