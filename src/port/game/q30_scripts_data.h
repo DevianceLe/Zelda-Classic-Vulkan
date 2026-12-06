@@ -2830,7 +2830,9 @@ void q30_enemy_weapon_made(weapon *w)
 
     // (an enemy's fire: a fast Gleeok's (misc 3 = 1) or Ghoma's (misc 1 = 2) goes twice the
     // data's step, a Patra's keeps its own, others' the data's slowed for a diagonal only, as upstream)
-    if(d.flags & Z30D_WD_SET_STEP)
+    // (a blast made directly, as the 'Explode' defense makes one, stays where it is: the step is
+    // for the weapon the enemy fires, upstream 462b08918)
+    if((d.flags & Z30D_WD_SET_STEP) && id != ewBomb && id != ewSBomb)
     {
         if(id == ewFlame || id == ewFlame2)
         {
@@ -3542,7 +3544,10 @@ void q30_weapon_load_item_data(weapon *w)
         if(f & O_HIT_Z) w->hzsz = (int)d.hzsz;
     }
 
-    if((d.flags & Z30D_WD_SET_STEP) && !(id == wSword || id == wHammer || id == wWand || id == wHSHandle || id == wHSChain || id == wWhistle))
+    // (a blast made directly stays where it is: the step is for the weapon the item fires, upstream
+    // 462b08918)
+    if((d.flags & Z30D_WD_SET_STEP) && !(id == wSword || id == wHammer || id == wWand || id == wHSHandle || id == wHSChain || id == wWhistle
+                                         || id == wBomb || id == wSBomb))
         w->step = d.step / 10000.0;
 
     // (a lit bomb keeps them for its explosion, which takes them from the item itself)
