@@ -43,7 +43,6 @@ The final run was stopped before its last 11 quests. Their results are from the 
 
 - Quests made in ZC 1.00 and 1.50 can't be opened. None are in this collection.
 - 6 of 3.0's script values still read differently, none of them used by a quest in this collection: values that come from the machine's own settings or clock, a stack write past the stack's end, and one line 3.0's own test run prints only because it stops in the middle of a wipe.
-- Cooldowns on items other than shields, and 3.0's cooldown gauge and cooldown text on the subscreen.
 
 **Built, but tried in only a few quests**
 
@@ -55,11 +54,11 @@ The final run was stopped before its last 11 quests. Their results are from the 
 - Slopes: tried in Link's Grand Adventure 3 Remastered and Novel Ruins Gaiden. Enemies on slopes and moving slopes haven't been seen working.
 - Bottles and bottle shops: tried in Link's Journey North, The Deep and Mystical Harps. Saving and reloading bottle contents hasn't been tried.
 - Switch hook: tried in Face Hunt (blocks, items and enemies, in the instant, rise and flicker styles), Cambria, Infinite Quest and Jack's Quest. Switching with FFCs and grabbing flying fairies haven't been played.
-- Scrolling regions (3.0's z3 scrolling): tried in Mystical Harps (VulturPeak and its cart, Hyrule's Outlands, the temple, dark dungeon regions), compared with ZC 3.0's own player. Enemies placing themselves by their own screen (Leevers, Wall Masters, Wizzrobes, summoners), weapon and FFC ranges, boss rooms elsewhere in a region, shops, raised combos across a seam and 3.0's extended view in tall regions were checked on scenes made from 3.0's own z3 test quest; no quest in this collection uses the extended view. A dark room reached through a scroll and the lens inside a region haven't been seen in play.
+- Scrolling regions (3.0's z3 scrolling): tried in Mystical Harps (VulturPeak and its cart, Hyrule's Outlands, the temple, dark dungeon regions), compared with ZC 3.0's own player. Enemies placing themselves by their own screen (Leevers, Wall Masters, Wizzrobes, summoners), weapon and FFC ranges, boss rooms elsewhere in a region, shops, raised combos across a seam and 3.0's extended view in tall regions were checked on scenes made from 3.0's own z3 test quest; no quest in this collection uses the extended view. A dark room reached through a scroll matches 3.0 in Tranquil Expression's Bio Lab. Traps, the whistle's whirlwind, the Lens of Truth, cutting combos and light-beam mirrors now work across a region's screens; the whirlwind matches 3.0 in Tranquil Expression, and the others haven't been seen in a quest's region yet.
 - Items numbered 256 and up: tried in Mystical Harps (pickups, drops, the special item rooms, the subscreen) and Tranquil Expression. Shops selling them, and messages that give them, haven't been seen in a quest.
 - 3.0 messages (scrolling text, portraits, shadows, icons, control codes) and the fonts 2.55 and 3.0 added: tried in Tranquil Expression and Mystical Harps.
 - Push blocks falling into pits: tried in Colossal Tower.
-- The Transform enemy defense: tried in The Rosemaster (its Gibdos match 3.0) and in upstream's own test scene.
+- The Transform enemy defense: tried in The Rosemaster (its Gibdos match 3.0) and in upstream's own test scene. The Explode defenses (an enemy blowing up in a bomb or super bomb blast): seen on Infinite Quest's Ropes; The Rosemaster's Bomb-ombs and Link's Journey North's big Octorok use them too, and haven't been compared with 3.0.
 - 3.0's game over screen (CONTINUE / SAVE AND QUIT / QUIT WITHOUT SAVING): its frames match 3.0 in three quests, each choice played through. 3.0's save screen (save points, ShowSaveScreen) has 3.0's look but hasn't been compared with 3.0 on screen.
 - Held shields and weapons that imitate other weapons: a held buckler in Novel Ruins Gaiden matches 3.0, and upstream's own test of a scripted bomb blast opening a bomb door passes. Sword, wand and hammer imitators cutting combos match 3.0 in test scripts; OOT1986, Mitch's Fault II and The Rosemaster use them in scripts that haven't been played to that point.
 - 3.0's map charting (visited screens kept per DMap, the large map's room square, a scrolling region's rooms joined on the map): Tales of Zelsteria's large map matches 3.0, also after saving and reloading. The 3.0 minimap's visited-room colours match 3.0 on a HUD minimap and a subscreen map from the pack sweep.
@@ -82,6 +81,8 @@ The final run was stopped before its last 11 quests. Their results are from the 
 - Most of the script commands added in 2.53.444.10 (drawing, data objects, live objects, save menus, portals, subscreen widgets): each group matches 3.0 in test scripts, but most haven't been seen in a quest's own play yet
 - 2.55 and 3.0 quests' global script variables past 255 are kept in the save, as 3.0 keeps them. No quest in this collection uses them.
 - Copying a whole array into an engine array (such as ArrayCopy into Screen->D), and shield cooldowns: they match 3.0 in test scripts. No quest in this collection uses them.
+- Item cooldowns, 3.0's cooldown gauge and cooldown text, and a raised shield running its item script: they match 3.0 in test scripts. Tranquil Expression's Cane of Byrna is the only item in this collection with a cooldown, and Cambria Danger in the Darkworld's cooldown widgets match 3.0 with no cooldown running.
+- Enemies' fire sounds, and their own sounds for bombs and boomerangs: written to 3.0's code; every test run here is silent, so they haven't been heard yet.
 
 **Known bugs**
 
