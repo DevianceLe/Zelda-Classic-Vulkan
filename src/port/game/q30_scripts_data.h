@@ -2206,7 +2206,9 @@ static bool z30d_scr_reg(const long arg, long &ret, const long value, const bool
         case F_BOSS: ret = m->bosssfx * 10000; break;
         case F_MAP: ret = (index >= 0 ? index / MAPSCRS + 1 : currmap + 1) * 10000; break;
         case F_SCREEN: ret = (index >= 0 ? index % MAPSCRS : currscr) * 10000; break;
-        case F_MIDI: ret = m->screen_midi < 0 ? -40000 : m->screen_midi * 10000; break;    // -4: the DMap's
+        case F_MIDI:    // -4: the DMap's; -3: none (upstream 4c67ecd73: a silent screen read 0)
+            ret = m->screen_midi == -1 ? -40000 : m->screen_midi <= 0 ? -30000 : m->screen_midi * 10000;
+            break;
         case F_MUSIC: ret = m->screen_midi < 0 ? -1 : m->screen_midi; break;
         case F_NORESET: ret = (long)noreset * 10000; break;
         case F_NOCARRY: ret = (long)nocarry * 10000; break;
