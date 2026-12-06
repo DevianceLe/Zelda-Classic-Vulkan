@@ -547,6 +547,9 @@ bool q30_cut_only_gentrig(int cid);
 bool q30_cut_old_bridges();
 void q30_hero_cut_drop(int cid, int x, int y, bool ffc);
 void q30_hero_cut_fx(int cid, int type, int fx, int fy, int bx, int sx, int sy);
+// link.cpp: 2.55/3.0 item cooldowns (upstream's on_cooldown and start_cooldown; 2.53: none)
+bool q30_on_cooldown(int itm);
+void q30_start_cooldown(int itm);
 int q30_link_mapcombo(int x, int y);        // MAPCOMBO, but 0 where a bridge covers the screen combo
 bool q30_walkflag(int x, int y, int cnt);   // _walkflag for 2.55+ quests
 // "Allow walk-on-top" combos (Z height, Z step height) and walked-on crystal switch blocks

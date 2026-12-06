@@ -719,8 +719,10 @@ static int q30_shield_id = -1;              // active_shield_id
 long q30_live_state(int what, bool write, long value);  // q30_triggers.cpp (12: Hero->LiftFlags)
 
 // ---- 2.55/3.0 item cooldowns (upstream HeroClass::item_cooldown, on_cooldown, start_cooldown and
-// calc_item_cooldown). In this engine shields start them: an active shield when it is raised (it
-// can't be raised again until the cooldown is over), a passive one when used from a button.
+// calc_item_cooldown). Items start them where upstream's do: as they are used (startwpn), a sword,
+// wand or hammer as it swings, the Cane of Byrna as its beams end, the lens as it goes off, an
+// active shield when it is raised (it can't be raised again until the cooldown is over). An item
+// on cooldown can't be used: its button does nothing (upstream's can_be_used).
 // Scripts read and write them (Hero->ItemCooldown[]); a negative one stays until a script clears it.
 // They count down once a frame and are cleared when Link is set up and on every screen change.
 
@@ -745,7 +747,7 @@ void q30_set_item_cooldown(int itm, long v)
         q30_cooldown_map()[itm] = v;
 }
 
-static bool q30_on_cooldown(int itm)
+bool q30_on_cooldown(int itm)
 {
     return q30_item_cooldown(itm) != 0;
 }
@@ -812,10 +814,10 @@ static long q30_calc_cooldown(int itm, long *base, int *ring)
     return cd;
 }
 
-// upstream start_cooldown
-static void q30_start_cooldown(int itm)
+// upstream start_cooldown (2.53 quests: nothing)
+void q30_start_cooldown(int itm)
 {
-    if(itm < 0 || itm >= Q30_MAX_ITEMS || q30_item_cooldown(itm) < 0)
+    if(!q30_active() || itm < 0 || itm >= Q30_MAX_ITEMS || q30_item_cooldown(itm) < 0)
         return;
 
     long base = 0;
@@ -834,6 +836,28 @@ static void q30_start_cooldown(int itm)
     }
     else if(base > q30_item_cooldown(itm) && ring > -1)    // (the ring still did something)
         paymagiccost(ring);
+}
+
+// startwpn's default case (upstream's cases for these families): a passive shield starts its
+// cooldown as it is used (an active one when raised), the lens none (it starts as the lens goes
+// off), a scripted weapon item or ice rod only if Link can pay for it; a clock, Kill All Enemies,
+// note or refill none (this engine doesn't use them from a button). Any other item starts it.
+static bool q30_used_cooldown(int itemid)
+{
+    const long fam = q30_item_family(itemid);
+
+    switch(fam)
+    {
+    case itype_lens: case itype_clock: case itype_killem: case 277: case 278:  // (itype_note, itype_refill)
+        return false;
+    case itype_shield:
+        return !q30_item_flag(itemid, Q30_ITEM_FLAG9);
+    }
+
+    if(fam >= 256 && fam <= 266)        // itype_script1-10, itype_icerod
+        return checkmagiccost(itemid);
+
+    return true;
 }
 
 static int q30_btn_item_id(int wpn)
@@ -6776,8 +6800,10 @@ bool LinkClass::startwpn(int itemid)
 {
     if(itemid < 0) return false;
 
-    // 2.55/3.0: a shield on cooldown does nothing when used from a button (upstream startwpn)
-    if(q30_active() && itemid < MAXITEMS && itemsbuf[itemid].family == itype_shield && q30_on_cooldown(itemid))
+    // 2.55/3.0: an item on cooldown does nothing (upstream startwpn; a sword's, wand's or cane's
+    // cooldown is for its swing, which checks it)
+    if(q30_active() && q30_on_cooldown(itemid) && (itemid >= MAXITEMS || (itemsbuf[itemid].family != itype_sword
+       && itemsbuf[itemid].family != itype_wand && itemsbuf[itemid].family != itype_cbyrna)))
         return false;
 
     {
@@ -6792,6 +6818,7 @@ bool LinkClass::startwpn(int itemid)
                 return false;
 
             paymagiccost(itemid);
+            q30_start_cooldown(itemid);     // 2.55/3.0: its cooldown (upstream)
             action=attacking;
             attack=Q30W_BUGNET;
             attackclk=0;
@@ -6840,6 +6867,7 @@ bool LinkClass::startwpn(int itemid)
             return false;
             
         paymagiccost(itemid);
+        q30_start_cooldown(itemid);     // 2.55/3.0: its cooldown (upstream)
         
         if(itemsbuf[itemid].misc1 || itemsbuf[itemid].misc2)
         {
@@ -6872,6 +6900,7 @@ bool LinkClass::startwpn(int itemid)
                 return false;
                 
             paymagiccost(itemid);
+            q30_start_cooldown(itemid);     // 2.55/3.0: its cooldown (upstream)
             fall -= FEATHERJUMP*(itemsbuf[itemid].power+2);
             q30_set_sv_ladder(false);   // (2.55/3.0: a jump lets go of a sideview ladder)
             
@@ -6902,6 +6931,7 @@ bool LinkClass::startwpn(int itemid)
             sfx(tmpscr[currscr<128?0:1].secretsfx);
             setupscreen();
             action=none;
+            q30_start_cooldown(itemid);     // (2.55/3.0, upstream)
         }
         
         ret = false;
@@ -6916,6 +6946,7 @@ bool LinkClass::startwpn(int itemid)
             return false;
             
         paymagiccost(itemid);
+        q30_start_cooldown(itemid);     // 2.55/3.0: its cooldown (upstream)
         sfx(itemsbuf[itemid].usesound);
         
         if(dir==up || dir==right)
@@ -6992,6 +7023,9 @@ bool LinkClass::startwpn(int itemid)
                 ew = (weapon*)(Lwpns.spr(Lwpns.idFirst(wLitBomb)));
             }
             
+            if(itemsbuf[itemid].misc1 <= 0)     // 2.55/3.0: remote bombs' cooldown (upstream)
+                q30_start_cooldown(itemid);
+
             deselectbombs(false);
             return false;
         }
@@ -7034,6 +7068,9 @@ bool LinkClass::startwpn(int itemid)
         }
             
         if(itemsbuf[itemid].misc1>0) // If not remote bombs
+            q30_start_cooldown(itemid);     // (2.55/3.0, upstream)
+
+        if(itemsbuf[itemid].misc1>0) // If not remote bombs
             deselectbombs(false);
             
         if(isdungeon())
@@ -7062,6 +7099,9 @@ bool LinkClass::startwpn(int itemid)
                 ew = (weapon*)(Lwpns.spr(Lwpns.idFirst(wLitSBomb)));
             }
             
+            if(itemsbuf[itemid].misc1 <= 0)     // 2.55/3.0: remote bombs' cooldown (upstream)
+                q30_start_cooldown(itemid);
+
             deselectbombs(true);
             return false;
         }
@@ -7103,6 +7143,9 @@ bool LinkClass::startwpn(int itemid)
         }
             
         if(itemsbuf[itemid].misc1>0) // If not remote bombs
+            q30_start_cooldown(itemid);     // (2.55/3.0, upstream)
+
+        if(itemsbuf[itemid].misc1>0) // If not remote bombs
             deselectbombs(true);
             
         Lwpns.add(new weapon((fix)wx,(fix)wy,(fix)wz,wLitSBomb,itemsbuf[itemid].fam_type,itemsbuf[itemid].power*zc_hero_dmgmult(),dir, itemid,getUID()));
@@ -7116,6 +7159,10 @@ bool LinkClass::startwpn(int itemid)
             return false;
             
         int bookid = current_item_id(itype_book);
+
+        if(q30_active() && bookid > -1 && q30_on_cooldown(bookid))     // (2.55/3.0: a book on cooldown adds nothing)
+            bookid = -1;
+
         bool paybook = (bookid>-1 && checkmagiccost(bookid));
         
         if(!(itemsbuf[itemid].flags&ITEM_FLAG1) && !paybook)  //Can the wand shoot without the book?
@@ -7151,6 +7198,9 @@ bool LinkClass::startwpn(int itemid)
         
         if(paybook)
             paymagiccost(current_item_id(itype_book));
+
+        if(paybook)
+            q30_start_cooldown(bookid);     // 2.55/3.0: the book's cooldown (upstream; the wand's starts as it swings)
 	//if ( quest_header_zelda_version < 0x250 || ( quest_header_zelda_version == 0x250 && quest_header_zelda_build < 32 ) )
 	//{
 	//	sfx(WAV_FIRE,pan(wx));
@@ -7240,6 +7290,7 @@ bool LinkClass::startwpn(int itemid)
         }
         
         paymagiccost(itemid);
+        q30_start_cooldown(itemid);     // 2.55/3.0: its cooldown (upstream)
         
         if(itemsbuf[itemid].flags&ITEM_FLAG1) didstuff|=did_candle;
         
@@ -7275,6 +7326,7 @@ bool LinkClass::startwpn(int itemid)
         }
         
         paymagiccost(itemid);
+        q30_start_cooldown(itemid);     // 2.55/3.0: its cooldown (upstream)
         
         Lwpns.add(new weapon((fix)wx,(fix)wy,(fix)wz,wArrow,itemsbuf[itemid].fam_type,zc_hero_dmgmult()*itemsbuf[itemid].power,dir,itemid,getUID()));
         ((weapon*)Lwpns.spr(Lwpns.Count()-1))->step*=(current_item_power(itype_bow)+1)/2;
@@ -7290,6 +7342,7 @@ bool LinkClass::startwpn(int itemid)
             return false;
             
         paymagiccost(itemid);
+        q30_start_cooldown(itemid);     // 2.55/3.0: its cooldown (upstream)
         sfx(itemsbuf[itemid].usesound,pan(wx));
         
         if(tmpscr->room==rGRUMBLE && (!getmapflag() || q30_below_returns()))
@@ -7319,6 +7372,7 @@ bool LinkClass::startwpn(int itemid)
             return false;
             
         paymagiccost(itemid);
+        q30_start_cooldown(itemid);     // 2.55/3.0: its cooldown (upstream)
         current_item_power(itype_brang);
         Lwpns.add(new weapon((fix)wx,(fix)wy,(fix)wz,wBrang,itemsbuf[itemid].fam_type,(itemsbuf[itemid].power*zc_hero_dmgmult()),dir,itemid,getUID()));
     }
@@ -7333,6 +7387,7 @@ bool LinkClass::startwpn(int itemid)
 
         if(!q30_switchhook_defer_cost(itemid))  // 2.55+ switch hook "Cost on Swap"
             paymagiccost(itemid);
+        q30_start_cooldown(itemid);     // 2.55/3.0 (upstream: after the cost, paid or not)
         
         for(int i=-1; i<(q30_quest_rule(Q30_QR_HOOKSHOTALLLAYER)?6:2); i++)
         {
@@ -7440,6 +7495,7 @@ bool LinkClass::startwpn(int itemid)
             return false;
             
         paymagiccost(itemid);
+        q30_start_cooldown(itemid);     // 2.55/3.0: its cooldown (upstream)
         action=casting;
         magicitem=itemid;
         break;
@@ -7452,6 +7508,7 @@ bool LinkClass::startwpn(int itemid)
             return false;
             
         paymagiccost(itemid);
+        q30_start_cooldown(itemid);     // 2.55/3.0: its cooldown (upstream)
         action=casting;
         magicitem=itemid;
         break;
@@ -7464,6 +7521,7 @@ bool LinkClass::startwpn(int itemid)
             return false;
             
         paymagiccost(itemid);
+        q30_start_cooldown(itemid);     // 2.55/3.0: its cooldown (upstream)
         action=casting;
         magicitem=itemid;
         break;
@@ -7495,8 +7553,8 @@ bool LinkClass::startwpn(int itemid)
     break;
     
     default:
-        // 2.55/3.0: a passive shield starts its cooldown (an active one when it is raised)
-        if(q30_active() && itemsbuf[itemid].family == itype_shield && !q30_item_flag(itemid, Q30_ITEM_FLAG9))
+        // 2.55/3.0: other items start their cooldowns as they are used (upstream's default)
+        if(q30_active() && q30_used_cooldown(itemid))
             q30_start_cooldown(itemid);
 
         ret = false;
@@ -7852,6 +7910,9 @@ void do_lens()
     int wpnPressed = getWpnPressed(itype_lens);
 	int itemid = lensid >= 0 ? lensid : wpnPressed>0 ? wpnPressed : Link.getLastLensID()>0 ? Link.getLastLensID() : current_item_id(itype_lens);
 	
+	if(q30_active() && lensid < 0 && itemid >= 0 && q30_on_cooldown(itemid))  // (2.55/3.0, upstream)
+	    itemid = -1;
+
 	if(itemid<0)
 	return;
 	
@@ -7881,6 +7942,7 @@ void do_lens()
 		
 		if(lensid>-1 && !(isWpnPressed(itype_lens) && !LinkItemClk() && checkmagiccost(itemid)))
 		{
+		    q30_start_cooldown(lensid);    // (2.55/3.0: as it goes off, upstream)
 		    lensid=-1;
 		    lensclk = 0;
 		    
@@ -8496,6 +8558,15 @@ void LinkClass::movelink()
             dowpn = -1;
         }
 
+        // 2.55/3.0: so does an item on cooldown (upstream's can_be_used)
+        if(btnwpn > -1 && q30_active() && q30_on_cooldown(directWpn > -1 ? directWpn : dowpn > -1 ? dowpn : current_item_id(btnwpn)))
+        {
+            directWpn = olddirectwpn;
+            btnwpn = -1;
+            dowpn = -1;
+            did_scriptb = false;
+        }
+
         // The Quick Sword only allows repeated sword or wand swings.
         if(action==attacking && ((attack==wSword && btnwpn!=itype_sword) || (attack==wWand && btnwpn!=itype_wand)))
             btnwpn=-1;
@@ -8513,6 +8584,7 @@ void LinkClass::movelink()
 		action=attacking;
 		attack=wSword;
 		attackclk=0;
+		q30_start_cooldown(attackid);    // (2.55/3.0: the sword's cooldown starts as it swings, upstream)
 		sfx(itemsbuf[directWpn>-1 ? directWpn : current_item_id(itype_sword)].usesound, pan(int(x)));
         
 		if(dowpn>-1 && itemsbuf[dowpn].script!=0 && !did_scripta && checkmagiccost(dowpn) && !q30_item_script_busy(dowpn))
@@ -8563,11 +8635,13 @@ void LinkClass::movelink()
             attack=wWand;
             attackid=directWpn>-1 ? directWpn : current_item_id(itype_wand);
             attackclk=0;
+            q30_start_cooldown(attackid);   // (2.55/3.0, upstream)
         }
         else if((btnwpn==itype_hammer)&&!(action==attacking && attack==wHammer)
                 && (directWpn>-1 ? (!item_disabled(directWpn) ? itemsbuf[directWpn].family==itype_hammer : false) : current_item(itype_hammer)) && checkmagiccost(dowpn))
         {
             paymagiccost(dowpn);
+            q30_start_cooldown(dowpn);      // (2.55/3.0, upstream)
             paidmagic = true;
             action=attacking;
             attack=wHammer;
@@ -19665,6 +19739,7 @@ void LinkClass::cleanupByrna()
 		if ( !(Lwpns.idCount(wCByrna)) )
 		{
 			stop_sfx(itemsbuf[last_cane_of_byrna_item_id].usesound);
+			q30_start_cooldown(last_cane_of_byrna_item_id);     // (2.55/3.0: as its beams end, upstream)
 			last_cane_of_byrna_item_id = -1; 
 		}
 	}

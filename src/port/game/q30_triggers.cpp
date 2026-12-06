@@ -11125,7 +11125,7 @@ void q30_do_liftglove(int liftid, bool passive)
     if(liftid < 0)
         liftid = (g_last_lift_id >= 0 && can_lift(g_last_lift_id)) ? g_last_lift_id : q30_current_item(Q30_ITYPE_LIFTGLOVE);
 
-    if(!can_lift(liftid))
+    if(!can_lift(liftid) || q30_on_cooldown(liftid))
         return;
 
     byte intbtn = (byte)(itemsbuf[liftid].misc1 & 0xFF);
@@ -11162,6 +11162,7 @@ void q30_do_liftglove(int liftid, bool passive)
         if(passive)
             btn_eat(intbtn);
 
+        q30_start_cooldown(liftid);
         return;
     }
 
@@ -11199,6 +11200,7 @@ void q30_do_liftglove(int liftid, bool passive)
 
     g_last_lift_id = liftid;
     paymagiccost(liftid);
+    q30_start_cooldown(liftid);
     set_lift_flags(liftid);
 
     if(passive)
@@ -11367,6 +11369,9 @@ void use_bottle(int itemid)
         return;
     }
 
+    if(script_pays && checkmagiccost(itemid))   // (its cooldown starts as its script is paid for)
+        q30_start_cooldown(itemid);
+
     int bind = q30_bottle_slot((int)itm.misc1);
 
     if(bind <= 0 || bind > BOTTLE_TYPES)
@@ -11402,6 +11407,9 @@ void use_bottle(int itemid)
 
     if(!script_pays)
         paymagiccost(itemid);
+
+    if(!script_pays)
+        q30_start_cooldown(itemid);
 
     drink(bt, fill, itm.usesound, true);
     q30_set_bottle_slot((int)itm.misc1, bt.next_type);
@@ -12835,8 +12843,8 @@ static bool q30_check_bunny(int itemid);
 
 static void do_mirror(int id)
 {
-    if(int(Link.getZ()) > 0)
-        return;     // no mirror in the air
+    if(int(Link.getZ()) > 0 || q30_on_cooldown(id))
+        return;     // no mirror in the air (nor on cooldown)
 
     if((tmpscr->flags9 & Q30_FDISABLE_MIRROR) || !q30_check_bunny(id) || !checkmagiccost(id))
     {
@@ -12867,6 +12875,7 @@ static void do_mirror(int id)
     if(DMaps[currdmap].flags & Q30_DMF_MIRRORCONTINUE)
     {
         paymagiccost(id);
+        q30_start_cooldown(id);
 
         if(item_usesound2(id))
             sfx(item_usesound2(id));
@@ -12910,6 +12919,7 @@ static void do_mirror(int id)
         return;
 
     paymagiccost(id);
+    q30_start_cooldown(id);
 
     const MirrorUndo undo = mirror_undo_point();
     const int old_portal_dmap = g_portal.srcdmap;
