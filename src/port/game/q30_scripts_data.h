@@ -2854,6 +2854,30 @@ void q30_enemy_weapon_made(weapon *w)
     q30_weapon_seed_data(w, d, false);
 }
 
+// upstream's specialsfx of a weapon an enemy fires: the enemy editor's special sound, which an enemy's
+// bomb blasts and boomerangs make; a blast made directly (the 'Explode' defense) only takes it if the
+// enemy fires bombs (5b96cb2ad). -1: not an enemy's bomb or boomerang, or no data.
+int q30_enemy_weapon_special_sfx(const weapon *w)
+{
+    switch(w->id)
+    {
+    case ewLitBomb: case ewBomb: case ewLitSBomb: case ewSBomb: case ewBrang:
+        break;
+    default:
+        return -1;
+    }
+
+    enemy *e = w->parentid >= 0 ? (enemy *)guys.getByUID(w->parentid) : NULL;
+    const Q30GuyData *g = e ? q30_guy_data(e->id & 0xFFF) : NULL;
+
+    if(!g)
+        return -1;
+
+    const bool is_blast = w->id == ewBomb || w->id == ewSBomb;
+    const bool fires_bombs = e->wpn == ewBomb || e->wpn == ewSBomb || e->wpn == ewLitBomb || e->wpn == ewLitSBomb;
+    return (!is_blast || fires_bombs) ? g->specialsfx : -1;
+}
+
 // npcdata-> registers of the data above (upstream npcdata.cpp, its GET/SET_NPCDATA_VAR_* and
 // arrays)
 static bool z30d_npcdata_ex_reg(const long arg, long &ret, const long value, const bool write)

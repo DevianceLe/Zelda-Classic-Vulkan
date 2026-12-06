@@ -424,6 +424,16 @@ static void guy_data_fixes(int v, const guydata &g, Q30GuyData &x)
     else if(v < 60)
         x.firesfx_secondary = x.firesfx;
 
+    if(v < 53)      // guy_update_weaponspecialsfx
+    {
+        switch(g.weapon)
+        {
+        case ewBrang: x.specialsfx = WAV_BRANG; break;
+        case ewBomb: case ewSBomb: case ewLitBomb: case ewLitSBomb: x.specialsfx = WAV_BOMB; break;
+        default: x.specialsfx = 0; break;
+        }
+    }
+
     if(v < 60)      // guy_silence_unplayed_firesfx
     {
         if(!(g.family == eeWIZZ || summon) && !firesfx_played_for_weapon(g.weapon))

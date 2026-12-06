@@ -97,6 +97,17 @@ byte bszboomflip[4] = {0,2,3,1};
 
 void q30_lighting(bool existslight, bool stay);    // pal.cpp
 void q30_enemy_weapon_made(weapon *w);     // q30_scripts_data.h: an enemy's weapon data for the weapon it fires
+int q30_enemy_weapon_special_sfx(const weapon *w);  // q30_scripts_data.h: its special sound (-1: none)
+
+// 2.55/3.0: the special sound of an enemy's bomb or boomerang (upstream's specialsfx), by weapon UID; noted as
+// the weapon is made, while its enemy is still there (never destroyed: weapons go after it at exit)
+static std::map<long, int> &q30_special_sfx = *new std::map<long, int>;
+
+static int q30_weapon_special_sfx(weapon *w, int dflt)
+{
+    std::map<long, int>::const_iterator it = q30_special_sfx.find(w->getUID());
+    return it == q30_special_sfx.end() ? dflt : it->second;
+}
 void q30_weapon_death_fx(weapon *w);       // q30_scripts_live.h: a weapon's death item, dropset, sprite, sound
 bool q30_weapon_timeout_tick(weapon *w);   // q30_weapon_fx.h: the weapon data's timeout, counted down; true as it runs out
 void q30_weapon_timeout_clear(weapon *w);
@@ -323,6 +334,23 @@ weapon::weapon(weapon const & other):
 // Let's dispose of some sound effects!
 weapon::~weapon()
 {
+    // 2.55/3.0: an enemy boomerang's special sound stops with it, unless another one is out with
+    // qr_MORESOUNDS (upstream's cleanup_sfx)
+    std::map<long, int>::iterator q30_sfx = q30_special_sfx.find(getUID());
+
+    if(q30_sfx != q30_special_sfx.end())
+    {
+        const int s = q30_sfx->second;
+        q30_special_sfx.erase(q30_sfx);
+        bool other = false;
+
+        for(int i = 0; id == ewBrang && get_bit(quest_rules, qr_MORESOUNDS) && i < Ewpns.Count(); ++i)
+            other = other || (Ewpns.spr(i) != this && Ewpns.spr(i)->id == ewBrang);
+
+        if(id == ewBrang && !other)
+            stop_sfx(s);
+    }
+
     // First, check for the existence of weapons that don't have parentitems
     // but make looping sounds anyway.
     if(parentitem<0 && get_bit(quest_rules, qr_MORESOUNDS))
@@ -1383,6 +1411,11 @@ weapon::weapon(fix X,fix Y,fix Z,int Id,int Type,int pow,int Dir, int Parentitem
     {
         q30_weapon_default_moveflags(this); // (upstream: the weapons that fall by default)
         q30_enemy_weapon_made(this);    // the enemy's weapon data (upstream's load_weap_data)
+
+        const int q30_sfx = q30_enemy_weapon_special_sfx(this);
+
+        if(q30_sfx >= 0)
+            q30_special_sfx[getUID()] = q30_sfx;
     }
     // 2.55/3.0: a weapon an item makes takes on the item's weapon data (upstream's load_weap_data)
     if(parentitem > -1 && q30_active())
@@ -2309,7 +2342,7 @@ bool weapon::animate_body(int)
                     q30_weapon_clear_lift(this);
             }
 
-            sfx((id>=wEnemyWeapons || parentitem<0) ? WAV_BOMB :
+            sfx((id>=wEnemyWeapons || parentitem<0) ? q30_weapon_special_sfx(this, WAV_BOMB) :
                 itemsbuf[parentitem].usesound,pan(int(x)));
                 
             if(id==wSBomb || id==wLitSBomb || id==ewSBomb || id==ewLitSBomb)
@@ -3451,7 +3484,7 @@ mirrors:
             if(get_bit(quest_rules,qr_MORESOUNDS))
             {
                 //if (step!=0)
-                sfx(WAV_BRANG, pan(int(x)), true);
+                sfx(q30_weapon_special_sfx(this, WAV_BRANG), pan(int(x)), true);
                 //else
                 ;//stop_sfx(WAV_BRANG);
             }
