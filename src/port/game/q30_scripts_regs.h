@@ -3461,13 +3461,24 @@ static bool zasm30_set_register_inner(const long arg, const long value)
         return true;
     }
     case Z30R_SCREENINITD:
+    case Z30R_MAPDATAINITDARRAY:
     {
-        const int index = currmap * MAPSCRS + zasm30_script_screen();
-        if(Z30_INDEX >= 0 && Z30_INDEX < 8)
+        // (upstream keeps a screen's InitD with the screen, script or not: an entry without a
+        // script holds it here)
+        int index = currmap * MAPSCRS + zasm30_script_screen();
+
+        if(arg == Z30R_MAPDATAINITDARRAY)
+        {
+            const long ref = Z30_REF(MAPDATA);
+            index = !z30_mapdata_now() ? -1 : ref < 0 ? currmap * MAPSCRS + (z30_md_one(ref) ? z30_md_screen(ref) : currscr) : ref - 1;
+        }
+
+        if(index >= 0 && Z30_INDEX >= 0 && Z30_INDEX < 8)
         {
             std::map<int, Zasm30ScreenScript>::iterator it = zasm30_screen_scripts.find(index);
-            if(it != zasm30_screen_scripts.end())
-                it->second.initd[Z30_INDEX] = value;
+            if(it == zasm30_screen_scripts.end())
+                it = zasm30_screen_scripts.insert(std::make_pair(index, Zasm30ScreenScript())).first;
+            it->second.initd[Z30_INDEX] = value;
         }
         return true;
     }
