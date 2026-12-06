@@ -2765,17 +2765,21 @@ static bool z30_mapdata_solid(const mapscr *m, int x, int y)
 // enemy::scr_walkflag, scr_canmove and movexy from upstream's guys.cpp, on 2.53's enemy, which has
 // no per-enemy move flags: fliers ignore solidity and everything else obeys it.
 
-// (px,py) is the point to test, (nx,ny) where the hitbox's corner would end up.
-static bool z30_npc_blocked(int px, int py, int special, int nx, int ny)
+// (px,py) is the point to test, (nx,ny) where the hitbox's corner would end up. mf: the
+// enemy's move flags, of which "ignore screen edge" and "ignore block flags" count here.
+enum { Z30_MOVE_IGNORE_BLOCKFLAGS = 1 << 12, Z30_MOVE_IGNORE_SCREENEDGE = 1 << 13 };
+
+static bool z30_npc_blocked(int px, int py, int special, int nx, int ny, dword mf)
 {
     const int yg = special == spw_floater ? 8 : 0;
     const int nb = get_bit(quest_rules, qr_NOBORDER) ? 16 : 0;
+    const bool edge = !(mf & Z30_MOVE_IGNORE_SCREENEDGE), blockflags = !(mf & Z30_MOVE_IGNORE_BLOCKFLAGS);
 
-    if(nx < 16 - nb || ny < zc_max(16 - yg - nb, 0) || nx >= 240 + nb || ny >= 160 + nb)
+    if(edge && (nx < 16 - nb || ny < zc_max(16 - yg - nb, 0) || nx >= 240 + nb || ny >= 160 + nb))
         return true;
 
     if(px < 0 || px >= 256 || py < 0 || py >= 176)
-        return true;
+        return edge;
 
     bool flying = false;
 
@@ -2788,9 +2792,9 @@ static bool z30_npc_blocked(int px, int py, int special, int nx, int ny)
 
     case spw_wizzrobe:
     case spw_floater:
-        if(isdungeon() && (py < 32 - yg || py >= 144 || px < 32 || px >= 224))
+        if(edge && isdungeon() && (py < 32 - yg || py >= 144 || px < 32 || px >= 224))
             return true;
-        if(flyerblocked(px, py, special))
+        if(blockflags && flyerblocked(px, py, special))
             return true;
         flying = true;
         break;
@@ -2802,7 +2806,7 @@ static bool z30_npc_blocked(int px, int py, int special, int nx, int ny)
     px &= ~7;
     py &= ~7;
 
-    if(groundblocked(px, py))
+    if(blockflags && groundblocked(px, py))
         return true;
 
     return special == spw_water ? water_walkflag(px, py, 1) : _walkflag(px, py, 1);
@@ -2821,6 +2825,7 @@ static bool z30_npc_can_step(enemy *e, double dx, double dy, int special)
 
     const double bx = double(e->x) + e->hxofs, by = double(e->y) + e->hyofs;
     const int w = zc_max(int(e->hxsz), 1), h = zc_max(int(e->hysz), 1);
+    const dword mf = q30_npc_moveflags(e);
     const double rx = bx + w - 1, ry = by + h - 1;
 
     if(dx != 0)
@@ -2833,11 +2838,11 @@ static bool z30_npc_can_step(enemy *e, double dx, double dy, int special)
 
         for(double t = 0; by + t < ry; t += 8)
         {
-            if(z30_npc_blocked(mx, int(by + t), special, nx, int(by)))
+            if(z30_npc_blocked(mx, int(by + t), special, nx, int(by), mf))
                 return false;
         }
 
-        return !z30_npc_blocked(mx, int(ry), special, nx, int(by));
+        return !z30_npc_blocked(mx, int(ry), special, nx, int(by), mf);
     }
 
     if(dy < 0 && special == spw_clipbottomright)
@@ -2848,11 +2853,11 @@ static bool z30_npc_can_step(enemy *e, double dx, double dy, int special)
 
     for(double t = 0; bx + t < rx; t += 8)
     {
-        if(z30_npc_blocked(int(bx + t), my, special, int(bx), ny))
+        if(z30_npc_blocked(int(bx + t), my, special, int(bx), ny, mf))
             return false;
     }
 
-    return !z30_npc_blocked(int(rx), my, special, int(bx), ny);
+    return !z30_npc_blocked(int(rx), my, special, int(bx), ny, mf);
 }
 
 // Moves as far as it can along one axis; false if something was in the way.
