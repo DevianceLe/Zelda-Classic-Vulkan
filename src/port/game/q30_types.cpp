@@ -157,6 +157,7 @@ dword q30_compat_rule_since(int id)
     case 344: return 30;        // qr_DECO_2_YOFFSET
     case 348: return 31;        // qr_FFCPRELOAD_BUGGED_LOAD
     case 352: return 34;        // qr_OLD_SIDEVIEW_LANDING_CODE
+    case 597: return 115;       // qr_BROKEN_SIDEVIEW_SOLID_FFC_COLLISION (also before 2.55.15)
     case Q30_QR_PUSHBLOCK_SPRITE_LAYER: return 51;
     case Q30_QR_BROKEN_PUSHBLOCK_TOP_HALF_SOLIDS: return 71;
     case Q30_QR_BROKEN_PUSHBLOCK_FLAG_CLONING: return 72;

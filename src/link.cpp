@@ -107,6 +107,7 @@ long q30_hero_shove = 65000;    // 2.55/3.0: Hero->ShoveOffset in 1/10000ths (up
 // in those quests (the swim steps, for one) that decides whether his head meets a ceiling.
 extern word quest_header_zelda_version;
 extern int q255_header_build;           // q255_basic.cpp: a 2.55 quest's build
+extern int q255_header_version[3];      // q255_basic.cpp: a 2.55/3.0 quest's header version
 
 // (Written under its real name: in this file _walkflag is a macro for q30_hero_walkflag, which
 // tests from the height Link stands at; this is that function's overload for fix positions.)
@@ -5492,8 +5493,37 @@ bool LinkClass::animate(int)
                 ydiff = (int)(fd < 0 ? ceil(fd - 0.5) : floor(fd + 0.5));
             }
 
+            // (2.55/3.0: falling into a sideview ladder's top or a platform, upstream cuts the fall
+            // to its top edge; with qr_BROKEN_SIDEVIEW_SOLID_FFC_COLLISION from the whole pixel)
+            double q30_yfrac = 0;
+
+            if(q30_active() && fall > 0)
+            {
+                auto px = [](double v) { return (int)(v < 0 ? ceil(v - 0.5) : floor(v + 0.5)); };
+                const double fy = double(y);
+                const int rx = px(double(x)), ry = px(fy + ydiff + 15);
+
+                if((q30_sideview_platform_at(rx + 4, ry) || q30_sideview_platform_at(rx + 12, ry))
+                   && ((px(fy) + ydiff + 15) & ~15) != ((px(fy) + 15) & ~15) && !q30_fallthrough_input())
+                {
+                    const bool broken = q30_compat_rule(597) || (q255_header_version[0] == 2 &&
+                        (q255_header_version[1] < 55 || (q255_header_version[1] == 55 && q255_header_version[2] < 15)));
+
+                    if(broken)
+                        ydiff -= (px(fy) + ydiff) % 16;
+                    else
+                    {
+                        const double m = fmod(fy + ydiff, 16.0);
+                        ydiff -= (int)floor(m);
+                        q30_yfrac = m - floor(m);
+                    }
+                }
+            }
+
             falling_oldy = y; // Stomp Boots-related variable
             y+=ydiff;
+            if(q30_yfrac != 0)
+                y -= q30_yfrac;
             hs_starty+=ydiff;
             
             for(int j=0; j<chainlinks.Count(); j++)
