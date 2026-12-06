@@ -310,6 +310,13 @@ void *q30_region_screen_scripts(int scr);   // its slot's script state (NULL for
 long q30_ffc_uid(mapscr *m, int i);
 bool q30_ffc_by_uid(long uid, int *scr, int *index);
 
+// A point past the current screen's edge on another screen of the region, where upstream acts on
+// the combos as anywhere in the region (a sword's slash, a weapon's secret flags and triggers):
+// fn(x, y, ctx) runs with that screen standing in for the current one and the point in its own
+// coordinates; *ret gets what it returns. False: the point is on the current screen or past the
+// region, or no screen can stand in (the caller goes on as before).
+bool q30_region_point(int x, int y, int (*fn)(int, int, void *), void *ctx = NULL, int *ret = NULL);
+
 // Solid FFCs of the region's other screens over the points walkflag tests (cnt of them, 8 apart).
 bool q30_region_ffc_solid_at(int x, int y, int cnt);
 // MAPFFCOMBO: the combo of an FFC of the region's other screens covering a point of the current

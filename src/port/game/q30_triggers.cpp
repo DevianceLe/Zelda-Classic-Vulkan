@@ -7180,6 +7180,12 @@ static bool trig_once_this_frame(int key, int cid, size_t idx, const H &h, weapo
 
 static void match_weapon_at(weapon *w, int bx, int by, int layer)
 {
+    // (a 3.0 scrolling region: a point on another screen of it is that screen's, q30_region_point)
+    struct At { weapon *w; int layer; } at = { w, layer };
+
+    if(q30_region_point(bx, by, [](int x, int y, void *c) -> int { At *a = (At *)c; match_weapon_at(a->w, x, y, a->layer); return 0; }, &at))
+        return;
+
     if((unsigned)bx > 255 || (unsigned)by > 175)
         return;
 
@@ -7778,6 +7784,12 @@ static void wpn_pound(weapon *w, int bx, int by)
 // the cuts and pounds at one point of an lweapon's hitbox
 static void wpn_cuts_at(weapon *w, int imitated, int bx, int by)
 {
+    // (a 3.0 scrolling region: a point on another screen of it cuts that screen's combos)
+    struct At { weapon *w; int imitated; } at = { w, imitated };
+
+    if(q30_region_point(bx, by, [](int x, int y, void *c) -> int { At *a = (At *)c; wpn_cuts_at(a->w, a->imitated, x, y); return 0; }, &at))
+        return;
+
     if(imitated == wSword)
     {
         wpn_slash(w, bx, by);

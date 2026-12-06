@@ -1685,6 +1685,13 @@ endhe:
 
 bool findentrance(int x, int y, int flag, bool setflag)
 {
+    // (a 3.0 scrolling region: a place past the screen's edge is the other screen's, q30_region_point)
+    struct Q30At { int flag; bool setflag; } q30_at = { flag, setflag };
+    int q30_found = 0;
+
+    if(q30_region_point(x, y, [](int px, int py, void *c) -> int { Q30At *a = (Q30At *)c; return findentrance(px, py, a->flag, a->setflag); }, &q30_at, &q30_found))
+        return q30_found != 0;
+
     bool foundflag=false;
     bool foundcflag=false;
     bool foundnflag=false;

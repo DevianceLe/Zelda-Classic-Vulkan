@@ -2533,7 +2533,47 @@ void open_shutters_here()
     openshutters();
 }
 
+// q30_region_point's call, made while the other screen stands in
+int (*g_point_fn)(int, int, void *) = NULL;
+void *g_point_ctx = NULL;
+int g_point_x = 0, g_point_y = 0, g_point_ret = 0;
+
+void point_call()
+{
+    g_point_ret = g_point_fn(g_point_x, g_point_y, g_point_ctx);
+}
+
 } // namespace
+
+bool q30_region_point(int x, int y, int (*fn)(int, int, void *), void *ctx, int *ret)
+{
+    if(!g_live || !g_reg.on || g_hero_slot >= 0 || g_point_fn || q30_scroll_on() || (x >= 0 && x < 256 && y >= 0 && y < 176))
+        return false;
+
+    const int sdx = floordiv(x, 256), sdy = floordiv(y, 176);
+    int scr;
+
+    if(!in_region(sdx, sdy, &scr))
+        return false;
+
+    std::map<int, RegionScreen *>::iterator it = g_screens.find(scr);
+
+    if(it == g_screens.end() || !it->second->live)
+        return false;
+
+    g_point_fn = fn;
+    g_point_ctx = ctx;
+    g_point_x = x - sdx * 256;
+    g_point_y = y - sdy * 176;
+    g_point_ret = 0;
+    const bool done = stand_in(scr, point_call);
+    g_point_fn = NULL;
+
+    if(done && ret)
+        *ret = g_point_ret;
+
+    return done;
+}
 
 bool q30_region_loadguys()
 {

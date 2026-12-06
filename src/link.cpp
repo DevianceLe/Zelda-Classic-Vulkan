@@ -3778,6 +3778,10 @@ if ( quakescr >= 0 )
 
 void LinkClass::check_slash_block(int bx, int by)
 {
+    // (a 3.0 scrolling region: a point past the screen's edge slashes the other screen's combo)
+    if(q30_region_point(bx, by, [](int px, int py, void *) -> int { Link.check_slash_block(px, py); return 0; }))
+        return;
+
     q30_slash_layer(bx,by,1);
     q30_slash_layer(bx,by,2);
 
@@ -4042,6 +4046,10 @@ void LinkClass::check_slash_block(int bx, int by)
 
 void LinkClass::check_wand_block(int bx, int by)
 {
+    // (a 3.0 scrolling region: a point past the screen's edge is the other screen's combo)
+    if(q30_region_point(bx, by, [](int px, int py, void *) -> int { Link.check_wand_block(px, py); return 0; }))
+        return;
+
     //keep things inside the screen boundaries
     bx=vbound(bx, 0, 255);
     by=vbound(by, 0, 176);
@@ -4095,6 +4103,10 @@ void LinkClass::check_wand_block(int bx, int by)
 
 void LinkClass::check_pound_block(int bx, int by)
 {
+    // (a 3.0 scrolling region: a point past the screen's edge pounds the other screen's combo)
+    if(q30_region_point(bx, by, [](int px, int py, void *) -> int { Link.check_pound_block(px, py); return 0; }))
+        return;
+
     q30_pound_layer(bx,by,1);
     q30_pound_layer(bx,by,2);
 
