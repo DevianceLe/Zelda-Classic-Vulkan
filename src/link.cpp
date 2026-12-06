@@ -18746,6 +18746,23 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
         
         // Each layer of the old and the new screen, and of the region screens beside them
         // that a 3.0 scroll's view shows (q30_scroll_layer, nothing otherwise).
+        if(q30_active())
+        {
+            // (2.55/3.0: a layer of every screen, then that layer's script drawing, as upstream)
+            do_layer(framebuf, 0, oldscr, tx2, ty2, 3);
+            q30_scroll_layer(framebuf, 0, false, tx2, ty2, false);
+            do_layer(framebuf, 0, newscr, tx, ty, 2);
+            q30_scroll_layer(framebuf, 0, true, tx, ty, false);
+            q30_layer_draws(framebuf, 0, newscr);
+            
+            if(!(oldscr->flags7&fLAYER2BG)) do_layer(framebuf,1, oldscr, tx2, ty2, 3);
+            q30_scroll_layer(framebuf, 1, false, tx2, ty2, false);
+            if(!(newscr->flags7&fLAYER2BG)) do_layer(framebuf,1, newscr, tx, ty, 2);
+            q30_scroll_layer(framebuf, 1, true, tx, ty, false);
+            if(!(newscr->flags7&fLAYER2BG) && !(oldscr->flags7&fLAYER2BG)) q30_layer_draws(framebuf, 1, newscr);
+        }
+        else
+        {
         do_layer(framebuf, 0, oldscr, tx2, ty2, 3);
         q30_scroll_layer(framebuf, 0, false, tx2, ty2, false);
         
@@ -18757,6 +18774,7 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
         
         if(!(newscr->flags7&fLAYER2BG)) do_layer(framebuf,1, newscr, tx, ty, 2, false, !(oldscr->flags7&fLAYER2BG));
         q30_scroll_layer(framebuf, 1, true, tx, ty, false);
+        }
         
         do_layer(framebuf, -2, oldscr, tx2, ty2, 3); //push blocks
         do_layer(framebuf, -2, newscr, tx, ty, 2);
@@ -18798,6 +18816,31 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
         
         q30_draw_cam_x = q30_draw_cam_y = 0;
 
+        if(q30_active())
+        {
+            // (2.55/3.0: as below, each layer of both screens before its script drawing)
+            if(!(oldscr->flags7&fLAYER3BG)) do_layer(framebuf,2, oldscr, tx2, ty2, 3);
+            q30_scroll_layer(framebuf, 2, false, tx2, ty2, false);
+            if(!(newscr->flags7&fLAYER3BG)) do_layer(framebuf,2, newscr, tx, ty, 2);
+            q30_scroll_layer(framebuf, 2, true, tx, ty, false);
+            if(!(newscr->flags7&fLAYER3BG) && !(oldscr->flags7&fLAYER3BG)) q30_layer_draws(framebuf, 2, newscr);
+            
+            const int q30_upper[5] = { 3, -1, 4, -4, 5 };
+            
+            for(int k = 0; k < 5; ++k)
+            {
+                const int t = q30_upper[k];
+                do_layer(framebuf, t, oldscr, tx2, ty2, 3, t == -4);
+                q30_scroll_layer(framebuf, t, false, tx2, ty2, t == -4);
+                do_layer(framebuf, t, newscr, tx, ty, 2, t == -4);
+                q30_scroll_layer(framebuf, t, true, tx, ty, t == -4);
+                
+                if(t >= 0)
+                    q30_layer_draws(framebuf, t, newscr);
+            }
+        }
+        else
+        {
         if(!(oldscr->flags7&fLAYER3BG)) do_layer(framebuf,2, oldscr, tx2, ty2, 3);
         q30_scroll_layer(framebuf, 2, false, tx2, ty2, false);
         
@@ -18825,6 +18868,7 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
         q30_scroll_layer(framebuf, 4, true, tx, ty, false);
         q30_scroll_layer(framebuf, -4, true, tx, ty, true);
         q30_scroll_layer(framebuf, 5, true, tx, ty, false);
+        }
 
         // 2.55/3.0 new dark rooms over both screens (nothing for 2.53 quests): here with
         // qr_NEWDARK_L6, else after the subscreen and layer 7's drawing, as upstream

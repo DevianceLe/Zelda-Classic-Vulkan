@@ -3185,6 +3185,13 @@ static void q30_layer_parts(BITMAP *bmp, int type, mapscr *scr, int x, int y, bo
     }
 }
 
+// 2.55/3.0 scrolling: a layer's script drawing alone, once that layer of both screens is drawn
+// (upstream's do_layer_primitives)
+void q30_layer_draws(BITMAP *bmp, int type, mapscr *scr)
+{
+    q30_layer_parts(bmp, type, scr, 0, 0, false, true);
+}
+
 // Layer 2 or 3 drawn as a background layer: its combos (combos) and its script drawing and
 // particles (draws), which 2.55/3.0 quests decide apart (draw_screen).
 static void draw_background_layer2(BITMAP *lower, mapscr* this_screen, bool combos, bool draws)
