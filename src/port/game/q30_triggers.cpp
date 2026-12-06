@@ -69,6 +69,8 @@ extern int q30_game_frame_base;                     // zelda.cpp
 
 int q30_weapon_data_burn(long uid);         // q30_weapon_fx.h: the levels a weapon's flags burn with
 int q30_weapon_imitates(weapon *w);         // q30_weapon_fx.h: the weapon type it acts as (0 none)
+bool q30_weapon_no_collision(weapon *w);    // q30_weapon_fx.h: a still weapon that touches nothing
+void q30_combo_sprite_at(int x, int y, int spr);   // below: upstream's comboSprite, or clippings (-2 to -4)
 int q30_wpn_trigger_burn(long uid);         // below: the levels combo triggers lit it with
 int q30_weapon_lift_data(weapon *w, int *time, long *height);  // q30_weapon_fx.h: its LiftLevel, LiftTime, LiftHeight
 extern bool q30_weapon_still_hits;  // q30_weapon_fx.h: WFLAG_NO_COLL_WHEN_STILL is ignored while set
@@ -2851,6 +2853,10 @@ bool item_exists_cheap(int item_id)
 
 // Cooldown and other per-position state of an extra weapon, by the weapon's uid.
 std::map<long, std::vector<int> > g_wpn_done;       // positions already checked this weapon
+
+// The spots a weapon imitating a sword or hammer cut or pounded, layers 0-2 (upstream's wscreengrid
+// and wscreengrid_layer), by the weapon's uid.
+std::map<long, std::vector<byte> > g_wpn_cut;
 
 bool wpn_done(weapon *w, int key)
 {
@@ -6379,6 +6385,7 @@ void q30_trig_screen_load()
         g_ffcpos[i].clear();
 
     g_wpn_done.clear();
+    g_wpn_cut.clear();
     g_wpn_once.clear();
     g_wpn_burn.clear();
     g_large_active.clear();
@@ -7175,6 +7182,506 @@ static void imitated_wpn_triggers(weapon *w, int imitated, int bx, int by)
     }
 }
 
+// ---- upstream's Hero.check_slash_block2, check_slash_block_layer2, check_wand_block2 and
+// check_pound_block for an lweapon (weapon::animate): one imitating a sword (its useweapon) cuts
+// bushes, grass and slash combos and triggers sword flags where it is, on layers 1 and 2 too under
+// qr_BUSHESONLAYERS1AND2; one imitating a hammer pounds stakes and triggers hammer flags (layers 1
+// and 2 under qr_POUNDLAYERS1AND2); one imitating a wand, or matching a trigger of the combo there,
+// triggers wand flags. A weapon does each spot once (g_wpn_cut); an FFC it cut or pounded counts as
+// hit only for the rest of its turn (upstream puts recently_hit back afterwards).
+static std::vector<int> g_cut_ffcs;     // the FFCs the weapon whose turn it is hit
+
+static byte *wpn_cut_grid(weapon *w, int layer)
+{
+    std::vector<byte> &g = g_wpn_cut[w->getUID()];
+
+    if(g.size() < 3 * 22)
+        g.assign(3 * 22, 0);
+
+    return &g[layer * 22];
+}
+
+static bool cut_ffc_hit(int i)
+{
+    return std::find(g_cut_ffcs.begin(), g_cut_ffcs.end(), i) != g_cut_ffcs.end();
+}
+
+static bool cut_only_gentrig(int cid)
+{
+    const Q30Combo *c = q30_combo(cid);
+    return c && c->only_gentrig;
+}
+
+static bool cut_old_bridges()
+{
+    return q30_compat_rule(588);    // qr_OLD_BRIDGE_COMBO_COVER
+}
+
+// the item a cut combo drops: its own item or dropset (cflag2, cflag11), else dropset 12, or for an
+// FFC the old 15% heart / 20% rupee
+static void cut_drop(int cid, int x, int y, bool ffc)
+{
+    const Q30Combo *c = q30_combo(cid);
+    int it = -1;
+
+    if(c && (c->usrflags & 0x2))
+    {
+        const int id = (int)a_int(c->attributes[9]);
+        it = (c->usrflags & 0x400) ? id : select_dropitem(id, x, y);
+    }
+    else if(!ffc)
+        it = select_dropitem(12, x, y);
+    else
+    {
+        const int r = zc_game_rand() % 100;
+        it = r < 15 ? iHeart : r < 35 ? iRupy : -1;
+    }
+
+    if(it >= 0 && it < q30_items_end() && (!ffc || itemsbuf[it].family != itype_misc))
+        items.add(new item((fix)x, (fix)y, (fix)0, it, ipBIGRANGE + ipTIMER, 0));
+}
+
+// a cut combo's sound (qr_MORESOUNDS: its own with cflag3, else the bush sound for bushes, flowers
+// and grass) and its clippings or sprite (cflag1, cflag10)
+static void cut_fx(int cid, int type, int fx, int fy, int bx)
+{
+    const Q30Combo *c = q30_combo(cid);
+    const dword uf = c ? c->usrflags : 0;
+    const bool plant = isBushType(type) || isFlowersType(type) || isGrassType(type);
+
+    if(get_bit(quest_rules, qr_MORESOUNDS))
+    {
+        if(uf & 0x4)
+            sfx((int)a_int(c->attributes[10]), pan(bx));
+        else if(plant)
+            sfx(q30_misc_sfx(0), pan(bx));      // sfxBUSHGRASS
+    }
+
+    int deco = (uf & 0x1) ? ((uf & 0x200) ? (int)a_int(c->attributes[8]) : -1) : 0;
+
+    if(deco > 3)
+        deco = 0;
+
+    if(!deco)
+        deco = isBushType(type) ? 1 : isFlowersType(type) ? 2 : isGrassType(type) ? 3 : (uf & 0x1) ? -1 : -2;
+
+    switch(deco)
+    {
+    case -1: q30_combo_sprite_at(fx, fy, (int)a_int(c->attributes[8])); break;
+    case 1: decorations.add(new dBushLeaves((fix)fx, (fix)fy, dBUSHLEAVES, 0)); break;
+    case 2: decorations.add(new dFlowerClippings((fix)fx, (fix)fy, dFLOWERCLIPPINGS, 0)); break;
+    case 3: decorations.add(new dGrassClippings((fix)fx, (fix)fy, dGRASSCLIPPINGS, 0)); break;
+    }
+}
+
+static void cut_sword_flags(int bx, int by)
+{
+    const int sworditem = (directWpn > -1 && itemsbuf[directWpn].family == itype_sword) ? itemsbuf[directWpn].fam_type : current_item(itype_sword);
+
+    for(int i2 = 0; i2 <= zc_min(sworditem - 1, 3); i2++)
+        findentrance(bx, by, mfSWORD + i2, true);
+}
+
+static void cut_secret(mapscr *s, int i, int flag)     // a 16-31 secret flag or Armos->Secret
+{
+    const int k = flag == mfARMOS_SECRET ? sSTAIRS : s->sflag[i] - 16 + 4;
+    s->data[i] = s->secretcombo[k];
+    s->cset[i] = s->secretcset[k];
+    s->sflag[i] = s->secretflag[k];
+
+    if(flag == mfARMOS_SECRET)
+        sfx(s->secretsfx);
+}
+
+static void cut_plain(mapscr *s, int i, int type)
+{
+    if(isCuttableNextType(type))
+        s->data[i]++;
+    else
+    {
+        s->data[i] = s->undercombo;
+        s->cset[i] = s->undercset;
+        s->sflag[i] = 0;
+    }
+}
+
+static void cut_armos_item(int bx, int by)
+{
+    items.add(new item((fix)bx, (fix)by, (fix)0, tmpscr->catchall, (ipONETIME2 + ipBIGRANGE + ipHOLDUP) | q30_item_secret_flag(), 0));
+    sfx(tmpscr->secretsfx);
+}
+
+// upstream check_slash_block2
+static void wpn_slash(weapon *w, int bx, int by)
+{
+    bx = vbound(bx, 0, 255);
+    by = vbound(by, 0, 175);
+    const int fx = bx, fy = by;
+    const int cid = MAPCOMBO(bx, by);
+    bx &= 0xF0;
+    by &= 0xF0;
+    int type = COMBOTYPE(bx, by), type2 = FFCOMBOTYPE(fx, fy);
+    const int flag = MAPFLAG(bx, by), flag2 = MAPCOMBOFLAG(bx, by), flag3 = MAPFFCOMBOFLAG(fx, fy);
+    const int i = (bx >> 4) + by;
+    byte *grid = wpn_cut_grid(w, 0);
+
+    if(cut_only_gentrig(cid))
+        type = cNONE;
+
+    if(get_bit(grid, i))
+        return;
+
+    bool ignorescreen = false, ignoreffc = false;
+    const int ffc = getFFCAt(fx, fy);
+
+    if(ffc < 0 || cut_ffc_hit(ffc))
+        ignoreffc = true;
+    else if(cut_only_gentrig(tmpscr->ffdata[ffc]))
+        type2 = cNONE;
+
+    if(!isCuttableType(type) && (flag < mfSWORD || flag > mfXSWORD) && flag != mfSTRIKE && (flag2 < mfSWORD || flag2 > mfXSWORD) && flag2 != mfSTRIKE)
+        ignorescreen = true;
+
+    if(!isCuttableType(type2) && (flag3 < mfSWORD || flag3 > mfXSWORD) && flag3 != mfSTRIKE)
+        ignoreffc = true;
+
+    if(!ignorescreen && !cut_old_bridges() && q30_has_bridge_above(fx, fy, 0))
+        ignorescreen = true;
+
+    mapscr *s = tmpscr + ((currscr >= 128) ? 1 : 0);
+    const int nextskip = q30_slash_next_skip(type);     // 1: no 16-31 secret, 2: no flag at all
+
+    if(!ignorescreen && nextskip == 2)
+        cut_plain(s, i, type);
+    else if(!ignorescreen)
+    {
+        if(flag >= 16 && flag <= 31 && nextskip == 0)
+            cut_secret(s, i, flag);
+        else if(flag == mfARMOS_SECRET)
+            cut_secret(s, i, flag);
+        else if((flag >= mfSWORD && flag <= mfXSWORD) || flag == mfSTRIKE)
+        {
+            cut_sword_flags(bx, by);
+            findentrance(bx, by, mfSTRIKE, true);
+        }
+        else if(flag2 >= 16 && flag2 <= 31)
+            cut_secret(s, i, flag2);
+        else if(flag2 == mfARMOS_SECRET)
+            cut_secret(s, i, flag2);
+        else if((flag2 >= mfSWORD && flag2 <= mfXSWORD) || flag2 == mfSTRIKE)
+        {
+            cut_sword_flags(bx, by);
+            findentrance(bx, by, mfSTRIKE, true);
+        }
+        else
+            cut_plain(s, i, type);
+    }
+
+    if(((flag3 >= mfSWORD && flag3 <= mfXSWORD) || flag3 == mfSTRIKE) && !ignoreffc)
+    {
+        cut_sword_flags(bx, by);
+        findentrance(fx, fy, mfSTRIKE, true);
+    }
+    else if(!ignoreffc)
+    {
+        if(isCuttableNextType(type2))
+            tmpscr->ffdata[ffc]++;
+        else
+        {
+            tmpscr->ffdata[ffc] = s->undercombo;
+            tmpscr->ffcset[ffc] = s->undercset;
+        }
+    }
+
+    if(!ignorescreen)
+    {
+        if(!isTouchyType(type) && !q30_quest_rule(275))     // qr_CONT_SWORD_TRIGGERS
+            set_bit(grid, i, 1);
+
+        if((flag == mfARMOS_ITEM || flag2 == mfARMOS_ITEM) && (!getmapflag() || q30_below_returns()))
+            cut_armos_item(bx, by);
+        else if(isCuttableItemType(type))
+            cut_drop(cid, bx, by, false);
+
+        putcombo(scrollbuf, (i & 15) << 4, i & 0xF0, s->data[i], s->cset[i]);
+        cut_fx(cid, type, fx, fy, bx);
+    }
+
+    if(!ignoreffc)
+    {
+        if(!isTouchyType(type2) && !q30_quest_rule(275))
+            g_cut_ffcs.push_back(ffc);
+
+        if(isCuttableItemType(type2))
+            cut_drop(cid, fx, fy, true);
+
+        cut_fx(cid, type2, fx, fy, bx);
+    }
+}
+
+// upstream check_slash_block_layer2
+static void wpn_slash_layer(weapon *w, int bx, int by, int layer)
+{
+    if(!q30_quest_rule(Q30_QR_BUSHESONLAYERS1AND2))
+        return;
+
+    bx = vbound(bx, 0, 255);
+    by = vbound(by, 0, 175);
+    const int fx = bx, fy = by;
+    bx &= 0xF0;
+    by &= 0xF0;
+    mapscr *s = &tmpscr2[layer - 1];
+    const int i = (bx >> 4) + by;
+
+    if(!s->valid || s->data.empty())
+        return;
+
+    const int cid = s->data[i];
+    int type = combobuf[cid].type;
+    byte *grid = wpn_cut_grid(w, layer);
+
+    if(cut_only_gentrig(cid))
+        type = cNONE;
+
+    if(get_bit(grid, i) || !isCuttableType(type))
+        return;
+
+    if(!cut_old_bridges() && q30_has_bridge_above(fx, fy, layer))
+        return;
+
+    const int flag = s->sflag[i], flag2 = combobuf[cid].flag;
+
+    if(!isTouchyType(type) && !q30_quest_rule(275))     // qr_CONT_SWORD_TRIGGERS
+        set_bit(grid, i, 1);
+
+    cut_plain(s, i, type);
+
+    if((flag == mfARMOS_ITEM || flag2 == mfARMOS_ITEM) && (!getmapflag() || q30_below_returns()))
+        cut_armos_item(bx, by);
+    else if(isCuttableItemType(type))
+        cut_drop(cid, bx, by, false);
+
+    cut_fx(cid, type, fx, fy, bx);
+}
+
+// upstream check_wand_block2
+static void wpn_wand(weapon *w, bool wand, int bx, int by)
+{
+    bx = vbound(bx, 0, 255);
+    by = vbound(by, 0, 175);
+    const int fx = bx, fy = by;
+    const int cid = MAPCOMBO(bx, by);
+    const int tx = bx & 0xF0, ty = by & 0xF0;
+    const int flag = MAPFLAG(tx, ty), flag2 = MAPCOMBOFLAG(tx, ty), ff = MAPFFCOMBOFLAG(fx, fy);
+    const int flag3 = ff == mfSTRIKE ? mfSTRIKE : ff == mfWAND ? mfWAND : 0;
+
+    // (upstream checks these after the trigger match and Link's height; neither changes anything)
+    if(flag != mfWAND && flag2 != mfWAND && flag3 != mfWAND && flag != mfSTRIKE && flag2 != mfSTRIKE && flag3 != mfSTRIKE)
+        return;
+
+    bool matched = false;
+
+    // (upstream FindComboTriggerMatch)
+    if(!screenscrolling && !q30_weapon_no_collision(w))
+        if(const Q30Combo *c = q30_combo(cid))
+            for(size_t idx = 0; idx < c->triggers.size() && !matched; ++idx)
+                matched = match_weapon(w, c->triggers[idx]);
+
+    if(!wand && !matched)
+        return;
+
+    if(Link.getZ() > 8)
+        return;
+
+    bx = tx;
+    by = ty;
+
+    if(!findentrance(bx, by, mfWAND, true) && !findentrance(bx, by, mfSTRIKE, true))
+    {
+        if(flag3 == mfWAND || flag3 == mfSTRIKE)
+        {
+            findentrance(fx, fy, mfWAND, true);
+            findentrance(fx, fy, mfSTRIKE, true);
+        }
+    }
+
+    if(matched)
+        findentrance(bx, by, mfWAND, true);
+}
+
+// upstream check_pound_block_layer
+static void wpn_pound_layer(weapon *w, int bx, int by, int layer)
+{
+    bx = vbound(bx, 0, 255);
+    by = vbound(by, 0, 175);
+    const int fx = bx, fy = by;
+
+    if(Link.getZ() > 8)
+        return;
+
+    bx &= 0xF0;
+    by &= 0xF0;
+    mapscr *s = &tmpscr2[layer - 1];
+    const int i = (bx >> 4) + by;
+
+    if(!s->valid || s->data.empty())
+        return;
+
+    const int cid = s->data[i], type = combobuf[cid].type;
+    const int flag = s->sflag[i], flag2 = combobuf[cid].flag;
+    byte *grid = wpn_cut_grid(w, layer);
+
+    if(type != cPOUND && flag != mfHAMMER && flag != mfSTRIKE && flag2 != mfHAMMER && flag2 != mfSTRIKE)
+        return;
+
+    if(get_bit(grid, i))
+        return;
+
+    if(!cut_old_bridges() && q30_has_bridge_above(fx, fy, layer))
+        return;
+
+    bool pound = false;
+
+    if(flag == mfHAMMER || flag == mfSTRIKE || flag2 == mfHAMMER || flag2 == mfSTRIKE)
+    {
+        findentrance(bx, by, mfHAMMER, true);
+        findentrance(bx, by, mfSTRIKE, true);
+    }
+    else if((flag >= 16 && flag <= 31) || flag == mfARMOS_SECRET)
+        cut_secret(s, i, flag);
+    else if((flag2 >= 16 && flag2 <= 31) || flag2 == mfARMOS_SECRET)
+        cut_secret(s, i, flag2);
+    else
+        pound = true;
+
+    if(pound)
+        s->data[i] += 1;
+
+    set_bit(grid, i, 1);
+
+    if((flag == mfARMOS_ITEM || flag2 == mfARMOS_ITEM) && (!getmapflag() || q30_below_returns()))
+        cut_armos_item(bx, by);
+
+    if(type == cPOUND && get_bit(quest_rules, qr_MORESOUNDS))
+        sfx(q30_misc_sfx(5), pan(bx));      // sfxHAMMERPOUND
+}
+
+// upstream check_pound_block (with a weapon)
+static void wpn_pound(weapon *w, int bx, int by)
+{
+    if(q30_weapon_no_collision(w))
+        return;
+
+    if(q30_quest_rule(Q30_QR_POUNDLAYERS1AND2))
+    {
+        wpn_pound_layer(w, bx, by, 1);
+        wpn_pound_layer(w, bx, by, 2);
+    }
+
+    bx = vbound(bx, 0, 255);
+    by = vbound(by, 0, 175);
+    const int fx = bx, fy = by;
+
+    if(Link.getZ() > 8)
+        return;
+
+    bx &= 0xF0;
+    by &= 0xF0;
+    const int type = COMBOTYPE(bx, by), type2 = FFCOMBOTYPE(fx, fy);
+    const int flag = MAPFLAG(bx, by), flag2 = MAPCOMBOFLAG(bx, by), flag3 = MAPFFCOMBOFLAG(fx, fy);
+    const int i = (bx >> 4) + by;
+    byte *grid = wpn_cut_grid(w, 0);
+    bool ignorescreen = false, ignoreffc = false, pound = false;
+
+    if(type != cPOUND && flag != mfHAMMER && flag != mfSTRIKE && flag2 != mfHAMMER && flag2 != mfSTRIKE)
+        ignorescreen = true;
+
+    if(get_bit(grid, i))
+        ignorescreen = true;
+
+    const int ffc = getFFCAt(fx, fy);
+
+    if(ffc < 0 || cut_ffc_hit(ffc))
+        ignoreffc = true;
+
+    if(type2 != cPOUND && flag3 != mfSTRIKE && flag3 != mfHAMMER)
+        ignoreffc = true;
+
+    if(!ignorescreen && !cut_old_bridges() && q30_has_bridge_above(fx, fy, 0))
+        ignorescreen = true;
+
+    if(ignorescreen && ignoreffc)
+        return;
+
+    mapscr *s = tmpscr + ((currscr >= 128) ? 1 : 0);
+
+    if(!ignorescreen)
+    {
+        if(flag == mfHAMMER || flag == mfSTRIKE || flag2 == mfHAMMER || flag2 == mfSTRIKE)
+        {
+            findentrance(bx, by, mfHAMMER, true);
+            findentrance(bx, by, mfSTRIKE, true);
+        }
+        else if((flag >= 16 && flag <= 31) || flag == mfARMOS_SECRET)
+            cut_secret(s, i, flag);
+        else if((flag2 >= 16 && flag2 <= 31) || flag2 == mfARMOS_SECRET)
+            cut_secret(s, i, flag2);
+        else
+            pound = true;
+    }
+
+    if(!ignoreffc)
+    {
+        if(flag3 == mfHAMMER || flag3 == mfSTRIKE)
+        {
+            findentrance(fx, fy, mfHAMMER, true);
+            findentrance(fx, fy, mfSTRIKE, true);
+        }
+        else
+            tmpscr->ffdata[ffc]++;
+    }
+
+    if(!ignorescreen)
+    {
+        if(pound)
+            s->data[i] += 1;
+
+        set_bit(grid, i, 1);
+
+        if((flag == mfARMOS_ITEM || flag2 == mfARMOS_ITEM) && (!getmapflag() || q30_below_returns()))
+            cut_armos_item(bx, by);
+
+        if(type == cPOUND && get_bit(quest_rules, qr_MORESOUNDS))
+            sfx(q30_misc_sfx(5), pan(bx));      // sfxHAMMERPOUND
+
+        putcombo(scrollbuf, (i & 15) << 4, i & 0xF0, s->data[i], s->cset[i]);
+    }
+
+    if(!ignoreffc)
+    {
+        g_cut_ffcs.push_back(ffc);
+
+        if(type2 == cPOUND && get_bit(quest_rules, qr_MORESOUNDS))
+            sfx(q30_misc_sfx(5), pan(bx));
+    }
+}
+
+// the cuts and pounds at one point of an lweapon's hitbox
+static void wpn_cuts_at(weapon *w, int imitated, int bx, int by)
+{
+    if(imitated == wSword)
+    {
+        wpn_slash(w, bx, by);
+        wpn_slash_layer(w, bx, by, 1);
+        wpn_slash_layer(w, bx, by, 2);
+    }
+
+    wpn_wand(w, imitated == wWand, bx, by);
+
+    if(imitated == wHammer && w->id != wHammer)
+        wpn_pound(w, bx, by);
+}
+
 void q30_trig_weapon(weapon *w)
 {
     TrigFrameMap frame;
@@ -7182,6 +7689,38 @@ void q30_trig_weapon(weapon *w)
     g_trig_frame = &frame;
     trig_weapon_frame(w);
     g_trig_frame = outer;
+}
+
+// upstream weapon::animate's lweapon part: the cuts and pounds at the corners and every 16 pixels of
+// its hitbox, whether or not it is dying
+static void q30_weapon_cuts(weapon *w)
+{
+    if(screenscrolling)
+        return;
+
+    const bool lw = (w->id >= wScript1 && w->id <= wScript10) ? Lwpns.getByUID(w->getUID()) == w : w->id < wEnemyWeapons;
+
+    if(!lw)
+        return;
+
+    const int imitated = q30_weapon_imitates(w);
+    const int wx = int(w->x), wy = int(w->y);
+    const int hw = zc_max(1, w->hxsz), hh = zc_max(1, w->hysz);
+    g_cut_ffcs.clear();
+
+    for(int dx = 0; dx < hw; dx += 16)
+    {
+        for(int dy = 0; dy < hh; dy += 16)
+            wpn_cuts_at(w, imitated, wx + dx + w->hxofs, wy + dy + w->hyofs);
+
+        wpn_cuts_at(w, imitated, wx + dx + w->hxofs, wy + w->hyofs + (hh - 1));
+    }
+
+    for(int dy = 0; dy < hh; dy += 16)
+        wpn_cuts_at(w, imitated, wx + w->hxofs + (hw - 1), wy + dy + w->hyofs);
+
+    wpn_cuts_at(w, imitated, wx + w->hxofs + (hw - 1), wy + w->hyofs + (hh - 1));
+    g_cut_ffcs.clear();
 }
 
 static void trig_weapon_frame(weapon *w)
@@ -7192,6 +7731,8 @@ static void trig_weapon_frame(weapon *w)
 
         if(switch_weapon_check(w))
             return;
+
+        q30_weapon_cuts(w);
     }
 
 if(!q30_active() || screenscrolling || (w->dead != -1 && w->dead != 0 && w->id != wBomb && w->id != wSBomb && w->id != ewBomb && w->id != ewSBomb))
@@ -10395,7 +10936,7 @@ namespace
 enum { BOTTLE_GEN_READY = 127, BOTTLE_GEN_FIRST = 128, BOTTLE_SLOTS = 126, BOTTLE_TYPES = 64 };
 enum { ITYPE_BOTTLE = 270, ITYPE_BOTTLEFILL = 271 };
 enum { BT_CURESHJINX = 0x08, BT_CURESWJINX = 0x10, BT_CUREITJINX = 0x20, BT_ALLOWIFFULL = 0x40, BT_AUTOONDEATH = 0x80 };
-enum { MSFX_LOWHEART = 2, MSFX_ERROR = 3, MSFX_REFILL = 8, MSFX_MAX = 256 };
+enum { MSFX_LOWHEART = 2, MSFX_ERROR = 3, MSFX_HAMMERPOUND = 5, MSFX_REFILL = 8, MSFX_MAX = 256 };
 enum { ROOM_BOTTLESHOP = 22 };
 
 Q30BottleType g_bottle_types[BOTTLE_TYPES];
@@ -10659,6 +11200,7 @@ void q30_bottles_clear()
     memset(g_misc_sfx, 0, sizeof(g_misc_sfx));
     g_misc_sfx[0] = WAV_ZN1GRASSCUT;    // sfxBUSHGRASS
     g_misc_sfx[MSFX_LOWHEART] = WAV_ER;
+    g_misc_sfx[MSFX_HAMMERPOUND] = WAV_ZN1HAMMERPOST;
     g_misc_sfx[MSFX_REFILL] = WAV_MSG;
 }
 

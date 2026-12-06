@@ -1761,7 +1761,10 @@ int q255_read_misc(Q255Section &s)
         }
 
         if(keep && s.version < 15)
-            q30_set_misc_sfx(8, WAV_MSG);       // sfxREFILL's default before it was in the list
+        {
+            q30_set_misc_sfx(5, WAV_ZN1HAMMERPOST);  // sfxHAMMERPOUND's and sfxREFILL's defaults before
+            q30_set_misc_sfx(8, WAV_MSG);            // they were in the list
+        }
     }
 
     if(s.version >= 17)

@@ -168,6 +168,7 @@ dword q30_compat_rule_since(int id)
     case 570: return 103;       // qr_OLD_ITEM_HITBOXES
     case 271: return 26;        // qr_SUBSCR_OLD_SELECTOR
     case 571: return 104;       // qr_SUBSCR_SELECTOR_USES_ITEM_HITBOX
+    case 588: return 113;       // qr_OLD_BRIDGE_COMBO_COVER
     case 589: return 113;       // qr_MINIMAP_VISITED_CHARTED
     case 412: return 44;        // qr_SCROLLWARP_NO_RESET_FRAME
     case 357: return 45;        // qr_ENEMIES_DONT_SCRIPT_FIRST_FRAME
