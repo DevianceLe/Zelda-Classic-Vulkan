@@ -416,6 +416,8 @@ Q30Combo *q30_combo_for_write(int id);  // a script's write: made if the combo h
 // The combo's true type and flag, or the engine's own if it has no entry.
 int q30_combo_type(int id);
 int q30_combo_flag(int id);
+// A 2.55/3.0 combo set to work only through generic triggers (its type does nothing by itself).
+bool q30_only_gentrig(int id);
 
 // ---- hooks the game calls; each does nothing for a 2.53 quest ---------------------
 

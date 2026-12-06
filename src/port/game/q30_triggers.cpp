@@ -270,6 +270,12 @@ int q30_combo_flag(int id)
     return c ? c->flag : combobuf[id].flag;
 }
 
+bool q30_only_gentrig(int id)
+{
+    const Q30Combo *c = q30_active() ? q30_combo(id) : NULL;
+    return c && c->only_gentrig;
+}
+
 // A histogram of what the quest uses, for ZC_Q30_TRIGSTATS=1.
 // ZC_Q255_DUMP_USE: where the quest's slopes and standing combos are placed
 void q30_slope_audit()

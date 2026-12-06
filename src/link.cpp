@@ -6354,7 +6354,7 @@ bool LinkClass::animate(int)
     
         int ind=0;
         
-        if(!awarp)
+        if(!awarp && !q30_only_gentrig(tmpscr->data[i]))
         {
             if(combobuf[tmpscr->data[i]].type==cAWARPA)
             {
@@ -6404,7 +6404,7 @@ bool LinkClass::animate(int)
     {
         int ind=0;
         
-        if(!awarp)
+        if(!awarp && !q30_only_gentrig(tmpscr->ffdata[i]))
         {
             if(combobuf[tmpscr->ffdata[i]].type==cAWARPA)
             {
