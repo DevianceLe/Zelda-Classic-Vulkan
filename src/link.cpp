@@ -18002,6 +18002,10 @@ int LinkClass::lookaheadflag(int d2)
     return tmpscr[0].sflag[combo];           // flag
 }
 
+// 2.55/3.0: the scroll loop's Waitdraw pass, also without a global script waiting (upstream runs
+// the other scripts' Waitdraw halves each frame of it)
+static bool q30_scroll_waitdraw_pass = false;
+
 //Bit of a messy kludge to give the correct Link->X/Link->Y in the script
 void LinkClass::run_scrolling_script(int scrolldir, int cx, int sx, int sy, bool end_frames)
 {
@@ -18038,18 +18042,20 @@ void LinkClass::run_scrolling_script(int scrolldir, int cx, int sx, int sy, bool
         break;
     }
     
-    const bool waitdraw_pass = global_wait;     // this function is also the global script's Waitdraw
+    const bool waitdraw_pass = global_wait || q30_scroll_waitdraw_pass;     // this function is also the global script's Waitdraw
 
     // 2.55/3.0: generic scripts keep running through a scroll, at their stages around the global
     // script (upstream's run_scrolling_script); nothing for older quests
     if(!waitdraw_pass)
         q30_scroll_generic(Z30T_POST_FFCS);
 
-    if(g_doscript)
+    if(g_doscript && (global_wait || !q30_scroll_waitdraw_pass))
         ZScriptVersion::RunScript(SCRIPT_GLOBAL, GLOBAL_SCRIPT_GAME);
 
     if(!waitdraw_pass)
         q30_scroll_generic(Z30T_POST_GLOBAL_ACTIVE);
+
+    q30_scroll_scripts(waitdraw_pass);  // 2.55/3.0: the hero, DMap and passive subscreen scripts too
 
     if(!waitdraw_pass)
         q30_item_scripts_tick(false);
@@ -18244,11 +18250,20 @@ void LinkClass::scrollscr(int scrolldir, int destscr, int destdmap)
     // global_wait set until the frame after the scroll. 2.50.2 ran it here, on the old screen.
     const bool waitdraw_old250 = quest_header_zelda_version == 0x250 && quest_header_zelda_build < 29;
 
+    if(q30_active())
+    {
+        action = scrolling;
+        q30_scroll_generic(Z30T_WAITDRAW);  // (2.55/3.0: the generic scripts' stage before it, as upstream)
+        action = lastaction;
+    }
+
     if(global_wait && !waitdraw_old250)
     {
         ZScriptVersion::RunScript(SCRIPT_GLOBAL, GLOBAL_SCRIPT_GAME);
         global_wait=false;
     }
+
+    q30_scroll_start_waitdraw();    // 2.55/3.0: the other scripts' Waitdraw halves still pending
 
     do
     {
@@ -18599,12 +18614,14 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
         q30_scroll_generic(Z30T_WAITDRAW);
         action = lastaction;
 
-        if(global_wait)
+        if(global_wait || q30_active())
         {
             // And now to injure your other eye
             lastaction = action;
             action = scrolling;
+            q30_scroll_waitdraw_pass = true;
             ZScriptVersion::RunScrollingScript(scrolldir, cx, sx, sy, end_frames);
+            q30_scroll_waitdraw_pass = false;
             action = lastaction;
 
             if(!waitdraw_old250)

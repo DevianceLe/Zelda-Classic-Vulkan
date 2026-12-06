@@ -1644,6 +1644,64 @@ void q30_scroll_generic(int timing)
         zasm30_generic_passive(timing);
 }
 
+// Upstream's run_scrolling_script_int, after the global script: through a scroll a 2.55 or newer
+// quest also runs the hero's active script, the DMap's and the passive subscreen's (or, in the
+// Waitdraw pass, their Waitdraw halves), each followed by its generic stage: a DMap script
+// that draws shallow water over both scrolling screens keeps drawing it.
+void q30_scroll_scripts(bool waitdraw)
+{
+    if(!zasm30_ffscript_version)
+        return;
+
+    const Q30ScriptRef *dmap = q30_dmap_script(currdmap, q30_dmap_active);
+    const Q30ScriptRef *passive = q30_dmap_script(currdmap, q30_dmap_passive_subscreen);
+
+    if(waitdraw)
+    {
+        zasm30_generic_passive(Z30T_POST_GLOBAL_WAITDRAW);
+        if(q30_hero_scripts[2] && q30_hero_scripts[2][0].command != 0xFFFF)
+            zasm30_run_waitdraw_half(SCRIPT_LINK, 2, 2);
+        zasm30_generic_passive(Z30T_POST_PLAYER_WAITDRAW);
+        if(dmap)
+            zasm30_run_waitdraw_half(SCRIPT_DMAP, dmap->script, 0);
+        zasm30_generic_passive(Z30T_POST_DMAPDATA_ACTIVE_WAITDRAW);
+        if(passive)
+            zasm30_run_waitdraw_half(SCRIPT_PASSIVESUB, passive->script, 0);
+        zasm30_generic_passive(Z30T_POST_DMAPDATA_PASSIVESUBSCREEN_WAITDRAW);
+        return;
+    }
+
+    zasm30_run_hero(2);         // the hero's active script alone (no FakeZ step, as upstream here)
+    zasm30_generic_passive(Z30T_POST_PLAYER_ACTIVE);
+    q30_run_dmap_active();
+    zasm30_generic_passive(Z30T_POST_DMAPDATA_ACTIVE);
+    q30_run_passive_subscreen();
+    zasm30_generic_passive(Z30T_POST_DMAPDATA_PASSIVESUBSCREEN);
+}
+
+// Before a scroll's first frame upstream's scrollscr runs the Waitdraw halves still pending from
+// the frame the scroll starts in, after the global script's: the hero's, the DMap's, the passive
+// subscreen's, the screens', the FFCs', the items', the eweapons' and the item sprites', each
+// with its generic stage. Left pending, the scroll's frames would run those halves the wrong way
+// round, a DMap script drawing with the frame before's Game->Scrolling.
+void q30_scroll_start_waitdraw()
+{
+    if(!zasm30_ffscript_version)
+        return;
+
+    q30_scroll_scripts(true);     // (from the generic stage after the global script's)
+    q30_run_screen_waitdraw();
+    zasm30_generic_passive(Z30T_POST_SCREEN_WAITDRAW);
+    q30_run_ffc_waitdraw();
+    zasm30_generic_passive(Z30T_POST_COMBO_WAITDRAW);
+    zasm30_item_engine(true);
+    zasm30_generic_passive(Z30T_POST_NPC_WAITDRAW);
+    q30_run_eweapon_scripts(true);
+    zasm30_generic_passive(Z30T_POST_EWPN_WAITDRAW);
+    q30_run_itemsprite_scripts(true);
+    zasm30_generic_passive(Z30T_POST_ITEMSPRITE_WAITDRAW);
+}
+
 static void z30_reset_script_objects();
 static void zasm30_reset_register_state();
 static void z30_scrdata_game_init(bool first);     // q30_scripts_save.h

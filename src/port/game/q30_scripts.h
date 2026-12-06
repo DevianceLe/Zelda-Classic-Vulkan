@@ -251,6 +251,8 @@ bool q30_scripts_active();
 void q30_gen_timing(int timing);    // Runs generic scripts waiting for this frame stage.
 void q30_gen_frame_end();           // The last frame's stages after POST_DRAW, if they haven't run.
 void q30_scroll_generic(int timing);    // The same, in a frame of the scrolling loop (generic scripts only).
+void q30_scroll_scripts(bool waitdraw);  // The hero, DMap and passive subscreen scripts in a frame of it.
+void q30_scroll_start_waitdraw();         // The Waitdraw halves still pending as a scroll starts.
 void q30_frame_stage(int stage);    // Named stages of game_loop, below.
 void q30_run_hero_active();
 void q30_run_dmap_active();
