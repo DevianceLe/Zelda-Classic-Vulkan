@@ -655,7 +655,7 @@ static int z30_ref_slot(long arg)
 
 // A mapdata reference: 0 is none, above 0 the map screen (map*MAPSCRS+scr) + 1, below 0 a
 // temporary one as upstream's create_mapdata_temp_ref makes: -(flags | screen << 8 | layer << 16)
-// - 1, flags 1 a scrolling screen (none here), 2 the whole current region (no screen given).
+// - 1, flags 1 the screen a scroll leaves (z30_md_scroll_ref), 2 the whole current region (no screen given).
 static long z30_md_tmp_ref(bool region, int screen, int layer)
 {
     long r = (region ? 2L : 0L) | ((long)(layer & 0xFF) << 16);
@@ -670,6 +670,10 @@ static int z30_md_layer(long ref) { return (int)((z30_md_bits(ref) >> 16) & 0xFF
 static int z30_md_screen(long ref) { return (int)((z30_md_bits(ref) >> 8) & 0xFF); }
 static bool z30_md_region(long ref) { return ref < 0 && (z30_md_bits(ref) & 3) == 2; }   // (whole region)
 static bool z30_md_one(long ref) { return ref < 0 && (z30_md_bits(ref) & 3) == 0; }      // (one screen)
+// Game->LoadScrollingScreen(layer): the screen a scroll leaves (upstream's TemporaryScrollingRegion);
+// the scroll keeps it in tmpscr[1], its layers in tmpscr3
+static long z30_md_scroll_ref(int layer) { return -(1L | ((long)(layer & 0xFF) << 16)) - 1; }
+static bool z30_md_scroll(long ref) { return ref < 0 && (z30_md_bits(ref) & 3) == 1; }
 // a temporary mapdata of the screen being played (the region's, or the one screen currscr)
 static bool z30_md_here(long ref) { return z30_md_region(ref) || (z30_md_one(ref) && z30_md_screen(ref) == currscr); }
 
@@ -692,6 +696,9 @@ static mapscr *z30_mapdata(long ref)
             bool current;
             return index < 0 ? NULL : q30_region_rpos_screen(index * 176, layer, &pos, &current);
         }
+
+        if(z30_md_scroll(ref))
+            return layer ? &tmpscr3[layer - 1] : &tmpscr[1];
 
         if(!z30_md_region(ref))
             return NULL;

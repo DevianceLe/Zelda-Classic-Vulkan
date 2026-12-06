@@ -3766,6 +3766,13 @@ static bool zasm30_command(word cmd)
         return true;
     }
     case Z30C_LOADSCROLLSCR:
+    {
+        // Game->LoadScrollingScreen(layer): layer 0..6 of the screen a scroll leaves
+        long layer = get_register(sarg1) / 10000;
+        Z30_REF(MAPDATA) = (layer >= 0 && layer <= 6) ? z30_md_scroll_ref((int)layer) : 0;
+        set_register(sarg1, Z30_REF(MAPDATA));
+        return true;
+    }
     case Z30C_LOADSCROLLSCR2:
     {
         set_register(sarg1, 0);
