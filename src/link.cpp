@@ -8631,6 +8631,59 @@ void LinkClass::movelink()
         
         if(!diagonalMovement)
         {
+            // 2.55/3.0 without qr_NEW_HERO_MOVEMENT: off the grid upstream looks ahead by
+            // hero_newstep (1.5 to start; whole pixels as zfix's getInt), trying less where that's
+            // blocked and keeping the step that fit; the step itself stays 2.53's
+            if(q30_active() && !q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT) && !q30_is_side_swim()
+               && ((yoff && (dir==up || dir==down)) || (xoff && (dir==left || dir==right))))
+            {
+                auto px = [](double v) { return (int)(v < 0 ? ceil(v - 0.5) : floor(v + 0.5)); };
+                double ts = q30_hero_newstep, tx = double(x), ty = double(y);
+
+                while(true)
+                {
+                    if(dir==up)
+                    {
+                        info = walkflag(px(tx), px(ty+(bigHitbox?0:8)-ts), 2, up);
+                        if(blockmoving)
+                            info = info || walkflagMBlock(px(tx+8), px(ty+(bigHitbox?0:8)-ts));
+                    }
+                    else if(dir==down)
+                    {
+                        info = walkflag(px(tx), px(ty+15+ts), 2, down);
+                        if(blockmoving)
+                            info = info || walkflagMBlock(px(tx+8), px(ty+15+ts));
+                    }
+                    else if(dir==left)
+                        info = walkflag(px(tx-ts), px(ty+(bigHitbox?0:8)), 1, left) || walkflag(px(tx-ts), px(ty+8), 1, left);
+                    else
+                        info = walkflag(px(tx+15+ts), px(ty+(bigHitbox?0:8)), 1, right) || walkflag(px(tx+15+ts), px(ty+8), 1, right);
+
+                    execute(info);
+
+                    if(!info.isUnwalkable())
+                    {
+                        q30_hero_newstep = ts;
+                        x = tx;
+                        y = ty;
+                        move(dir);
+                        return;
+                    }
+
+                    double &tc = (dir==up || dir==down) ? ty : tx;
+
+                    if(tc != (int)tc)
+                        tc = floor(tc);
+                    else if(ts > 1)
+                        ts = (ts != (int)ts) ? floor(ts) : ts - 1;
+                    else
+                    {
+                        action=none;
+                        return;
+                    }
+                }
+            }
+
             if(dir==up&&yoff)
             {
                 info = walkflag(x,y+(bigHitbox?0:8)-int(lsteps[int(y)&7]),2,up);
