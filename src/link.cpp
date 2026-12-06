@@ -20017,6 +20017,16 @@ void q30_set_ab_item(bool a, int val)
         return;
     }
 
+    // (upstream: the item already on the button changes nothing but the direct item; the button
+    // isn't forced then, and its subscreen checks go on moving it)
+    const int held = a ? Awpn : Bwpn;
+
+    if((held == 0 && !q30_btn_item0[a ? 0 : 1] ? -1 : held) == val)
+    {
+        (a ? directItemA : directItemB) = val;
+        return;
+    }
+
     (a ? Awpn : Bwpn) = val < 0 ? 0 : val;
     q30_btn_item0[a ? 0 : 1] = val == 0;
 
