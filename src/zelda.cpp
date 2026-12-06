@@ -3869,8 +3869,8 @@ void game_loop()
         // Earthquake!
         if(quakeclk>0)
         {
-            if(q30_active())    // 2.55/3.0: upstream's trig and global frame counter (frame - q30_game_frame_base - 1)
-                playing_field_offset=original_playing_field_offset+((int)(q30_sin((double)(--quakeclk*2-(frame-q30_game_frame_base-1)))*4));
+            if(q30_active())    // 2.55/3.0: upstream's trig and global frame counter (frame - q30_game_frame_base)
+                playing_field_offset=original_playing_field_offset+((int)(q30_sin((double)(--quakeclk*2-(frame-q30_game_frame_base)))*4));
             else
                 playing_field_offset=original_playing_field_offset+((int)(sin((double)(--quakeclk*2-frame))*4));
         }

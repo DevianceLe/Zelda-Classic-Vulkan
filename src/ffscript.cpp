@@ -3822,7 +3822,7 @@ static fix q30_sprite_set(long value, int origin)
 #define Z30_BAD_FFC_VALUE (zasm30_ffscript_version ? 0 : -10000)
 
 bool replay_mouse_unset();      // replay.cpp
-extern int q30_game_frame_base;  // zelda.cpp (upstream's global frame counter = frame - this - 1)
+extern int q30_game_frame_base;  // zelda.cpp (upstream's global frame counter = frame - this during the frame)
 bool replay_active();           // replay.cpp (upstream's dither check takes its deterministic trig in a replay)
 bool q30_active();
 
@@ -3835,8 +3835,8 @@ static bool q30_mouse_xy(int index, long &ret)
     if(!q30_active())
         return false;
 
-    // (upstream's trig and its global frame counter, frame - q30_game_frame_base - 1)
-    const int offset = (quakeclk > 0) ? 56 + int(q30_sin(double(quakeclk * 2 - (frame - q30_game_frame_base - 1))) * 4) : playing_field_offset;
+    // (upstream's trig and its global frame counter, frame - q30_game_frame_base)
+    const int offset = (quakeclk > 0) ? 56 + int(q30_sin(double(quakeclk * 2 - (frame - q30_game_frame_base))) * 4) : playing_field_offset;
 
     if(replay_mouse_unset())
     {

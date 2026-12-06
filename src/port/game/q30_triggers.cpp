@@ -127,7 +127,7 @@ static int q30_combo_cs2_flash(int cid)
 
 static int q30_global_frame()
 {
-    return frame - q30_game_frame_base - 1;
+    return frame - q30_game_frame_base;     // (both step at the end of the frame; combos draw before that)
 }
 
 // upstream's WRAP_CS2 for a 2.55/3.0 quest's combo cset 2 offset (tiles.cpp): signed, the cset
