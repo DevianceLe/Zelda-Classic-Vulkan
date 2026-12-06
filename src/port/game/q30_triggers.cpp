@@ -9831,10 +9831,12 @@ static void reset_screen_effects()
 // -1: no new mirror here. -2: it stops the weapon. Else the weapon's new direction.
 int q30_mirror_new(int x, int y, int dir)
 {
-    if(!q30_active() || x < 0 || y < 0 || x > 255 || y > 175)
+    int cid = 0;   // past the edge of a scrolling region's screen: the combo on the screen there
+
+    if(!q30_active() || ((x < 0 || y < 0 || x > 255 || y > 175) && !q30_region_combo_past(x, y, &cid)))
         return -1;
 
-    const Q30Combo *c = q30_combo(MAPCOMBO(x, y));
+    const Q30Combo *c = q30_combo((x < 0 || y < 0 || x > 255 || y > 175) ? cid : MAPCOMBO(x, y));
 
     if(!c || c->type != Q30C_MIRRORNEW)
         return -1;

@@ -1094,6 +1094,23 @@ int q30_region_screen_at(int lx, int ly)
     return g_reg.ox + x / 256 + (g_reg.oy + y / 176) * 16;
 }
 
+bool q30_region_combo_past(int x, int y, int *cid)
+{
+    if(!g_reg.on || (x >= 0 && x < 256 && y >= 0 && y < 176))
+        return false;
+
+    const int rx = x + g_reg.dx * 256, ry = y + g_reg.dy * 176;
+
+    if(rx < 0 || ry < 0 || rx >= g_reg.w * 256 || ry >= g_reg.h * 176)
+        return false;
+
+    int pos;
+    bool current;
+    const mapscr *s = q30_region_rpos_screen(q30_region_rpos_at(rx, ry), 0, &pos, &current);
+    *cid = s ? s->data[pos] : 0;
+    return true;
+}
+
 
 // the camera is used: in a scrolling region, or on a lone screen (upstream's 1x1 region) while
 // a script places the viewport (Viewport->Mode 2; else it is 0, 0 there)

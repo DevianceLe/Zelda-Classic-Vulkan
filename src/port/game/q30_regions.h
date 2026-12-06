@@ -62,6 +62,9 @@ int q30_region_rpos_of_pos(int pos);            // a position on the current scr
 mapscr *q30_region_rpos_screen(int rpos, int layer, int *pos, bool *current);
 // The region screen a point in current-screen pixels is on (currscr outside a region).
 int q30_region_screen_at(int lx, int ly);
+// A point in current-screen pixels past the screen's edge but inside the region: true, with *cid
+// the combo there (0 if that screen is not loaded). False on the screen, past the region, or outside one.
+bool q30_region_combo_past(int x, int y, int *cid);
 
 // The camera: its top-left relative to the current screen's top-left (both 0 outside regions;
 // lx, ly are unused, the camera follows Link by itself), and in region pixels (Viewport->X / Y;

@@ -2143,6 +2143,13 @@ static void update_ffc_movement(int)
 
 bool hitcombo(int x, int y, int combotype)
 {
+    // in a 3.0 scrolling region a point past the screen's edge (a mirror or prism there) reads
+    // the region's screen it is on, as upstream's region-wide combo lookup does
+    int cid;
+
+    if(q30_region_combo_past(x, y, &cid))
+        return combobuf[cid].type == combotype;
+
     return (COMBOTYPE(x,y)==combotype);
 }
 

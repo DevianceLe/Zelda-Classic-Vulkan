@@ -39,6 +39,13 @@ extern byte epilepsyFlashReduction;
 extern word quest_header_zelda_version, quest_header_zelda_build;
 extern byte quest_ewpn_offset_rule_saved; // qst.cpp
 
+// A mirror's 16-pixel cell. 2.53's & 0xF0 wraps a point past the screen's edge onto it; in a 3.0
+// scrolling region that point is on the next screen, so it keeps its own cell there.
+static inline int q30_cell16(int v)
+{
+    return q30_region_on() ? (v & ~15) : (v & 0xF0);
+}
+
 /**************************************/
 /***********  Weapon Class  ***********/
 /**************************************/
@@ -1904,8 +1911,8 @@ bool weapon::animate_body(int)
                     dir = q30_newdir;
                     ignoreLink=false;
                     ignorecombo=(((int)checky&0xF0)+((int)checkx>>4));
-                    y=(int)checky&0xF0;
-                    x=(int)checkx&0xF0;
+                    y=q30_cell16(checky);
+                    x=q30_cell16(checkx);
                     break;
                 }
             }
@@ -1934,8 +1941,8 @@ bool weapon::animate_body(int)
                     
                 ignoreLink=false;
                 ignorecombo=(((int)checky&0xF0)+((int)checkx>>4));
-                y=(int)posy&0xF0;
-                x=(int)posx&0xF0;
+                y=q30_cell16(posy);
+                x=q30_cell16(posx);
             }
             
             if(hitcombo(checkx,checky,cMIRRORSLASH))
@@ -1968,8 +1975,8 @@ bool weapon::animate_body(int)
                 
                 ignoreLink=false;
                 ignorecombo=(((int)checky&0xF0)+((int)checkx>>4));
-                y=(int)posy&0xF0;
-                x=(int)posx&0xF0;
+                y=q30_cell16(posy);
+                x=q30_cell16(posx);
             }
             
             if(hitcombo(checkx,checky,cMIRRORBACKSLASH))
@@ -2002,15 +2009,15 @@ bool weapon::animate_body(int)
                 
                 ignoreLink=false;
                 ignorecombo=(((int)checky&0xF0)+((int)checkx>>4));
-                y=(int)posy&0xF0;
-                x=(int)posx&0xF0;
+                y=q30_cell16(posy);
+                x=q30_cell16(posx);
             }
             
             if(hitcombo(checkx,checky,cMAGICPRISM))
             {
                 int newx, newy;
-                newy=(int)posy&0xF0;
-                newx=(int)posx&0xF0;
+                newy=q30_cell16(posy);
+                newx=q30_cell16(posx);
                 
                 for(int tdir=0; tdir<4; tdir++)
                 {
@@ -2060,8 +2067,8 @@ bool weapon::animate_body(int)
             if(hitcombo(checkx,checky,cMAGICPRISM4))
             {
                 int newx, newy;
-                newy=(int)posy&0xF0;
-                newx=(int)posx&0xF0;
+                newy=q30_cell16(posy);
+                newx=q30_cell16(posx);
                 
                 for(int tdir=0; tdir<4; tdir++)
                 {
@@ -3065,8 +3072,8 @@ mirrors:
 
                     ignoreLink=false;
                     ignorecombo=(((int)checky&0xF0)+((int)checkx>>4));
-                    y=(int)checky&0xF0;
-                    x=(int)checkx&0xF0;
+                    y=q30_cell16(checky);
+                    x=q30_cell16(checkx);
                 }
             }
 
@@ -3098,8 +3105,8 @@ mirrors:
                 
                 w->ignoreLink=false;
                 w->ignorecombo=(((int)checky&0xF0)+((int)checkx>>4));
-                w->y=checky&0xF0;
-                w->x=checkx&0xF0;
+                w->y=q30_cell16(checky);
+                w->x=q30_cell16(checkx);
             }
             
             if(hitcombo(checkx,checky,cMIRRORSLASH))
@@ -3141,8 +3148,8 @@ mirrors:
                 
                 w->ignoreLink=false;
                 w->ignorecombo=(((int)checky&0xF0)+((int)checkx>>4));
-                w->y=checky&0xF0;
-                w->x=checkx&0xF0;
+                w->y=q30_cell16(checky);
+                w->x=q30_cell16(checkx);
             }
             
             if(hitcombo(checkx,checky,cMIRRORBACKSLASH))
@@ -3186,15 +3193,15 @@ mirrors:
                 
                 w->ignoreLink=false;
                 w->ignorecombo=(((int)checky&0xF0)+((int)checkx>>4));
-                w->y=checky&0xF0;
-                w->x=checkx&0xF0;
+                w->y=q30_cell16(checky);
+                w->x=q30_cell16(checkx);
             }
             
             if(hitcombo(checkx,checky,cMAGICPRISM) && (id != wWind))
             {
                 int newx, newy;
-                newy=checky&0xF0;
-                newx=checkx&0xF0;
+                newy=q30_cell16(checky);
+                newx=q30_cell16(checkx);
                 
                 for(int tdir=0; tdir<4; tdir++)
                 {
@@ -3245,8 +3252,8 @@ mirrors:
             if(hitcombo(checkx,checky,cMAGICPRISM4) && (id != wWind))
             {
                 int newx, newy;
-                newy=checky&0xF0;
-                newx=checkx&0xF0;
+                newy=q30_cell16(checky);
+                newx=q30_cell16(checkx);
                 
                 for(int tdir=0; tdir<4; tdir++)
                 {
