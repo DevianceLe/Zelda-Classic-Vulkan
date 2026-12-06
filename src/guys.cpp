@@ -13952,7 +13952,11 @@ bool ok2add(int id)
         
     case eeGANON:
     case eeTRAP:
-        return false;
+        // 2.55/3.0: the screen places them with qr_CAN_PLACE_GANON / qr_CAN_PLACE_TRAPS (upstream's ok2add)
+        if(!q30_quest_rule(guysbuf[id].family == eeGANON ? 292 : 293))
+            return false;
+
+        break;
         
     case eeDIG:
     {
@@ -13971,6 +13975,9 @@ bool ok2add(int id)
     }
     }
     
+    if(q30_active() && (guysbuf[id].flags2 & 0x10000))     // (2.55/3.0: the enemy's "ignore tmpnr" flag)
+        return true;
+
     if(!get_bit(quest_rules,qr_NOTMPNORET))
         return !getmapflag(mTMPNORET);
         
