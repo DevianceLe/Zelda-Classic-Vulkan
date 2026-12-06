@@ -1206,7 +1206,7 @@ struct Z30PalData
 
 static std::map<long, Z30PalData> zasm30_paldatas;
 
-static int z30_color_max() { return q30_quest_rule(Z30_QR_SCRIPTS_6_BIT_COLOR) ? 63 : 255; }
+static int z30_color_max() { return q30_compat_rule(Z30_QR_SCRIPTS_6_BIT_COLOR) ? 63 : 255; }   // (on before compat version 68)
 
 // The engine's stored 6-bit component <-> the number scripts see.
 static int z30_color_to_script(int c) { return z30_color_max() == 255 ? c * 255 / 63 : c; }
@@ -3050,11 +3050,39 @@ static int z30_weighted_grey(const RGB &c)
 }
 
 // Upstream's addColour, on colours 0 to 0xEF. (Its clamp is 255, but the palette it tints is this
-// 6-bit one: what passes 63 shows as white there, as the 63 here does.)
+// 6-bit one: what passes 63 shows as white there, as the 63 here does.) With 8-bit script colours
+// (qr_SCRIPTS_6_BIT_COLOR off) the tint is in upstream's 8-bit units: each colour goes to 8 bits
+// as the screen shows it, takes the tint there and comes back as the nearest 6-bit colour.
+static int z30_nearest_6bit(int v)
+{
+    int c = v >> 2;
+
+    if(c < 63 && abs(_rgb_scale_6[c + 1] - v) < abs(_rgb_scale_6[c] - v))
+        ++c;
+
+    return c;
+}
+
 static void z30_add_colour()
 {
+    const bool eight = z30_color_max() == 255;
+
     for(int i = 0; i <= 0xEF; ++i)
     {
+        if(eight)
+        {
+            RGB c = { (unsigned char)_rgb_scale_6[RAMpal[i].r & 63], (unsigned char)_rgb_scale_6[RAMpal[i].g & 63],
+                      (unsigned char)_rgb_scale_6[RAMpal[i].b & 63], 0 };
+
+            if(z30_tint[3] >= 0)
+                c.r = c.g = c.b = (unsigned char)(z30_tint[3] == 0 ? (c.r + c.g + c.b) / 3 : z30_weighted_grey(c));
+
+            RAMpal[i].r = z30_nearest_6bit(vbound(c.r + z30_tint[0], 0, 255));
+            RAMpal[i].g = z30_nearest_6bit(vbound(c.g + z30_tint[1], 0, 255));
+            RAMpal[i].b = z30_nearest_6bit(vbound(c.b + z30_tint[2], 0, 255));
+            continue;
+        }
+
         if(z30_tint[3] >= 0)
         {
             int grey = z30_tint[3] == 0 ? (RAMpal[i].r + RAMpal[i].g + RAMpal[i].b) / 3
