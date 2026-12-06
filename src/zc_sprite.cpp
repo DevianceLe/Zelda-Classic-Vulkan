@@ -92,6 +92,21 @@ static bool q30_conveyor_effect(int x, int y, int layer)
     return c ? ((c->walk >> 4) & b) != 0 : true;
 }
 
+// upstream's _effectflag(x, y, 1, -1): the effect square of the screen's combo there, inside the
+// area Link's checks may look at (the slow combos of the new movement rules' walk)
+bool q30_effect_square(int x, int y)
+{
+    const bool whole = q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT2) || get_bit(quest_rules, qr_LTTPWALK);
+
+    if(x < 0 || y < 0 || x >= (whole ? 256 : 249) || y >= (whole ? 176 : 169))
+        return false;
+
+    if(DRIEDLAKE && iswater_type(combobuf[MAPCOMBO(x, y)].type))
+        return false;
+
+    return q30_conveyor_effect(x, y, 0);
+}
+
 int q30_get_conveyor(int x, int y, bool check_rates)
 {
     x = vbound(x, 0, 255);

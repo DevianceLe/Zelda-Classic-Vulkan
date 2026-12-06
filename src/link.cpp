@@ -10478,6 +10478,8 @@ bool LinkClass::q30_fit_step(int d, double &step, int cd, double cs)
     }
 }
 
+bool q30_effect_square(int x, int y);     // (zc_sprite.cpp)
+
 void LinkClass::q30_free_walk(int push)
 {
     bool du = DrunkUp(), dd = DrunkDown(), dl = DrunkLeft(), dr = DrunkRight();
@@ -10554,6 +10556,10 @@ void LinkClass::q30_free_walk(int push)
     double step = new_movement ? q30_shield_step((q30_steprate + q30_step_boost) / 100.0) : 1.5;
     bool slowcombo = (combo_class_buf[combobuf[MAPCOMBO(x+7,y+8)].type].slow_movement && (z == 0 || (tmpscr->flags2 & fAIRCOMBOS))) ||
                      (isSideview() && (ON_SIDEPLATFORM || q30_on_svladder) && combo_class_buf[combobuf[MAPCOMBO(x+7,y+8)].type].slow_movement);
+
+    // (the new movement rules' walk, upstream's mod_steps and moveOld2: only on the combo's effect square)
+    if(slowcombo && new_movement && !q30_effect_square(x+7, y+8))
+        slowcombo = false;
     bool slowcharging = charging > 0 &&     // (2.55/3.0: the sword's flag 10)
         q30_slow_charging((directWpn>-1 && itemsbuf[directWpn].family==itype_sword) ? directWpn : current_item_id(itype_sword));
 
