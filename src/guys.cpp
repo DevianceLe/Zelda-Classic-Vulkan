@@ -2425,6 +2425,38 @@ bool enemy::dont_draw()
     return false;
 }
 
+// 2.55/3.0: how the enemy editor's flags let the enemy be seen (upstream enemy::draw's canSee):
+// 2 drawn, 1 cloaked, 0 not at all; 2 for 2.53 quests
+static int q30_enemy_sight(const enemy *e)
+{
+    const Q30GuyData *x = q30_active() ? q30_guy_data(e->id & 0xFFF) : NULL;
+
+    if(!x)
+        return 2;
+
+    const dword f = x->editorflags;
+    int see = 2;
+
+    if(f & 0x01)        // invisible (ENEMY_FLAG1), cloaked with flag 4, seen with attribute 13's item (flag 2)
+    {
+        see = (f & 0x08) ? 1 : 0;
+
+        if(x->attributes[12] >= 0 && (f & 0x02) && game->get_item(x->attributes[12]))
+            see = 2;
+    }
+
+    if(see == 0 && lensclk && (e->flags & lens_only))
+        see = 2;
+
+    if(see == 0 && (f & 0x08))
+        see = 1;
+
+    if(see == 2 && (f & 0x8000))    // always cloaked (ENEMY_FLAG16)
+        see = 1;
+
+    return see;
+}
+
 // base drawing function to be used by all derived classes instead of
 // sprite::draw()
 void enemy::draw(BITMAP *dest)
@@ -2432,6 +2464,11 @@ void enemy::draw(BITMAP *dest)
     if(dont_draw())
         return;
         
+    const int q30_see = q30_enemy_sight(this);
+
+    if(q30_see == 0)
+        return;
+
     q30_spawning = clk < 0;     // (upstream's sprite::draw sets isspawning so)
 
     int cshold=cs;
@@ -2441,7 +2478,12 @@ void enemy::draw(BITMAP *dest)
         if(clk2>=19)
         {
             if(!(clk2&2))
-                sprite::draw(dest);
+            {
+                if(q30_see == 1)
+                    sprite::drawcloaked(dest);
+                else
+                    sprite::draw(dest);
+            }
                 
             return;
         }
@@ -2513,10 +2555,10 @@ void enemy::draw(BITMAP *dest)
             cs=(((hclk-1)>>1)&3)+6;
     }
     
-    if((tmpscr->flags3&fINVISROOM) &&
+    if(q30_see == 1 || ((tmpscr->flags3&fINVISROOM) &&
             !(current_item(itype_amulet)) &&
             !(q30_lens_does(2) &&       // (2.55/3.0: the lens's flag 5)
-              lensclk) && family!=eeGANON)
+              lensclk) && family!=eeGANON))
     {
         sprite::drawcloaked(dest);
     }
