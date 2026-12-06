@@ -1578,6 +1578,72 @@ void q30_set_screen_music_script(int index, long music)
     }
 }
 
+// Screen->MIDI and mapdata->MIDI, deprecated: a screen's music in the old numbering (-4 the DMap's,
+// -3 none, -2 overworld, -1 dungeon, 0 level 9, 1 and up a tune), as upstream's
+// screen_music_to_old_midi_id (4c67ecd73) and convert_to_old_midi_id: a music object with an
+// enhanced part reads -1. A screen with no music object has the old field, which upstream turns
+// into one as it reads the quest (1 overworld .. 4 the first tune: that number minus 3).
+long q30_screen_midi(int index, short screen_midi)
+{
+    std::map<int, long>::const_iterator it = g_screen_music.find(index);
+
+    if(it == g_screen_music.end())
+        return screen_midi == -1 ? -4 : screen_midi <= 0 ? -3 : screen_midi - 3;
+
+    if(!q30_music_exists(it->second))
+        return -4;
+
+    const Music &m = g_music[(size_t)it->second - 1];
+
+    if(!enhanced_is_empty(m.enhanced))
+        return -1;
+
+    switch(m.midi)
+    {
+    case 0: return -3;
+    case -3: return -4;     // BUILTIN_MIDI_GAMEOVER
+    case -5: return -2;     // BUILTIN_MIDI_OVERWORLD
+    case -1: return -1;     // BUILTIN_MIDI_DUNGEON
+    case -4: return 0;      // BUILTIN_MIDI_LEVEL9
+    default: return m.midi < 0 ? 0 : m.midi;
+    }
+}
+
+// Setting it: upstream's screen_music_from_old_midi_id, -4 (or less) the DMap's music, -3 none,
+// otherwise a music object "MIDI n" that plays it, found or made (find_or_make_midi_music). As
+// upstream, the music changes the next time the screen's music is looked at.
+void q30_set_screen_midi(int index, mapscr *scr, long midi)
+{
+    midi = midi < -4 ? -4 : midi > 513 ? 513 : midi;     // (upstream: MAXMIDIS-MIDIOFFSET_ZSCRIPT)
+    long music = midi == -4 ? -1 : 0;
+
+    if(midi > -3)
+    {
+        const short m = midi == -2 ? -5 : midi == 0 ? -4 : (short)midi;
+        char name[32];
+        sprintf(name, "MIDI %d", (int)m);
+
+        for(size_t q = 0; !music && q < g_music.size(); ++q)
+            if(enhanced_is_empty(g_music[q].enhanced) && g_music[q].midi == m && g_music[q].name == name)
+                music = (long)q + 1;
+
+        if(!music && g_music.size() < 65535)
+            music = q30_music_add(name, "", 0, 0, 0, 0, 0, m);
+    }
+
+    if(index >= 0 && music > 0)
+        g_screen_music[index] = music;
+    else
+        g_screen_music.erase(index);
+
+    // (kept for the screen's next visits too, as Screen->Music is: q30_set_screen_music_script)
+    if(index >= 0 && (size_t)index < TheMaps.size())
+        TheMaps[index].screen_midi = music == 0 ? -2 : -1;
+
+    if(scr)
+        scr->screen_midi = music == 0 ? -2 : -1;
+}
+
 long q30_dmap_music(int dmap)
 {
     std::map<int, int>::const_iterator it = g_dmap_music.find(dmap);

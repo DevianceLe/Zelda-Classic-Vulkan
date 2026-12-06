@@ -141,6 +141,11 @@ void q30_musicdata_set_name(long ref, const char *name);
 long q30_screen_music(int index);
 void q30_set_screen_music_script(int index, long music);
 long q30_dmap_music(int dmap);
+// Screen->MIDI and mapdata->MIDI: in the old numbering (-4 the DMap's, -3 none, -2..0 the built-in
+// tunes, 1 and up a tune), for screen 'index' whose 2.53 field is screen_midi; setting changes the
+// screen's music object (scr: the mapscr to update, the current screen's copy or the map's).
+long q30_screen_midi(int index, short screen_midi);
+void q30_set_screen_midi(int index, mapscr *scr, long midi);
 void q30_set_dmap_music_script(int dmap, long music);
 
 #endif

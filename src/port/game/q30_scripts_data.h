@@ -2206,8 +2206,8 @@ static bool z30d_scr_reg(const long arg, long &ret, const long value, const bool
         case F_BOSS: ret = m->bosssfx * 10000; break;
         case F_MAP: ret = (index >= 0 ? index / MAPSCRS + 1 : currmap + 1) * 10000; break;
         case F_SCREEN: ret = (index >= 0 ? index % MAPSCRS : currscr) * 10000; break;
-        case F_MIDI:    // -4: the DMap's; -3: none (upstream 4c67ecd73: a silent screen read 0)
-            ret = m->screen_midi == -1 ? -40000 : m->screen_midi <= 0 ? -30000 : m->screen_midi * 10000;
+        case F_MIDI:    // -4: the DMap's; -3: none (upstream 4c67ecd73: a silent screen read 0); a music object's
+            ret = q30_screen_midi(index, m->screen_midi) * 10000;
             break;
         case F_MUSIC: ret = m->screen_midi < 0 ? -1 : m->screen_midi; break;
         case F_NORESET: ret = (long)noreset * 10000; break;
@@ -2261,7 +2261,7 @@ static bool z30d_scr_reg(const long arg, long &ret, const long value, const bool
     case F_HOLDUP: m->holdupsfx = (byte)z30d_bound(v, 0, 255); break;
     case F_SECRET: m->secretsfx = (byte)z30d_bound(v, 0, 255); break;
     case F_BOSS: m->bosssfx = (byte)z30d_bound(v, 0, 255); break;
-    case F_MIDI: m->screen_midi = (short)(v < -3 ? -1 : v); break;
+    case F_MIDI: q30_set_screen_midi(index, m, v); break;
     case F_MUSIC: m->screen_midi = (short)(value < 0 ? -1 : value); break;
     case F_NORESET: case F_NOCARRY: case F_NORESETARR: case F_NOCARRYARR:
     {
