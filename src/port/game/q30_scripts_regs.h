@@ -803,6 +803,21 @@ static bool zasm30_no_active_subscreen = false;
 static bool zasm30_key_input[127], zasm30_key_press[127], zasm30_key_disabled[127], zasm30_key_was_down[127];
 static bool zasm30_button_disabled[18];
 
+// Input->DisableButton[] (2.55/3.0): upstream's getInput reads a disabled button as up wherever
+// the engine asks, so every poll of the controls (load_control_state: the game loop's, and the
+// subscreen's and other loops' own) drops them. None is ever disabled for a 2.53 quest.
+void q30_apply_disabled_buttons()
+{
+    for(int q = 0; q < 18; ++q)
+    {
+        if(zasm30_button_disabled[q])
+        {
+            control_state[q] = false;
+            button_press[q] = false;
+        }
+    }
+}
+
 // Input->Key[] and KeyPress[] for this frame, from the keys as they stand right after polling.
 static void zasm30_update_input()
 {
@@ -814,14 +829,7 @@ static void zasm30_update_input()
         zasm30_key_was_down[q] = down;
     }
 
-    for(int q = 0; q < 18; ++q)
-    {
-        if(zasm30_button_disabled[q])
-        {
-            control_state[q] = false;
-            button_press[q] = false;
-        }
-    }
+    q30_apply_disabled_buttons();
 }
 
 int q30_enemy_clk2(enemy *e);

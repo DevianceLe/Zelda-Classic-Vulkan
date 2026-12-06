@@ -10381,6 +10381,8 @@ bool button_hold[18] = {false, false, false, false, false, false, false, false, 
 #define STICK_2_Y joy[joystick_index].stick[js_stick_2_y_stick].axis[js_stick_2_y_axis]
 #define STICK_PRECISION   56 //define your own sensitivity
 
+void q30_apply_disabled_buttons();     // ffscript.cpp (q30_scripts_regs.h): Input->DisableButton[]
+
 void load_control_state()
 {
     control_state[0]=key[DUkey]||(analog_movement ? STICK_1_Y.d1 || STICK_1_Y.pos - js_stick_1_y_offset < -STICK_PRECISION : joybtn(DUbtn));
@@ -10425,6 +10427,7 @@ void load_control_state()
     button_press[15]=rButton(AxisDown,button_hold[15]);
     button_press[16]=rButton(AxisLeft,button_hold[16]);
     button_press[17]=rButton(AxisRight,button_hold[17]);
+    q30_apply_disabled_buttons();   // (2.55/3.0 scripts' disabled buttons read as up)
 }
 
 // Returns true if any game key is pressed. This is needed because keypressed()
