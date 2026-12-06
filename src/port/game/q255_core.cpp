@@ -1140,3 +1140,105 @@ int q255_check_quest(const char *filename, const char *report)
     }
     return ret ? ret : (sections > 0 ? sections : 0);
 }
+
+#ifdef ZC_PLAYER_BUILD
+void q255_last_init_hearts(int &hp, int &hc, int &maxlife);    // q255_init.cpp
+extern int qst_open_enc_method;                                 // qst.cpp: open_quest_file sets them
+extern bool qst_open_compressed;
+
+// The file select screen's save list (q30_triggers.cpp): what a 2.55/3.0 quest's init data starts a
+// new game with (HP per heart, the heart containers zinit gets, max life in HP), read from the quest
+// file without loading it: the header's version and the init data are read, the rest is skipped,
+// and nothing is kept. False: not a 2.55/3.0 quest, or it can't be read.
+bool q255_peek_init_hearts(const char *filename, int &hp, int &hc, int &maxlife)
+{
+    const int enc_method = qst_open_enc_method;
+    const bool compressed = qst_open_compressed;
+    int open_error = 0;
+    char deletefilename[1024];
+    deletefilename[0] = 0;
+    PACKFILE *f = open_quest_file(&open_error, filename, deletefilename, true, true, false);
+    bool found = false;
+
+    if(f)
+    {
+        char id_str[sizeof(((zquestheader*)0)->id_str)];
+        dword id, size;
+        word version, cversion, zelda_version = 0;
+
+        if(pfread(id_str, sizeof(id_str), f, true) && !memcmp(id_str, QH_NEWIDSTR, strlen(QH_NEWIDSTR)))
+        {
+            while(p_mgetl(&id, f, true) && !pack_feof(f))
+            {
+                if(!p_igetw(&version, f, true) || !p_igetw(&cversion, f, true))
+                    break;
+
+                // two sections grew a field between the versions and the size (read_sections)
+                if(id == ID_RULES && version > 16)
+                {
+                    dword extra;
+                    if(!p_igetl(&extra, f, true))
+                        break;
+                }
+                else if(id == ID_FFSCRIPT && version >= 18)
+                {
+                    word extra;
+                    if(!p_igetw(&extra, f, true))
+                        break;
+                }
+
+                if(!p_igetl(&size, f, true))
+                    break;
+
+                if(id == ID_HEADER)
+                {
+                    if(size < 2 || !p_igetw(&zelda_version, f, true) || zelda_version != 0x255)
+                        break;
+
+                    size -= 2;
+                }
+                else if(zelda_version != 0x255)
+                    break;
+                else if(id == ID_INITDATA)
+                {
+                    std::vector<byte> body;
+                    zquestheader header;
+                    memset(&header, 0, sizeof(header));
+                    header.zelda_version = zelda_version;
+                    Q255Section s;
+
+                    if(!read_body(f, size, body))
+                        break;
+
+                    s.data = size ? &body[0] : NULL;
+                    s.size = size;
+                    s.version = version;
+                    s.cversion = cversion;
+                    s.keep = false;
+                    s.header = &header;
+
+                    if(q255_read_initdata(s) == 0 && !s.failed)
+                    {
+                        q255_last_init_hearts(hp, hc, maxlife);
+                        found = maxlife >= 0;
+                    }
+
+                    break;
+                }
+
+                if(size && pack_fseek(f, (int)size) != 0)
+                    break;
+            }
+        }
+
+        pack_fclose(f);
+    }
+
+    if(deletefilename[0])
+        delete_file(deletefilename);
+
+    qst_open_enc_method = enc_method;
+    qst_open_compressed = compressed;
+    return found;
+}
+#endif

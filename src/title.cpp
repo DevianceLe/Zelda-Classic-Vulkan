@@ -1641,6 +1641,8 @@ void set_up_standalone_save()
 }
 
 // call once at startup
+void q30_note_save_file(gamedata *saves, int count, int64_t written);  // q30_triggers.cpp: saves from before 2.53.444.10
+
 int load_savedgames()
 {
 	memset(emulation_patches,0,sizeof(emulation_patches));
@@ -1705,6 +1707,8 @@ int load_savedgames()
         
     if(readsaves(saves,f)!=0)
         goto reset;
+
+    q30_note_save_file(saves, MAXSAVES, (int64_t)file_time(SAVE_FILE));   // (when the file was last written)
         
     strcpy(iname, SAVE_FILE);
     

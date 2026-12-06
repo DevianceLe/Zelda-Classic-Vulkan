@@ -376,6 +376,18 @@ int q255_gauge_hero_dmgmult = 2;
 int q255_gauge_ene_dmgmult = 4;
 int q255_init_life = -1, q255_init_maxlife = -1;
 
+// What the last init data section read, kept or only walked, starts a game with: HP per heart, the
+// heart containers zinit gets and the max life in HP (-1: none read). q255_peek_init_hearts reads
+// a save's quest for the file select screen with it.
+static int g_read_hp = 16, g_read_hc = 0, g_read_maxlife = -1;
+
+void q255_last_init_hearts(int &hp, int &hc, int &maxlife)
+{
+    hp = g_read_hp;
+    hc = g_read_hc;
+    maxlife = g_read_maxlife;
+}
+
 static void q255_set_hearts(int hp, int mp, int hero, int ene)
 {
     q255_gauge_hp_per_heart = hp;
@@ -798,6 +810,7 @@ static void read_init_new(Q255Section &s, zinitdata &temp)
     int hp = hp_per_heart ? hp_per_heart : 16;
     temp.hc = clamp_byte(mcounter[0] / hp);
     temp.start_heart = counter[0] / hp;
+    g_read_hp = hp, g_read_hc = temp.hc, g_read_maxlife = mcounter[0];
 
     if(s.keep)  // (the HP themselves: zc_init_life(), zc_init_maxlife())
     {
@@ -826,6 +839,8 @@ int q255_read_initdata(Q255Section &s)
         q255_set_hearts(16, 32, 2, 4);
         q255_init_life = q255_init_maxlife = -1;
     }
+
+    g_read_hp = 16, g_read_hc = 0, g_read_maxlife = -1;
 
     if(s.version < 18 || s.version > 52)
         return Q255_NOT_HANDLED;
@@ -1092,6 +1107,8 @@ int q255_read_initdata(Q255Section &s)
 
     if(s.failed)
         return qe_invalid;
+
+    g_read_hp = hp_per_heart ? hp_per_heart : 16, g_read_hc = temp.hc, g_read_maxlife = temp.hc * g_read_hp;
 
     if(s.keep)
     {
