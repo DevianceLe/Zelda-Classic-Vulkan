@@ -2413,8 +2413,6 @@ void LinkClass::draw(BITMAP* dest)
 
     q30_ss_draw = q30_is_side_swim();
 
-    q30_draw_prompt(dest);
-
 /*{
     	char buf[36];
     	//sprintf(buf,"%d %d %d %d %d %d %d",dir, action, attack, attackclk, charging, spins, tapping);
@@ -2618,6 +2616,7 @@ attack:
                 {
                     masked_draw(q30_flicker_begin(dest));
                     q30_flicker_end(dest);
+                    q30_draw_prompt(dest, int(x+xofs), int(y+yofs)-int(z+zofs));
                 }
             }
             
@@ -3162,6 +3161,7 @@ attack:
     {
         masked_draw(q30_flicker_begin(dest));
         q30_flicker_end(dest);
+        q30_draw_prompt(dest, int(x+xofs), int(y+yofs)-int(z+zofs));
     }
     
     //draw held items after Link so they don't go behind his head
@@ -3262,6 +3262,10 @@ void LinkClass::masked_draw(BITMAP* dest)
             yofs -= (playing_field_offset+16);
             xofs -= 16;
             sprite::draw(sub);
+
+            if(dest != q30_flicker_bmp)     // (2.55/3.0: the button prompt over Link, as upstream)
+                q30_draw_prompt(sub, int(x+xofs), int(y+yofs)-int(z+zofs));
+
             xofs=0;
             yofs += (playing_field_offset+16);
             destroy_bitmap(sub);
@@ -3270,6 +3274,9 @@ void LinkClass::masked_draw(BITMAP* dest)
     else
     {
         sprite::draw(dest);
+
+        if(dest != q30_flicker_bmp)
+            q30_draw_prompt(dest, int(x+xofs), int(y+yofs)-int(z+zofs));
     }
     
     return;

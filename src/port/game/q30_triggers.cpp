@@ -632,6 +632,7 @@ void q30_slope_audit()
 
 void q30_sprite_values(sprite *s, int *v);
 void q30_weapon_autorotate(sprite *s);      // (q30_scripts_live.h)
+int q30_sprite_fakez_px(long uid);          // (q30_scripts_live.h)
 extern bool (*q30_sprite_draw_hook)(sprite *, BITMAP *, int, int);
 extern void (*q30_sprite_shadow_hook)(sprite *, int *, int *, int *, int *, int *);
 
@@ -9367,12 +9368,14 @@ bool q30_trig_buttons(int d)
     return false;
 }
 
-void q30_draw_prompt(BITMAP *dest)
+// upstream's HeroClass::prompt_draw: drawn over Link wherever he is drawn (sx, sy: his sprite's
+// place, lifted by his Z), and lifted by his FakeZ too
+void q30_draw_prompt(BITMAP *dest, int sx, int sy)
 {
     if(!g_prompt_combo || !q30_active())
         return;
 
-    overcombo(dest, int(Link.getX()) + g_prompt_x, int(Link.getY()) + g_prompt_y + playing_field_offset, g_prompt_combo, g_prompt_cset);
+    overcombo(dest, sx + g_prompt_x, sy + g_prompt_y - q30_sprite_fakez_px(Link.getUID()), g_prompt_combo, g_prompt_cset);
 }
 
 // ---- item and enemy states, misc hooks ----------------------------------------------

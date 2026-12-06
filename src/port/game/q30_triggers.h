@@ -446,7 +446,7 @@ void q30_set_generic_script_runner(void (*fn)(word));   // the script engine reg
 void q30_set_music_player(void (*fn)(long));            // the audio code registers quest music playback
 void q30_force_ice(long combo);
 void q30_force_ice_velocity(bool setx, long vx, bool sety, long vy);
-void q30_draw_prompt(BITMAP *dest);         // button prompt combo near Link, if any
+void q30_draw_prompt(BITMAP *dest, int sx, int sy);     // button prompt combo over Link, if any
 void q30_draw_mirror_portal(BITMAP *dest);  // the Magic Mirror's portal on this screen, if any
 // The bug net (2.55/3.0): q30_startwpn answers 2 for it and link.cpp starts the swing as
 // attack Q30W_BUGNET; each frame of it positions the net and catches items; draw_screen draws it.
