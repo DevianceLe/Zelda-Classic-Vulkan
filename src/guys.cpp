@@ -2725,7 +2725,8 @@ void enemy::drawshadow(BITMAP *dest, bool translucent)
         if(falls && shadowtile == 0)
             shadowtile = q30_shadow_tile(iwShadow);
             
-        if((z>0 || !falls) && !q30_shadow_overpit())
+        // (2.55/3.0: a script's FakeZ lifts it too)
+        if((z>0 || !falls || (q30_active() && q30_sprite_fakez_px(getUID()) > 0)) && !q30_shadow_overpit())
             sprite::drawshadow(dest,translucent);
     }
 }

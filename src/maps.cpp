@@ -3088,6 +3088,7 @@ static void q30_draw_air_shadows(sprite_list &list, bool items_list, int behind)
 
 extern long zasm30_ffscript_version;     // ffscript.cpp: 0 for a 2.53 quest
 extern dword q255_compat_rule_version;
+int q30_sprite_fakez_px(long uid);          // (q30_scripts_live.h: a script's FakeZ, in pixels)
 
 void q30_draw_script_layer(BITMAP *bmp, int layer)
 {
@@ -3678,7 +3679,9 @@ void draw_screen(mapscr* this_screen, bool showlink)
             }
         }
         
-        if(guys.spr(i)->z > Link.getZ())
+        // (2.55/3.0: with the script's FakeZ of each, as upstream)
+        if(q30_active() ? guys.spr(i)->z + q30_sprite_fakez_px(guys.spr(i)->getUID()) > Link.getZ() + q30_sprite_fakez_px(Link.getUID())
+                        : guys.spr(i)->z > Link.getZ())
         {
             //Jumping enemies in front of Link.
             guys.spr(i)->draw(framebuf);
