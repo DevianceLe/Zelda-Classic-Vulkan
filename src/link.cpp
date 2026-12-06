@@ -16150,8 +16150,30 @@ bool LinkClass::dowarp(int type, int index)
         if(get_bit(quest_rules,qr_NOARRIVALPOINT))
             wrx=tmpscr->warpreturnx[0];
         else wrx=tmpscr->warparrivalx;
-        
-        Lwpns.add(new weapon((fix)(index==left?240:index==right?0:wrx),(fix)(index==down?0:index==up?160:wry),
+
+        // (a 3.0 scrolling region: from the edge of the view around the arrival point, as upstream)
+        int vl = 0, vt = 0, vr = 256, vb = 176;
+
+        if(q30_region_on() && q30_viewport_mode() == 2)
+            q30_region_view_bounds(&vl, &vt, &vr, &vb);
+        else if(q30_region_on())
+        {
+            int rl, rt, rr, rb;
+            q30_region_bounds(&rl, &rt, &rr, &rb);
+            vl = wrx + 8 - 128;
+            vt = wry + 8 - q30_view_h() / 2;
+
+            if(q30_viewport_mode() == 0)
+            {
+                vl = vbound(vl, rl, rr - 256);
+                vt = vbound(vt, rt, rb - q30_view_h());
+            }
+
+            vr = vl + 256;
+            vb = vt + q30_view_h();
+        }
+
+        Lwpns.add(new weapon((fix)(index==left?vr-16:index==right?vl:wrx),(fix)(index==down?vt:index==up?vb-16:wry),
                              (fix)0,wWind,1,0,index,whistleitem,getUID()));
         whirlwind=255;
         whistleitem=-1;
