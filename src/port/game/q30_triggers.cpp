@@ -3992,7 +3992,7 @@ void do_cswitch(const Q30Combo *c, weapon *w);
 void do_generic_effect(const H &h, const Q30Combo *c, int cid, weapon *w);
 void trigger_cuttable(const H &h, const Q30Combo *c);
 bool trigger_step(const H &h, const Q30Combo *c);
-void trigger_chest(const H &h, const Q30Combo *c);
+bool trigger_chest(const H &h, const Q30Combo *c);
 void trigger_lockblock(const H &h, const Q30Combo *c);
 void trigger_armos_grave(const H &h, const Q30Combo *c);
 
@@ -5234,10 +5234,16 @@ bool can_locked_use(const Q30Combo *c)
         return false;
     }
 
-    if(ctr_amount)
-        return false;   // keys-only count not checked by this quest type
+    // (upstream's canUseKey: a magic key for this level, or enough keys)
+    int mk = current_item_id(itype_magickey);
+    bool magic = mk >= 0 && ((itemsbuf[mk].flags & ITEM_FLAG1) ? itemsbuf[mk].power >= dlevel
+                                                                : itemsbuf[mk].power == dlevel);
+    bool keys = magic || game->lvlkeys[cur_dlevel()] + game->get_keys() >= zc_max(1, ctr_amount);
 
-    return !requireditem && !itemonly;
+    if(ctr_amount)
+        return keys;
+
+    return !requireditem && !itemonly && keys;
 }
 
 bool try_locked(const Q30Combo *c)
@@ -5295,7 +5301,7 @@ bool try_locked(const Q30Combo *c)
 
 void remove_xstate_positions(int xstate);
 
-void trigger_chest(const H &h, const Q30Combo *c)
+bool trigger_chest(const H &h, const Q30Combo *c)
 {
     dword flag = (dword)(1 << a_int(c->attributes[13]));
 
@@ -5305,7 +5311,7 @@ void trigger_chest(const H &h, const Q30Combo *c)
         if(!try_locked(c))
         {
             play_string(a_int(c->attributes[3]));
-            return;
+            return false;
         }
 
         if(c->usrflags & 0x8000)
@@ -5335,7 +5341,7 @@ void trigger_chest(const H &h, const Q30Combo *c)
         if(!(game->lvlitems[cur_dlevel()] & liBOSSKEY))
         {
             play_string(a_int(c->attributes[3]));
-            return;
+            return false;
         }
 
         if(c->usrflags & 0x8000)
@@ -5400,6 +5406,8 @@ void trigger_chest(const H &h, const Q30Combo *c)
         items.add(itm);
         Link.checkitems(items.Count() - 1);     // the chest hands it straight to him
     }
+
+    return true;
 }
 
 void trigger_lockblock(const H &h, const Q30Combo *c)
@@ -8983,6 +8991,119 @@ static bool effect_at(int x, int y, int layer)
 
 int g_prompt_combo = 0, g_prompt_cset = 0, g_prompt_x = 0, g_prompt_y = 0;
 
+enum { qr30_OLD_CHEST_COLLISION = 231, qr30_CHESTS_SIGNS_LOCKBLOCKS_ABOVE_2 = 595 };
+
+// Upstream 3.0's chest collision (qr_OLD_CHEST_COLLISION off) replaces the 2.53 one. The
+// rule is on for quests saved before 2.55 build 60, as upstream's readrules sets it.
+bool q30_new_chests()
+{
+    extern int q255_header_build;
+    return q30_active() && !rule(qr30_OLD_CHEST_COLLISION)
+           && !(quest_header_zelda_version == 0x255 && q255_header_build < 60);
+}
+
+// Upstream's checkchest: a chest of this type in front of Link, on layer 0 or the layers above
+// it, opens from the sides it allows, by its interaction button (showing its prompt till then)
+// or by pushing against it.
+static void check_chest(int type, int d, int x, int y)
+{
+    int bx, by, bx2, by2;
+    push_points(d, x, y, bx, by, bx2, by2);
+
+    int found = -1, foundlayer = 0, fx = -1, fy = -1;
+
+    for(int p = 0; p < 2 && found < 0; ++p)
+    {
+        int px = p ? bx2 : bx, py = p ? by2 : by;
+
+        if(px < 0 || py < 0 || px > 255 || py > 175)
+            continue;
+
+        const Q30Combo *c = q30_combo(MAPCOMBO(px, py));
+
+        if(c && c->type == type && !c->only_gentrig && effect_at(px, py, 0) && !q30_has_bridge_above(px, py, 0))
+        {
+            found = MAPCOMBO(px, py);
+            fx = px;
+            fy = py;
+        }
+    }
+
+    if(found < 0)
+    {
+        bool done[2] = { false, false };
+        int maxlayer = rule(qr30_CHESTS_SIGNS_LOCKBLOCKS_ABOVE_2) ? 6 : 2;
+
+        for(int i = maxlayer - 1; i >= 0 && found < 0; --i)
+        {
+            for(int p = 0; p < 2 && found < 0; ++p)
+            {
+                int px = p ? bx2 : bx, py = p ? by2 : by;
+
+                if(done[p] || px < 0 || py < 0 || px > 255 || py > 175)
+                    continue;
+
+                int cid = MAPCOMBO2(i, px, py);
+                const Q30Combo *c = q30_combo(cid);
+
+                if(c && c->type == type && !c->only_gentrig && effect_at(px, py, i + 1))
+                    found = cid;
+
+                if(q30_has_bridge_at(px, py, i + 1))
+                {
+                    found = -1;
+                    done[p] = true;
+                }
+
+                if(found >= 0)
+                {
+                    foundlayer = i + 1;
+                    fx = px;
+                    fy = py;
+                }
+            }
+        }
+    }
+
+    if(found < 0)
+        return;
+
+    const Q30Combo *c = q30_combo(found);
+
+    if((d == up && (c->usrflags & 0x200)) || (d == down && (c->usrflags & 0x100))
+       || (d == left && (c->usrflags & 0x800)) || (d == right && (c->usrflags & 0x400)))
+        return;
+
+    byte intbtn = a_int(c->attributes[10]);
+
+    if(intbtn)
+    {
+        if(c->usrflags & 0x1000)
+        {
+            int altcmb = a_int(c->attributes[2]);
+            bool cant = (type == cLOCKEDCHEST && !can_locked_use(c))
+                        || (type == cBOSSCHEST && !(game->lvlitems[cur_dlevel()] & liBOSSKEY));
+            g_prompt_combo = (altcmb && cant) ? altcmb : a_int(c->attributes[1]);
+            g_prompt_cset = a_int(c->attributes[12]);
+            g_prompt_x = a_int(c->attributes[16]);
+            g_prompt_y = a_int(c->attributes[17]);
+        }
+
+        if(!btn_peek(intbtn))
+            return;
+
+        btn_eat(intbtn);
+    }
+    else if(Link.getPushing() < 8 || Link.getPushing() % 8)
+        return;
+
+    if(!trigger_chest(H(foundlayer, ((fy >> 4) << 4) + (fx >> 4)), c))
+        return;
+
+    if(intbtn && (c->usrflags & 0x1000))
+        g_prompt_combo = 0;
+}
+
 struct BtnCtx
 {
     int dir_flag;
@@ -9005,6 +9126,13 @@ bool q30_trig_buttons(int d)
 
     if(int(Link.getZ()) > 0)
         return false;
+
+    if(q30_new_chests() && !toogam)
+    {
+        check_chest(cCHEST, d, x, y);
+        check_chest(cLOCKEDCHEST, d, x, y);
+        check_chest(cBOSSCHEST, d, x, y);
+    }
 
     int bx, by, bx2, by2;
     push_points(d, x, y, bx, by, bx2, by2);

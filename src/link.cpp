@@ -13406,6 +13406,7 @@ void LinkClass::checkchest(int type)
 {
     // chests aren't affected by tmpscr->flags2&fAIRCOMBOS
     if(toogam || z>0) return;
+    if(q30_new_chests()) return;    // (2.55/3.0: upstream's collision, in q30_trig_buttons)
     
     int bx = int(x)&0xF0;
     int bx2 = int(x+8)&0xF0;

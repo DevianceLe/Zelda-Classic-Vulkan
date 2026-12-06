@@ -682,6 +682,8 @@ void q30_trig_land();
 // Sign posts, prompts and button triggers for the combo Link faces. Returns true if a
 // button press was used.
 bool q30_trig_buttons(int dir);
+// Upstream 3.0's chest collision (checked in q30_trig_buttons): the 2.53 one is skipped.
+bool q30_new_chests();
 
 // ---- state other systems can use ---------------------------------------------------
 
