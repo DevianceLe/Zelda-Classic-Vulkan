@@ -2353,13 +2353,17 @@ int q30_save_list_hearts(gamedata *g, int &maxlife)
 }
 
 // title.cpp save_game: what changed since the last flush goes into the state array before the
-// game is copied to its save slot (2.55/3.0 quests only), and the HP per heart its life is in
+// game is copied to its save slot (2.55/3.0 quests only), the HP per heart its life is in, and
+// the global variables past 255
+void zasm30_extra_gd_store(gamedata *g);    // ffscript.cpp
+
 void q30_states_flush_for_save()
 {
     if(q30_active())
     {
         states_flush();
         q30_mark_save_hearts(game);
+        zasm30_extra_gd_store(game);
     }
 }
 

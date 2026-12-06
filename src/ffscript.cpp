@@ -2347,6 +2347,63 @@ void zasm30_reset()
     memset(zasm30_extra_gd, 0, sizeof(zasm30_extra_gd));
 }
 
+// 2.55/3.0 quests' global variables past 255 (upstream saves all 1024 with the game). gamedata
+// keeps 256, so a save keeps the rest in one more array at the end of its globalRAM, as the
+// trigger states (q30_triggers.cpp): magic, then the variables up to the last that isn't 0.
+// 2.53 quests never get it.
+static const long ZASM30_GD_MAGIC = 0x51333047;    // "Q30G"
+
+static ZScriptArray *zasm30_gd_array(gamedata *g)
+{
+    for(size_t i = g->globalRAM.size(); i > 0; --i)
+    {
+        ZScriptArray &a = g->globalRAM[i - 1];
+
+        if(a.Size() >= 1 && a[0] == ZASM30_GD_MAGIC)
+            return &a;
+    }
+
+    return NULL;
+}
+
+// init_game (zelda.cpp): a new game's (NULL) start at 0, a continued game's come from its save
+void zasm30_extra_gd_load(gamedata *g)
+{
+    memset(zasm30_extra_gd, 0, sizeof(zasm30_extra_gd));
+
+    if(ZScriptArray *a = g ? zasm30_gd_array(g) : NULL)
+        for(dword i = 1; i < a->Size() && i <= ZASM30_GD_LAST - 255; ++i)
+            zasm30_extra_gd[i - 1] = (*a)[i];
+}
+
+// q30_states_flush_for_save (2.55/3.0 quests): the game is being copied to its save slot
+void zasm30_extra_gd_store(gamedata *g)
+{
+    int n = ZASM30_GD_LAST - 255;
+
+    while(n > 0 && !zasm30_extra_gd[n - 1])
+        --n;
+
+    ZScriptArray *a = zasm30_gd_array(g);
+
+    if(!a)
+    {
+        if(!n)
+            return;
+
+        g->globalRAM.resize(g->globalRAM.size() + 1);
+        a = &g->globalRAM.back();
+    }
+
+    if(a->Size() != (dword)(1 + n))     // (only to a new size: see states_flush)
+        a->Resize(1 + n);
+
+    (*a)[0] = ZASM30_GD_MAGIC;
+
+    for(int i = 0; i < n; ++i)
+        (*a)[1 + i] = zasm30_extra_gd[i];
+}
+
 static bool zasm30_extra_register(const long arg, long **where)
 {
     if(arg >= GD(256) && arg <= GD(ZASM30_GD_LAST))
