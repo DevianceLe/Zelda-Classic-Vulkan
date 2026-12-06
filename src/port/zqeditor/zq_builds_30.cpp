@@ -1102,8 +1102,11 @@ bool map_records(Sec &s, int to, int weap_v, std::string &why)
 
 // the editor names (readzinfo): item, combo type and map flag names with help (a word count, then
 // a name and help text each), counter and weapon names (a word count, then names); from 4 the
-// enemy type names, from 5 the level item names: 5 to 4 to 3 leave the last part out
-bool zinfo_down(Sec &s, int to, std::string &why)
+// enemy type names, from 5 the level item names: 5 to 4 to 3 leave the last part out. ctypes: the
+// most combo type names the build takes (its cMAX; 0: as many as there are). Builds before pr.129
+// have 183 combo types: from pr.61 their readzinfo refuses more, and the quest doesn't open; before
+// that the names past it are read past the end of its table. The 3.0 Nightly writes 184.
+bool zinfo_down(Sec &s, int to, int ctypes, std::string &why)
 {
     const std::vector<byte> &d = s.data;
     size_t at = 0;
@@ -1125,29 +1128,52 @@ bool zinfo_down(Sec &s, int to, std::string &why)
         void skip(size_t n) { if(bad || at + n > d.size()) bad = true; else at += n; }
     } w = { d, at, bad };
 
+    size_t ct_count_at = 0, ct_cut = 0, ct_end = 0, ct_n = 0;   // (the combo type names past ctypes)
+
     for(int b = 0; b < 5; ++b)
     {
+        const size_t count_at = at;
         const size_t n = w.get(2);
 
         for(size_t q = 0; q < n && !bad; ++q)
         {
+            if(b == 1 && ctypes > 0 && q == (size_t)ctypes)
+                ct_cut = at;
+
             w.skip(w.get(1));
 
             if(b < 3)
                 w.skip(w.get(2));
         }
+
+        if(b == 1 && ctypes > 0 && n > (size_t)ctypes)
+            ct_count_at = count_at, ct_end = at, ct_n = n;
     }
 
-    const size_t end3 = at;
+    size_t end3 = at;
     const size_t ne = w.get(2);
 
     for(size_t q = 0; q < ne && !bad; ++q)
         w.skip(w.get(1));
 
-    const size_t end4 = at;
+    size_t end4 = at;
 
     if(bad || s.v != 5 || (to != 4 && to != 3))
         return refuse(why, s, to, "its editor names aren't laid out as expected");
+
+    if(ct_n)
+    {
+        // each name past them is empty (a 0 length and a 0 help length) or the save stops
+        for(size_t i = ct_cut; i < ct_end; ++i)
+            if(s.data[i])
+                return refuse(why, s, to, "its editor names name a combo type that build doesn't have");
+
+        s.data.erase(s.data.begin() + ct_cut, s.data.begin() + ct_end);
+        s.data[ct_count_at] = (byte)ctypes;
+        s.data[ct_count_at + 1] = (byte)(ctypes >> 8);
+        end3 -= ct_end - ct_cut;
+        end4 -= ct_end - ct_cut;
+    }
 
     s.data.resize(to == 4 ? end4 : end3);
     return true;
@@ -1432,7 +1458,7 @@ bool down_section(Sec &s, const Zq30Format &F, std::string &why)
         case S_ITEMS: ok = item_records(s, to, weap_v, why); if(!ok) return false; break;
         case S_MAPS: ok = map_records(s, to, weap_v, why); if(!ok) return false; break;
 
-        case S_ZINFO: ok = zinfo_down(s, to, why); if(!ok) return false; break;
+        case S_ZINFO: ok = zinfo_down(s, to, F.last_n < 129 ? 183 : 0, why); if(!ok) return false; break;
 
         case S_WEAPONS:
         {
