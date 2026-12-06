@@ -256,6 +256,19 @@ static bool z30_misc32_set(const long arg, const long value)
     return true;
 }
 
+// Upstream's sprite::spr_shadow: until a script sets one, an enemy has its enemy editor shadow
+// sprite and anything else the plain shadow sprite (iwShadow).
+static long z30_shadow_spr(const sprite *s, int kind, const Zasm30SpriteState *st)
+{
+    if(st && st->shadow_spr >= 0)
+        return st->shadow_spr;
+
+    if(s && kind == Z30S_NPC && ((const enemy *)s)->q30_spr_shadow >= 0)
+        return ((const enemy *)s)->q30_spr_shadow;
+
+    return iwShadow;
+}
+
 static bool zasm30_sprite_read(const long arg, long &ret, const Z30Sprite &r)
 {
     sprite *s = r.s;
@@ -379,7 +392,7 @@ static bool zasm30_sprite_read(const long arg, long &ret, const Z30Sprite &r)
     case Z30R_SPRITE_LIGHT_OFFSET: ret = st ? st->glow_ofs * 10000 : 0; return true;
     case Z30R_SPRITE_NOCOLL_CLK: ret = st ? st->no_colldet * 10000 : 0; return true;
     case Z30R_SPRITE_SWHOOKED: ret = q30_switch_hooked(s, isffc ? f : -1) ? 10000 : 0; return true;
-    case Z30R_SPRITE_SHADOW_SPR: ret = st ? st->shadow_spr * 10000 : 0; return true;
+    case Z30R_SPRITE_SHADOW_SPR: ret = s ? z30_shadow_spr(s, r.kind, st) * 10000 : 0; return true;
     case Z30R_SPRITE_SHADOW_XOFS: ret = st ? st->shadow_xofs * 10000 : 0; return true;
     case Z30R_SPRITE_SHADOW_YOFS: ret = st ? st->shadow_yofs * 10000 : 0; return true;
     case Z30R_SPRITE_VIEWPORT_SUSPEND_RANGE:
@@ -1348,7 +1361,7 @@ static bool zasm30_draw_get(const long arg, long &ret)
     {
     case Z30DRAW_ROT: ret = st->rotation * 10000; break;
     case Z30DRAW_SCALE: ret = st->scale * 100; break;
-    case Z30DRAW_SHADOW: ret = st->shadow_spr * 10000; break;
+    case Z30DRAW_SHADOW: ret = z30_shadow_spr(s, Z30S_LWPN, st) * 10000; break;
     case Z30DRAW_SHX: ret = st->shadow_xofs * 10000; break;
     default: ret = st->shadow_yofs * 10000; break;
     }
@@ -3083,7 +3096,7 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     case Z30R_NPCFAKEJUMP: { Zasm30SpriteState *st = z30_state_of(z30_npc_ref()); ret = st ? z30_fake_jump_read(st->fakefall) : -10000; return true; }
     case Z30R_NPCROTATION: { Zasm30SpriteState *st = z30_state_of(z30_npc_ref()); ret = st ? st->rotation * 10000 : -10000; return true; }
     case Z30R_NPCSCALE: { Zasm30SpriteState *st = z30_state_of(z30_npc_ref()); ret = st ? st->scale * 100 : -10000; return true; }
-    case Z30R_NPCSHADOWSPR: { Zasm30SpriteState *st = z30_state_of(z30_npc_ref()); ret = st ? st->shadow_spr * 10000 : 0; return true; }
+    case Z30R_NPCSHADOWSPR: { enemy *e = z30_npc_ref(); ret = e ? z30_shadow_spr(e, Z30S_NPC, z30_state_of(e)) * 10000 : 0; return true; }
     case Z30R_NPCSHADOWYOFS: { Zasm30SpriteState *st = z30_state_of(z30_npc_ref()); ret = st ? st->shadow_yofs * 10000 : -10000; return true; }
     case Z30R_NPCKNOCKBACKSPEED: { Zasm30SpriteState *st = z30_state_of(z30_npc_ref()); ret = st ? st->knockback_speed * 10000 : -10000; return true; }
     case Z30R_NPCNOSLIDE: { Zasm30SpriteState *st = z30_state_of(z30_npc_ref()); ret = st ? (st->no_slide ? 10000 : 0) : -10000; return true; }
@@ -3123,7 +3136,7 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     case Z30R_LWPNROTATION: { Zasm30SpriteState *st = z30_state_of(z30_lwpn_ref()); ret = st ? st->rotation * 10000 : -10000; return true; }
     case Z30R_EWPNROTATION: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); ret = st ? st->rotation * 10000 : -10000; return true; }
     case Z30R_EWPNTIMEOUT: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); ret = st ? st->weap_timeout * 10000 : -10000; return true; }
-    case Z30R_EWPNSHADOWSPR: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); ret = st ? st->shadow_spr * 10000 : 0; return true; }
+    case Z30R_EWPNSHADOWSPR: { weapon *w = z30_ewpn_ref(); ret = w ? z30_shadow_spr(w, Z30S_EWPN, z30_state_of(w)) * 10000 : 0; return true; }
     case Z30R_EWEAPONSCRIPTUID: ret = z30_ewpn_ref() ? (long)ri->ewpn : 0; return true;
     case Z30R_EWPNPARENT: { weapon *w = z30_ewpn_ref(); ret = w ? (q30_quest_rule(512) ? w->parentid * 10000 : (long)w->parentid) : 0; return true; }
 
@@ -3131,7 +3144,7 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     case Z30R_ITEMSCRIPTTILE: { Zasm30SpriteState *st = z30_state_of(z30_item_ref()); ret = st ? st->script_tile * 10000 : -10000; return true; }
     case Z30R_ITEMSCRIPTFLIP: { Zasm30SpriteState *st = z30_state_of(z30_item_ref()); ret = st ? st->script_flip * 10000 : -10000; return true; }
     case Z30R_ITEMMOVEFLAGS: { item *it = z30_item_ref(); Zasm30SpriteState *st = it ? zasm30_item_state(it) : NULL; ret = (st && z30_flag_get(st->move_flags, Z30_INDEX, 11)) ? 10000 : 0; return true; }
-    case Z30R_ITEMSHADOWSPR: { Zasm30SpriteState *st = z30_state_of(z30_item_ref()); ret = st ? st->shadow_spr * 10000 : 0; return true; }
+    case Z30R_ITEMSHADOWSPR: { item *it = z30_item_ref(); ret = it ? z30_shadow_spr(it, Z30S_ITEM, z30_state_of(it)) * 10000 : 0; return true; }
     case Z30R_ITEMPSTRING: { Zasm30SpriteState *st = z30_state_of(z30_item_ref()); ret = st ? st->pstring * 10000 : -10000; return true; }
     case Z30R_ITEMSPRITESCRIPT: { Zasm30SpriteState *st = z30_state_of(z30_item_ref()); ret = st ? st->script * 10000 : -10000; return true; }
     case Z30R_ITEMSPRITEINITD:

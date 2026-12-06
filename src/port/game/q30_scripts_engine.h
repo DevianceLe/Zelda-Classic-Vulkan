@@ -37,6 +37,7 @@ struct Zasm30SpriteState
         fakez = 0;
         script_tile = -1;
         script_flip = -1;
+        shadow_spr = -1;    // (none set: the sprite's own, see z30_shadow_spr)
         scale = 100;
         engine_animate = true;
     }
