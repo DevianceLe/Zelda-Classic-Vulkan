@@ -10691,7 +10691,19 @@ void LinkClass::q30_free_walk(int push)
         fflush(walk_dbg);
     }
     q30_old_walk_step = !q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT2);
-    const bool moved = q30_move_xy(dx, dy, !q30_old_diag) && !(q30_old_unwalkable && q30_active());   // (moveheroOld: !walkable)
+    bool moved;
+
+    // (upstream's moveOld2, qr_NEW_HERO_MOVEMENT's walk, moves Link by the fitted step itself,
+    // sprite::move: moveheroOld's walkflag already said where he may go)
+    if(q30_active() && new_movement && !q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT2) && !isSideview())
+    {
+        x = fix(double(x) + dx);
+        y = fix(double(y) + dy);
+        moved = !q30_old_unwalkable;
+    }
+    else
+        moved = q30_move_xy(dx, dy, !q30_old_diag) && !(q30_old_unwalkable && q30_active());   // (moveheroOld: !walkable)
+
     q30_old_walk_step = false;
 
     // upstream keeps Link's position in 1/10000 pixels (zfix); a 2.55 step doesn't fit 1/65536
