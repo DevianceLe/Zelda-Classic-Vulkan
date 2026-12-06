@@ -712,7 +712,7 @@ static bool q30_item_jinx_ok(int item, bool sword)
 // his speed (misc 7 percent, misc 8 step bonus); lowered it blocks with flags 5-8 and gives its
 // "inactive" tile modifier (misc 6). Raising it plays its second use sound. Passive shields block
 // with flags 1-4. 2.53 quests: none of it (the 2.53 code below). Raising it starts its cooldown
-// (below); the item script run on raising it isn't in this engine.
+// (below) and runs its item script.
 static bool q30_shield_on = false;          // upstream shield_active
 static int q30_shield_forcedir = -1;        // shield_forcedir
 static int q30_shield_id = -1;              // active_shield_id
@@ -932,6 +932,40 @@ static int q30_refresh_active_shield()
     return q30_using_active_shield(id) ? id : -1;
 }
 
+// qr_ACTIVE_SHIELD_PASSIVE_ROC_NO_SCRIPT, on for 3.0 quests before compat version 93 and 2.55
+// quests before 2.55.12 (upstream's readrules)
+static bool q30_shield_roc_no_script()
+{
+    extern dword q255_compat_rule_version;
+    const int *v = q255_header_version;
+
+    if(q30_quest_rule(473))
+        return true;
+
+    if(v[0] >= 3)
+        return q255_compat_rule_version < 93;
+
+    return v[0] < 2 || (v[0] == 2 && (v[1] < 55 || (v[1] == 55 && v[2] < 12)));
+}
+
+// upstream run_item_action_script: the item's script runs as when it is used from a button
+// (paid_magic: its cost is paid already)
+static bool q30_item_action_script(int itemid, bool paid_magic)
+{
+    if(itemid < 0 || itemid >= MAXITEMS || !itemsbuf[itemid].script || q30_item_script_busy(itemid))
+        return false;
+
+    if(!q30_item_jinx_ok(itemid, false) || !(paid_magic || checkmagiccost(itemid)) || !q30_bunny_allows(itemid))
+        return false;
+
+    if(!paid_magic)
+        paymagiccost(itemid);
+
+    q30_use_item_script(itemid);
+    did_scriptb = true;
+    return true;
+}
+
 // upstream HeroClass::animate's "active shield handling", each frame before the action
 static void q30_active_shield_frame()
 {
@@ -963,6 +997,9 @@ static void q30_active_shield_frame()
 
         if(sh)
             q30_start_cooldown(q30_shield_id);
+
+        if(sh && !q30_shield_roc_no_script())       // its script runs as it is raised
+            q30_item_action_script(q30_shield_id, true);
     }
 }
 
