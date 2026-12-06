@@ -272,6 +272,24 @@ int q30_summon_layered_enemies(enemy *e, int count, int limit, bool random_count
 bool q30_active();
 extern dword q255_compat_rule_version;      // q255_core.cpp
 const Q30GuyData *q30_guy_data(int guy);     // q30_scripts_data.h: what the 2.55/3.0 reader kept, or NULL
+extern int q255_guys_version;                // q255_guys.cpp: the GUY section's version
+
+// 2.55/3.0: an enemy fires with the enemy editor's sound (upstream's firesfx, or firesfx_secondary for
+// the 'Fire Octo' death shot), which the reader sets for older data as upstream's does; 2.53's for the
+// weapon otherwise
+static int fire_sfx(int id, int w, bool secondary = false)
+{
+    if(q30_active())
+        if(const Q30GuyData *g = q30_guy_data(id & 0xFFF))
+            return secondary ? g->firesfx_secondary : g->firesfx;
+
+    return wpnsfx(w);
+}
+
+static int fire_sfx_or(int id, int dflt)     // (the same, for the sounds 2.53 doesn't take from the weapon)
+{
+    return q30_active() && q30_guy_data(id & 0xFFF) ? fire_sfx(id, 0) : dflt;
+}
 int q30_guy_defense(int guy, int slot);      // q30_triggers.cpp: a defence as the file stores it
 
 // Upstream's enemycanfall(id) || (moveflags & move_obeys_grav) (2.55/3.0): an enemy falls by its move flags,
@@ -1390,7 +1408,7 @@ void enemy::FireBreath(bool seeklink)
     }
     
     addEwpn(wx,wy,z,wpn,2,wdp,seeklink ? 0xFF : wdir, getUID());
-    sfx(wpnsfx(wpn),pan(int(x)));
+    sfx(fire_sfx(id,wpn),pan(int(x)));
     
     int i=Ewpns.Count()-1;
     weapon *ew = (weapon*)(Ewpns.spr(i));
@@ -1449,7 +1467,7 @@ void enemy::FireWeapon()
         //fallthrough
     default:
         Ewpns.add(new weapon(x,y,z,wpn,2+(dmisc1==e1t3SHOTSFAST || dmisc1==e1tFAST ? 4:0),wdp,wpn==ewFireball2 || wpn==ewFireball ? 0:dir,-1, getUID(),false));
-        sfx(wpnsfx(wpn),pan(int(x)));
+        sfx(fire_sfx(id,wpn),pan(int(x)));
         break;
         
     case e1tSLANT:
@@ -1462,7 +1480,7 @@ void enemy::FireWeapon()
             slant = right;
             
         Ewpns.add(new weapon(x,y,z,wpn,2+(((dir^slant)+1)<<3),wdp,wpn==ewFireball2 || wpn==ewFireball ? 0:dir,-1, getUID(),false));
-        sfx(wpnsfx(wpn),pan(int(x)));
+        sfx(fire_sfx(id,wpn),pan(int(x)));
         break;
     }
     
@@ -1478,7 +1496,7 @@ void enemy::FireWeapon()
         Ewpns.add(new weapon(x,y,z,wpn,0,wdp,down,-1, getUID(),false));
         Ewpns.add(new weapon(x,y,z,wpn,0,wdp,left,-1, getUID(),false));
         Ewpns.add(new weapon(x,y,z,wpn,0,wdp,right,-1, getUID(),false));
-        sfx(wpnsfx(wpn),pan(int(x)));
+        sfx(fire_sfx(id,wpn),pan(int(x)));
         break;
         
     case e1tSUMMON: // Bat Wizzrobe
@@ -1506,7 +1524,7 @@ void enemy::FireWeapon()
                     ((enemy*)guys.spr(kids+i))->count_enemy = false;
             }
             
-            sfx(get_bit(quest_rules,qr_MORESOUNDS) ? WAV_ZN1SUMMON : WAV_FIRE,pan(int(x)));
+            sfx(fire_sfx_or(id,get_bit(quest_rules,qr_MORESOUNDS) ? WAV_ZN1SUMMON : WAV_FIRE),pan(int(x)));
         }
         
         break;
@@ -1553,7 +1571,7 @@ void enemy::FireWeapon()
             
             if(summoned)
             {
-                sfx(get_bit(quest_rules,qr_MORESOUNDS) ? WAV_ZN1SUMMON : WAV_FIRE,pan(int(x)));
+                sfx(fire_sfx_or(id,get_bit(quest_rules,qr_MORESOUNDS) ? WAV_ZN1SUMMON : WAV_FIRE),pan(int(x)));
             }
         }
         
@@ -7825,7 +7843,7 @@ bool eZora::animate(int index)
 //    case 35+19: addEwpn(x,y,z,ewFireball,0,d->wdp,0); break;
     case 35+19:
         addEwpn(x,y,z,wpn,2,wdp,dir,getUID());
-        sfx(wpnsfx(wpn),pan(int(x)));
+        sfx(fire_sfx(id,wpn),pan(int(x)));
         break;
         
     case 35+66:
@@ -7934,7 +7952,7 @@ bool eStalfos::animate(int index)
                 addEwpn(x,y,z,wpn2,t,dmisc4,r_up, getUID());
                 addEwpn(x,y,z,wpn2,t,dmisc4,l_down, getUID());
                 addEwpn(x,y,z,wpn2,t,dmisc4,r_down, getUID());
-                sfx(wpnsfx(wpn2),pan(int(x)));
+                sfx(fire_sfx(id,wpn2,true),pan(int(x)));
             }
         }
         
@@ -8280,7 +8298,7 @@ bool eStalfos::animate(int index)
     if(wpn && dmisc1==e1tEACHTILE && clk2==1 && !hclk)
     {
         addEwpn(x,y,z,wpn,0,wdp,dir, getUID());
-        sfx(wpnsfx(wpn),pan(int(x)));
+        sfx(fire_sfx(id,wpn),pan(int(x)));
         
         int i=Ewpns.Count()-1;
         weapon *ew = (weapon*)(Ewpns.spr(i));
@@ -8357,7 +8375,7 @@ bool eStalfos::animate(int index)
                 if(!fired&&(clk5>=38))
                 {
                     Ewpns.add(new weapon(x,y,z, wpn, 0, wdp, dir, -1,getUID(),false));
-                    sfx(wpnsfx(wpn),pan(int(x)));
+                    sfx(fire_sfx(id,wpn),pan(int(x)));
                     fired=true;
                 }
             }
@@ -9084,7 +9102,7 @@ void eWizzrobe::wizzrobe_attack_for_real()
     if(dmisc2 == 0)  //normal weapon
     {
         addEwpn(x,y,z,wpn,0,wdp,dir,getUID());
-        sfx(WAV_WAND,pan(int(x)));
+        sfx(fire_sfx_or(id,WAV_WAND),pan(int(x)));
     }
     else if(dmisc2 == 1) // ring of fire
     {
@@ -9101,7 +9119,13 @@ void eWizzrobe::wizzrobe_attack_for_real()
         for(int i = q30_first; q30_active() && i < Ewpns.Count(); ++i)
             q30_weapon_no_pitfall((weapon*)Ewpns.spr(i));     // (2.55/3.0: upstream's never fall in pits)
 
-	if (  emulation_patches[emu8WAYSHOTSFX] ) sfx(WAV_FIRE,pan(int(x))); 
+	// 2.55/3.0 (upstream): the enemy's fire sound, or for data older than v51 the fire sound before
+	// the weapon's own (with qr_8WAY_SHOT_SFX_DEP, the fire sound again; arrows have none of their own)
+	if(q30_active() && q255_guys_version < 51) sfx(WAV_FIRE,pan(int(x)));
+
+	if(q30_active() && q255_guys_version >= 51) sfx(fire_sfx(id,wpn),pan(int(x)));
+	else if(q30_active() && (q30_quest_rule(277) || wpn == ewArrow)) sfx(WAV_FIRE,pan(int(x)));
+	else if (  emulation_patches[emu8WAYSHOTSFX] ) sfx(WAV_FIRE,pan(int(x))); 
 	else
 	{
 		switch(wpn)
@@ -9153,7 +9177,7 @@ void eWizzrobe::wizzrobe_attack_for_real()
                     ((enemy*)guys.spr(kids+i))->count_enemy = false;
             }
             
-            sfx(WAV_FIRE,pan(int(x)));
+            sfx(fire_sfx_or(id,WAV_FIRE),pan(int(x)));
         }
     }
     else if(dmisc2==3)  //summon from layer
@@ -9197,7 +9221,7 @@ void eWizzrobe::wizzrobe_attack_for_real()
             
             if(summoned)
             {
-                sfx(get_bit(quest_rules,qr_MORESOUNDS) ? WAV_ZN1SUMMON : WAV_FIRE,pan(int(x)));
+                sfx(fire_sfx_or(id,get_bit(quest_rules,qr_MORESOUNDS) ? WAV_ZN1SUMMON : WAV_FIRE),pan(int(x)));
             }
         }
     }
@@ -9772,7 +9796,7 @@ bool eAquamentus::animate(int index)
         addEwpn(fbx,y,z,wpn,2,wdp,up,getUID());
         addEwpn(fbx,y,z,wpn,2,wdp,8,getUID());
         addEwpn(fbx,y,z,wpn,2,wdp,down,getUID());
-        sfx(wpnsfx(wpn),pan(int(x)));
+        sfx(fire_sfx(id,wpn),pan(int(x)));
     }
     
     if(clk3<-80 && !(zc_game_rand()&63))
@@ -9984,15 +10008,15 @@ bool eGohma::animate(int index)
             addEwpn(x,y+2,z,wpn,3,wdp,left,getUID());
             addEwpn(x,y+2,z,wpn,3,wdp,8,getUID());
             addEwpn(x,y+2,z,wpn,3,wdp,right,getUID());
-            sfx(wpnsfx(wpn),pan(int(x)));
+            sfx(fire_sfx(id,wpn),pan(int(x)));
             break;
             
         default:
             if(dmisc1 != 1 && dmisc1 != 2)
             {
                 addEwpn(x,y+2,z,wpn,3,wdp,8,getUID());
-                sfx(wpnsfx(wpn),pan(int(x)));
-                sfx(wpnsfx(wpn),pan(int(x)));
+                sfx(fire_sfx(id,wpn),pan(int(x)));
+                sfx(fire_sfx(id,wpn),pan(int(x)));
             }
             
             break;
@@ -10400,7 +10424,7 @@ bool eGanon::animate(int index)
         if(++clk2>72 && !(zc_game_rand()&3))
         {
             addEwpn(x,y,z,wpn,3,wdp,dir,getUID());
-            sfx(wpnsfx(wpn),pan(int(x)));
+            sfx(fire_sfx(id,wpn),pan(int(x)));
             clk2=0;
         }
         
@@ -11601,7 +11625,7 @@ bool esManhandla::animate(int index)
     if(!(zc_game_rand()&127))
     {
         addEwpn(x,y,z,wpn,3,wdp,dir,getUID());
-        sfx(wpnsfx(wpn),pan(int(x)));
+        sfx(fire_sfx(id,wpn),pan(int(x)));
     }
     
     return enemy::animate(index);
@@ -11797,7 +11821,7 @@ bool eGleeok::animate(int index)
             int i=zc_game_rand()%misc;
             enemy *head = ((enemy*)guys.spr(index+i+1));
             addEwpn(head->x,head->y,head->z,wpn,3,wdp,dir,getUID());
-            sfx(wpnsfx(wpn),pan(int(x)));
+            sfx(fire_sfx(id,wpn),pan(int(x)));
             clk2=0;
         }
     }
@@ -12387,7 +12411,7 @@ bool ePatra::animate(int index)
         if(!(zc_game_rand()&127))
         {
             addEwpn(x,y,z,wpn,3,wdp,dir,getUID());
-            sfx(wpnsfx(wpn),pan(int(x)));
+            sfx(fire_sfx(id,wpn),pan(int(x)));
         }
     }
     
@@ -12450,7 +12474,7 @@ bool ePatra::animate(int index)
                     if(!(zc_game_rand()&127))
                     {
                         addEwpn(guys.spr(i)->x,guys.spr(i)->y,guys.spr(i)->z,wpn,3,wdp,dir,getUID());
-                        sfx(wpnsfx(wpn),pan(int(x)));
+                        sfx(fire_sfx(id,wpn),pan(int(x)));
                     }
                 }
                 

@@ -821,6 +821,10 @@ static void read_guy(Q255Section &s, guydata &g)
         g.dp = 0;
 }
 
+#ifdef ZC_PLAYER_BUILD
+int q255_guys_version = 0;      // the GUY section's version (upstream's quest_format[vGuys])
+#endif
+
 int q255_read_guys(Q255Section &s)
 {
     if(s.version < 24 || s.version > FILE_MAX_VERSION)
@@ -833,6 +837,9 @@ int q255_read_guys(Q255Section &s)
 
     if(s.keep)
     {
+#ifdef ZC_PLAYER_BUILD
+        q255_guys_version = s.version;
+#endif
         init_guys(s.version);
         q30_clear_guy_scripts();
         q30_clear_guy_extras();
