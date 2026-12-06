@@ -618,8 +618,10 @@ static long zasm30_iarr_size(const Zasm30Internal &ia)
         return 17;
     case Z30R_BUTTONHELD: case Z30R_BUTTONINPUT: case Z30R_BUTTONPRESS: case Z30R_DISABLEBUTTON:
         return 18;
-    case Z30R_COMBODATTRIBUTES:
+    case Z30R_COMBODATTRIBUTES: case Z30R_SETGAMEOVERELEMENT: case Z30R_SETGAMEOVERSTRING:   // (SAVESC_LAST)
         return 24;
+    case Z30R_NPCDEFENSED:     // (edefLAST255: q30_scripts_live.h has the ones past 2.53's)
+        return 41;
     case Z30R_GAMESCROLLING:
         return 31;
     case FFFLAGSD: case Z30R_DMAPDATAFLAGARR: case Z30R_JOYPADPRESS: case Z30R_SCREENEXSTATED:

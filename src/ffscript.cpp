@@ -4798,6 +4798,10 @@ long get_register(const long arg)
     {
         int a = ri->d[0] / 10000;
         
+        // 2.55/3.0: upstream's defenses past 2.53's (41, or counted back; q30_scripts_live.h)
+        if(zasm30_ffscript_version && (a < 0 || a > edefSCRIPT) && zasm30_get_register(arg, ret))
+            break;
+
         if(GuyH::loadNPC(ri->guyref, "npc->Defense") != SH::_NoError ||
                 BC::checkBounds(a, 0, edefSCRIPT, "npc->Defense") != SH::_NoError)
             ret = -10000;
@@ -7471,6 +7475,10 @@ if(GuyH::loadNPC(ri->guyref, str) == SH::_NoError) \
     {
         long a = ri->d[0] / 10000;
         
+        // 2.55/3.0: upstream's defenses past 2.53's (q30_scripts_live.h)
+        if(zasm30_ffscript_version && (a < 0 || a > edefSCRIPT) && zasm30_set_register(arg, value))
+            break;
+
         if(GuyH::loadNPC(ri->guyref, "npc->Defense") == SH::_NoError &&
                 BC::checkBounds(a, 0, edefSCRIPT, "npc->Defense") == SH::_NoError)
             GuyH::getNPC()->defense[a] = value / 10000;

@@ -900,6 +900,11 @@ static bool z30_live_npc_reg(const long arg, bool write, long value, long &ret)
     case Z30R_NPCFLICKERTRANSP: case Z30R_NPCFROZEN: case Z30R_NPCFROZENCSET: case Z30R_NPCFROZENTILE: case Z30R_NPCGRAVITY:
     case Z30R_NPCMOVESTATUS: case Z30R_NPCORIGINALHP: case Z30R_NPCSLIDECLK: case Z30R_NPCSUPERMAN: case Z30R_NPCTOTALDYOFFS:
         break;
+    case Z30R_NPCDEFENSED:      // (2.53's indexes stay with ffscript.cpp; upstream's go to 40, or count back)
+        if(!zasm30_size_probe && Z30_INDEX >= 0 && Z30_INDEX <= edefSCRIPT)
+            return false;
+        dflt_none = z30_array_default(-10000);
+        break;
     default:
         return false;
     }
@@ -958,6 +963,32 @@ static bool z30_live_npc_reg(const long arg, bool write, long value, long &ret)
             z30_lf_set(uid, arg, n, (byte)(value / 10000));
         else
             ret = z30_lf_get(uid, arg, n, q30_guy_defense(e->id & 0xFFF, 20 + (int)n)) * 10000;
+        return true;
+    }
+    // npc->Defense[] past 2.53's: upstream's edefLAST250 to edefREFFIRE2 (40), the enemy's data as
+    // stored; 20-29 (edefSCRIPT01-10) are ScriptDefense[]'s. A negative index counts back from 41.
+    case Z30R_NPCDEFENSED:
+    {
+        long n;
+
+        if(!z30_array_index(Z30_INDEX, 41, n))
+        {
+            if(!write)
+                ret = z30_array_default(-10000);
+            return true;
+        }
+
+        const long key = (n >= 20 && n < 30) ? Z30R_NPCSCRDEFENSED : arg, k = key == arg ? n : n - 20;
+
+        if(n <= edefSCRIPT)
+        {
+            if(write) e->defense[n] = (byte)vbound(value / 10000, 0, 255);
+            else ret = e->defense[n] * 10000;
+        }
+        else if(write)
+            z30_lf_set(uid, key, k, (byte)vbound(value / 10000, 0, 255));
+        else
+            ret = z30_lf_get(uid, key, k, q30_guy_defense(e->id & 0xFFF, (int)n)) * 10000;
         return true;
     }
     case Z30R_NPCDEATHEXSTATE:

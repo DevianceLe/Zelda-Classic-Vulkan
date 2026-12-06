@@ -1013,16 +1013,19 @@ static bool z30d_msg_reg(const long arg, long &ret, const long value, const bool
 // ---- mapdata: FFCs, doors, ExDoors, screen states (mapdata.cpp) --------------------------------
 
 // A mapdata's FFC arrays and NumFFCs[] number the FFCs from 1, as upstream's (resolve_ffc_handle);
-// the arrays also take a negative index counted back from the screen's last FFC with a combo.
+// the arrays also take a negative index counted back from the screen's last FFC with a combo
+// (at least 32 under qr_OLD_FFC_FUNCTIONALITY: upstream's numFFC, also the arrays' size).
 static int z30d_last_ffc(const mapscr *m)
 {
-    for(int i = m->ffc_count() - 1; i >= 0; --i)
+    int last = 0;
+
+    for(int i = m->ffc_count() - 1; i >= 0 && !last; --i)
     {
         if(m->ffdata[i])
-            return i + 1;
+            last = i + 1;
     }
 
-    return 0;
+    return (last < 32 && q30_quest_rule(400)) ? 32 : last;
 }
 
 // The slot (0-based) of a mapdata FFC array's element, or -1 (logged) when there is none.
@@ -1087,6 +1090,12 @@ static bool z30d_ffc_reg(const long arg, long &ret, const long value, const bool
     mapscr *m = z30_mapdata_now();
     // (NumFFCs[] and InitD[][] take the FFC from 1 without the arrays' negative indexes)
     const bool array = field >= 0 && field != Z30D_FF_INITD;
+
+    if(zasm30_size_probe && array)  // (its size as an internal array: q30_scripts_arrays.h)
+    {
+        zasm30_probed_size = m ? z30d_last_ffc(m) : 0;
+        return true;
+    }
 
     if(!m)
     {
@@ -1690,7 +1699,7 @@ static bool z30d_weapdata_reg(const long arg, long &ret, const long value, const
     // BurnLightOffset[5], InitD[8]
     case Z30R_WEAPDATA_MISC_FLAGS: case Z30R_WEAPDATA_MOVE_FLAGS: case Z30R_WEAPDATA_WEAP_FLAGS:
     {
-        const long size = arg == Z30R_WEAPDATA_MISC_FLAGS ? 2 : arg == Z30R_WEAPDATA_MOVE_FLAGS ? 11 : 16;
+        const long size = arg == Z30R_WEAPDATA_MISC_FLAGS ? 2 : arg == Z30R_WEAPDATA_MOVE_FLAGS ? 11 : 14;    // (WFLAG_MAX)
 
         if(!z30_array_index(Z30_INDEX, size, n))
             break;
@@ -2183,6 +2192,13 @@ static bool z30d_scr_reg(const long arg, long &ret, const long value, const bool
     default: break;
     }
 
+    // (Screen->LayerOpacity[] counts layers 1-6 from 1: its size is 6, as upstream's one-indexed array)
+    if(f == F_LAYEROPAC && zasm30_size_probe)
+    {
+        zasm30_probed_size = 6;
+        return true;
+    }
+
     if(size && !z30d_index(Z30_INDEX, size, false, n))
     {
         if(!write)
@@ -2242,7 +2258,7 @@ static bool z30d_scr_reg(const long arg, long &ret, const long value, const bool
             break;
         }
         case F_PATH: ret = m->path[n] * 10000; break;
-        case F_LAYEROPAC: ret = (n == 0 ? 255 : m->layeropacity[n - 1]) * 10000; break;
+        case F_LAYEROPAC: ret = n == 0 ? z30_array_default(-10000) : m->layeropacity[n - 1] * 10000; break;
         case F_SWDMAP: ret = m->sidewarpdmap[n] * 10000; break;
         case F_SWSCR: ret = m->sidewarpscr[n] * 10000; break;
         case F_SWTYPE: ret = m->sidewarptype[n] * 10000; break;
@@ -3678,6 +3694,14 @@ static void z30d_msg_segments(const std::string &str, std::vector<long> &out)
 static bool z30d_r18_reg(const long arg, long &ret, const long value, const bool write)
 {
     long n = Z30_INDEX;
+
+    // (mapdata->FFCPosState[] and FFCRunning[]: as many as the screen's FFCs, upstream's numFFC)
+    if(zasm30_size_probe && (arg == Z30R_MAPDATAFFCPOSSTATE || arg == Z30R_MAPDATAFFINITIALISED))
+    {
+        const mapscr *m = z30_mapdata_now();
+        zasm30_probed_size = m ? z30d_last_ffc(m) : 0;
+        return true;
+    }
 
     switch(arg)
     {
