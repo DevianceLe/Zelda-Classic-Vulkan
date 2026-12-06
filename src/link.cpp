@@ -106,6 +106,7 @@ long q30_hero_shove = 65000;    // 2.55/3.0: Hero->ShoveOffset in 1/10000ths (up
 // ROUND_TRUNC) where 2.53's fix goes to the nearest. With the fractions of a pixel Link stops on
 // in those quests (the swim steps, for one) that decides whether his head meets a ceiling.
 extern word quest_header_zelda_version;
+extern int q255_header_build;           // q255_basic.cpp: a 2.55 quest's build
 
 // (Written under its real name: in this file _walkflag is a macro for q30_hero_walkflag, which
 // tests from the height Link stands at; this is that function's overload for fix positions.)
@@ -5520,9 +5521,20 @@ bool LinkClass::animate(int)
         if(((q30_active() ? q30_sideview_solid(0, false, 0) : ON_SIDEPLATFORM) || q30_on_svladder) && !(pull_link && dir==down) && action!=rafting && !q30_platformfell)
         {
             stop_item_sfx(itype_hoverboots);
+            const int q30_oldfall = fall;
             fall = hoverclk = jumping = 0;
 
-            if(!q30_slope_under(0, false) && !q30_on_svladder)  // a slope or a ladder keeps Link where it holds him
+            // (2.55/3.0 with qr_OLD_SIDEVIEW_LANDING_CODE: upstream floors him first, and only after
+            // a fall or with qr_OLD_SIDEVIEW_CEILING_COLLISON, which quests before 2.55 build 47 have)
+            if(q30_active() && q30_compat_rule(352))
+            {
+                if(!q30_on_svladder && (q30_oldfall > 0 || q30_quest_rule(184) || (quest_header_zelda_version == 0x255 && q255_header_build < 47)))
+                {
+                    y = (int)floor(double(y));
+                    y-=(int)y%8;
+                }
+            }
+            else if(!q30_slope_under(0, false) && !q30_on_svladder)  // a slope or a ladder keeps Link where it holds him
                 y-=(int)y%8; //fix position
             
             if(y>=160 && currscr>=0x70 && !(tmpscr->flags2&wfDOWN))  // Landed on the bottommost screen.
