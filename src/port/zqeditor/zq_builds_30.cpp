@@ -770,13 +770,18 @@ bool rebuild(Schema schema, const std::vector<byte> &data, size_t at, int from, 
     if(g_prep)
         g_prep(t, g_prep_rec);
 
+    std::vector<std::pair<std::string, int64_t> > own_versions;     // (weapon data's, for the way back)
+
     for(size_t i = 0; i < t.f.size(); ++i)
     {
         const std::string &k = t.f[i].key;
 
         if(weap_v >= 0 && k.size() >= 8 && k.compare(k.size() - 8, 8, ".version") == 0 && t.f[i].kind == TK_HIDDEN &&
            t.f[i].value > weap_v)
+        {
+            own_versions.push_back(std::make_pair(k, t.f[i].value));
             t.f[i].value = weap_v;
+        }
     }
 
     // the record's own fields: the older names added beside them are only for the older layout
@@ -792,6 +797,13 @@ bool rebuild(Schema schema, const std::vector<byte> &data, size_t at, int from, 
 
     if(!schema(q, to) || q.bad)
         return false;
+
+    // laid out as the newer again with the weapon data in its own version, so its script data is
+    // compared by the newer names ("wd.sc.script", not the older layout's "wd.script")
+    for(size_t i = 0; i < own_versions.size(); ++i)
+        for(size_t j = 0; j < back.f.size(); ++j)
+            if(back.f[j].key == own_versions[i].first && back.f[j].kind == TK_HIDDEN)
+                back.f[j].value = own_versions[i].second;
 
     add_config_aliases(back, false);
 
