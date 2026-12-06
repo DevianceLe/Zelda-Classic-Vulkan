@@ -6790,14 +6790,20 @@ trap_rest:
 
 bool eTrap::trapmove(int ndir)
 {
+    // A 3.0 scrolling region: the screen the trap came from, its flags and its centre (upstream's
+    // screen_spawned); the current screen and 0, 0 anywhere else.
+    int hox, hoy;
+    const mapscr *tmpscr = q30_region_sprite_home(getUID(), &hox, &hoy);
+    const int ox = this->ox - hox, oy = this->oy - hoy;
+
     if(get_bit(quest_rules,qr_MEANTRAPS))
     {
         if(tmpscr->flags2&fFLOATTRAPS)
             return canmove(ndir,(fix)1,spw_floater, 0, 0, 15, 15);
-            
+
         return canmove(ndir,(fix)1,spw_water, 0, 0, 15, 15);
     }
-    
+
     if(oy==80 && !(ndir==left || ndir == right))
         return false;
         
@@ -6833,55 +6839,67 @@ bool eTrap::trapmove(int ndir)
 
 bool eTrap::clip()
 {
+    // (a 3.0 scrolling region: the region's edges, and the centre of the screen the trap came from;
+    // the screen's anywhere else)
+    int rl, rt, rr, rb, hox, hoy;
+    q30_region_bounds(&rl, &rt, &rr, &rb);
+    q30_region_sprite_home(getUID(), &hox, &hoy);
+
     if(get_bit(quest_rules,qr_MEANPLACEDTRAPS))
     {
+        const fix x = this->x - rl, y = this->y - rt;
+        const int b = rb - rt - 16, r = rr - rl - 16;
+
         switch(dir)
         {
         case up:
             if(y<=0)           return true;
-            
+
             break;
-            
+
         case down:
-            if(y>=160)         return true;
-            
+            if(y>=b)           return true;
+
             break;
-            
+
         case left:
             if(x<=0)           return true;
-            
+
             break;
-            
+
         case right:
-            if(x>=240)         return true;
-            
+            if(x>=r)           return true;
+
             break;
-            
+
         case l_up:
             if(y<=0||x<=0)     return true;
-            
+
             break;
-            
+
         case l_down:
-            if(y>=160||x<=0)   return true;
-            
+            if(y>=b||x<=0)     return true;
+
             break;
-            
+
         case r_up:
-            if(y<=0||x>=240)   return true;
-            
+            if(y<=0||x>=r)     return true;
+
             break;
-            
+
         case r_down:
-            if(y>=160||x>=240) return true;
-            
+            if(y>=b||x>=r)     return true;
+
             break;
         }
-        
+
         return false;
     }
     else
     {
+        const fix x = this->x - hox, y = this->y - hoy;
+        const int ox = this->ox - hox, oy = this->oy - hoy;
+
         switch(dir)
         {
         case up:
@@ -7039,6 +7057,9 @@ bool eTrap2::animate(int index)
 
 bool eTrap2::trapmove(int ndir)
 {
+    int hox, hoy;   // (a 3.0 scrolling region: the flags of the screen it came from)
+    const mapscr *tmpscr = q30_region_sprite_home(getUID(), &hox, &hoy);
+
     if(tmpscr->flags2&fFLOATTRAPS)
         return canmove(ndir,(fix)1,spw_floater, 0, 0, 15, 15);
         
@@ -7047,25 +7068,29 @@ bool eTrap2::trapmove(int ndir)
 
 bool eTrap2::clip()
 {
+    int rl, rt, rr, rb;     // (a 3.0 scrolling region: its edges; the screen's anywhere else)
+    q30_region_bounds(&rl, &rt, &rr, &rb);
+    const fix x = this->x - rl, y = this->y - rt;
+
     switch(dir)
     {
     case up:
         if(y<=0) return true;
-        
+
         break;
-        
+
     case down:
-        if(y>=160) return true;
-        
+        if(y>=rb-rt-16) return true;
+
         break;
-        
+
     case left:
         if(x<=0) return true;
-        
+
         break;
-        
+
     case right:
-        if(x>=240) return true;
+        if(x>=rr-rl-16) return true;
         
         break;
     }
