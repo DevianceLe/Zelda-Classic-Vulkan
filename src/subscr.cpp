@@ -4318,6 +4318,16 @@ void show_custom_subscreen(BITMAP *dest, miscQdata *misc, subscreen_group *css, 
             
             case ssoTEXT:
             {
+#ifdef ZC_PLAYER_BUILD
+                if(q30_sub_newer() && (css->objects[i].d10 & SSO_TEXT_COOLDOWN))     // an item cooldown text
+                {
+                    void q30_cooldown_text(int k, bool alt, char *buf, int size);
+                    char cdtext[32];
+                    q30_cooldown_text(css->objects[i].d9 - 1, (css->objects[i].d8 & 1) != 0, cdtext, (int)sizeof(cdtext));
+                    textout_styled_aligned_ex(dest,tempfont,cdtext,x,y,css->objects[i].d3,css->objects[i].d2,subscreen_color(misc, css->objects[i].colortype1, css->objects[i].color1),subscreen_color(misc, css->objects[i].colortype2, css->objects[i].color2),subscreen_color(misc, css->objects[i].colortype3, css->objects[i].color3));
+                    break;
+                }
+#endif
                 //textout_styled_aligned_ex(bmp, f,       s,                          x,y,textstyle,         alignment,         color,                                                                    shadow,                                                                   bg)
                 textout_styled_aligned_ex(dest,tempfont,(char *)css->objects[i].dp1,x,y,css->objects[i].d3,css->objects[i].d2,subscreen_color(misc, css->objects[i].colortype1, css->objects[i].color1),subscreen_color(misc, css->objects[i].colortype2, css->objects[i].color2),subscreen_color(misc, css->objects[i].colortype3, css->objects[i].color3));
             }
@@ -4785,6 +4795,14 @@ void show_custom_subscreen(BITMAP *dest, miscQdata *misc, subscreen_group *css, 
                         if(!(css->objects[i].d10 & (inf ? 0x800 : 0x400)))     // (INFITM_BAN, INFITM_REQ)
                             newer_gauge(dest, css->objects[i], x, y, cur, max, css->objects[i].h);
 
+                        break;
+                    }
+
+                    if(css->objects[i].d10 & SSO_GAUGE_COOLDOWN)     // an item cooldown gauge
+                    {
+                        int q30_cooldown_gauge_points(int k, int total);
+                        const int total = css->objects[i].w;
+                        newer_gauge(dest, css->objects[i], x, y, q30_cooldown_gauge_points((css->objects[i].d9 & 0xFFFF) - 1, total), total, css->objects[i].h);
                         break;
                     }
 #endif

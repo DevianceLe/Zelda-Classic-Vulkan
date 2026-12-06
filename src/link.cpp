@@ -838,6 +838,120 @@ void q30_start_cooldown(int itm)
         paymagiccost(ring);
 }
 
+// The item of a 2.55/3.0 item cooldown gauge or text (upstream's calc_item_from_class_id_button):
+// its own item, else the item on its button (A, B, X, Y; item 0 past those), else the owned item
+// of its class (bow and arrow: the arrow, with a bow; letter or potion: the potion, else the
+// letter; item 0 without one of those). -1: none.
+bool q30_cooldown_widget(int k, long *iclass, long *iid, int *btn);
+
+static int q30_cooldown_class_item(long family)
+{
+    return family >= itype_max ? q30_current_item(family) : current_item_id((int)family, false);
+}
+
+static int q30_cooldown_widget_item(int k)
+{
+    long iclass = -1, iid = -1;
+    int btn = -1;
+
+    if(!q30_cooldown_widget(k, &iclass, &iid, &btn))
+        return -1;
+
+    if(iid > -1)
+        return iid < Q30_MAX_ITEMS ? (int)iid : -1;
+
+    if(btn > -1)
+    {
+        if(btn >= 4)
+            return 0;
+
+        const int wpn = btn == 0 ? Awpn : btn == 1 ? Bwpn : btn == 2 ? Xwpn : Ywpn;
+        return (wpn || q30_btn_item0[btn]) ? (wpn & 0x0FFF) : -1;
+    }
+
+    long family = -1;
+
+    switch(iclass)
+    {
+    case itype_bowandarrow:
+    case itype_arrow:
+        if(q30_cooldown_class_item(itype_bow) > -1 && q30_cooldown_class_item(itype_arrow) > -1)
+            family = itype_arrow;
+        break;
+
+    case itype_letterpotion:
+        if(q30_cooldown_class_item(itype_potion) > -1)
+            family = itype_potion;
+        else if(q30_cooldown_class_item(itype_letter) > -1)
+            family = itype_letter;
+        break;
+
+    default:
+        family = iclass;
+        break;
+    }
+
+    return family < 0 ? 0 : q30_cooldown_class_item(family);
+}
+
+// SW_ItemCooldownGauge::get_ctr: the cooldown left over the item's cooldown (all of it while it
+// lasts until reset, none for an item without one), times the gauge's points, rounded up.
+int q30_cooldown_gauge_points(int k, int total)
+{
+    const int itm = q30_cooldown_widget_item(k);
+
+    if(itm < 0 || itm >= Q30_MAX_ITEMS)
+        return 0;
+
+    long base = 0;
+    int ring = -1;
+    const long mx = q30_calc_cooldown(itm, &base, &ring);
+    const long cd = q30_item_cooldown(itm);
+    int64_t perc = cd < 0 ? 10000 : mx ? (int64_t)cd * 10000 / mx : 0;
+
+    if(perc < 0)
+        perc = 0;
+    else if(perc > 10000)
+        perc = 10000;
+
+    const int64_t pts = perc * total;
+    return (int)(pts / 10000 + (pts % 10000 > 0 ? 1 : 0));
+}
+
+// SW_ItemCooldownText::get_text: the cooldown left as "s.ff" or "m:ss.ff" (alternate style:
+// "s.ffs" or "mmss.ffs"), ff the frames (0-59); "" without one. One that lasts until reset shows
+// the item's cooldown (1 second for an item without one).
+void q30_cooldown_text(int k, bool alt, char *buf, int size)
+{
+    buf[0] = 0;
+    const int itm = q30_cooldown_widget_item(k);
+
+    if(itm < 0 || itm >= Q30_MAX_ITEMS)
+        return;
+
+    long cd = q30_item_cooldown(itm);
+
+    if(!cd)
+        return;
+
+    if(cd < 0)
+    {
+        long base = 0;
+        int ring = -1;
+        cd = q30_calc_cooldown(itm, &base, &ring);
+
+        if(!cd)
+            cd = 60;
+    }
+
+    const int frames = (int)(cd % 60), seconds = (int)((cd / 60) % 60), minutes = (int)((cd / 3600) % 60);
+
+    if(minutes)
+        snprintf(buf, size, alt ? "%dm%02d.%02ds" : "%d:%02d.%02d", minutes, seconds, frames);
+    else
+        snprintf(buf, size, alt ? "%d.%02ds" : "%d.%02d", seconds, frames);
+}
+
 // startwpn's default case (upstream's cases for these families): a passive shield starts its
 // cooldown as it is used (an active one when raised), the lens none (it starts as the lens goes
 // off), a scripted weapon item or ice rod only if Link can pay for it; a clock, Kill All Enemies,

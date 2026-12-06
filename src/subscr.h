@@ -173,6 +173,13 @@ struct subscreen_object
 // a life gauge object with this bit, its counter in w (signed), the units per container in h,
 // the infinite item + 1 in d9's low half and the INFITM_REQ (0x400) and BAN (0x800) flags in d10.
 #define SSO_GAUGE_MISC       0x40000
+// A 2.55/3.0 item cooldown gauge (upstream's SW_ItemCooldownGauge, player only): a life gauge
+// object with this bit, its points in w, the points per container in h and its item
+// (q30_cooldown_widget) + 1 in d9's low half.
+#define SSO_GAUGE_COOLDOWN   0x80000
+// A 2.55/3.0 item cooldown text (upstream's SW_ItemCooldownText, player only): a text object with
+// this bit in d10, its item (q30_cooldown_widget) + 1 in d9 and the alternate style in d8.
+#define SSO_TEXT_COOLDOWN    0x1
 
 // A 2.55/3.0 counter widget with its "full" colours (SUBS format 12+: upstream's c_text2,
 // c_shadow2, c_bg2, drawn when every counter it shows is full): this bit in d6, their colour

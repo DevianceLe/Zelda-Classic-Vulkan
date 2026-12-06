@@ -562,6 +562,15 @@ bool q30_get_exstate(int mi, int bit);      // q30_triggers.cpp
 dword q30_level_switches(int level);
 
 extern int Awpn, Bwpn, Xwpn, Ywpn;          // link.cpp: the items on the buttons
+void q30_set_cooldown_widget(int k, int iclass, int iid, int btn);    // q255_init.cpp
+
+// An item cooldown gauge's or text's object (SSO_GAUGE_COOLDOWN, SSO_TEXT_COOLDOWN) takes the
+// item class, item and button a script set.
+static void z30_sub_cooldown_item(subscreen_object *o, int ty, const Q30SubTy &t)
+{
+    if(o)
+        q30_set_cooldown_widget((ty == Z30W_ITMCOOLDOWNGAUGE ? (o->d9 & 0xFFFF) : o->d9) - 1, (int)t.iclass, (int)t.iid, t.btn);
+}
 
 // upstream's get_ssc_ctr / get_ssc_ctrmax, for the counters 2.53 has (crNONE -1; the negative
 // ones are its sscBTNCTR*, key and max life/magic counters); infptr: whether it is infinite
@@ -3388,7 +3397,7 @@ static bool z30_subwidg_more(const long arg, long &ret, const long value, const 
     Q30SubTy &t = w->ty;
     Q30SubCond &rq = w->req;
     const bool gauge = ty == Z30W_LGAUGE || ty == Z30W_MGAUGE || ty == Z30W_MISCGAUGE || ty == Z30W_ITMCOOLDOWNGAUGE;
-    const bool og = o && (ty == Z30W_LGAUGE || ty == Z30W_MGAUGE || ty == Z30W_MISCGAUGE);  // a gauge drawn as a 2.53 object
+    const bool og = o && (ty == Z30W_LGAUGE || ty == Z30W_MGAUGE || ty == Z30W_MISCGAUGE || ty == Z30W_ITMCOOLDOWNGAUGE);  // a gauge drawn as a 2.53 object
     bool ok = true;     // the type has this value
 
 // a plain value of the type: get as is, set bounded (and into the object)
@@ -3439,6 +3448,7 @@ static bool z30_subwidg_more(const long arg, long &ret, const long value, const 
         const int val = (int)vbound(v, -1L, 3L);
         t.btn = (ty == Z30W_BTNITM || ty == Z30W_BTNCOUNTER) ? zc_max(0, val) : val;
         if(o && ty == Z30W_BTNITM) o->d1 = t.btn;
+        if(ty == Z30W_ITMCOOLDOWNGAUGE || ty == Z30W_ITMCOOLDOWNTEXT) z30_sub_cooldown_item(o, ty, t);
         break;
     }
     case Z30R_SUBWIDGTY_COSTIND:
@@ -3473,6 +3483,7 @@ static bool z30_subwidg_more(const long arg, long &ret, const long value, const 
             o->d1 = t.iclass >= itype_max ? (int)itype_misc : (int)t.iclass;
             o->d10 = t.iclass >= itype_max ? (int)t.iclass + 1 : 0;
         }
+        else if(ty != Z30W_ITEMSLOT) z30_sub_cooldown_item(o, ty, t);
         break;
     }
     case Z30R_SUBWIDGTY_ITEMID:
@@ -3482,6 +3493,7 @@ static bool z30_subwidg_more(const long arg, long &ret, const long value, const 
         t.iid = vbound(v, -1L, (long)Z30_MAX_ITEMS_UP - 1);
         if(o && ty == Z30W_ITEMSLOT)
             o->d8 = (t.iid >= 0 && t.iid < Q30_MAXITEMS) ? (int)t.iid + 1 : 0;
+        else if(ty != Z30W_ITEMSLOT) z30_sub_cooldown_item(o, ty, t);
         break;
     }
     case Z30R_SUBWIDGTY_LITEMS:
@@ -3501,6 +3513,7 @@ static bool z30_subwidg_more(const long arg, long &ret, const long value, const 
     case Z30R_SUBWIDGTY_TOTAL:
         if(ty != Z30W_ITMCOOLDOWNGAUGE) { ok = false; break; }
         if(write) t.total = zc_max(v, 1L); else ret = t.total * 10000;
+        if(write && og) o->w = (word)t.total;      // (a cooldown gauge's object, SSO_GAUGE_COOLDOWN)
         break;
     case Z30R_SUBWIDGTY_SHOWDRAIN:
         Z30_TYV(ty == Z30W_MGAUGE, t.showdrain, -1, 32767, if(o) o->d9 = (o->d9 & ~0xFFFF) | ((val == -1 ? 0 : (int)val) & 0xFFFF))

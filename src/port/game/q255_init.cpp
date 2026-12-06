@@ -66,8 +66,8 @@
 //     (A and B), counter, default counters, minimap title, minimap, large map, background colour,
 //     item slot, McGuffin frame, McGuffin, tile block, mini tile, selector, life and magic gauge
 //     pieces, text box, selected item text.
-//   Read and dropped: misc gauge (the player draws it, as a life gauge object with its own
-//     counter), button counter, percent bar, item cooldown gauge and text;
+//   Read and dropped: misc gauge, item cooldown gauge and text (the player draws them, as life
+//     gauge and text objects of their own), button counter, percent bar;
 //     overlay and map subscreens; pages after the first; widgets past 2.53's object limit;
 //     widgets disabled by script; button items for X and Y; counters showing only things 2.53
 //     can't (life, magic, max HP, max MP, custom 26 and up).
@@ -1997,6 +1997,44 @@ static void read_text_style(Q255Section &s, subscreen_object &t, bool has_align 
     t.d3 = s.getc();
 }
 
+#ifdef ZC_PLAYER_BUILD
+// The items of the item cooldown gauges and texts (upstream's item class, item and button), for
+// subscr.cpp's drawing (q30_cooldown_widget); the list starts again with each quest's subscreens.
+struct CooldownWidget { long iclass, iid; int btn; };
+static std::vector<CooldownWidget> g_cooldown_widgets;
+
+static int cooldown_widget_add(long iclass, long iid, int btn)
+{
+    if(g_cooldown_widgets.size() >= 0xFFFE)
+        return -1;
+
+    CooldownWidget w = { iclass, iid, btn };
+    g_cooldown_widgets.push_back(w);
+    return (int)g_cooldown_widgets.size() - 1;
+}
+
+bool q30_cooldown_widget(int k, long *iclass, long *iid, int *btn)
+{
+    if(k < 0 || k >= (int)g_cooldown_widgets.size())
+        return false;
+
+    *iclass = g_cooldown_widgets[k].iclass;
+    *iid = g_cooldown_widgets[k].iid;
+    *btn = g_cooldown_widgets[k].btn;
+    return true;
+}
+
+// A script set one's item class, item or button (q30_scripts_subscr.h).
+void q30_set_cooldown_widget(int k, int iclass, int iid, int btn)
+{
+    if(k < 0 || k >= (int)g_cooldown_widgets.size())
+        return;
+
+    CooldownWidget w = { iclass, iid, btn };
+    g_cooldown_widgets[k] = w;
+}
+#endif
+
 // Reads one widget (after its type byte) and fills t with the 2.53 equivalent.
 // Returns false when there isn't one.
 static bool read_widget(Q255Section &s, byte ty, subscreen_object &t, std::string &text)
@@ -2474,10 +2512,18 @@ static bool read_widget(Q255Section &s, byte ty, subscreen_object &t, std::strin
         g_sub_ty.btn = (signed char)s.getc();
         g_sub_ty.total = (long)s.igetl();
         g_sub_ty.per_container = (long)s.igetl();
+        // Player only: upstream's SW_ItemCooldownGauge, a gauge of an item's cooldown, drawn as a
+        // life gauge object with SSO_GAUGE_COOLDOWN (subscr.h): its points in w, the points per
+        // container in h, its item (q30_cooldown_widget) + 1 in d9's low half.
+        t.type = ssoLIFEGAUGE;
+        t.d10 |= SSO_GAUGE_COOLDOWN;
+        t.w = (word)g_sub_ty.total;
+        t.h = (word)g_sub_ty.per_container;
+        t.d9 = (t.d9 & ~0xFFFF) | (cooldown_widget_add(g_sub_ty.iclass, g_sub_ty.iid, g_sub_ty.btn) + 1);
 #else
         s.skip(4 + 4 + 1 + 4 + 4);  // item class, item, button, points, per container
-#endif
         convert = false;
+#endif
         break;
 
     case WIDG_ITMCOOLDOWNTEXT:
@@ -2487,10 +2533,18 @@ static bool read_widget(Q255Section &s, byte ty, subscreen_object &t, std::strin
         g_sub_ty.iclass = s.igetl_s();
         g_sub_ty.iid = s.igetl_s();
         g_sub_ty.btn = (signed char)s.getc();
+        // Player only: upstream's SW_ItemCooldownText, a text object with SSO_TEXT_COOLDOWN in d10
+        // (subscr.h) showing its item's cooldown: the item (q30_cooldown_widget) + 1 in d9, the
+        // alternate style (widget flag 1) in d8.
+        t.type = ssoTEXT;
+        put_sub_colors(t, c);
+        t.d10 |= SSO_TEXT_COOLDOWN;
+        t.d9 = cooldown_widget_add(g_sub_ty.iclass, g_sub_ty.iid, g_sub_ty.btn) + 1;
+        t.d8 = (int)(b.flags & 1);
 #else
         s.skip(4 + 4 + 1);  // item class, item, button
-#endif
         convert = false;
+#endif
         break;
 
     case WIDG_TEXTBOX:
@@ -3012,6 +3066,11 @@ int q255_read_subscreens(Q255Section &s)
 {
     if(s.keep)
         q30_sub_clear();     // what scripts know of the subscreens (q30_scripts_subscr.h)
+
+#ifdef ZC_PLAYER_BUILD
+    if(s.keep)
+        g_cooldown_widgets.clear();
+#endif
 
     if(s.version < 6 || s.version > 21)
         return Q255_NOT_HANDLED;
