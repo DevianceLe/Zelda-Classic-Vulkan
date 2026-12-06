@@ -2735,6 +2735,11 @@ bool enemy::hit(int tx,int ty,int tz,int txsz2,int tysz2,int tzsz2)
 bool enemy::hit(weapon *w)
 {
     if(!(w->scriptcoldet&1)) return false;
+
+    // 2.55/3.0: the weapon's box against the enemy's, as upstream's w->hit(this), so the
+    // enemy's position is the one rounded to whole pixels
+    if(q30_active())
+        return (dying || hclk>0 || !(scriptcoldet&1) || id<0 || clk<0) ? false : w->hit(this);
     
     return (dying || hclk>0) ? false : sprite::hit(w);
 }
