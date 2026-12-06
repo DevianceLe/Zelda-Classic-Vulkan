@@ -5515,7 +5515,9 @@ bool LinkClass::animate(int)
             q30_side_swim_float();
 
         // Stop hovering/falling if you land on something.
-        if((ON_SIDEPLATFORM || q30_on_svladder) && !(pull_link && dir==down) && action!=rafting && !q30_platformfell)
+        // (2.55/3.0: upstream's on_sideview_solid_oldpos, where a ladder's top or a platform holds
+        // him only standing on the tile's edge)
+        if(((q30_active() ? q30_sideview_solid(0, false, 0) : ON_SIDEPLATFORM) || q30_on_svladder) && !(pull_link && dir==down) && action!=rafting && !q30_platformfell)
         {
             stop_item_sfx(itype_hoverboots);
             fall = hoverclk = jumping = 0;
