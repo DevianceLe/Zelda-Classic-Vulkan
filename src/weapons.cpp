@@ -2135,11 +2135,14 @@ bool weapon::animate_body(int)
             wry=tmpscr->warpreturny[0];
         else wry=tmpscr->warparrivaly;
         
+        int vl, vt, vr, vb;     // (a 3.0 scrolling region: the camera's edges; the screen's elsewhere)
+        q30_region_view_bounds(&vl, &vt, &vr, &vb);
+
         if(type==1 && dead==-1 && x==(int)wrx && y==(int)wry)
         {
             dead=2;
         }
-        else if(LinkAction() !=inwind && ((dir==right && x>=240) || (dir==down && y>=160) || (dir==left && x<=0) || (dir==up && y<=0)))
+        else if(LinkAction() !=inwind && ((dir==right && x>=vr-16) || (dir==down && y>=vb-16) || (dir==left && x<=vl) || (dir==up && y<=vt)))
         {
             stop_sfx(WAV_ZN1WHIRLWIND);
             dead=1;

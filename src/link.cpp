@@ -6885,10 +6885,13 @@ bool LinkClass::startwpn(int itemid)
             int where = itemsbuf[itemid].misc1;
             
             if(where>right) where=dir^1;
-            
+
+            int vl, vt, vr, vb;     // (a 3.0 scrolling region: from the camera's edge; the screen's elsewhere)
+            q30_region_view_bounds(&vl, &vt, &vr, &vb);
+
             if(((DMaps[currdmap].flags&dmfWHIRLWIND && TriforceCount()) || DMaps[currdmap].flags&dmfWHIRLWINDRET) &&
                     itemsbuf[itemid].misc2 >= 0 && itemsbuf[itemid].misc2 <= 8 && !whistleflag)
-                Lwpns.add(new weapon((fix)(where==left?240:where==right?0:x),(fix)(where==down?0:where==up?160:y),
+                Lwpns.add(new weapon((fix)(where==left?vr-16:where==right?vl:x),(fix)(where==down?vt:where==up?vb-16:y),
                                      (fix)0,wWind,0,0,where,itemid,getUID()));
                                      
             whistleitem=itemid;
