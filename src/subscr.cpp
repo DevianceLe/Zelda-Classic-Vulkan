@@ -4479,7 +4479,12 @@ void show_custom_subscreen(BITMAP *dest, miscQdata *misc, subscreen_group *css, 
                 if(q30_sub_newer())
                 {
                     int q30_sub_clear_height(int ss_type);
-                    rectfill(dest, xofs, yofs, xofs+255, yofs+q30_sub_clear_height(css->ss_type)-1,
+                    // (an old DMap's index past the active subscreens falls back on the last
+                    // group before the first empty slot, as 2.53; upstream draws that as a copy
+                    // typed as the list it's used from, so a passive group shown as the active
+                    // subscreen clears the active one's rows)
+                    const int q30_type = (css == current_subscreen_active && css->ss_type == sstPASSIVE) ? (int)sstACTIVE : css->ss_type;
+                    rectfill(dest, xofs, yofs, xofs+255, yofs+q30_sub_clear_height(q30_type)-1,
                              subscreen_color(misc, css->objects[i].colortype1, css->objects[i].color1));
                     break;
                 }
