@@ -630,6 +630,7 @@ void q30_slope_audit()
 // (0 none), shadow x offset, shadow y offset }.
 
 void q30_sprite_values(sprite *s, int *v);
+void q30_weapon_autorotate(sprite *s);      // (q30_scripts_live.h)
 extern bool (*q30_sprite_draw_hook)(sprite *, BITMAP *, int, int);
 extern void (*q30_sprite_shadow_hook)(sprite *, int *, int *, int *, int *, int *);
 
@@ -4679,6 +4680,7 @@ weapon *fire_shooter_wpn(const Q30Combo *c, int wx, int wy, double radians, bool
         lw = (c->usrflags & 0x10) != 0;
 
     bool boss = (c->usrflags & 0x80) != 0;
+    bool autorot = (c->usrflags & 0x20) != 0;  // (upstream: made facing right, then turned the way it flies)
     weapon *wpn;
     int pitem = lw ? a_int(c->attributes[14]) : -1;
 
@@ -4693,12 +4695,12 @@ weapon *fire_shooter_wpn(const Q30Combo *c, int wx, int wy, double radians, bool
     if(lw)
     {
         int plvl = pitem > -1 ? itemsbuf[pitem].fam_type : 0;
-        wpn = new weapon((fix)wx, (fix)wy, (fix)0, weapid, plvl, damage, dir, pitem, Link.getUID());
+        wpn = new weapon((fix)wx, (fix)wy, (fix)0, weapid, plvl, damage, autorot ? right : dir, pitem, Link.getUID());
         Lwpns.add(wpn);
     }
     else
     {
-        wpn = new weapon((fix)wx, (fix)wy, (fix)0, weapid, 0, damage, dir, -1, -1);
+        wpn = new weapon((fix)wx, (fix)wy, (fix)0, weapid, 0, damage, autorot ? right : dir, -1, -1);
         Ewpns.add(wpn);
     }
 
@@ -4713,6 +4715,9 @@ weapon *fire_shooter_wpn(const Q30Combo *c, int wx, int wy, double radians, bool
     wpn->step = (fix)(steprate / 10000.0);     // (attribute 2: hundredths of a pixel; upstream's zfix c_attributes[2]/100)
     wpn->xofs = 0;
     wpn->yofs = playing_field_offset;
+
+    if(autorot)
+        q30_weapon_autorotate(wpn);
 
     if(weapid == ewFireball || weapid == ewFireball2)
     {

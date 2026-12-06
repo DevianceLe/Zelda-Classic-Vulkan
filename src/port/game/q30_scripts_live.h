@@ -445,6 +445,14 @@ void q30_auto_rotate(sprite *s, Zasm30SpriteState *st)
         st->rotation = s->angular ? (long)(int)(s->angle * (180.0 / PI)) : (long)z30_dir_degrees(s->dir);
 }
 
+// A shooter combo's auto-rotating weapon (upstream's fire_shooter_wpn), once it is in its list
+void q30_weapon_autorotate(sprite *s)
+{
+    Zasm30SpriteState &st = zasm30_sprite_state(s->getUID());
+    st.auto_rotate = true;
+    q30_auto_rotate(s, &st);
+}
+
 // lweapon->Vx / Vy (upstream's LWPNVX / LWPNVY)
 static long z30_wpn_v(weapon *w, bool vx)
 {
