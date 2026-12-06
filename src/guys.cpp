@@ -6191,6 +6191,10 @@ bool eLeever::animate(int index)
 {
     if(dying)
         return Dead(index);
+
+    // 2.55/3.0: stunned or clocked leevers come up (upstream's, without qr_LEEVERS_DONT_OBEY_STUN)
+    const bool q30 = q30_active();
+    const bool stun = q30 && !q30_compat_rule(323) && (watch || stunclk);
         
     if(clk==0)
     {
@@ -6208,6 +6212,8 @@ bool eLeever::animate(int index)
             {
             case -1:  //submerged
             {
+                if(stun) misc = 0;
+
                 if((dmisc1==2)&&(zc_game_rand()&255))
                 {
                     break;
@@ -6226,12 +6232,24 @@ bool eLeever::animate(int index)
                 if(active<((dmisc1==2)?1:2))
                 {
                     misc=0; //activate this one
+                    clk3=1; // (2.55/3.0: come up of its own will, not stunned)
                 }
             }
             break;
             
             case 0:
             {
+                if(stun)
+                {
+                    misc=1;
+                    clk2=0;
+                }
+                else if(q30 && clk3<=0)    // (2.55/3.0: back under until it comes up of its own will)
+                {
+                    misc=-1;
+                    break;
+                }
+
                 int s=0;
                 
                 for(int i=0; i<guys.Count(); i++)
@@ -6264,18 +6282,18 @@ bool eLeever::animate(int index)
             break;
             
             case 1:
-                if(++clk2>16) misc=2;
+                if(++clk2>16 || (stun && clk2>8)) misc=2;
                 
                 break;
                 
             case 2:
-                if(++clk2>24) misc=3;
+                if(++clk2>24 || (stun && clk2>12)) misc=3;
                 
                 break;
                 
 //        case 3: if(stunclk) break; if(scored) dir^=1; if(!canmove(dir)) misc=4; else move((fix)(d->step/100.0)); break;
             case 3:
-                if(stunclk || q30_frozenclock) break;
+                if(stunclk || q30_frozenclock || (q30 && watch)) break;
                 
                 if(scored) dir^=1;
                 
@@ -6285,7 +6303,9 @@ bool eLeever::animate(int index)
                 break;
                 
             case 4:
-                if(--clk2==16)
+                if(stun) misc=2;
+
+                if(q30 ? --clk2<=16 : --clk2==16)
                 {
                     misc=5;
                     clk=8;
@@ -6294,7 +6314,9 @@ bool eLeever::animate(int index)
                 break;
                 
             case 5:
-                if(--clk2==0)  misc=((dmisc1==2)?-1:0);
+                if(stun) misc=1;
+
+                if(q30 ? --clk2<=0 : --clk2==0)  misc=((dmisc1==2)?-1:0);
                 
                 break;
             }                                                       // switch(misc)
@@ -6304,7 +6326,14 @@ bool eLeever::animate(int index)
         default:  //random
 //      step=d->misc3/100.0;
             step=dmisc3/100.0;
-            ++clk2;
+
+            if(!stun)
+                ++clk2;
+            else
+            {
+                if(clk2 < 48) clk2+=2;
+                if(clk2 >= 300) clk2-=2;
+            }
             
             if(clk2<32)    misc=1;
             else if(clk2<48)    misc=2;
