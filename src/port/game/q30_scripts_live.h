@@ -14,6 +14,8 @@
 int q30_pit_combo();                    // q30_triggers.cpp: the pit Link fell in (upstream's fallCombo)
 void q30_set_pit_combo(int cid);
 void q30_set_item_slot(int itm, int slot, int force);  // link.cpp: Hero->SetItemSlot()
+long q30_item_cooldown(int itm);                       // link.cpp: an item's cooldown (Hero->ItemCooldown[])
+void q30_set_item_cooldown(int itm, long v);
 long q30_live_state(int what, bool write, long value);  // q30_triggers.cpp: the Hero state kept there (Z30LS_*)
 int q30_guy_defense(int guy, int slot);                // q30_triggers.cpp: an enemy's defense as stored, 0 if none
 bool joybtn(int b);                                    // zc_sys.cpp
@@ -1177,11 +1179,17 @@ static bool z30_live_hero(const long arg, bool write, long value, long &ret)
         return true;
     }
     case Z30R_LINKDEFENCE:      // (the Hero's defences: kept for the script)
-    case Z30R_HEROITEMCOOLDOWN:
-        if(z30_live_idx(arg == Z30R_LINKDEFENCE ? 256 : Q30_MAX_ITEMS, n))
+        if(z30_live_idx(256, n))
         {
             if(write) z30_lf_set(Z30LF_HERO, arg, n, value / 10000);
             else ret = z30_lf_get(Z30LF_HERO, arg, n, 0) * 10000;
+        }
+        return true;
+    case Z30R_HEROITEMCOOLDOWN: // (the engine's, link.cpp)
+        if(z30_live_idx(Q30_MAX_ITEMS, n))
+        {
+            if(write) q30_set_item_cooldown((int)n, value / 10000);
+            else ret = q30_item_cooldown((int)n) * 10000;
         }
         return true;
     case Z30R_LINKENGINEANIMATE:

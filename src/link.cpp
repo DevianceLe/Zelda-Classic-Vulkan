@@ -709,12 +709,130 @@ static bool q30_item_jinx_ok(int item, bool sword)
 // flags 1-4 and gives its LTM, Link can't attack, flag 11 locks his direction and flag 10 changes
 // his speed (misc 7 percent, misc 8 step bonus); lowered it blocks with flags 5-8 and gives its
 // "inactive" tile modifier (misc 6). Raising it plays its second use sound. Passive shields block
-// with flags 1-4. 2.53 quests: none of it (the 2.53 code below). Item cooldowns and the item
-// script run on raising it aren't in this engine.
+// with flags 1-4. 2.53 quests: none of it (the 2.53 code below). Raising it starts its cooldown
+// (below); the item script run on raising it isn't in this engine.
 static bool q30_shield_on = false;          // upstream shield_active
 static int q30_shield_forcedir = -1;        // shield_forcedir
 static int q30_shield_id = -1;              // active_shield_id
 long q30_live_state(int what, bool write, long value);  // q30_triggers.cpp (12: Hero->LiftFlags)
+
+// ---- 2.55/3.0 item cooldowns (upstream HeroClass::item_cooldown, on_cooldown, start_cooldown and
+// calc_item_cooldown). In this engine shields start them: an active shield when it is raised (it
+// can't be raised again until the cooldown is over), a passive one when used from a button.
+// Scripts read and write them (Hero->ItemCooldown[]); a negative one stays until a script clears it.
+// They count down once a frame and are cleared when Link is set up and on every screen change.
+
+// item -> frames left (a map local to the function: LinkClass's constructor clears it as the
+// program starts, maybe before this file's statics are set up)
+static std::map<int, long> &q30_cooldown_map()
+{
+    static std::map<int, long> m;
+    return m;
+}
+
+long q30_item_cooldown(int itm)
+{
+    const std::map<int, long> &cd = q30_cooldown_map();
+    std::map<int, long>::const_iterator it = cd.find(itm);
+    return it == cd.end() ? 0 : it->second;
+}
+
+void q30_set_item_cooldown(int itm, long v)
+{
+    if(itm >= 0 && itm < Q30_MAX_ITEMS)
+        q30_cooldown_map()[itm] = v;
+}
+
+static bool q30_on_cooldown(int itm)
+{
+    return q30_item_cooldown(itm) != 0;
+}
+
+// upstream dec_cooldowns, once a frame in HeroClass::animate
+static void q30_cooldowns_tick()
+{
+    std::map<int, long> &cd = q30_cooldown_map();
+
+    for(std::map<int, long>::iterator it = cd.begin(); it != cd.end();)
+    {
+        if(it->second > 1)
+        {
+            --it->second;
+            ++it;
+        }
+        else if(it->second >= 0)
+            cd.erase(it++);
+        else
+            ++it;
+    }
+}
+
+// upstream calc_item_cooldown and apply_cooldown_ring: the item's cooldown, changed by the best
+// cooldown ring Link has and can pay for: (cooldown + misc 1) * misc 2 / misc 3 (a 0 divides by 1),
+// at least 0, + misc 4, rounded up. Flag 1 lets it change items without a cooldown, flag 2 only
+// lets it shorten one and flag 3 only lengthen one. *ring: the ring that changed it, else -1.
+static long q30_calc_cooldown(int itm, long *base, int *ring)
+{
+    const Q30ItemRec *r = q30_item_rec(itm);
+    long mx = *base = r ? r->cooldown : 0;
+    *ring = -1;
+    const int cr = q30_current_item(283);      // itype_cooldown_ring
+
+    if(cr < 0 || !checkmagiccost(cr))           // (bunny included)
+        return mx;
+
+    if(!mx && !q30_item_flag(cr, ITEM_FLAG1))
+        return mx;
+
+    // (upstream's zfix: 32 bits of 1/10000ths, wrapping as it does)
+    const itemdata &d = itemsbuf[cr];
+    int32_t v = (int32_t)((uint32_t)(int32_t)mx * 10000u);
+    v = (int32_t)((uint32_t)v + (uint32_t)(int32_t)d.misc1 * 10000u);
+    v = (int32_t)((uint32_t)v * (uint32_t)(int32_t)d.misc2);
+
+    if(d.misc3)
+        v /= (int32_t)d.misc3;
+
+    if(v < 0)
+        v = 0;
+
+    v = (int32_t)((uint32_t)v + (uint32_t)(int32_t)d.misc4 * 10000u);
+
+    if(v < 0)
+        v = 0;
+
+    const long cd = v / 10000 + (v % 10000 ? 1 : 0);
+
+    if(cd == mx || (q30_item_flag(cr, ITEM_FLAG2) && cd >= mx) || (q30_item_flag(cr, ITEM_FLAG3) && cd <= mx))
+        return mx;
+
+    *ring = cr;
+    return cd;
+}
+
+// upstream start_cooldown
+static void q30_start_cooldown(int itm)
+{
+    if(itm < 0 || itm >= Q30_MAX_ITEMS || q30_item_cooldown(itm) < 0)
+        return;
+
+    long base = 0;
+    int ring = -1;
+    const long mx = q30_calc_cooldown(itm, &base, &ring);
+
+    if(mx <= 0)
+        return;
+
+    if(mx > q30_item_cooldown(itm))
+    {
+        q30_cooldown_map()[itm] = mx;
+
+        if(ring > -1)
+            paymagiccost(ring);
+    }
+    else if(base > q30_item_cooldown(itm) && ring > -1)    // (the ring still did something)
+        paymagiccost(ring);
+}
 
 static int q30_btn_item_id(int wpn)
 {
@@ -763,8 +881,8 @@ bool q30_using_active_shield(int itm)
     if(itm < 0)
         itm = q30_shield_id < 0 ? current_item_id(itype_shield, true) : q30_shield_id;
 
-    if(itm < 0 || itm >= MAXITEMS || item_disabled(itm) || !q30_item_jinx_ok(itm, false)
-       || !q30_item_flag(itm, Q30_ITEM_FLAG9))
+    if(itm < 0 || itm >= MAXITEMS || (q30_shield_id != itm && q30_on_cooldown(itm))
+       || item_disabled(itm) || !q30_item_jinx_ok(itm, false) || !q30_item_flag(itm, Q30_ITEM_FLAG9))
         return false;
 
     if(!q30_item_btn_held(itm) && (!itemsbuf[itm].misc5 || !q30_int_btns_held(itemsbuf[itm].misc5 & 0xFF)))
@@ -824,6 +942,10 @@ static void q30_active_shield_frame()
     }
 
     q30_shield_id = q30_refresh_active_shield();
+
+    if(q30_shield_id > -1 && !q30_shield_on && q30_on_cooldown(q30_shield_id))
+        q30_shield_id = -1;
+
     const bool sh = q30_shield_id > -1;
     q30_shield_forcedir = -1;
 
@@ -836,6 +958,9 @@ static void q30_active_shield_frame()
 
         if(sh && q30_item_usesound2(q30_shield_id) > 0)    // 'Activate' sound
             sfx(q30_item_usesound2(q30_shield_id));
+
+        if(sh)
+            q30_start_cooldown(q30_shield_id);
     }
 }
 
@@ -926,6 +1051,7 @@ static void q30_conveyor_reset()
 void LinkClass::resetflags(bool all)
 {
     q30_conveyor_reset();
+    q30_cooldown_map().clear();
     q30_dot_clk = 0;
     refilling=REFILL_NONE;
     inwallm=false;
@@ -1659,6 +1785,7 @@ int LinkClass::getSpecialCave()
 void LinkClass::init()
 {
     q30_conveyor_reset();
+    q30_cooldown_map().clear();
     q30_dot_clk = 0;
     q30_on_passive_dmg = false;
     // upstream's HeroClass::init: steprate = zinit.heroStep, tmp_step_boost = 0
@@ -5543,6 +5670,7 @@ bool LinkClass::animate(int)
     }
     
     q30_handle_termv();
+    q30_cooldowns_tick();       // 2.55/3.0 item cooldowns
 
     if(drunkclk)
     {
@@ -6527,6 +6655,10 @@ bool LinkClass::startwpn(int itemid)
 {
     if(itemid < 0) return false;
 
+    // 2.55/3.0: a shield on cooldown does nothing when used from a button (upstream startwpn)
+    if(q30_active() && itemid < MAXITEMS && itemsbuf[itemid].family == itype_shield && q30_on_cooldown(itemid))
+        return false;
+
     {
         int q30_used = q30_startwpn(itemid);
 
@@ -7239,6 +7371,10 @@ bool LinkClass::startwpn(int itemid)
     break;
     
     default:
+        // 2.55/3.0: a passive shield starts its cooldown (an active one when it is raised)
+        if(q30_active() && itemsbuf[itemid].family == itype_shield && !q30_item_flag(itemid, Q30_ITEM_FLAG9))
+            q30_start_cooldown(itemid);
+
         ret = false;
     }
     
