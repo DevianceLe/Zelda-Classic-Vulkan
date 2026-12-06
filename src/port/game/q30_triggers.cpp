@@ -2980,6 +2980,7 @@ std::map<long, int> g_wpn_burn;             // fire levels triggers gave a weapo
 bool g_respawn_forced = false;
 int g_stun_clk = 0;
 int g_pending_warp_type = -1, g_pending_warp_index = 0;
+static bool g_pending_warp_pit = false;     // a pitfall's "Direct Warp": Link keeps his place (upstream's setpit)
 int g_pending_clear = 0;
 
 void do_weapon_fx(weapon *w, const Q30Trigger &t)
@@ -8147,6 +8148,15 @@ if(g_pending_warp_type >= 0)
     {
         int type = g_pending_warp_type, index = g_pending_warp_index;
         g_pending_warp_type = -1;
+
+        if(g_pending_warp_pit)
+        {
+            didpit = true;
+            pitx = int(Link.getX());
+            pity = int(Link.getY());
+        }
+
+        g_pending_warp_pit = false;
         Link.dowarp(type, index);
         return;
     }
@@ -8728,6 +8738,7 @@ bool q30_player_drown_end(int *damage, int *inv_timer, bool *warped)
         {
             g_pending_warp_type = 0;
             g_pending_warp_index = zc_max(0, zc_min(3, a_int(c->attributes[9])));
+            g_pending_warp_pit = (c->usrflags & 0x2) != 0;
 
             if(warped)
                 *warped = true;
