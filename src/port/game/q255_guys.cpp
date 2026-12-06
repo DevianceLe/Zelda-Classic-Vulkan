@@ -124,14 +124,22 @@ static byte map_defense(byte d)
         return FILE_edREPLACE;
 #endif
 
+#ifdef ZC_PLAYER_BUILD
+    // Explode: kept as is, guys.cpp's enemy::defend makes the blast for 2.55/3.0 quests
+    case FILE_edEXPLODESMALL:
+    case FILE_edEXPLODELARGE:
+    case FILE_edEXPLODEHARMLESS:
+        return d;
+#endif
+
     // These remove the enemy in upstream (its replacements and blasts are lost).
     case FILE_edSPLIT:
 #ifndef ZC_PLAYER_BUILD
     case FILE_edREPLACE:
-#endif
     case FILE_edEXPLODESMALL:
     case FILE_edEXPLODELARGE:
     case FILE_edEXPLODEHARMLESS:
+#endif
         return ed1HKO;
 
     // ed2x, ed3x, ed4x, edTRIGGERSECRETS and edSUMMON also do normal damage in
@@ -852,17 +860,33 @@ int q255_read_guys(Q255Section &s)
             q30_set_guy_death_sprite(i, g_npc_death_spr, g_npc_spawn_spr);
             q30_set_guy_data(i, g_npc_data);
 
-            // (test switch: the enemies with a 'Transform' defense, for finding quests that use it)
+            // (test switch: the enemies with a 'Transform' or 'Explode' defense, or their own weapon sounds,
+            // for finding quests that use them)
             if(const char *scan = getenv("ZC_Q30_TRANSFORM_SCAN"))
             {
+                const short special = g.weapon == ewBrang ? WAV_BRANG : (g.weapon == ewBomb || g.weapon == ewSBomb
+                                      || g.weapon == ewLitBomb || g.weapon == ewLitSBomb) ? WAV_BOMB : 0;
+                FILE *sf = (s.version >= 53 && g_npc_data.specialsfx != special)
+                           || (s.version >= 51 && g.family != eeWIZZ && g_npc_data.firesfx && g_npc_data.firesfx != legacy_weapon_firesfx(g.weapon))
+                           ? fopen(scan, "a") : NULL;
+
+                if(sf)
+                {
+                    fprintf(sf, "guy %d (%s, family %d): sounds weapon %d fire %d special %d\n", i, guy_string[i], (int)g.family,
+                            (int)g.weapon, (int)g_npc_data.firesfx, (int)g_npc_data.specialsfx);
+                    fclose(sf);
+                }
+
                 for(int j = 0; j < FILE_DEFENSES_ALL; ++j)
                 {
-                    FILE *f = g_npc_raw_defense[j] == FILE_edREPLACE ? fopen(scan, "a") : NULL;
+                    const byte rd = g_npc_raw_defense[j];
+                    FILE *f = (rd == FILE_edREPLACE || rd == FILE_edEXPLODESMALL || rd == FILE_edEXPLODELARGE
+                               || rd == FILE_edEXPLODEHARMLESS) ? fopen(scan, "a") : NULL;
 
                     if(f)
                     {
-                        fprintf(f, "guy %d (%s, family %d): defense %d, effect %ld, into %ld, stun %ld\n", i, guy_string[i],
-                                (int)g.family, j, (long)g.misc15, (long)g_npc_data.attributes[15], (long)g_npc_data.attributes[16]);
+                        fprintf(f, "guy %d (%s, family %d): defense %d = %d, effect %ld, into %ld, stun %ld\n", i, guy_string[i],
+                                (int)g.family, j, (int)rd, (long)g.misc15, (long)g_npc_data.attributes[15], (long)g_npc_data.attributes[16]);
                         fclose(f);
                     }
                 }

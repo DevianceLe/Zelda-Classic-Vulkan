@@ -1832,6 +1832,26 @@ int enemy::defend(int wpnId, int *power, int edef)
     if(q30_active() && defense[edef] == 27)
         return q30_transform(power);
 
+    // 2.55/3.0: upstream's 'Explode' outcomes (edEXPLODESMALL 33, edEXPLODELARGE 34, edEXPLODEHARMLESS 41),
+    // kept as is by the reader: the enemy dies in a bomb (33) or super bomb (34, 41) blast of attribute 4's
+    // power, which stays where it is (462b08918) and goes off with the bomb sound (5b96cb2ad); the harmless
+    // one starts with no hit box. Only the super bomb one can drop an item.
+    if(q30_active() && (defense[edef] == 33 || defense[edef] == 34 || defense[edef] == 41))
+    {
+        const int d = defense[edef];
+        weapon *ew = new weapon(x, y - q30_sprite_fakez_px(getUID()), z, d == 33 ? ewBomb : ewSBomb, 0, dmisc4, dir, -1, getUID(), false);
+        Ewpns.add(ew);
+
+        if(d == 41)
+            ew->hyofs = -32768;
+
+        if(d != 34)
+            item_set = 0;
+
+        hp = -1000;
+        return -1;
+    }
+
     switch(defense[edef])
     {
     case edSTUNORCHINK:
