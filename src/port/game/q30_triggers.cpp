@@ -7358,7 +7358,7 @@ static void cut_drop(int cid, int x, int y, bool ffc)
 
 // a cut combo's sound (qr_MORESOUNDS: its own with cflag3, else the bush sound for bushes, flowers
 // and grass) and its clippings or sprite (cflag1, cflag10)
-static void cut_fx(int cid, int type, int fx, int fy, int bx)
+static void cut_fx(int cid, int type, int fx, int fy, int bx, int sx = -1000, int sy = 0)
 {
     const Q30Combo *c = q30_combo(cid);
     const dword uf = c ? c->usrflags : 0;
@@ -7382,11 +7382,39 @@ static void cut_fx(int cid, int type, int fx, int fy, int bx)
 
     switch(deco)
     {
-    case -1: q30_combo_sprite_at(fx, fy, (int)a_int(c->attributes[8])); break;
+    case -1: q30_combo_sprite_at(sx > -1000 ? sx : fx, sx > -1000 ? sy : fy, (int)a_int(c->attributes[8])); break;
     case 1: decorations.add(new dBushLeaves((fix)fx, (fix)fy, dBUSHLEAVES, 0)); break;
     case 2: decorations.add(new dFlowerClippings((fix)fx, (fix)fy, dFLOWERCLIPPINGS, 0)); break;
     case 3: decorations.add(new dGrassClippings((fix)fx, (fix)fy, dGRASSCLIPPINGS, 0)); break;
     }
+}
+
+// ---- the hero's sword (upstream's check_slash_block and check_slash_block_layer; link.cpp's
+// check_slash_block and q30_slash_layer for 2.55/3.0 quests): the same drops, sounds and
+// decorations as above, but a combo's own sprite goes on its spot (sx, sy), and an FFC without its
+// own drop drops from dropset 12 unless qr_HARDCODED_FFC_BUSH_DROPS.
+bool q30_cut_only_gentrig(int cid) { return cut_only_gentrig(cid); }
+bool q30_cut_old_bridges() { return cut_old_bridges(); }
+
+void q30_hero_cut_drop(int cid, int x, int y, bool ffc)
+{
+    const Q30Combo *c = q30_combo(cid);
+
+    if(ffc && !(c && (c->usrflags & 0x2)) && !q30_quest_rule(403))
+    {
+        const int it = select_dropitem(12, x, y);
+
+        if(it >= 0 && it < q30_items_end() && itemsbuf[it].family != itype_misc)
+            items.add(new item((fix)x, (fix)y, (fix)0, it, ipBIGRANGE + ipTIMER, 0));
+        return;
+    }
+
+    cut_drop(cid, x, y, ffc);
+}
+
+void q30_hero_cut_fx(int cid, int type, int fx, int fy, int bx, int sx, int sy)
+{
+    cut_fx(cid, type, fx, fy, bx, sx, sy);
 }
 
 static void cut_sword_flags(int bx, int by)

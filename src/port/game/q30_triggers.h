@@ -540,6 +540,13 @@ void q30_subscreen_pages(int btns, int &pos);
 void q30_subscreen_cursor(bool open, int &pos);
 bool q30_has_bridge_at(int x, int y, int layer);
 bool q30_has_bridge_above(int x, int y, int target_layer);
+// The hero's sword on 2.55/3.0 quests (link.cpp's check_slash_block and q30_slash_layer): a combo
+// only general triggers use, qr_OLD_BRIDGE_COMBO_COVER, a cut combo's drop and its sound and
+// decoration (sx, sy: where its own sprite goes), as upstream's check_slash_block does them.
+bool q30_cut_only_gentrig(int cid);
+bool q30_cut_old_bridges();
+void q30_hero_cut_drop(int cid, int x, int y, bool ffc);
+void q30_hero_cut_fx(int cid, int type, int fx, int fy, int bx, int sx, int sy);
 int q30_link_mapcombo(int x, int y);        // MAPCOMBO, but 0 where a bridge covers the screen combo
 bool q30_walkflag(int x, int y, int cnt);   // _walkflag for 2.55+ quests
 // "Allow walk-on-top" combos (Z height, Z step height) and walked-on crystal switch blocks

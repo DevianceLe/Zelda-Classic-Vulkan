@@ -3840,6 +3840,18 @@ void LinkClass::check_slash_block(int bx, int by)
         ignoreffc = true;
     }
     
+    // 2.55/3.0: a combo only general triggers use isn't cut, nor one under a bridge (upstream)
+    const int q30_cid = MAPCOMBO(bx,by), q30_cid_ff = current_ffcombo >= 0 ? tmpscr->ffdata[current_ffcombo] : 0;
+
+    if(q30_active())
+    {
+        if(q30_cut_only_gentrig(q30_cid) || (!q30_cut_old_bridges() && q30_has_bridge_above(fx, fy, 0)))
+            ignorescreen = true;
+
+        if(current_ffcombo >= 0 && q30_cut_only_gentrig(q30_cid_ff))
+            ignoreffc = true;
+    }
+
     mapscr *s = tmpscr + ((currscr>=128) ? 1 : 0);
 
     int sworditem = (directWpn>-1 && itemsbuf[directWpn].family==itype_sword) ? itemsbuf[directWpn].fam_type : current_item(itype_sword);
@@ -3957,6 +3969,8 @@ void LinkClass::check_slash_block(int bx, int by)
             items.add(new item((fix)bx, (fix)by,(fix)0, tmpscr->catchall, (ipONETIME2 + ipBIGRANGE + ipHOLDUP) | q30_item_secret_flag(), 0));
             sfx(tmpscr->secretsfx);
         }
+        else if(isCuttableItemType(type) && q30_active())
+            q30_hero_cut_drop(q30_cid, bx, by, false);     // 2.55/3.0: the combo's own drop (upstream)
         else if(isCuttableItemType(type))
         {
             int it = select_dropitem(12, bx, by);
@@ -3969,7 +3983,9 @@ void LinkClass::check_slash_block(int bx, int by)
         
         putcombo(scrollbuf,(i&15)<<4,i&0xF0,s->data[i],s->cset[i]);
         
-        if(isBushType(type) || isFlowersType(type) || isGrassType(type))
+        if(q30_active())    // 2.55/3.0: the combo's own sound and decoration (upstream)
+            q30_hero_cut_fx(q30_cid, type, fx, fy, bx, bx, by);
+        else if(isBushType(type) || isFlowersType(type) || isGrassType(type))
         {
             if(get_bit(quest_rules,qr_MORESOUNDS))
             {
@@ -3995,7 +4011,9 @@ void LinkClass::check_slash_block(int bx, int by)
     {
         if(!isTouchyType(type) && !emulation_patches[emuSWORDTRIGARECONTINUOUS]) set_bit(ffcgrid, current_ffcombo, 1);
         
-        if(isCuttableItemType(type2))
+        if(isCuttableItemType(type2) && q30_active())
+            q30_hero_cut_drop(q30_cid_ff, fx, fy, true);
+        else if(isCuttableItemType(type2))
         {
             int it=-1;
             int r=zc_game_rand()%100;
@@ -4015,7 +4033,10 @@ void LinkClass::check_slash_block(int bx, int by)
             }
         }
         
-        if(isBushType(type2) || isFlowersType(type2) || isGrassType(type2))
+        if(q30_active())    // (its own sprite goes on the FFC's middle, as upstream's)
+            q30_hero_cut_fx(q30_cid_ff, type2, fx, fy, bx, int(tmpscr->ffx[current_ffcombo] / 10000) + ((tmpscr->ffwidth[current_ffcombo] & 63) + 1) / 2 - 8,
+                            int(tmpscr->ffy[current_ffcombo] / 10000) + ((tmpscr->ffheight[current_ffcombo] & 63) + 1) / 2 - 8);
+        else if(isBushType(type2) || isFlowersType(type2) || isGrassType(type2))
         {
             if(get_bit(quest_rules,qr_MORESOUNDS))
             {
@@ -12044,17 +12065,17 @@ void LinkClass::q30_slash_layer(int bx, int by, int layer)
         return;
 
     int cid = s->data[i];
-    int type = combobuf[cid].type;
+    int type = q30_cut_only_gentrig(cid) ? (int)cNONE : combobuf[cid].type;
 
     if(get_bit(q30_layer_grid[layer - 1], i) || !isCuttableType(type))
         return;
 
-    if(q30_has_bridge_above(fx, fy, layer))
+    if(!q30_cut_old_bridges() && q30_has_bridge_above(fx, fy, layer))
         return;
 
     int flag = s->sflag[i], flag2 = combobuf[cid].flag;
 
-    if(!isTouchyType(type))
+    if(!isTouchyType(type) && !q30_quest_rule(275))     // qr_CONT_SWORD_TRIGGERS
         set_bit(q30_layer_grid[layer - 1], i, 1);
 
     if(isCuttableNextType(type))
@@ -12072,25 +12093,9 @@ void LinkClass::q30_slash_layer(int bx, int by, int layer)
         sfx(tmpscr->secretsfx);
     }
     else if(isCuttableItemType(type))
-    {
-        int it = select_dropitem(12, bx, by);
+        q30_hero_cut_drop(cid, bx, by, false);      // the combo's own drop, sound and decoration
 
-        if(it != -1)
-            items.add(new item((fix)bx, (fix)by, (fix)0, it, ipBIGRANGE + ipTIMER, 0));
-    }
-
-    if(isBushType(type) || isFlowersType(type) || isGrassType(type))
-    {
-        if(get_bit(quest_rules, qr_MORESOUNDS))
-            sfx(WAV_ZN1GRASSCUT, int(bx));
-
-        if(isBushType(type))
-            decorations.add(new dBushLeaves((fix)fx, (fix)fy, dBUSHLEAVES, 0));
-        else if(isFlowersType(type))
-            decorations.add(new dFlowerClippings((fix)fx, (fix)fy, dFLOWERCLIPPINGS, 0));
-        else
-            decorations.add(new dGrassClippings((fix)fx, (fix)fy, dGRASSCLIPPINGS, 0));
-    }
+    q30_hero_cut_fx(cid, type, fx, fy, bx, bx, by);
 }
 
 // qr_POUNDLAYERS1AND2: the hammer pounds stakes on layers 1 and 2.
