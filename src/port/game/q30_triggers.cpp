@@ -31,6 +31,7 @@
 #include "zscriptversion.h"
 
 extern word quest_header_zelda_version;
+extern int q255_header_build;           // q255_basic.cpp
 extern newcombo *combobuf;
 extern LinkClass Link;
 extern sprite_list guys, Lwpns, Ewpns, items, decorations;
@@ -670,6 +671,14 @@ static bool q30_sprite_draw(sprite *s, BITMAP *dest, int sx, int sy)
 
     int rot = v[0] % 360, scale = v[1], fl = v[2];
     bool scaled = scale != 0 && scale != 100, quarter = fl >= 4;
+
+    // upstream's sprite::draw: quests before 2.55 build 42, and those with qr_OLDSPRITEDRAWS, draw
+    // sprites the old way (drawzcboss), never turned or scaled
+    if(quest_header_zelda_version < 0x255 || (quest_header_zelda_version == 0x255 && q255_header_build < 42) || q30_quest_rule(648))
+    {
+        rot = 0;
+        scaled = false;
+    }
 
     if(!rot && !scaled && !quarter)
         return false;
