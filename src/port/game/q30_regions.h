@@ -119,6 +119,13 @@ void q30_draw_view_origin(BITMAP *bmp, int *x, int *y);
 // of the other screens in view, through the camera.
 void q30_region_upper_layer(BITMAP *bmp, int type, mapscr *this_screen, bool drawprimitives);
 void q30_region_overhead_layers(BITMAP *bmp);  // 3.0 qr_OVERHEAD_COMBOS_L1_L2: layers 1-2 overhead combos
+// The lens (zc_sys.cpp's draw_lens_under, called for the current screen) on the region's other
+// screens the camera shows, as upstream's for_every_visible_rpos_layer0: each in turn stands in for
+// tmpscr there (q30_lens_scr, its screen state q30_lens_mapflags) and is drawn at its own place on
+// the lower layers' canvas. Nothing outside regions.
+extern mapscr *q30_lens_scr;
+extern unsigned long q30_lens_mapflags;
+void q30_region_lens_under(bool layer, void (*draw)(BITMAP *, bool));
 
 // The screens the camera shows, for what is drawn over them all (dark rooms): the current screen
 // first (tmpscr and its layers, live), then the region's other screens in view, or within extra

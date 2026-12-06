@@ -2551,7 +2551,14 @@ int dmap_tile_mod()
 void draw_lens_under(BITMAP *dest, bool layer)
 {
     bool hints = (layer && q30_lens_does(0));   // (2.55/3.0: the lens's flags)
-    
+
+    // 3.0 scrolling regions (nothing changes elsewhere): dest is the screen's own place on the lower
+    // layers' canvas, so the hint sprites take no camera offset; another screen of the region in view
+    // stands in for tmpscr (q30_region_lens_under, after the current one)
+    const int q30_cam_x = q30_draw_cam_x, q30_cam_y = q30_draw_cam_y;
+    q30_draw_cam_x = q30_draw_cam_y = 0;
+    mapscr *tmpscr = q30_lens_scr ? q30_lens_scr : ::tmpscr;
+
     int strike_hint_table[11]=
     {
         mfARROW, mfBOMB, mfBRANG, mfWANDMAGIC,
@@ -2564,15 +2571,19 @@ void draw_lens_under(BITMAP *dest, bool layer)
         int blink_rate=1;
         //    int temptimer=0;
         int tempitem, tempweapon=0;
+
+        if(!q30_lens_scr)   // (the region's other screens show the same hint this frame)
+        {
         strike_hint=strike_hint_table[strike_hint_counter];
-        
+
         if(strike_hint_timer>32)
         {
             strike_hint_timer=0;
             strike_hint_counter=((strike_hint_counter+1)%11);
         }
-        
+
         ++strike_hint_timer;
+        }
         
         for(int i=0; i<176; i++)
         {
@@ -3360,7 +3371,7 @@ void draw_lens_under(BITMAP *dest, bool layer)
                     
                 case mfARMOS_ITEM:
                 case mfDIVE_ITEM:
-                    if(!getmapflag() || q30_below_returns())
+                    if(q30_lens_scr ? (!(q30_lens_mapflags & mBELOW) || (tmpscr->flags9 & 0x04)) : (!getmapflag() || q30_below_returns()))
                         //          putitem2(dest,x,y,tmpscr->catchall);
                         putitem2(dest,x,y,tmpscr->catchall, lens_hint_item[tmpscr->catchall][0], lens_hint_item[tmpscr->catchall][1], 0);
                         
@@ -3461,6 +3472,12 @@ void draw_lens_under(BITMAP *dest, bool layer)
             }
         }
     }
+
+    q30_draw_cam_x = q30_cam_x;
+    q30_draw_cam_y = q30_cam_y;
+
+    if(!q30_lens_scr)
+        q30_region_lens_under(layer, draw_lens_under);
 }
 
 BITMAP *lens_scr_d; // The "d" is for "destructible"!

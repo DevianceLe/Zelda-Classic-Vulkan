@@ -1538,6 +1538,48 @@ void q30_draw_view_origin(BITMAP *bmp, int *x, int *y)
     }
 }
 
+mapscr *q30_lens_scr = NULL;
+unsigned long q30_lens_mapflags = 0;
+
+void q30_region_lens_under(bool layer, void (*draw)(BITMAP *, bool))
+{
+    if(!g_lower_canvas || q30_lens_scr)
+        return;
+
+    int x0, y0, x1, y1;
+    view_screen_range(g_lower_cx, g_lower_cy, 0, &x0, &y0, &x1, &y1);
+    const int pfo = playing_field_offset;
+
+    for(int sdy = y0; sdy <= y1; ++sdy)
+        for(int sdx = x0; sdx <= x1; ++sdx)
+        {
+            int scr;
+
+            if((!sdx && !sdy) || !in_region(sdx, sdy, &scr))
+                continue;
+
+            RegionScreen *rs = region_screen(scr);
+            // (its top-left on the canvas: the lens draws its rows from there, playing field offset 0)
+            const int bx = g_canvas_x + sdx * 256, by = g_canvas_y + sdy * 176;
+
+            if(!rs || bx < 0 || by < 0 || bx >= 768 || by >= 704)
+                continue;
+
+            BITMAP *sub = create_sub_bitmap(g_canvas, bx, by, 768 - bx, 704 - by);
+
+            if(!sub)
+                continue;
+
+            q30_lens_scr = &rs->base;
+            q30_lens_mapflags = game->maps[g_reg.map * MAPSCRSNORMAL + scr];
+            playing_field_offset = 0;
+            draw(sub, layer);
+            playing_field_offset = pfo;
+            q30_lens_scr = NULL;
+            destroy_bitmap(sub);
+        }
+}
+
 void q30_region_lower_end(BITMAP *scrollbuf)
 {
     if(!g_lower_canvas)
