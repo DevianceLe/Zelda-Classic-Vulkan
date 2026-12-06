@@ -2926,8 +2926,11 @@ bool q30_subscreen_arrow_slot(const subscreen_object &o, int *arrow, int *bow)
 // subscreen script (qr_PASSIVE_SUBSCRIPT_RUNS_DURING_ACTIVE_SUBSCRIPT) run first, then it, then
 // their Waitdraw halves; the picture is only what the scripts draw over the cleared screen, with
 // the combos animating. False when the DMap has none. (A warp from it ends it here; upstream runs
-// a game frame in the new place and goes on.)
+// a game frame in the new place and goes on.) When the script quits, the game loop starts the
+// next frame at once, as upstream's GAMEFLAG_RESET_GAME_LOOP: the frame Start was pressed in
+// gets no rest (its Waitdraw halves stay for the next frame's scripts).
 void doScriptMenuDraws();       // script_drawing.cpp
+extern bool q30_reset_game_frame;   // zelda.cpp
 
 bool q30_run_scripted_active_subscreen()
 {
@@ -3010,6 +3013,10 @@ bool q30_run_scripted_active_subscreen()
     resume_all_sfx();
     script_drawing_commands.Clear();
     zasm30_drop_instance(SCRIPT_ACTIVESUB, 0);
+
+    if(currdmap == script_dmap)
+        q30_reset_game_frame = true;
+
     return true;
 }
 
