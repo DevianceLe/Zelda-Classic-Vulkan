@@ -21809,9 +21809,13 @@ void LinkClass::getTriforce(int id2)
         
         if(f>=40 && f<88)
         {
+            // (2.55/3.0: every 8th frame, and never with flash reduction or qr_EPILEPSY on, as upstream 3.0)
+            const bool q30_flash = q30_active() ? !(epilepsyFlashReduction || q30_quest_rule(169)) && (f&7)==0
+                                   : (f&((epilepsyFlashReduction) ? 6 : 3))==0;
+
             if(get_bit(quest_rules,qr_FADE))
             {
-                if((f&((epilepsyFlashReduction) ? 6 : 3))==0)
+                if(q30_flash)
                 {
                     fade_interpolate(RAMpal,flash_pal,RAMpal,42,0,CSET(6)-1);
                     refreshpal=true;
@@ -21829,7 +21833,7 @@ void LinkClass::getTriforce(int id2)
             }
             else
             {
-                if((f&((epilepsyFlashReduction) ? 10 : 7))==0)
+                if(q30_active() ? q30_flash : (f&((epilepsyFlashReduction) ? 10 : 7))==0)
                 {
                     for(int cs2=2; cs2<5; cs2++)
                     {
