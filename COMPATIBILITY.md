@@ -41,10 +41,9 @@ The final run was stopped before its last 11 quests. Their results are from the 
 
 **Not built yet**
 
-- Saving global script variables past 255. No quest in this collection needs it. No quest in this collection needs the second one.
 - Quests made in ZC 1.00 and 1.50 can't be opened. None are in this collection.
 - 6 of 3.0's script values still read differently, none of them used by a quest in this collection: values that come from the machine's own settings or clock, a stack write past the stack's end, and one line 3.0's own test run prints only because it stops in the middle of a wipe.
-- Copying a whole array into an engine array (such as ArrayCopy into Screen->D) doesn't reach the engine array.
+- Cooldowns on items other than shields, and 3.0's cooldown gauge and cooldown text on the subscreen.
 
 **Built, but tried in only a few quests**
 
@@ -62,8 +61,8 @@ The final run was stopped before its last 11 quests. Their results are from the 
 - Push blocks falling into pits: tried in Colossal Tower.
 - The Transform enemy defense: tried in The Rosemaster (its Gibdos match 3.0) and in upstream's own test scene.
 - 3.0's game over screen (CONTINUE / SAVE AND QUIT / QUIT WITHOUT SAVING): its frames match 3.0 in three quests, each choice played through. 3.0's save screen (save points, ShowSaveScreen) has 3.0's look but hasn't been compared with 3.0 on screen.
-- Held shields and weapons that imitate other weapons: a held buckler in Novel Ruins Gaiden matches 3.0, and upstream's own test of a scripted bomb blast opening a bomb door passes. Shield cooldowns and sword, wand or hammer imitators cutting combos aren't built yet.
-- 3.0's map charting (visited screens kept per DMap, the large map's room square, a scrolling region's rooms joined on the map): Tales of Zelsteria's large map matches 3.0, also after saving and reloading. The 3.0 minimap's visited-room colours aren't built yet.
+- Held shields and weapons that imitate other weapons: a held buckler in Novel Ruins Gaiden matches 3.0, and upstream's own test of a scripted bomb blast opening a bomb door passes. Sword, wand and hammer imitators cutting combos match 3.0 in test scripts; OOT1986, Mitch's Fault II and The Rosemaster use them in scripts that haven't been played to that point.
+- 3.0's map charting (visited screens kept per DMap, the large map's room square, a scrolling region's rooms joined on the map): Tales of Zelsteria's large map matches 3.0, also after saving and reloading. The 3.0 minimap's visited-room colours match 3.0 on a HUD minimap and a subscreen map from the pack sweep.
 - The big-enemy animation styles 2.55 added: 13 quests in this collection use them; Spell of Mudora's 2nd quest was compared with 3.0.
 - Save menus (a quest's own game over and F6 menus): Mystical Harps' and OOT1986's menus load as in 3.0, and a game over menu and an F6 menu were seen opening in this player; they haven't been compared with 3.0's on screen.
 - A quest's own HP per heart, magic per block and damage multipliers: tried in 3.0's z3 test quest and in quests with 32 HP per heart and 16 magic per block, against 3.0.
@@ -81,11 +80,12 @@ The final run was stopped before its last 11 quests. Their results are from the 
 
 - Push blocks on layers, scripts running through screen scrolls, passive item scripts, and secret-screen rules
 - Most of the script commands added in 2.53.444.10 (drawing, data objects, live objects, save menus, portals, subscreen widgets): each group matches 3.0 in test scripts, but most haven't been seen in a quest's own play yet
+- 2.55 and 3.0 quests' global script variables past 255 are kept in the save, as 3.0 keeps them. No quest in this collection uses them.
+- Copying a whole array into an engine array (such as ArrayCopy into Screen->D), and shield cooldowns: they match 3.0 in test scripts. No quest in this collection uses them.
 
 **Known bugs**
 
-- A save made before 2.53.444.10, for a 2.55 or 3.0 quest whose hearts aren't 16 HP, now gets the quest's own life amount when it loads. When the old amount is itself a whole number of the quest's hearts (Kirby's Castle, with 10 HP hearts, is one), such a save can't always be told from a newer one, and then it keeps the old amount. Starting a new save fixes it.
-- The title screen's save list draws each save's hearts with that save's own HP per heart, which saves now keep. A save last written by an older version shows its hearts at 16 HP each until it's saved again.
+- A save made before 2.53.444.10, for a 2.55 or 3.0 quest whose hearts aren't 16 HP, gets the quest's own life amount when it loads, and the title screen's save list shows it that way. A save file last written before 2.53.444.10 is always converted. But if the game was saved again by 2.53.444.10 to X.13 and its old amount is itself a whole number of the quest's hearts (Kirby's Castle, with 10 HP hearts, is one), nothing in the save tells it from a newer one, and it keeps the old amount. Starting a new save fixes it.
 
 - On Windows, SDL's HIDAPI controller drivers were seen writing over the game's memory while listing devices. That code is inside SDL, so on Windows the game now leaves it off: Xbox, PlayStation, Switch Pro, 8BitDo and most other pads go through Windows' own controller drivers instead, with SDL's built-in button layouts. Pads that only work through HIDAPI (a Switch Pro Controller on USB, GameCube adapters, the Steam Controller) need **Settings > Controls > Extra Pad Support** turned on, which brings the risk back. That has not yet been tried with a real controller.
 - Gamepads read in one layout, and the D-pad always moves; a pad the game doesn't know is set up once in **Settings > Controls > Gamepad Setup**. This was tested with SDL's virtual pads (an unknown PlayStation-style adapter and a standard pad), not yet with a real controller.
