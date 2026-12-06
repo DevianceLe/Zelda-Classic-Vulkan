@@ -4129,13 +4129,40 @@ void tour_give_items()
 
 void q30_capture_last_shown();     // zc_sys.cpp: the picture last shown, for a replay frame
 
+#if defined(ZC_PORT) && defined(_WIN32)
+// The lock keeps two copies of the game off one save file. Windows' is a named mutex, one for the
+// whole session (Linux's is a socket file in the current folder), so a copy given a save file of
+// its own (-savefile) locks that file's name instead: copies with save files of their own, such as
+// test runs side by side, no longer stop each other at once with no word. Without -savefile it is
+// zc.lck, as the Allegro zelda.exe's, which shares zc.sav with zplayer in the same folder.
+static const char *zc_instance_lock_name(int argc, char *argv[])
+{
+    static char name[32];
+    const int arg = used_switch(argc, argv, "-savefile");
+    char full[4096];
+
+    if(!arg || argc <= arg + 1 || !_fullpath(full, argv[arg + 1], sizeof(full)))
+        return "zc.lck";
+
+    dword h = 2166136261u;      // FNV-1a of the full path, case and slashes as Windows takes them
+
+    for(const char *c = full; *c; ++c)
+        h = (h ^ (byte)(*c == '/' ? '\\' : tolower((byte)*c))) * 16777619u;
+
+    sprintf(name, "zc.lck.%08x", (unsigned)h);
+    return name;
+}
+#else
+static const char *zc_instance_lock_name(int, char *[]) { return "zc.lck"; }
+#endif
+
 int main(int argc, char* argv[])
 {
     bool onlyInstance=true;
     
 #ifndef ALLEGRO_MACOSX // Should be done on Mac, too, but I haven't gotten that working
     // A sweep (-quest-load-check, -quest-smoke) runs many copies and must never block the real game.
-    if(!used_switch(argc, argv, "-quest-load-check") && !used_switch(argc, argv, "-quest-smoke") && !used_switch(argc, argv, "-quest-tour") && !is_only_instance("zc.lck"))
+    if(!used_switch(argc, argv, "-quest-load-check") && !used_switch(argc, argv, "-quest-smoke") && !used_switch(argc, argv, "-quest-tour") && !is_only_instance(zc_instance_lock_name(argc, argv)))
     {
         if(used_switch(argc, argv, "-multiple"))
             onlyInstance=false;
