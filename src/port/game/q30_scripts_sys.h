@@ -3012,7 +3012,7 @@ static bool z30_savemenu_reg(const long arg, long &ret, const long value, const 
             m->music = z30_find_or_make_midi_music(midi);
         }
         else if(!m->music)
-            ret = 0;
+            ret = -30000;   // the old value for no music, which keeps the music playing (upstream b0e5e24b3)
         else if(q30_music_exists(m->music))
         {
             // convert_to_old_midi_id
