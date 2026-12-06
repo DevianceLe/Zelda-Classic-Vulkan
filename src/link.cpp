@@ -10512,9 +10512,8 @@ void LinkClass::q30_free_walk(int push)
 
     // upstream's moveheroOld with diagonal movement (moveOld2): blocked the way Link faces, he is
     // shoved round a corner by moveheroOld's own rule below, not movehero's shove (only
-    // qr_NEW_HERO_MOVEMENT2's walk has that). Not yet inside a 3.0 scrolling region, where the
-    // step checks here don't see what upstream's do (the z3 raft scene walks on as before).
-    const bool q30_old_diag = diagonalMovement && new_movement && !q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT2) && !q30_region_on();
+    // qr_NEW_HERO_MOVEMENT2's walk has that). Inside a 3.0 scrolling region as well.
+    const bool q30_old_diag = diagonalMovement && new_movement && !q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT2);
     bool q30_old_blocked = false;
     bool q30_old_unwalkable = false;    // (moveOld2: no step along movedir then, only the shift)
 
