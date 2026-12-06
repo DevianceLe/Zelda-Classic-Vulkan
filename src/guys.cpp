@@ -9864,6 +9864,25 @@ eGohma::eGohma(fix X,fix Y,int Id,int Clk) : enemy((fix)128,(fix)48,Id,0)
         y=Y;
     }
 
+    // 2.55/3.0: the screen's spawn clock and the enemy's spawn type, as upstream (2.53 starts at 0)
+    if(q30_active())
+    {
+        clk=Clk;
+
+        if(flags & guy_fadeflicker)
+        {
+            const Q30GuyData *g = q30_guy_data(Id & 0xFFF);
+            clk=0;
+            superman=1;
+            fading=fade_flicker;
+
+            if(!(g && (g->editorflags & 0x04)))     // (ENEMY_FLAG3: it still counts)
+                count_enemy=false;
+        }
+        else if(flags & guy_fadeinstant)
+            clk=0;
+    }
+
     hxofs=-16;
     hxsz=48;
     clk4=0;
@@ -9877,12 +9896,28 @@ bool eGohma::animate(int index)
 {
     if(dying)
         return Dead(index);
+
+    // 2.55/3.0: it flickers in, then waits out its spawn poof, as upstream
+    if(q30_active() && fading)
+    {
+        if(++clk4 > 60)
+        {
+            clk4=0;
+            superman=0;
+            fading=0;
+            clk=0;
+        }
+        else return enemy::animate(index);
+    }
         
     if(clk==0)
     {
         removearmos(x,y);
     }
     
+    if(q30_active() && clk<0)
+        return enemy::animate(index);
+
     // Movement clk must be separate from animation clk because of the Clock item
     if(!watch)
         clk4++;
