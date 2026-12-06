@@ -11504,8 +11504,10 @@ bool LinkClass::q30_sideview_solid(int yofs, bool ignore_fallthrough, int misc)
         return true;
 
     // a sideview platform or a sideview ladder's top right under him, standing on the tile's edge
-    // (upstream's checkSVLadderPlatform)
-    return iy % 16 == 0 && (q30_sideview_platform_at(ix + 4, iy + 16) || q30_sideview_platform_at(ix + 12, iy + 16));
+    // (upstream's checkSVLadderPlatform, which takes whole pixels as zfix's getInt: the nearest,
+    // halves away from 0, not cut off as _walkflag's)
+    const int rx = q30_ss_int(double(x)), ry = q30_ss_int(fy);
+    return ry % 16 == 0 && (q30_sideview_platform_at(rx + 4, ry + 16) || q30_sideview_platform_at(rx + 12, ry + 16));
 }
 
 // upstream's isStanding(true) (Hero->Standing): on the ground, in sideview on something solid
