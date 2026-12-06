@@ -917,14 +917,8 @@ void readrules_compat(Bits &q, byte *deprecated, bool t30, word zv, byte build, 
             q.set(qr_BROKEN_LENS_HINTS_SECRETS, 1);
         }
 
-        if(compat < 115)
-            q.set(qr_CHESTS_SIGNS_LOCKBLOCKS_ABOVE_2, 1);
-
         if(compat < 116)
             q.set(qr_OLD_SUMMONER_COUNTS, 1);
-
-        if(compat < 117)
-            q.set(qr_BROKEN_LARGE_ARMOS_ANIM, 1);
 
         if(compat < 119)
             q.set(qr_OLD_LONG_SCC_ARGS, 1);
@@ -943,7 +937,8 @@ void readrules_compat(Bits &q, byte *deprecated, bool t30, word zv, byte build, 
 
     // Changes cherry-picked to 2.55, by the header's version: every quest here is older than
     // all of them. 2.55.17 spares quests whose author is "zcdev" the first three; 3.0 leaves
-    // the bottom 8 pixels to the check after loading and sets the 2.55.15 ones by compat rule.
+    // the bottom 8 pixels to the check after loading. Since upstream c3fc4c0ce 3.0 too sets the
+    // chest and armos rules here by version, not by compat rule.
     bool dev = !t30 && !strcmp(author, "zcdev");
     // a 2.55 release has only the fixes made up to it (zq_newer_255_has_fix)
     struct Fix { bool t30; bool operator()(int k) const { return t30 || zq_rules_255_fix(k); } } fix = { t30 };
@@ -1012,12 +1007,8 @@ void readrules_compat(Bits &q, byte *deprecated, bool t30, word zv, byte build, 
         q.set(qr_KNOCKBACK_THROUGH_PLATFORMS, 1);
         q.set(qr_BROKEN_SIDEVIEW_SOLID_FFC_COLLISION, 1);
         q.set(qr_BROKEN_SCC_MAP_ARGS, 1);
-
-        if(!t30)
-        {
-            q.set(qr_CHESTS_SIGNS_LOCKBLOCKS_ABOVE_2, 1);
-            q.set(qr_BROKEN_LARGE_ARMOS_ANIM, 1);
-        }
+        q.set(qr_CHESTS_SIGNS_LOCKBLOCKS_ABOVE_2, 1);
+        q.set(qr_BROKEN_LARGE_ARMOS_ANIM, 1);
     }
 
     if(fix(17) && hv.older_than(2, 55, 17))

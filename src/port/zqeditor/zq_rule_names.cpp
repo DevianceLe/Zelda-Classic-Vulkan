@@ -4146,12 +4146,8 @@ void updates30(Bits &R, const Head &H)
             R.set(592, 1);
             R.set(593, 1);
         }
-        if (H.compat < 115)
-            R.set(595, 1);
         if (H.compat < 116)
             R.set(598, 1);
-        if (H.compat < 117)
-            R.set(599, 1);
         if (H.compat < 119)
             R.set(601, 1);
         if (H.compat < 120)
@@ -4217,7 +4213,10 @@ void updates30(Bits &R, const Head &H)
             {
                 R.set(596, 1);
                 R.set(597, 1);
+                R.set(595, 1);
             }
+            if (H.compat < 117)
+                R.set(599, 1);
             if (H.compat < 118)
                 R.set(600, 1);
             if (H.compat < 122)
@@ -4274,6 +4273,8 @@ void updates30(Bits &R, const Head &H)
                 R.set(596, 1);
                 R.set(597, 1);
                 R.set(600, 1);
+                R.set(595, 1);
+                R.set(599, 1);
             }
             if (H.compare(2, 55, 17) < 0)
             {
