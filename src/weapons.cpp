@@ -46,6 +46,17 @@ static inline int q30_cell16(int v)
     return q30_region_on() ? (v & ~15) : (v & 0xF0);
 }
 
+// The cell a reflected weapon passes over before it can reflect again. 2.53's key wraps a point past
+// the screen's edge onto a cell of it, and a 3.0 scrolling region's hand-off moves the world under it;
+// there it is the point's place in the region (upstream's rpos), which neither does.
+static inline int q30_mirror_key(int x, int y)
+{
+    if(q30_region_on())
+        return 0x10000 + q30_region_rpos_at(x + q30_region_offset_x(), y + q30_region_offset_y());
+
+    return (y & 0xF0) + (x >> 4);
+}
+
 /**************************************/
 /***********  Weapon Class  ***********/
 /**************************************/
@@ -645,7 +656,7 @@ weapon::weapon(fix X,fix Y,fix Z,int Id,int Type,int pow,int Dir, int Parentitem
         
         if(id==wRefBeam)
         {
-            ignorecombo=(((int)y&0xF0)+((int)x>>4));
+            ignorecombo=q30_mirror_key((int)x, (int)y);
         }
         
         break;
@@ -1224,7 +1235,7 @@ weapon::weapon(fix X,fix Y,fix Z,int Id,int Type,int pow,int Dir, int Parentitem
         
         if(id==wRefMagic)
         {
-            ignorecombo=(((int)y&0xF0)+((int)x>>4));
+            ignorecombo=q30_mirror_key((int)x, (int)y);
         }
         
         break;
@@ -1926,7 +1937,7 @@ bool weapon::animate_body(int)
                 break;
             }
             
-            if(ignorecombo==(((int)checky&0xF0)+((int)checkx>>4)))
+            if(ignorecombo==q30_mirror_key(checkx, checky))
                 break;
 
             {
@@ -1943,7 +1954,7 @@ bool weapon::animate_body(int)
                     id = wRefBeam;
                     dir = q30_newdir;
                     ignoreLink=false;
-                    ignorecombo=(((int)checky&0xF0)+((int)checkx>>4));
+                    ignorecombo=q30_mirror_key(checkx, checky);
                     y=q30_cell16(checky);
                     x=q30_cell16(checkx);
                     break;
@@ -1973,7 +1984,7 @@ bool weapon::animate_body(int)
                     flip ^= 2;
                     
                 ignoreLink=false;
-                ignorecombo=(((int)checky&0xF0)+((int)checkx>>4));
+                ignorecombo=q30_mirror_key(checkx, checky);
                 y=q30_cell16(posy);
                 x=q30_cell16(posx);
             }
@@ -2007,7 +2018,7 @@ bool weapon::animate_body(int)
                 }
                 
                 ignoreLink=false;
-                ignorecombo=(((int)checky&0xF0)+((int)checkx>>4));
+                ignorecombo=q30_mirror_key(checkx, checky);
                 y=q30_cell16(posy);
                 x=q30_cell16(posx);
             }
@@ -2041,7 +2052,7 @@ bool weapon::animate_body(int)
                 }
                 
                 ignoreLink=false;
-                ignorecombo=(((int)checky&0xF0)+((int)checkx>>4));
+                ignorecombo=q30_mirror_key(checkx, checky);
                 y=q30_cell16(posy);
                 x=q30_cell16(posx);
             }
@@ -2064,7 +2075,7 @@ bool weapon::animate_body(int)
                         w->id=wRefBeam;
                         w->parentid=parentid;
                         w->parentitem=parentitem;
-                        w->ignorecombo=(((int)checky&0xF0)+((int)checkx>>4));
+                        w->ignorecombo=q30_mirror_key(checkx, checky);
                         w->hyofs = w->hxofs = 0;
                         //also set up the magic's correct animation -DD
                         w->flip=0;
@@ -2114,7 +2125,7 @@ bool weapon::animate_body(int)
                     w->parentid=parentid;
                     w->parentitem=parentitem;
                     w->hyofs = w->hxofs = 0;
-                    w->ignorecombo=(((int)checky&0xF0)+((int)checkx>>4));
+                    w->ignorecombo=q30_mirror_key(checkx, checky);
                     //also set up the magic's correct animation -DD
                     w->flip=0;
                     
@@ -3089,7 +3100,7 @@ mirrors:
             break;
         }
         
-        if(ignorecombo!=(((int)checky&0xF0)+((int)checkx>>4)))
+        if(ignorecombo!=q30_mirror_key(checkx, checky))
         {
             {
                 int q30_newdir = q30_mirror_new(checkx,checky,dir);
@@ -3104,7 +3115,7 @@ mirrors:
                         id = wRefMagic;
 
                     ignoreLink=false;
-                    ignorecombo=(((int)checky&0xF0)+((int)checkx>>4));
+                    ignorecombo=q30_mirror_key(checkx, checky);
                     y=q30_cell16(checky);
                     x=q30_cell16(checkx);
                 }
@@ -3137,7 +3148,7 @@ mirrors:
                 }
                 
                 w->ignoreLink=false;
-                w->ignorecombo=(((int)checky&0xF0)+((int)checkx>>4));
+                w->ignorecombo=q30_mirror_key(checkx, checky);
                 w->y=q30_cell16(checky);
                 w->x=q30_cell16(checkx);
             }
@@ -3180,7 +3191,7 @@ mirrors:
                 }
                 
                 w->ignoreLink=false;
-                w->ignorecombo=(((int)checky&0xF0)+((int)checkx>>4));
+                w->ignorecombo=q30_mirror_key(checkx, checky);
                 w->y=q30_cell16(checky);
                 w->x=q30_cell16(checkx);
             }
@@ -3225,7 +3236,7 @@ mirrors:
                 }
                 
                 w->ignoreLink=false;
-                w->ignorecombo=(((int)checky&0xF0)+((int)checkx>>4));
+                w->ignorecombo=q30_mirror_key(checkx, checky);
                 w->y=q30_cell16(checky);
                 w->x=q30_cell16(checkx);
             }
@@ -3251,7 +3262,7 @@ mirrors:
                         w->flip = 0;
                         w->ignoreLink = false;
                         w->hyofs = w->hxofs = 0;
-                        w->ignorecombo=(((int)checky&0xF0)+((int)checkx>>4));
+                        w->ignorecombo=q30_mirror_key(checkx, checky);
                         
                         //also set up the magic's correct animation -DD
                         switch(w->dir)
@@ -3301,7 +3312,7 @@ mirrors:
                     w->flip = 0;
                     w->ignoreLink = false;
                     w->hyofs = w->hxofs = 0;
-                    w->ignorecombo=(((int)checky&0xF0)+((int)checkx>>4));
+                    w->ignorecombo=q30_mirror_key(checkx, checky);
                     
                     //also set up the magic's correct animation -DD
                     switch(w->dir)
