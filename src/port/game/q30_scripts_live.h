@@ -457,8 +457,14 @@ void q30_weapon_autorotate(sprite *s)
 // lweapon->Vx / Vy (upstream's LWPNVX / LWPNVY)
 static long z30_wpn_v(weapon *w, bool vx)
 {
+    const long step = (long)floor(double(w->step) * 10000.0 + 0.5);
+
     if(w->angular)
-        return (long)((vx ? zc_cos(w->angle) : zc_sin(w->angle)) * 10000.0 * double(w->step));
+    {
+        // (upstream's zfix product, made a whole number by zfix's int conversion, which rounds)
+        const int64_t v = step * int64_t((vx ? zc_cos(w->angle) : zc_sin(w->angle)) * 10000.0 * 10000.0) / 10000;
+        return (long)(v / 10000 + (v % 10000) / 5000);
+    }
 
     static const signed char nd[16] = { up, down, left, right, l_up, r_up, l_down, r_down,
                                         up, r_up, right, r_down, down, l_down, left, l_up };
@@ -466,31 +472,29 @@ static long z30_wpn_v(weapon *w, bool vx)
 
     if(vx)
     {
-        if(d == l_up || d == l_down || d == left) return (long)(-10000.0 * double(w->step));
-        if(d == r_down || d == r_up || d == right) return (long)(10000.0 * double(w->step));
+        if(d == l_up || d == l_down || d == left) return -step;
+        if(d == r_down || d == r_up || d == right) return step;
         return 0;
     }
 
-    if(d == l_up || d == r_up || d == up) return (long)(-10000.0 * double(w->step));
-    if(d == l_down || d == r_down || d == down) return (long)(10000.0 * double(w->step));
+    if(d == l_up || d == r_up || d == up) return -step;
+    if(d == l_down || d == r_down || d == down) return step;
     return 0;
 }
 
 static void z30_wpn_set_v(weapon *w, bool vx, long value)
 {
     const double v = value / 10000.0;
-    const double other = z30_wpn_v(w, !vx) / 10000.0;
+    double other = z30_wpn_v(w, !vx) / 10000.0;
+
+    if(w->angular)      // (the trig value and the product each cut to 1/10000ths: upstream's zfix)
+        other = double(int64_t(floor(double(w->step) * 10000.0 + 0.5)) * int64_t((vx ? zc_sin(w->angle) : zc_cos(w->angle)) * 10000.0) / 10000) / 10000.0;
+
     const double nvx = vx ? v : other, nvy = vx ? other : v;
     w->angular = true;
     w->angle = zc_atan2(nvy, nvx);
-    w->step = fix(floor(sqrt(nvx * nvx + nvy * nvy) * 10000.0) / 10000.0);    // (upstream's zfix: 1/10000ths)
-
-    // (an eweapon's: upstream divides its Distance() by 10000 as an integer, whole pixels)
-    if(Ewpns.getByUID(w->getUID()))
-    {
-        volatile double xx = nvx * nvx, yy = nvy * nvy;
-        w->step = fix(int(int(sqrt((xx + yy) * 1000000.0) * 10) / 10000));
-    }
+    volatile double xx = nvx * nvx, yy = nvy * nvy;     // (upstream's Distance(), in 1/10000ths)
+    w->step = fix(int(sqrt((xx + yy) * 1000000.0) * 10) / 10000.0);
 
     if(Zasm30SpriteState *st = zasm30_sprite_state_if(w->getUID()))
         q30_auto_rotate(w, st);
@@ -747,11 +751,11 @@ static bool z30_live_wpn(const long arg, bool write, long value, long &ret)
             ret = z30_lf_get(uid, reg, n, dflt) * 10000;
         return true;
     }
-    case Z30W_DY:           // read-only (the eweapon's adds the pixels unscaled, as upstream's does)
+    case Z30W_DY:           // read-only
         if(!write)
         {
             const long dy = (long)(int)(w->yofs - z30_pfo());
-            ret = lw ? (dy + z30_hook_rise(w)) * 10000 : dy + z30_hook_rise(w) * 10000;
+            ret = (dy + z30_hook_rise(w)) * 10000;
         }
         return true;
     case Z30W_BMULT:
