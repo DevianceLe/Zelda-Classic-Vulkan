@@ -658,10 +658,14 @@ static void z30_clear_script_lights()
 // ---- sprite glow -------------------------------------------------------------------------------
 
 // Where upstream's handle_sprlighting centres a sprite's light, in playing-field coordinates.
+// (hit offsets count unless qr_LIGHT_RADIUS_IGNORE_HIT_OFFSETS is on)
+enum { Z30_QR_LIGHT_RADIUS_IGNORE_HIT_OFFSETS = 575 };
+
 static void z30_glow_centre(sprite *s, int ofs, int &x, int &y)
 {
-    x = int(s->x) + s->hxsz / 2 + s->hxofs;
-    y = int(s->y) + s->hysz / 2 + s->hyofs;
+    const bool hitofs = !q30_quest_rule(Z30_QR_LIGHT_RADIUS_IGNORE_HIT_OFFSETS);
+    x = int(s->x) + s->hxsz / 2 + (hitofs ? s->hxofs : 0);
+    y = int(s->y) + s->hysz / 2 + (hitofs ? s->hyofs : 0);
 
     switch(s->dir)
     {
@@ -677,9 +681,13 @@ static void z30_glow_centre(sprite *s, int ofs, int &x, int &y)
 // upstream's draw functions return for these before they come to the light.
 bool q30_item_force_grab(long uid);     // q30_scripts_sys.h
 int q30_enemy_clk2(enemy *e);           // guys.cpp
+static bool z30_mirror_portal_undrawn(const sprite *s);     // q30_scripts_sys.h
 
 static bool z30_glow_hidden(sprite *s)
 {
+    if(z30_mirror_portal_undrawn(s))        // (the Magic Mirror's portal, while it leads nowhere)
+        return true;
+
     if(enemy *e = dynamic_cast<enemy *>(s))
     {
         const bool falls = q30_enemy_fall_clk(e->getUID()) != 0;    // (into a pit: drawn)
@@ -806,8 +814,9 @@ void q30_script_lights(BITMAP *mask, int vx, int vy)
             if(!m || !m->ffdata[r.ffc] || (m->ffflags[r.ffc] & ffCHANGER) || !show_ffcs || screenscrolling)
                 continue;
 
-            int fx = m->ffx[r.ffc] / 10000 + (scr % 16 - currscr % 16) * 256 + ((m->ffwidth[r.ffc] & 0x3F) + 1) / 2 + st.ffc_hxofs;
-            int fy = m->ffy[r.ffc] / 10000 + (scr / 16 - currscr / 16) * 176 + ((m->ffheight[r.ffc] & 0x3F) + 1) / 2 + st.ffc_hyofs;
+            const bool hitofs = !q30_quest_rule(Z30_QR_LIGHT_RADIUS_IGNORE_HIT_OFFSETS);
+            int fx = q30_ffc_px(m->ffx[r.ffc]) + (scr % 16 - currscr % 16) * 256 + ((m->ffwidth[r.ffc] & 0x3F) + 1) / 2 + (hitofs ? st.ffc_hxofs : 0);
+            int fy = q30_ffc_px(m->ffy[r.ffc]) + (scr / 16 - currscr / 16) * 176 + ((m->ffheight[r.ffc] & 0x3F) + 1) / 2 + (hitofs ? st.ffc_hyofs : 0);
 
             switch(st.ffc_dir)
             {

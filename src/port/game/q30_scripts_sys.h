@@ -675,6 +675,7 @@ static void z30_portals_mark(std::vector<long> &work)
 
 // q30_scripts_regs.h: a portal as a sprite, and its SpawnScreen
 static sprite *z30_portal_sprite(long uid) { return uid > 0 ? z30_portal(uid, true) : NULL; }
+static bool z30_mirror_portal_undrawn(const sprite *s) { return s == zasm30_mirror_portal && zasm30_mirror_portal->destdmap < 0; }
 static int z30_portal_spawn_screen(const sprite *s) { return ((const Z30Portal *)s)->spawn_screen; }
 static int zasm30_portal_count() { return zasm30_portals.Count(); }     // (Screen->NumPortals, Portals[]: q30_scripts_data.h)
 static long zasm30_portal_uid(int i) { return zasm30_portals.spr(i)->getUID(); }
