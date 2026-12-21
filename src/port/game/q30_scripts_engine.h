@@ -1796,9 +1796,7 @@ void q30_game_init(bool first)
     if(!zasm30_ffscript_version)
         return;
 
-    z30_reset_script_objects();
     zasm30_reset_register_state();
-    z30_scrdata_game_init(first);
     zasm30_items_init();
 
     // Newer scripts draw to the screen unless they ask otherwise. init_game runs before the

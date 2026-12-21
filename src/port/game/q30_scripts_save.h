@@ -213,12 +213,17 @@ static void z30_scrdata_resize(int index, long size)
     if(z30_scrdata_size(index) == size)
         return;
 
+    const bool cut = size < z30_scrdata_size(index);
+
     if(size == 0)
         zasm30_scrdata.erase(index);
     else
         zasm30_scrdata[index].resize(size, 0);
 
     z30_scrdata_flush();
+
+    if(cut)     // (the objects past the end go)
+        zasm30_engine_slots_cut(Z30E_SCREEN_DATA, index, size);
 }
 
 static bool z30_scrdata_get(int index, long n, long &ret)
@@ -256,6 +261,8 @@ static void z30_scrdata_set(int index, long n, long value)
         (*a)[(dword)(pos->second + n)] = value;
     else
         z30_scrdata_flush();
+
+    zasm30_engine_slot_written(Z30E_SCREEN_DATA, index, n, value);
 }
 
 // The 3.0 array collector (zasm30_collect) already scans every globalRAM array, so arrays this

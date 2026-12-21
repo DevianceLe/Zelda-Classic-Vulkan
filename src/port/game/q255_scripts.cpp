@@ -232,7 +232,9 @@ static std::vector<size_t> *g_arg3_at = NULL;   // each command's third argument
 // object the array holds: 0, for numbers and text, isn't kept)
 static bool keeps_arg3(long command, long arg3)
 {
-    return command == 1115 || command == 1152 || (arg3 && (command == 147 || command == 148 || command == 149 || command == 210));
+    // (the last ones: the type of an object written into an array, a stack or a variable)
+    return command == 1115 || command == 1152 || (arg3 && (command == 147 || command == 148 || command == 149 || command == 210
+                                                           || (command >= 864 && command <= 867) || command == 956 || command == 1136));
 }
 
 static int skip_meta(Q255Section &s, word meta)

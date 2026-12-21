@@ -52,6 +52,7 @@ bool q30_active();
 bool q30_quest_rule(int id);
 FONT *get_zc_font(int index);               // script_drawing.cpp
 void q30_trig_copycat(byte copyid);         // q30_triggers.cpp
+void zasm30_engine_slot_written(long store, long key, long index, long value);  // ffscript.cpp: objects in Screen->D[]
 bool q30_msg_script_warp(int dmap, int scr, int x, int y, int effect, int sound);   // q30_scripts_cmds.h
 bool q30_msg_run_generic_frozen(int script, const long *initd, int count);          // q30_scripts_cmds.h
 
@@ -1688,7 +1689,10 @@ bool parsemsgcode(const Command &command_in)
     {
         const int s = command.arg(1) + command.arg(0) * 128, reg = command.arg(2);
         if(s >= 0 && s < MAXDMAPS * MAPSCRSNORMAL && reg >= 0 && reg < 8)
+        {
             game->screen_d[s][reg] = command.zlong(3);
+            zasm30_engine_slot_written(-1, s, reg, command.zlong(3));
+        }
         return true;
     }
 
@@ -1696,7 +1700,10 @@ bool parsemsgcode(const Command &command_in)
     {
         const int s = currscr + currdmap * 128, reg = command.arg(0);
         if(s >= 0 && s < MAXDMAPS * MAPSCRSNORMAL && reg >= 0 && reg < 8)
+        {
             game->screen_d[s][reg] = command.zlong(1);
+            zasm30_engine_slot_written(-1, s, reg, command.zlong(1));
+        }
         return true;
     }
 

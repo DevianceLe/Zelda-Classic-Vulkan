@@ -625,6 +625,7 @@ void q30_msg_init();
 bool q30_msg_nofreeze();
 int q30_old_save_life_shortfall(gamedata *g);   // q30_triggers.cpp: a save before 2.53.444.10's max life
 void zasm30_extra_gd_load(gamedata *g);         // ffscript.cpp: global variables past 255 (2.55/3.0)
+void zasm30_objects_load(bool first);           // port/game/q30_scripts_objsave.h: class objects, arrays... in a save
 
 FONT *q30_font_newer(int id);       // q30_fonts.cpp (ZQuest's subscreen layout editor uses it too)
 
@@ -2187,6 +2188,7 @@ int init_game()
         q30_put_hi_counters(q30_counters);
         q30_put_hi_items(q30_items);
         zasm30_extra_gd_load(firstplay ? NULL : game);  // (2.55/3.0: global variables past 255, from the save)
+        zasm30_objects_load(firstplay);                 // (and what its scripts made)
     }
     initZScriptGlobalRAM();
     global_wait=false;

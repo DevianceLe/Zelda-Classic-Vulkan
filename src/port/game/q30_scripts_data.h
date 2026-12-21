@@ -1823,6 +1823,15 @@ static void z30d_apply_weapdata(const Q30WeaponData &d, long uid, bool lweapon)
     q30_weapon_seed_data(w, d, lweapon);
 }
 
+static bool z30d_free_weapdata(long id)
+{
+    if(!zasm30_weapdatas.erase(id))
+        return false;
+
+    zasm30_engine_slots_cut(Z30R_WEAPDATA_INITD, id, 0);
+    return true;
+}
+
 static bool z30d_weapdata_command(word cmd)
 {
     switch(cmd)
@@ -1832,6 +1841,7 @@ static bool z30d_weapdata_command(word cmd)
         const long id = zasm30_object_id_new();     // (upstream's shared object ids)
         Z30_REF(WEAPDATA) = id;
         zasm30_weapdatas[id] = Q30WeaponData();
+        zasm30_obj_new(id);     // (version 28 on: counted, q30_scripts_arrays.h)
         ri->d[2] = id;
     }
         return true;

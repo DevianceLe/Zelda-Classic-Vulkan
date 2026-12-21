@@ -1985,8 +1985,11 @@ struct Zasm30Frame
     // current screen, else another screen of a 3.0 scrolling region (q30_scripts_region.h).
     int ffc_screen;
     std::set<long> objpos;      // stack slots that hold objects (version 28 on: q30_scripts_arrays.h)
+    std::set<long> vargpos, instpos;            // which of vargs and inst do
+    std::vector<std::set<long> > saved_vargpos;
+    long owner;                 // what the script owns goes by this number (0: nothing yet)
 
-    Zasm30Frame() { sp = 0; thiskey = thiskey2 = switchkey = 0; waitframes = 0; draw_origin = draw_origin_target = 0; ffc_screen = -1; memset(inst, 0, sizeof(inst)); memset(refs, 0, sizeof(refs)); }
+    Zasm30Frame() { sp = 0; thiskey = thiskey2 = switchkey = 0; waitframes = 0; draw_origin = draw_origin_target = 0; ffc_screen = -1; owner = 0; memset(inst, 0, sizeof(inst)); memset(refs, 0, sizeof(refs)); }
 };
 
 // Everything one running script owns, for the script types 2.53 has no storage for.
@@ -2125,6 +2128,7 @@ static long zasm30_selected_ffc_ref();
 static long zasm30_load_ffc(long id);
 static long zasm30_load_ffc_at(long screen, long index);
 static void zasm30_ffc_this(int i);
+static bool zasm30_ffc_from_ref(long ref, int *screen, int *index);
 static long zasm30_ffc_ref(int screen, int index);
 static long zasm30_selected_ffc_id();
 static int zasm30_script_screen();
@@ -2157,8 +2161,15 @@ struct Zasm30Object
     long id;        // what scripts hold (zasm30_object_ids)
     byte own;
     bool live;
+    // the class's destructor (upstream's scr_func_exec): where it starts in the code that made
+    // the object (0: none, or it ran already), and the script that did
+    dword destructor;
+    const ffscript *code;
+    byte script_type;
+    word script;
+    long script_index;
 
-    Zasm30Object() : nvars(0), owner(0), id(0), own(Z30_OWN_NONE), live(false) {}
+    Zasm30Object() : nvars(0), owner(0), id(0), own(Z30_OWN_NONE), live(false), destructor(0), code(NULL), script_type(0), script(0), script_index(0) {}
 };
 
 static std::vector<Zasm30Object> zasm30_objects;
@@ -2253,6 +2264,7 @@ static std::vector<Zasm30Instance *> zasm30_retired;
 // be using each other's. So while any script runs an instance only leaves the table; run_script
 // stops the script after the current command and the memory goes when the outermost run returns.
 static void zasm30_release_frame(Zasm30Frame &f);     // q30_scripts_arrays.h
+static void zasm30_engine_ffc_gone(long i);
 
 static void zasm30_retire_instance(Zasm30Instance *in)
 {
@@ -2312,15 +2324,12 @@ static void zasm30_begin(long inits)
 {
     Zasm30Frame &f = zasm30_frame();
     f.ret.clear();
-    f.vargs.clear();
-    f.saved_vargs.clear();
+    zasm30_release_frame(f);        // (what it held as it last ran, with its stack still there)
     f.thiskey = f.thiskey2 = f.switchkey = 0;
     f.waitframes = 0;
     f.ffc_screen = -1;
     memset(f.inst, 0, sizeof(f.inst));
     memset(f.refs, 0, sizeof(f.refs));
-    zasm30_release_frame(f);
-    f.objpos.clear();
 
     if(f.wstack.empty())
         f.wstack.resize(ZASM30_STACK_SIZE, 0);
@@ -2537,12 +2546,19 @@ static long zasm30_object_id_new()
     return id;
 }
 
+static std::vector<long> *zasm30_ids_parked = NULL;     // zasm30_collect: the ids freed while it runs
+
 static void zasm30_object_id_free(long id)
 {
     zasm30_obj_forget(id);
 
-    if(zasm30_ids_live.erase(id) && zasm30_id_freelist.size() < 10000)
-        zasm30_id_freelist.push_back(id);
+    if(zasm30_ids_live.erase(id))
+    {
+        if(zasm30_ids_parked)
+            zasm30_ids_parked->push_back(id);
+        else if(zasm30_id_freelist.size() < 10000)
+            zasm30_id_freelist.push_back(id);
+    }
 }
 
 static inline bool zasm30_gc_arrays();     // q30_scripts_arrays.h
@@ -2633,6 +2649,12 @@ void zasm30_clear_heap()
 void clear_ffc_stack(const byte i)
 {
     memset(ffc_stack[i], 0, sizeof(ffc_stack[i]));
+
+    if(zasm30_ffscript_version)     // (what its script held and owned goes)
+    {
+        zasm30_release_frame(zasm30_ffc_frame(i));
+        zasm30_engine_ffc_gone(i);
+    }
 }
 
 void clear_global_stack()
@@ -3723,6 +3745,8 @@ int get_screen_d(long index1, long index2)
     return game->screen_d[index1][index2];
 }
 
+void zasm30_engine_slot_written(long store, long key, long index, long value);
+
 void set_screen_d(long index1, long index2, int val)
 {
     if(index2 < 0 || index2 > 7)
@@ -3735,6 +3759,9 @@ void set_screen_d(long index1, long index2, int val)
         return;
 
     game->screen_d[index1][index2] = val;
+
+    if(zasm30_ffscript_version)     // (objects in it: q30_scripts_arrays.h)
+        zasm30_engine_slot_written(-1, index1, index2, val);
 }
 
 // If scr is currently being used as a layer, return that layer no.
@@ -5951,6 +5978,10 @@ static bool zasm30_bad_combo_type(const long value)
 
 void set_register(const long arg, const long value)
 {
+    // 3.0: an object goes into an engine array, or one is overwritten there (q30_scripts_arrays.h)
+    if((zasm30_store_type || zasm30_engine_regs) && zasm30_engine_reg_set(arg, value))
+        return;
+
     // 3.0 scrolling regions (as in get_register)
     if(zasm30_zscript_version >= 26 && zasm30_region_ffc_set(arg, value))
         return;
@@ -10084,13 +10115,22 @@ static void zasm255_sprintf(long num_args)
 static std::vector<bool> zasm30_obj_marked;
 static long zasm30_allocs_since_collect = 0;
 static bool zasm30_mark_bitmap(long v);     // q30_scripts_cmds.h: bitmaps a script made
+static void zasm30_stacks_unreached_held(std::vector<long> &held);  // q30_scripts_cmds.h
+static byte z30_object_type_arg(long v);    // q30_scripts_cmds.h
+static long zasm30_frame_owner();
+static void zasm30_own_object(Zasm30Object *o, byte own, long owner);
 static void zasm30_sweep_bitmaps(bool sweep);
 static bool zasm30_mark_handle(long v);     // q30_scripts_cmds.h: files, directories, stacks
 static void zasm30_sweep_handles(bool sweep);
 
+static bool zasm30_mark_exactly = false;    // zasm30_collect_mark: by what is counted alone (below)
+
 // `work` gets each newly reached array slot, and each object as -(index + 1).
 static void zasm30_mark(long v, std::vector<long> &work)
 {
+    if(zasm30_mark_exactly)
+        return;
+
     const long n = zasm30_object_index(v);
 
     if(n >= 0 && n < (long)zasm30_obj_marked.size())
@@ -10130,8 +10170,289 @@ static void zasm30_mark(long v, std::vector<long> &work)
     work.push_back(p);
 }
 
+// ---- class destructors (upstream's run_destructor and scr_func_exec) -----------------------------
+// ~MyClass() runs once, as its object goes: with a stack and variables of its own, inside whatever
+// script is running, as the script that made the object would run it. It can't wait: a Waitframe()
+// there does nothing.
+struct Zasm30DestructorRun
+{
+    long id;
+    refInfo ri;
+    Zasm30Frame frame;
+    const ffscript *code;
+};
+
+static std::map<long, byte> zasm30_global_types;    // the global variables that hold objects (MARK_TYPE_REG)
+static std::vector<Zasm30DestructorRun *> zasm30_destructor_runs;   // those running now, the innermost last
+static Zasm30DestructorRun *zasm30_destructor_next = NULL;          // run_script: run this one
+
+// ZCLASS_CONSTRUCT's D2 names the first command after the class's STARTDESTRUCTOR (0: it has none).
+static void zasm30_set_destructor(long id, long start, dword commands, byte type, word script, long index)
+{
+    Zasm30Object *o = zasm30_object(id);
+
+    if(!o)
+        return;
+
+    // quests from before counting (ZScript version 25): the script that makes an object owns it
+    if(zasm30_zscript_version < 25)
+        zasm30_own_object(o, Z30_OWN_SCRIPT, zasm30_frame_owner());
+
+    if(start <= 0 || (commands && (dword)start >= commands) || curscript[start - 1].command != Z30C_STARTDESTRUCTOR)
+        return;
+
+    o->destructor = (dword)start;
+    o->code = curscript;
+    o->script_type = type;
+    o->script = script;
+    o->script_index = index;
+    zasm30_exact = zasm30_gc_arrays();
+}
+
+static bool zasm30_run_destructor(long id)
+{
+    Zasm30Object *o = zasm30_object(id);
+
+    if(!o || !o->destructor || Quit == qRESET || Quit == qEXIT || zasm30_destructor_runs.size() >= 256)
+        return false;
+
+    Zasm30DestructorRun *run = new Zasm30DestructorRun();
+    run->id = id;
+    run->ri.Clear();
+    run->ri.pc = o->destructor;
+    run->frame.thiskey = id;
+    run->frame.wstack.resize(ZASM30_STACK_SIZE, 0);
+    run->frame.sp = ZASM30_STACK_SIZE;
+    run->code = o->code;
+    o->destructor = 0;      // (once, whatever comes of it)
+
+    const byte type = o->script_type;
+    const word script = o->script;
+    const byte index = (byte)o->script_index;
+    const bool dropping = zasm30_dropping;
+
+    zasm30_ref_bump(id, 1);
+    zasm30_destructor_runs.push_back(run);
+    zasm30_dropping = false;        // (what goes while it runs goes at once)
+    zasm30_destructor_next = run;
+    run_script(type, script, index);
+    zasm30_destructor_next = NULL;
+    zasm30_dropping = dropping;
+    zasm30_release_frame(run->frame);
+    zasm30_destructor_runs.pop_back();
+    zasm30_ref_bump(id, -1);
+    delete run;
+    return true;
+}
+
+// ---- who owns a class object (upstream's own_script_object; version 28 on the owner's reference counts)
+static long zasm30_frame_owner()
+{
+    Zasm30Frame &f = zasm30_frame();
+
+    if(!f.owner)
+        f.owner = ++zasm30_owner_next;
+
+    return f.owner;
+}
+
+static void zasm30_own_object(Zasm30Object *o, byte own, long owner)
+{
+    const long id = o->id;
+    const bool was = o->own == Z30_OWN_SPRITE || o->own == Z30_OWN_SCRIPT, now = own == Z30_OWN_SPRITE || own == Z30_OWN_SCRIPT;
+    o->own = own;
+    o->owner = owner;
+
+    if(now && !was)
+        zasm30_ref_inc(id);
+    else if(was && !now)
+        zasm30_ref_dec(id);
+}
+
+// Its owner is gone.
+static void zasm30_object_disowned(long id)
+{
+    Zasm30Object *o = zasm30_object(id);
+
+    if(!o)
+        return;
+
+    if(zasm30_zscript_version >= 25)        // (25 to 27: the collector finds whether anything still refers to it)
+    {
+        zasm30_own_object(o, Z30_OWN_NONE, 0);
+        return;
+    }
+
+    // before that it goes with its owner, and its member arrays with it
+    zasm30_run_destructor(id);
+
+    if((o = zasm30_object(id)) != NULL)
+    {
+        std::vector<long> arrays(o->data.begin() + o->nvars, o->data.end());
+
+        for(size_t n = 0; n < arrays.size(); ++n)
+            if(zasm30_heap_slot(arrays[n] / 10000) && zasm30_array_live(arrays[n] / 10000))
+                zasm30_free_array(arrays[n] / 10000);
+
+        zasm30_erase(id);
+    }
+}
+
+static void zasm30_owner_gone(byte own, long owner)
+{
+    std::vector<long> ids;
+
+    for(size_t n = 0; n < zasm30_objects.size(); ++n)
+        if(zasm30_objects[n].live && zasm30_objects[n].own == own && zasm30_objects[n].owner == owner)
+            ids.push_back(zasm30_objects[n].id);
+
+    for(size_t n = 0; n < ids.size(); ++n)
+        zasm30_object_disowned(ids[n]);
+}
+
+static void zasm30_script_objects_end(long owner)
+{
+    zasm30_owner_gone(Z30_OWN_SCRIPT, owner);
+}
+
+// ---- a variable that holds an object (SET_OBJECT, MARK_TYPE_REG) ----------------------------------
+static void zasm30_mark_type_reg(long arg, long type)
+{
+    if(arg >= GD(0) && arg <= GD(ZASM30_GD_LAST))
+        zasm30_global_types[arg - GD(0)] = (byte)type;
+    else if(!zasm30_gc_arrays())
+        return;
+    else if(arg >= ZASM30_INST_VARS && arg < ZASM30_INST_VARS + 256)
+    {
+        if(type)
+            zasm30_frame().instpos.insert(arg - ZASM30_INST_VARS);
+        else
+            zasm30_frame().instpos.erase(arg - ZASM30_INST_VARS);
+    }
+}
+
+static void zasm30_set_object(long arg, long value, long type)
+{
+    if((arg >= GD(0) && arg <= GD(ZASM30_GD_LAST)) || (arg >= ZASM30_INST_VARS && arg < ZASM30_INST_VARS + 256))
+    {
+        const long old = get_register(arg);
+        zasm30_ref_inc(value);
+        set_register(arg, value);
+        zasm30_ref_dec(old);
+        return;
+    }
+
+    zasm30_store_type = z30_object_type_arg(type);
+    set_register(arg, value);
+    zasm30_store_type = 0;
+}
+
+// ---- marking by the counted references alone -------------------------------------------------------
+// Once a quest has made an object with a destructor, what a collection frees must be what upstream's
+// does (run_mark_and_sweep): it starts at what the engine and the scripts hold as objects, and goes
+// on through what each object holds. A number that only looks like one keeps nothing.
+static std::set<long> zasm30_exact_live;
+static std::vector<long> zasm30_exact_work;
+
+static void zasm30_exact_reach(long id)
+{
+    if(id && !zasm30_exact_live.count(id) && zasm30_obj_refcount(id) >= 0)
+    {
+        zasm30_exact_live.insert(id);
+        zasm30_exact_work.push_back(id);
+    }
+}
+
+static void zasm30_exact_reach_frame(const Zasm30Frame &f)
+{
+    for(std::set<long>::const_iterator it = f.objpos.begin(); it != f.objpos.end(); ++it)
+        if(*it >= 0 && *it < (long)f.wstack.size())
+            zasm30_exact_reach(f.wstack[*it]);
+
+    for(std::set<long>::const_iterator it = f.instpos.begin(); it != f.instpos.end(); ++it)
+        zasm30_exact_reach(f.inst[*it]);
+
+    for(std::set<long>::const_iterator it = f.vargpos.begin(); it != f.vargpos.end(); ++it)
+        if(*it < (long)f.vargs.size())
+            zasm30_exact_reach(f.vargs[*it]);
+
+    for(size_t s = 0; s < f.saved_vargs.size() && s < f.saved_vargpos.size(); ++s)
+        for(std::set<long>::const_iterator it = f.saved_vargpos[s].begin(); it != f.saved_vargpos[s].end(); ++it)
+            if(*it < (long)f.saved_vargs[s].size())
+                zasm30_exact_reach(f.saved_vargs[s][*it]);
+}
+
+static void zasm30_owned_ids(std::vector<long> &ids);      // q30_scripts_live.h: what sprites own
+
+static void zasm30_exact_roots()
+{
+    std::vector<long> ids;
+
+    for(size_t n = 0; n < zasm30_objects.size(); ++n)
+        if(zasm30_objects[n].live && zasm30_objects[n].own != Z30_OWN_NONE)
+            zasm30_exact_reach(zasm30_objects[n].id);
+
+    for(std::map<long, byte>::const_iterator it = zasm30_global_types.begin(); it != zasm30_global_types.end(); ++it)
+        if(it->second)
+            zasm30_exact_reach(get_register(GD(it->first)));
+
+    for(std::map<long, byte>::const_iterator it = zasm30_slot_type.begin(); it != zasm30_slot_type.end(); ++it)
+        if(!zasm30_heap_slot(it->first))        // (the global arrays)
+            if(const ZScriptArray *a = zasm30_slot_array(it->first))
+                for(dword n = 0; n < a->Size(); ++n)
+                    if(zasm30_elem_type(it->first, it->second, (long)n))
+                        zasm30_exact_reach((*a)[n]);
+
+    for(Zasm30EngineSlots::const_iterator it = zasm30_engine_slots.begin(); it != zasm30_engine_slots.end(); ++it)
+        zasm30_exact_reach(it->second.id);
+
+    for(std::map<long, long>::const_iterator it = zasm30_script_owned.begin(); it != zasm30_script_owned.end(); ++it)
+        zasm30_exact_reach(it->first);
+
+    zasm30_owned_ids(ids);
+    ids.insert(ids.end(), zasm30_pool.begin(), zasm30_pool.end());
+    ids.insert(ids.end(), zasm30_drop_ids.begin(), zasm30_drop_ids.end());
+
+    for(size_t n = 0; n < zasm30_destructor_runs.size(); ++n)
+        ids.push_back(zasm30_destructor_runs[n]->id);
+
+    for(size_t n = 0; n < ids.size(); ++n)
+        zasm30_exact_reach(ids[n]);
+}
+
+// Follow them, then set the marks for all that was reached.
+static void zasm30_exact_finish()
+{
+    std::vector<long> held;
+
+    while(!zasm30_exact_work.empty())
+    {
+        const long id = zasm30_exact_work.back();
+        zasm30_exact_work.pop_back();
+        held.clear();
+        zasm30_held(id, held);
+
+        for(size_t n = 0; n < held.size(); ++n)
+            zasm30_exact_reach(held[n]);
+    }
+
+    zasm30_mark_exactly = false;
+    std::vector<long> work;
+
+    for(std::set<long>::const_iterator it = zasm30_exact_live.begin(); it != zasm30_exact_live.end(); ++it)
+        zasm30_mark(*it, work);
+
+    zasm30_exact_live.clear();
+}
+
 static void zasm30_mark_script(const refInfo &r, const long *stack_base, const Zasm30Frame &frame, std::vector<long> &work)
 {
+    if(zasm30_mark_exactly)
+    {
+        zasm30_exact_reach_frame(frame);
+        return;
+    }
+
     for(int n = 0; n < 8 && !zasm30_mark_no_regs; ++n)
         zasm30_mark(r.d[n], work);
 
@@ -10202,6 +10523,13 @@ static void zasm30_collect_mark()
     for(size_t n = 0; n < zasm30_retired.size(); ++n)
         zasm30_mark_script(zasm30_retired[n]->ri, NULL, zasm30_retired[n]->frame, work);
 
+    // destructors running now, and their objects
+    for(size_t n = 0; n < zasm30_destructor_runs.size(); ++n)
+    {
+        zasm30_mark(zasm30_destructor_runs[n]->id, work);
+        zasm30_mark_script(zasm30_destructor_runs[n]->ri, NULL, zasm30_destructor_runs[n]->frame, work);
+    }
+
     for(int i = 0; i < tmpscr->ffc_count(); ++i)
     {
         if(tmpscr->ffscript[i])
@@ -10253,6 +10581,13 @@ static void zasm30_collect_mark()
     zasm30_mark_engine(work);
     zasm30_mark_region_states(work);    // the scripts of a scrolling region's other screens
 
+    if(zasm30_mark_exactly)
+    {
+        zasm30_exact_roots();
+        zasm30_exact_finish();
+        return;
+    }
+
     while(!work.empty())
     {
         long p = work.back();
@@ -10279,6 +10614,7 @@ static void zasm30_collect_mark()
 }
 
 static bool zasm30_handle_marked(long id);     // q30_scripts_cmds.h
+static void zasm30_unreached_let_go();         // (below)
 
 // Did the last mark reach this object? (zasm30_free_dead)
 static bool zasm30_reached(long id)
@@ -10294,10 +10630,43 @@ static bool zasm30_reached(long id)
     return zasm30_handle_marked(id);
 }
 
+// What nothing reaches, destructors first: they can change what is reached, so that is found again
+// after them (upstream's run_gc).
 static void zasm30_collect()
 {
-    zasm30_collect_mark();
     const bool counted = zasm30_zscript_version >= 25;
+    std::vector<long> parked;
+    const bool outer = !zasm30_ids_parked;
+
+    if(outer)       // (an id freed on the way must not name something new before the end)
+        zasm30_ids_parked = &parked;
+
+    zasm30_mark_exactly = zasm30_exact;
+    zasm30_collect_mark();
+
+    if(counted)
+    {
+        std::vector<long> ids;
+
+        for(std::map<long, long>::const_iterator it = zasm30_object_ids.begin(); it != zasm30_object_ids.end(); ++it)
+            if(zasm30_objects[it->second].live && !zasm30_obj_marked[it->second] && zasm30_objects[it->second].destructor)
+                ids.push_back(it->first);
+
+        bool ran = false;
+
+        for(size_t n = 0; n < ids.size(); ++n)
+            if(zasm30_run_destructor(ids[n]))
+                ran = true;
+
+        if(ran)
+        {
+            zasm30_mark_exactly = zasm30_exact;
+            zasm30_collect_mark();
+        }
+    }
+
+    if(zasm30_gc_arrays())
+        zasm30_unreached_let_go();
 
     for(long p = 1; p < Z30_LOCALRAM_SIZE; ++p)
     {
@@ -10312,17 +10681,15 @@ static void zasm30_collect()
     {
         Zasm30Object &o = zasm30_objects[n];
 
-        if(o.live && !zasm30_obj_marked[n])
+        // (one a destructor made just now has its own to run first: next time)
+        if(o.live && !zasm30_obj_marked[n] && !(counted && o.destructor))
         {
-            o.live = false;
-            o.own = Z30_OWN_NONE;
-            o.owner = 0;
-            std::vector<long>().swap(o.data);
+            const long id = o.id;
+            o = Zasm30Object();
             zasm30_free_objects.push_back((long)n);
-            zasm30_object_ids.erase(o.id);
-            if(o.id != Z30_OBJECT_BASE + (long)n)
-                zasm30_object_id_free(o.id);
-            o.id = 0;
+            zasm30_object_ids.erase(id);
+            if(id != Z30_OBJECT_BASE + (long)n)
+                zasm30_object_id_free(id);
         }
     }
 
@@ -10331,6 +10698,34 @@ static void zasm30_collect()
     zasm30_sweep_bitmaps(counted);
     zasm30_sweep_handles(counted);
     zasm30_allocs_since_collect = 0;
+
+    if(outer)
+    {
+        zasm30_ids_parked = NULL;
+
+        for(size_t n = 0; n < parked.size() && zasm30_id_freelist.size() < 10000; ++n)
+            zasm30_id_freelist.push_back(parked[n]);
+    }
+}
+
+// What nothing reached is about to go: what it holds and something still reaches has a reference less.
+static void zasm30_unreached_let_go()
+{
+    std::vector<long> held;
+
+    for(std::map<long, byte>::const_iterator it = zasm30_slot_type.begin(); it != zasm30_slot_type.end(); ++it)
+        if(zasm30_heap_slot(it->first) && !zasm30_gc_marked[it->first] && zasm30_array_live(it->first))
+            zasm30_held(zasm30_slot_aid[it->first], held);
+
+    for(size_t n = 0; n < zasm30_objects.size(); ++n)
+        if(zasm30_objects[n].live && !zasm30_obj_marked[n])
+            zasm30_held(zasm30_objects[n].id, held);
+
+    zasm30_stacks_unreached_held(held);
+
+    for(size_t n = 0; n < held.size(); ++n)
+        if(zasm30_obj_refcount(held[n]) > 0 && zasm30_reached(held[n]))
+            zasm30_ref_bump(held[n], -1);
 }
 
 // Collects after every 1000 arrays or objects made. Only called at the start of a command that
@@ -10437,13 +10832,12 @@ static long zasm30_construct(const std::vector<long> &layout)
 
     {
         Zasm30Object &o = zasm30_objects[n];
+        o = Zasm30Object();
         o.live = true;
-        o.owner = 0;
         o.id = id;
         zasm30_object_ids[id] = n;
         o.own = Z30_OWN_GLOBAL;     // nothing holds it yet: a collection for its arrays must keep it
         o.data.assign((size_t)vbound(layout[0], 0, 214748), 0);
-        o.types.clear();
         o.nvars = (long)o.data.size();
     }
 
@@ -10464,22 +10858,10 @@ static long zasm30_construct(const std::vector<long> &layout)
 // A sprite that owned objects (sprite->OwnObject) is gone: they live on only while reached.
 void zasm30_sprite_released(long uid)
 {
-    if(zasm30_objects.empty())
-        return;
+    zasm30_engine_sprite_gone(uid);
 
-    for(size_t n = 0; n < zasm30_objects.size(); ++n)
-    {
-        Zasm30Object &o = zasm30_objects[n];
-
-        if(o.live && o.own == Z30_OWN_SPRITE && o.owner == uid)
-        {
-            o.own = Z30_OWN_NONE;
-            o.owner = 0;
-
-            if(zasm30_obj_refcount(o.id) == 0)      // (nothing else holds it: it goes)
-                zasm30_dead.push_back(o.id);
-        }
-    }
+    if(!zasm30_objects.empty())
+        zasm30_owner_gone(Z30_OWN_SPRITE, uid);
 }
 
 static void zasm30_resize_array(ZScriptArray &a, long size)
@@ -10561,7 +10943,7 @@ int run_script(const byte type, const word script, const byte i)
         byte s_type;
         word s_num;
 
-        Zasm30NestedRun() : on(zasm30_run_depth > 1 && zasm30_ffscript_version != 0)
+        Zasm30NestedRun() : on((zasm30_run_depth > 1 || zasm30_destructor_next) && zasm30_ffscript_version != 0)
         {
             if(!on)
                 return;
@@ -10627,7 +11009,17 @@ int run_script(const byte type, const word script, const byte i)
     
     zasm30_cur_inst = NULL;
 
-    switch(type)
+    // A class's destructor, with a state of its own (zasm30_run_destructor).
+    Zasm30DestructorRun *const destructor = zasm30_destructor_next;
+    zasm30_destructor_next = NULL;
+
+    if(destructor)
+    {
+        ri = &destructor->ri;
+        zasm30_cur_frame = &destructor->frame;
+        curscript = const_cast<ffscript *>(destructor->code);
+    }
+    else switch(type)
     {
     case SCRIPT_FFC:
     {
@@ -10805,14 +11197,16 @@ int run_script(const byte type, const word script, const byte i)
     if(zasm30_first_run)    // a script starting draws from the default origin again
         zasm30_frame().draw_origin = zasm30_frame().draw_origin_target = 0;
 
-    zasm30_setup_frame(type);
+    zasm30_setup_frame(destructor ? SCRIPT_GLOBAL : type);
 
     // A 3.0 FFC script's `this` (instance variable 0, SCR0) is its FFC, set on every run as
     // upstream's set_script_this_ref does; it was left 0, which named FFC 1, so every script's
     // this->X, this->Flags[] and so on went to the screen's first FFC (Mystical Harps' KeyFFC
     // never hid the key it later drops, and its Red Koopas stood still). Scripts compiled before
     // version 26 name FFCs by index * 10000. (Not for 2.53 quests.)
-    if(type == SCRIPT_FFC && zasm30_zscript_version >= 26)
+    if(destructor)
+        ;       // (its object is its `this`)
+    else if(type == SCRIPT_FFC && zasm30_zscript_version >= 26)
         zasm30_ffc_this(i);
     else if(type == SCRIPT_FFC && zasm30_wide)
     {
@@ -10907,8 +11301,13 @@ int run_script(const byte type, const word script, const byte i)
     if(ztrace)
         fprintf(ztrace, "=== frame %d type %d script %d i %d pc %ld\n", replay_frame_number(), (int)type, (int)script, (int)i, (long)pc);
 
-    while(scommand != 0xFFFF && scommand != WAITFRAME && scommand != WAITDRAW)
+    while(scommand != 0xFFFF && (destructor || (scommand != WAITFRAME && scommand != WAITDRAW)))
     {
+        // (a destructor can't wait: such a command does nothing, as upstream's)
+        if(destructor && (scommand == WAITFRAME || scommand == WAITDRAW || scommand == Z30C_WAITTO || scommand == Z30C_WAITEVENT
+                          || scommand == ZASM30_WAITFRAMESR))
+            scommand = Z30C_STARTDESTRUCTOR;
+
         if(ztrace)
             fprintf(ztrace, "pc %ld %d %ld %ld | %ld %ld %ld %ld %ld %ld %ld %ld\n", (long)pc, (int)scommand, (long)sarg1, (long)sarg2,
                     (long)ri->d[0], (long)ri->d[1], (long)ri->d[2], (long)ri->d[3], (long)ri->d[4], (long)ri->d[5], (long)ri->d[6], (long)ri->d[7]);
@@ -11931,20 +12330,23 @@ int run_script(const byte type, const word script, const byte i)
             break;
 
         case ZASM255_WRITEPODARRAYRR:
-            ArrayH::setElement(zasm30_aptr(ri->d[0]), get_register(sarg1) / 10000, get_register(sarg2));
-            break;
-
         case ZASM255_WRITEPODARRAYRV:
-            ArrayH::setElement(zasm30_aptr(ri->d[0]), get_register(sarg1) / 10000, sarg2);
-            break;
-
         case ZASM255_WRITEPODARRAYVR:
-            ArrayH::setElement(zasm30_aptr(ri->d[0]), sarg1 / 10000, get_register(sarg2));
-            break;
-
         case ZASM255_WRITEPODARRAYVV:
-            ArrayH::setElement(zasm30_aptr(ri->d[0]), sarg1 / 10000, sarg2);
+        {
+            const bool at_v = scommand == ZASM255_WRITEPODARRAYVR || scommand == ZASM255_WRITEPODARRAYVV;
+            const bool value_v = scommand == ZASM255_WRITEPODARRAYRV || scommand == ZASM255_WRITEPODARRAYVV;
+            const long ptr = zasm30_aptr(ri->d[0]), at = (at_v ? sarg1 : get_register(sarg1)) / 10000;
+            const long value = value_v ? sarg2 : get_register(sarg2);
+
+            if(zasm30_is_iarr_proxy(ptr))   // (an engine array)
+                zasm30_iarr_type = z30_object_type_arg(zasm30_arg3(&curscript[pc]));
+            else if(zasm30_array_holds(ptr))    // (one made to hold objects: q30_scripts_arrays.h)
+                zasm30_elem_write(ptr, at, value, z30_object_type_arg(zasm30_arg3(&curscript[pc])));
+
+            ArrayH::setElement(ptr, at, value);
             break;
+        }
 
         case ZASM255_POPARGS:
             SPR += sarg2;
@@ -12165,6 +12567,8 @@ int run_script(const byte type, const word script, const byte i)
             {
                 frame.saved_vargs.push_back(frame.vargs);
                 frame.vargs.clear();
+                frame.saved_vargpos.push_back(frame.vargpos);
+                frame.vargpos.clear();
             }
             break;
         }
@@ -12177,6 +12581,8 @@ int run_script(const byte type, const word script, const byte i)
             {
                 frame.vargs = frame.saved_vargs.back();
                 frame.saved_vargs.pop_back();
+                frame.vargpos = frame.saved_vargpos.back();
+                frame.saved_vargpos.pop_back();
             }
             break;
         }
@@ -12209,6 +12615,7 @@ int run_script(const byte type, const word script, const byte i)
             for(long n = size; n > at; --n)
                 a[n] = a[n - 1];
             a[at] = value;
+            zasm30_elem_pushed(ptr, at, value, z30_object_type_arg(sarg1));
             ri->d[2] = 10000;
             break;
         }
@@ -12228,24 +12635,29 @@ int run_script(const byte type, const word script, const byte i)
             if(at < 0 || at >= size)
                 at = size - 1;
 
-            ri->d[2] = a[at];
+            const long value = a[at];
             for(long n = at; n + 1 < size; ++n)
                 a[n] = a[n + 1];
             zasm30_resize_array(a, size - 1);
+            zasm30_elem_popped(ptr, at, value);
+            ri->d[2] = value;
             break;
         }
 
         case ZASM30_RESIZEARRAYR:
         {
-            ZScriptArray &a = ArrayH::getArray(zasm30_aptr(get_register(sarg1)));
+            const long ptr = zasm30_aptr(get_register(sarg1)), size = vbound(get_register(sarg2) / 10000, 0, 65535);
+            zasm30_elems_cut(ptr, size);
+            ZScriptArray &a = ArrayH::getArray(ptr);
 
             if(&a != &INVALIDARRAY)
-                zasm30_resize_array(a, vbound(get_register(sarg2) / 10000, 0, 65535));     // 0: empty, as upstream
+                zasm30_resize_array(a, size);     // 0: empty, as upstream
             break;
         }
 
-        // There are no generic scripts here for these to find.
-        case ZASM30_MARK_TYPE_VARG:
+        case ZASM30_MARK_TYPE_VARG:     // the last argument is an object
+            if(zasm30_gc_arrays())
+                zasm30_mark_type_varg(sarg1);
             break;
 
         case ZASM30_LOAD:
@@ -12270,9 +12682,8 @@ int run_script(const byte type, const word script, const byte i)
         case ZASM30_SET_OBJECT:
             if(zasm30_gc_arrays())      // a global or instance variable that holds an object
             {
-                const long old = get_register(sarg1), v = get_register(sarg2);
-                zasm30_ref_inc(v);
-                zasm30_ref_dec(old);
+                zasm30_set_object(sarg1, get_register(sarg2), zasm30_arg3(&curscript[pc]));
+                break;
             }
             set_register(sarg1, get_register(sarg2));
             break;
@@ -12495,7 +12906,7 @@ int run_script(const byte type, const word script, const byte i)
         case ZASM30_CHOOSEVARG:
         {
             std::vector<long> args;
-            args.swap(zasm30_frame().vargs);
+            zasm30_take_vargs(args);
             long value = 0;
 
             if(scommand == ZASM30_CHOOSEVARG)
@@ -12522,15 +12933,20 @@ int run_script(const byte type, const word script, const byte i)
             zasm30_collect_if_due();    // (the arguments are still marked)
             const long id = zasm30_new_array_or_collect((long)zasm30_frame().vargs.size());
             std::vector<long> args;
-            args.swap(zasm30_frame().vargs);
+            std::set<long> objects;
+            zasm30_take_vargs(args, &objects);
             ri->d[2] = id;
 
             if(id)
             {
                 zasm30_array_type(id, sarg1);
+                const long ptr = zasm30_aptr(id);
 
                 for(size_t n = 0; n < args.size(); ++n)
-                    ArrayH::setElement(zasm30_aptr(id), (long)n, args[n]);
+                {
+                    zasm30_elem_write(ptr, (long)n, args[n], objects.count((long)n) ? Z30O_OBJECT : Z30O_NONE);
+                    ArrayH::setElement(ptr, (long)n, args[n]);
+                }
             }
             break;
         }
@@ -12548,7 +12964,8 @@ int run_script(const byte type, const word script, const byte i)
                 al_trace("printf: %s", z30_printf_text(format, zasm30_frame().vargs).c_str());
             }
 
-            zasm30_frame().vargs.clear();
+            std::vector<long> args;
+            zasm30_take_vargs(args);
             break;   // (SPRINTFVARG: zasm30_command, q30_scripts_cmds.h)
         }
 
@@ -12644,9 +13061,11 @@ int run_script(const byte type, const word script, const byte i)
                 break;
             }
 
+            const long destructor = ri->d[2];
             long id = zasm30_construct(it->second.vec);
             set_register(sarg1, id);
             zasm30_frame().thiskey = id;
+            zasm30_set_destructor(id, destructor, zasm30_pc_limit, type, script, i);
             break;
         }
 
@@ -12680,23 +13099,17 @@ int run_script(const byte type, const word script, const byte i)
             break;
         }
 
-        // OwnObject(): the running script owns it. That keeps it for good here (upstream frees
-        // it when the script ends); it also stops being global, as upstream.
+        // OwnObject(): the running script owns it, until it ends (zasm30_release_frame); it also
+        // stops being global, as upstream.
         case ZASM30_ZCLASS_OWN:
             if(Zasm30Object *o = zasm30_object(get_register(sarg1)))
-            {
-                o->own = Z30_OWN_SCRIPT;
-                o->owner = 0;
-            }
+                zasm30_own_object(o, Z30_OWN_SCRIPT, zasm30_frame_owner());
             break;
 
         // GlobalObject(): never freed.
         case ZASM30_ZCLASS_GLOBALIZE:
             if(Zasm30Object *o = zasm30_object(get_register(sarg1)))
-            {
-                o->own = Z30_OWN_GLOBAL;
-                o->owner = 0;
-            }
+                zasm30_own_object(o, Z30_OWN_GLOBAL, 0);
             break;
 
         // sprite->OwnObject(): kept while that sprite lives (zasm30_sprite_released), unless global.
@@ -12706,10 +13119,7 @@ int run_script(const byte type, const word script, const byte i)
                 const long uid = zasm30_own_sprite_uid(sarg2);
 
                 if(uid && o->own != Z30_OWN_GLOBAL)
-                {
-                    o->own = Z30_OWN_SPRITE;
-                    o->owner = uid;
-                }
+                    zasm30_own_object(o, Z30_OWN_SPRITE, uid);
             }
             break;
 
@@ -12757,7 +13167,7 @@ int run_script(const byte type, const word script, const byte i)
 
                         if((long)o->types.size() <= vec[k])
                             o->types.resize(vec[k] + 1, 0);
-                        o->types[vec[k]] = 1;
+                        o->types[vec[k]] = (byte)vec[k + 1];
                     }
                 }
             }
@@ -12768,9 +13178,18 @@ int run_script(const byte type, const word script, const byte i)
             zasm30_load_internal_array(scommand == ZASM30_LOAD_INTERNAL_ARRAY_REF, &curscript[pc]);
             break;
 
-        case ZASM30_REF_COUNT:
-        case ZASM30_MARK_TYPE_REG:
-        case ZASM30_GC:
+        case ZASM30_REF_COUNT:      // RefCount(): -1 for what isn't an object
+            if(zasm30_zscript_version >= 25)
+                set_register(sarg1, zasm30_obj_refcount(get_register(sarg1)));
+            break;
+
+        case ZASM30_MARK_TYPE_REG:  // (register, type): a global or instance variable that holds objects
+            zasm30_mark_type_reg(sarg1, sarg2);
+            break;
+
+        case ZASM30_GC:             // GC(), for test scripts
+            if(zasm30_gc_arrays())
+                zasm30_collect();
             break;
 
         default:
@@ -12829,6 +13248,13 @@ int run_script(const byte type, const word script, const byte i)
     }
     
 zasm30_wait:
+    if(destructor)      // (the script it interrupted goes on: zasm30_run_destructor)
+    {
+        zasm30_wide_sp = NULL;
+        zasm30_stack_limit = ZSCRIPT_STACK_ALLOC;
+        return 0;
+    }
+
     if(!scriptCanSave)
         scriptCanSave=true;
 
@@ -12910,6 +13336,10 @@ zasm30_wait:
                 zasm30_script_finished(type, script, zasm30_cur_inst);
             break;
         }
+
+        // (what it held and owned goes now; one that dropped its own instance has let go already)
+        if(zasm30_ffscript_version && !(zasm30_cur_inst && zasm30_cur_inst->dropped))
+            zasm30_release_frame(zasm30_frame());
     }
     else
         pc++;
@@ -13159,6 +13589,7 @@ void FFScript::ZScriptConsolePrint(int attributes,const char *format,...)
 #include "port/game/q30_scripts_live.h"
 #include "port/game/q30_weapon_fx.h"
 #include "port/game/q30_scripts_sys.h"
+#include "port/game/q30_scripts_objsave.h"
 
 std::string z30_printf_text(const std::string &format, const std::vector<long> &args)
 {

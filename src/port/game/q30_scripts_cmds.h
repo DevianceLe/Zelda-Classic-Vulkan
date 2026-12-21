@@ -72,6 +72,7 @@ static long z30_new_bitmap(int w, int h)
     clear_bitmap(bmp);
     const long id = zasm30_object_id_new();      // (upstream's shared object ids)
     zasm30_bitmaps[id] = bmp;
+    zasm30_obj_new(id);     // (version 28 on: counted, q30_scripts_arrays.h)
     return id;
 }
 
@@ -127,6 +128,7 @@ static void zasm30_sweep_bitmaps(bool sweep)
 
 static std::map<long, int> zasm30_rngs;          // a randgen object: its generator, zc_rng_user[n]
 static std::map<long, std::vector<long> > zasm30_stacks;
+static std::map<long, std::vector<byte> > zasm30_stack_types;       // ... which entries are objects (version 28 on)
 static long zasm30_next_stack = 0x7E300001;     // Z30_STACK_BASE + 1 (below)
 
 // a randgen object's generator, as upstream's checkRNG: the null object (RandGen) is the engine's own
@@ -154,13 +156,22 @@ static std::set<long> zasm30_handle_marks;
 
 static bool z30_counted() { return zasm30_zscript_version >= 25; }
 
+// As many as there can be of a kind: those that only refer to each other go first (upstream's
+// UserDataContainer::create).
+static void zasm30_make_room(bool full)
+{
+    if(full && zasm30_gc_arrays())
+        zasm30_collect();
+}
+
 // A file's or directory's id is from the shared object pool (upstream's user_files /
 // user_dirs.get_free); these say which slot each id names.
 static std::map<long, int> zasm30_file_ids, zasm30_dir_ids;
 
 static bool zasm30_mark_handle(long v)
 {
-    if(zasm30_stacks.count(v) || zasm30_file_ids.count(v) || zasm30_dir_ids.count(v))     // (pool ids)
+    // (pool ids; the counted ones are also generators, palettes and weapondata)
+    if(zasm30_stacks.count(v) || zasm30_file_ids.count(v) || zasm30_dir_ids.count(v) || zasm30_obj_refs.count(v))
     {
         zasm30_handle_marks.insert(v);
         return true;
@@ -945,11 +956,14 @@ static void z30_reset_script_objects()
         z30_dir_release(&z30_dirs[n]);
 
     zasm30_stacks.clear();
+    zasm30_stack_types.clear();
     zasm30_next_stack = Z30_STACK_BASE + 1;
     z30_reset_paldatas();
 }
 
 // The end of a collection: with `sweep` the files, directories and stacks no script refers to go.
+static bool zasm30_free_handle(long id);
+
 static void zasm30_sweep_handles(bool sweep)
 {
     if(sweep)
@@ -971,17 +985,31 @@ static void zasm30_sweep_handles(bool sweep)
             if(!zasm30_handle_marks.count(it->first))
             {
                 zasm30_object_id_free(it->first);
+                zasm30_stack_types.erase(it->first);
                 zasm30_stacks.erase(it++);
             }
             else
                 ++it;
         }
+
+        // generators, palettes and weapondata (counted from version 28 on; before that they stay)
+        std::vector<long> gone;
+
+        for(std::map<long, long>::const_iterator it = zasm30_obj_refs.begin(); it != zasm30_obj_refs.end(); ++it)
+            if(!zasm30_handle_marks.count(it->first) && zasm30_object_index(it->first) < 0 && !zasm30_bitmaps.count(it->first))
+                gone.push_back(it->first);
+
+        for(size_t n = 0; n < gone.size(); ++n)
+            zasm30_free_handle(gone[n]);
     }
 
     zasm30_handle_marks.clear();
 }
 
-// A counted file, directory or stack whose count reached 0 goes (zasm30_free_dead).
+static bool z30_free_paldata(long id);
+static bool z30d_free_weapdata(long id);    // q30_scripts_data.h
+
+// Something counted that is no class object or array goes: its count reached 0 (zasm30_erase).
 static bool zasm30_free_handle(long id)
 {
     std::map<long, int>::const_iterator f = zasm30_file_ids.find(id);
@@ -1002,6 +1030,19 @@ static bool zasm30_free_handle(long id)
 
     if(zasm30_stacks.erase(id))
     {
+        zasm30_stack_types.erase(id);
+        zasm30_object_id_free(id);
+        return true;
+    }
+
+    if(zasm30_bitmaps.count(id))
+    {
+        z30_free_bitmap(id);
+        return true;
+    }
+
+    if(zasm30_rngs.erase(id) || z30_free_paldata(id) || z30d_free_weapdata(id))
+    {
         zasm30_object_id_free(id);
         return true;
     }
@@ -1011,7 +1052,56 @@ static bool zasm30_free_handle(long id)
 
 static bool zasm30_handle_marked(long id)
 {
-    return zasm30_handle_marks.count(id) != 0;
+    return zasm30_handle_marks.count(id) != 0 || zasm30_bitmap_marks.count(id) != 0;
+}
+
+// Which entries of a stack are objects, and what it holds.
+static byte z30_stack_type(long id, long index)
+{
+    std::map<long, std::vector<byte> >::const_iterator it = zasm30_stack_types.find(id);
+    return it != zasm30_stack_types.end() && index >= 0 && index < (long)it->second.size() ? it->second[index] : 0;
+}
+
+// (`types` is kept as long as the last object's place)
+static void z30_stack_set_type(long id, long index, byte type)
+{
+    if(!type && !zasm30_stack_types.count(id))
+        return;
+
+    std::vector<byte> &t = zasm30_stack_types[id];
+
+    if(index >= (long)t.size())
+    {
+        if(!type)
+            return;
+
+        t.resize(index + 1, 0);
+    }
+
+    t[index] = type;
+}
+
+static void zasm30_stack_held(long id, std::vector<long> &held)
+{
+    std::map<long, std::vector<long> >::const_iterator it = zasm30_stacks.find(id);
+
+    for(size_t n = 0; it != zasm30_stacks.end() && n < it->second.size(); ++n)
+        if(z30_stack_type(id, (long)n))
+            held.push_back(it->second[n]);
+}
+
+// (what stacks the last mark didn't reach hold)
+static void zasm30_stacks_unreached_held(std::vector<long> &held)
+{
+    for(std::map<long, std::vector<byte> >::const_iterator it = zasm30_stack_types.begin(); it != zasm30_stack_types.end(); ++it)
+        if(!zasm30_handle_marks.count(it->first))
+            zasm30_stack_held(it->first, held);
+}
+
+// (the type a compiler gives a value; anything it doesn't know is no object)
+static byte z30_object_type_arg(long v)
+{
+    return zasm30_gc_arrays() && v > 0 && v <= Z30O_WEAPONDATA ? (byte)v : (byte)Z30O_NONE;
 }
 
 // A stack can hold the only reference to an array.
@@ -1058,6 +1148,12 @@ static void zasm30_mark_engine(std::vector<long> &work)
     for(std::map<std::pair<std::pair<long,long>,long>, long>::iterator it = zasm30_store.begin(); it != zasm30_store.end(); ++it)
         zasm30_mark(it->second, work);
     zasm30_mark_owned(work);     // objects living sprites own (q30_scripts_live.h)
+
+    for(std::map<long, long>::const_iterator it = zasm30_script_owned.begin(); it != zasm30_script_owned.end(); ++it)
+        zasm30_mark(it->first, work);       // and scripts
+
+    for(Zasm30EngineSlots::const_iterator it = zasm30_engine_slots.begin(); it != zasm30_engine_slots.end(); ++it)
+        zasm30_mark(it->second.id, work);
     z30_portals_mark(work);
 }
 
@@ -1221,9 +1317,16 @@ static Z30PalData *z30_paldata(long ref)
     return it == zasm30_paldatas.end() ? NULL : &it->second;
 }
 
+static bool z30_free_paldata(long id)
+{
+    return zasm30_paldatas.erase(id) != 0;
+}
+
 // 0 when the script already holds as many as this will keep.
 static long z30_new_paldata()
 {
+    zasm30_make_room(zasm30_paldatas.size() >= (size_t)Z30_MAX_PALDATAS);
+
     if(zasm30_paldatas.size() >= (size_t)Z30_MAX_PALDATAS)
     {
         Z_scripterrlog("Scripts have created the most paldata objects this engine keeps (%d).\n", (int)Z30_MAX_PALDATAS);
@@ -1232,6 +1335,7 @@ static long z30_new_paldata()
 
     const long id = zasm30_object_id_new();     // (upstream's shared object ids)
     zasm30_paldatas[id];
+    zasm30_obj_new(id);
     return id;
 }
 
@@ -3475,7 +3579,17 @@ static bool zasm30_command(word cmd)
             const long dn = (long)ArrayH::getSize(dp), sn = (long)ArrayH::getSize(sp);
 
             for(long n = 0; dn > 0 && sn > 0 && n < dn && n < sn; ++n)
-                ArrayH::setElement(dp, n, ArrayH::getElement(sp, n));
+            {
+                const long v = ArrayH::getElement(sp, n);
+                const byte type = zasm30_gc_arrays() ? zasm30_ptr_elem_type(sp, n) : (byte)Z30O_NONE;
+
+                if(zasm30_is_iarr_proxy(dp))
+                    zasm30_iarr_type = type;
+                else if(zasm30_array_holds(dp))
+                    zasm30_elem_write(dp, n, v, type);
+
+                ArrayH::setElement(dp, n, v);
+            }
             return true;
         }
 
@@ -3484,7 +3598,12 @@ static bool zasm30_command(word cmd)
 
         if(&dest != &INVALIDARRAY && &src != &INVALIDARRAY && &dest != &src)
             for(dword n = 0; n < dest.Size() && n < src.Size(); ++n)
+            {
+                if(zasm30_array_holds(dp))      // (with what the source says each element is)
+                    zasm30_elem_write(dp, (long)n, src[n], zasm30_elem_type(sp, zasm30_array_holds(sp), (long)n));
+
                 dest[n] = src[n];
+            }
         return true;
     }
 
@@ -3948,7 +4067,9 @@ static bool zasm30_command(word cmd)
         // collector's.
         const long p = get_register(sarg1) / 10000;
 
-        if(curscript != zasm30_stream && p > 0 && p < MAX_ZCARRAY_SIZE && localRAM[p].Size() != 0)
+        if(zasm30_gc_arrays() && zasm30_counted_slot(get_register(sarg1)))
+            zasm30_own_by_script(get_register(sarg1));
+        else if(curscript != zasm30_stream && p > 0 && p < MAX_ZCARRAY_SIZE && localRAM[p].Size() != 0)
         {
             zasm30_array_inst[p] = zasm30_cur_inst;
             zasm30_array_owned[p] = true;
@@ -3985,7 +4106,14 @@ static bool zasm30_command(word cmd)
     case Z30C_DIRECTORYOWN:
     case Z30C_RNGOWN:
     case Z30C_PALDATAOWN:
+    {
+        const long id = cmd == Z30C_BITMAPOWN ? Z30_REF(BITMAP) : cmd == Z30C_FILEOWN ? Z30_REF(FILE) : cmd == Z30C_DIRECTORYOWN ? Z30_REF(DIRECTORY)
+                        : cmd == Z30C_RNGOWN ? Z30_REF(RNG) : Z30_REF(PALDATA);
+
+        if(zasm30_gc_arrays() && id >= 60000)       // (never the system bitmaps)
+            zasm30_own_by_script(id);
         return true;
+    }
 
     // -- bitmaps --------------------------------------------------------------------------------
     case Z30C_READBITMAP:       // bitmap->Read(layer, filename)
@@ -4144,6 +4272,8 @@ static bool zasm30_command(word cmd)
     case Z30C_LOADRNG:
     {
         // upstream: the new object takes the generator numbered by how many objects there are (no draw, no seed)
+        zasm30_make_room(zasm30_rngs.size() >= ZC_USER_RNGS);
+
         if(zasm30_rngs.size() >= ZC_USER_RNGS)
         {
             ri->d[2] = 0;
@@ -4153,6 +4283,7 @@ static bool zasm30_command(word cmd)
         const long id = zasm30_object_id_new();     // (upstream's shared object ids)
         zasm30_rngs[id] = 0;
         zasm30_rngs[id] = (int)zasm30_rngs.size() - 1;
+        zasm30_obj_new(id);
         Z30_REF(RNG) = id;
         ri->d[2] = id;
         return true;
@@ -4252,6 +4383,8 @@ static bool zasm30_command(word cmd)
         return true;
     }
     case Z30C_STACKOWN:
+        if(zasm30_gc_arrays() && z30_stack())
+            zasm30_own_by_script(Z30_REF(STACK));
         return true;
     case Z30C_STACKFREE:
         if(!z30_counted() && zasm30_stacks.erase(Z30_REF(STACK)))   // (counted: it lives while something refers to it)
@@ -4260,7 +4393,16 @@ static bool zasm30_command(word cmd)
     case Z30C_STACKCLEAR:
     {
         if(std::vector<long> *st = z30_stack())
+        {
+            // (emptied before anything goes: a destructor can use this same stack)
+            std::vector<long> held;
+            zasm30_stack_held(Z30_REF(STACK), held);
             st->clear();
+            zasm30_stack_types.erase(Z30_REF(STACK));
+
+            for(size_t n = 0; n < held.size(); ++n)
+                zasm30_ref_dec(held[n]);
+        }
         return true;
     }
     case Z30C_STACKGET:
@@ -4275,7 +4417,18 @@ static bool zasm30_command(word cmd)
         std::vector<long> *st = z30_stack();
         const long idx = get_register(sarg1);
         if(st && idx >= 0 && idx < (long)st->size())
-            (*st)[idx] = get_register(sarg2);
+        {
+            const long id = Z30_REF(STACK), v = get_register(sarg2), old = (*st)[idx];
+            const byte type = z30_object_type_arg(zasm30_arg3(zasm30_cur_cmd)), was = z30_stack_type(id, idx);
+            (*st)[idx] = v;
+            z30_stack_set_type(id, idx, type);
+
+            if(type)
+                zasm30_ref_inc(v);
+
+            if(was)
+                zasm30_ref_dec(old);
+        }
         return true;
     }
     case Z30C_STACKPOPBACK:
@@ -4285,7 +4438,15 @@ static bool zasm30_command(word cmd)
         const bool has = st && !st->empty();
         set_register(sarg1, has ? st->back() : 0);
         if(has && cmd == Z30C_STACKPOPBACK)
+        {
+            const long id = Z30_REF(STACK), v = st->back();
+            const byte type = z30_stack_type(id, (long)st->size() - 1);
+            z30_stack_set_type(id, (long)st->size() - 1, Z30O_NONE);
             st->pop_back();
+
+            if(type)
+                zasm30_ref_to_pool(v);
+        }
         return true;
     }
     case Z30C_STACKPOPFRONT:
@@ -4295,19 +4456,48 @@ static bool zasm30_command(word cmd)
         const bool has = st && !st->empty();
         set_register(sarg1, has ? st->front() : 0);
         if(has && cmd == Z30C_STACKPOPFRONT)
+        {
+            const long id = Z30_REF(STACK), v = st->front();
+            const byte type = z30_stack_type(id, 0);
             st->erase(st->begin());
+
+            if(zasm30_stack_types.count(id) && !zasm30_stack_types[id].empty())
+                zasm30_stack_types[id].erase(zasm30_stack_types[id].begin());
+
+            if(type)
+                zasm30_ref_to_pool(v);
+        }
         return true;
     }
     case Z30C_STACKPUSHBACK:
     {
         if(std::vector<long> *st = z30_stack())
+        {
+            const byte type = z30_object_type_arg(sarg2);
             st->push_back(get_register(sarg1));
+            z30_stack_set_type(Z30_REF(STACK), (long)st->size() - 1, type);
+
+            if(type)
+                zasm30_ref_inc(st->back());
+        }
         return true;
     }
     case Z30C_STACKPUSHFRONT:
     {
         if(std::vector<long> *st = z30_stack())
-            st->insert(st->begin(), get_register(sarg1));
+        {
+            const byte type = z30_object_type_arg(sarg2);
+            const long id = Z30_REF(STACK), v = get_register(sarg1);
+            st->insert(st->begin(), v);
+
+            if(zasm30_stack_types.count(id))
+                zasm30_stack_types[id].insert(zasm30_stack_types[id].begin(), 0);
+
+            z30_stack_set_type(id, 0, type);
+
+            if(type)
+                zasm30_ref_inc(v);
+        }
         return true;
     }
 
@@ -5145,7 +5335,9 @@ static bool zasm30_command(word cmd)
         const long dest = zasm30_aptr(SH::read_stack(SPR + 1));
         std::string format;
         ArrayH::getString(zasm30_aptr(SH::read_stack(SPR)), format, 65535);
-        const std::string out = z30_format(format, f.vargs);
+        std::vector<long> args;
+        zasm30_take_vargs(args);
+        const std::string out = z30_format(format, args);
 
         if(z30_set_string(dest, out) == SH::_Overflow)
         {
@@ -5156,7 +5348,6 @@ static bool zasm30_command(word cmd)
         else
             ri->d[2] = (long)out.size() * 10000;
 
-        f.vargs.clear();
         return true;
     }
 

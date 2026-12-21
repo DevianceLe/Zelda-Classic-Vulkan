@@ -325,7 +325,12 @@ static void z30_own_value(long v, long type)
     const long uid = zasm30_own_sprite_uid(type);
 
     if(uid)
+    {
+        if(!zasm30_owned.count(v))
+            zasm30_ref_inc(v);      // (counted, version 28 on)
+
         zasm30_owned[v] = uid;
+    }
 }
 
 static void zasm30_own_array(long ptr, long type)
@@ -345,6 +350,9 @@ static void zasm30_own_array(long ptr, long type)
 
     if(!uid)
         return;
+
+    if(!zasm30_owned.count(ptr))
+        zasm30_ref_inc(ptr);
 
     zasm30_owned[ptr] = uid;
 
@@ -386,10 +394,19 @@ void zasm30_live_sprite_released(long uid)
     zasm30_live_owned_released(uid);
 }
 
+// What sprites own now (zasm30_exact_roots).
+static void zasm30_owned_ids(std::vector<long> &ids)
+{
+    for(std::map<long, long>::const_iterator it = zasm30_owned.begin(); it != zasm30_owned.end(); ++it)
+        ids.push_back(it->first);
+}
+
 // The objects and arrays a sprite owned, released as above; also when an eweapon becomes Link's
 // and the script that owned them ends (q30_weapon_left_ewpn_script).
 void zasm30_live_owned_released(long uid)
 {
+    std::vector<long> gone;
+
     for(std::map<long, long>::iterator it = zasm30_owned.begin(); it != zasm30_owned.end(); )
     {
         if(it->second != uid)
@@ -400,6 +417,12 @@ void zasm30_live_owned_released(long uid)
 
         const long v = it->first;
         zasm30_owned.erase(it++);
+
+        if(zasm30_gc_arrays())
+        {
+            gone.push_back(v);
+            continue;
+        }
 
         if(v > 0 && v % 10000 == 0 && (v / 10000 < MAX_ZCARRAY_SIZE || zasm30_heap_slot(v / 10000)))
         {
@@ -430,6 +453,9 @@ void zasm30_live_owned_released(long uid)
                 zasm30_stacks.erase(v);
         }
     }
+
+    for(size_t n = 0; n < gone.size(); ++n)     // (version 28 on: each owner's reference goes)
+        zasm30_ref_dec(gone[n]);
 }
 
 // Auto-rotating weapons (lweapon->AutoRotate, eweapon->AutoRotate): drawn turned to their angle,

@@ -3788,14 +3788,21 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     {
         long slot2 = Z30_REF(GENERICDATA);
         if(slot2 >= 1 && slot2 < Q30_GENERIC_SLOTS)
-            zasm30_generic[slot2].data.resize(vbound(value / 10000, 0, 65536), 0);
+        {
+            const long size = vbound(value / 10000, 0, 65536);
+            zasm30_generic[slot2].data.resize(size, 0);
+            zasm30_engine_slots_cut(Z30E_GENERIC_DATA, slot2, size);
+        }
         return true;
     }
     case Z30R_GENDATADATA:
     {
         long slot2 = Z30_REF(GENERICDATA), n = Z30_INDEX;
         if(slot2 >= 1 && slot2 < Q30_GENERIC_SLOTS && n >= 0 && n < (long)zasm30_generic[slot2].data.size())
+        {
             zasm30_generic[slot2].data[n] = value;
+            zasm30_engine_slot_written(Z30E_GENERIC_DATA, slot2, n, value);
+        }
         return true;
     }
     case Z30R_GENDATAINITD:
@@ -4025,7 +4032,10 @@ static bool zasm30_set_register_inner(const long arg, const long value)
         const int mi = z30_mapdata_mi(Z30_REF(MAPDATA));
         const long n = Z30_INDEX;
         if(mi >= 0 && mi < MAXDMAPS * MAPSCRSNORMAL && n >= 0 && n < 8)
+        {
             game->screen_d[mi][n] = value / 10000;
+            zasm30_engine_slot_written(Z30E_SCREEN_D, mi, n, game->screen_d[mi][n]);
+        }
         return true;
     }
 
