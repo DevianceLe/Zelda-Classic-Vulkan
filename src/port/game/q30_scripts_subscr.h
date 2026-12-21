@@ -2156,6 +2156,8 @@ static void z30_widget_box(const Z30SubWidget &w, const subscreen_object *o, int
 
     case Z30W_LGAUGE:
     case Z30W_MGAUGE:
+    case Z30W_MISCGAUGE:
+    case Z30W_ITMCOOLDOWNGAUGE:
         if(o && (o->type == ssoLIFEGAUGE || o->type == ssoMAGICGAUGE) && (o->d10 & SSO_GAUGE_NEWER))
         {
             // the grid as the reader keeps it: columns - 1, rows - 1, spacing, offsets
@@ -3091,7 +3093,7 @@ static int z30_sub_color_slot(int wtype, int reg)
         switch(wtype)
         {
         case Z30W_TEXT: case Z30W_TEXTBOX: case Z30W_SELECTEDTEXT: case Z30W_TIME: case Z30W_COUNTER:
-        case Z30W_OLDCTR: case Z30W_MMAPTITLE:
+        case Z30W_OLDCTR: case Z30W_MMAPTITLE: case Z30W_ITMCOOLDOWNTEXT:
             return 1;
         case Z30W_MCGUFF_FRAME:
             return 2;           // the piece count's colour
@@ -3101,7 +3103,7 @@ static int z30_sub_color_slot(int wtype, int reg)
         switch(wtype)
         {
         case Z30W_TEXT: case Z30W_TEXTBOX: case Z30W_SELECTEDTEXT: case Z30W_TIME: case Z30W_COUNTER:
-        case Z30W_OLDCTR: case Z30W_MMAPTITLE:
+        case Z30W_OLDCTR: case Z30W_MMAPTITLE: case Z30W_ITMCOOLDOWNTEXT:
             return 2;
         }
         return -1;
@@ -3109,7 +3111,7 @@ static int z30_sub_color_slot(int wtype, int reg)
         switch(wtype)
         {
         case Z30W_TEXT: case Z30W_TEXTBOX: case Z30W_SELECTEDTEXT: case Z30W_TIME: case Z30W_COUNTER:
-        case Z30W_OLDCTR: case Z30W_MMAPTITLE:
+        case Z30W_OLDCTR: case Z30W_MMAPTITLE: case Z30W_ITMCOOLDOWNTEXT:
             return 3;
         case Z30W_BGCOLOR:
             return 1;
@@ -3153,10 +3155,11 @@ static void z30_sub_apply_flags(const Z30SubWidget &w, subscreen_object &o)
     case Z30W_TILEBLOCK: o.d3 = f1; o.d4 = f2; break;
     case Z30W_MINITILE: o.d5 = f1; o.d6 = f2; break;
     case Z30W_SELECTOR: o.type = f4 ? ssoSELECTOR2 : ssoSELECTOR1; o.d4 = f1; o.d5 = f2; break;
-    case Z30W_LGAUGE: case Z30W_MGAUGE:
+    case Z30W_LGAUGE: case Z30W_MGAUGE: case Z30W_MISCGAUGE: case Z30W_ITMCOOLDOWNGAUGE:
         o.d10 = (o.d10 & SSO_GAUGE_NEWER) ? ((o.d10 & ~0xFFFF) | (int)(w.flags & 0xF3FF)) : (int)(w.flags & 0x1F);
         break;
     case Z30W_TEXTBOX: case Z30W_SELECTEDTEXT: o.d4 = f1; break;
+    case Z30W_ITMCOOLDOWNTEXT: o.d8 = f1; break;      // (the alternate style)
     }
 }
 
@@ -3234,7 +3237,7 @@ static bool z30_sub_tile_field(const Z30SubWidget &w, subscreen_object &o, int w
         if(what == 2) { *ctype = &o.colortype1; *cval = &o.color1; }
         else *field = &o.d1;
         return true;
-    case Z30W_LGAUGE: case Z30W_MGAUGE:
+    case Z30W_LGAUGE: case Z30W_MGAUGE: case Z30W_MISCGAUGE: case Z30W_ITMCOOLDOWNGAUGE:
         if(idx < 0 || idx > 3) return false;
         *gauge = true;
         if(what == 2)
