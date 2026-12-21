@@ -3822,11 +3822,23 @@ static bool zasm30_command(word cmd)
         return true;
     }
     case Z30C_LOADTMPSCR:
-    case Z30C_LOADTMPSCR2:
     {
         // Screen->... layer 0..6 of the current screen.
-        long layer = (cmd == Z30C_LOADTMPSCR2 ? get_register(sarg1) : get_register(sarg1)) / 10000;
+        long layer = get_register(sarg1) / 10000;
         Z30_REF(MAPDATA) = (layer >= 0 && layer <= 6) ? z30_md_tmp_ref(true, currscr, (int)layer) : 0;  // (TemporaryCurrentRegion)
+        set_register(sarg1, Z30_REF(MAPDATA));
+        return true;
+    }
+    case Z30C_LOADTMPSCR2:
+    {
+        // Game->LoadTempScreen(layer, screen): one screen of the current region (TemporaryCurrentScreen)
+        const long layer = get_register(sarg1) / 10000, screen = get_register(sarg2) / 10000;
+        const bool in_region = q30_region_screen_index((int)screen) >= 0;
+
+        if(!in_region)
+            Z_scripterrlog("Must use a screen in the current region. got: %ld\n", screen);
+
+        Z30_REF(MAPDATA) = (in_region && layer >= 0 && layer <= 6) ? z30_md_tmp_ref(false, (int)screen, (int)layer) : 0;
         set_register(sarg1, Z30_REF(MAPDATA));
         return true;
     }

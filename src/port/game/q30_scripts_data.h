@@ -2223,7 +2223,9 @@ static bool z30d_scr_reg(const long arg, long &ret, const long value, const bool
         case F_SECRET: ret = m->secretsfx * 10000; break;
         case F_BOSS: ret = m->bosssfx * 10000; break;
         case F_MAP: ret = (index >= 0 ? index / MAPSCRS + 1 : currmap + 1) * 10000; break;
-        case F_SCREEN: ret = (index >= 0 ? index % MAPSCRS : currscr) * 10000; break;
+        case F_SCREEN:  // (Screen->Index, and a mapdata's own screen: one of a region has its number in the reference)
+            ret = (screen ? zasm30_script_screen() : z30_md_one(ref) ? z30_md_screen(ref) : index >= 0 ? index % MAPSCRS : currscr) * 10000;
+            break;
         case F_MIDI:    // -4: the DMap's; -3: none (upstream 4c67ecd73: a silent screen read 0); a music object's
             ret = q30_screen_midi(index, m->screen_midi) * 10000;
             break;
