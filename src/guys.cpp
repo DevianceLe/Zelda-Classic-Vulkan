@@ -2899,6 +2899,13 @@ static bool q30_eflag5(int id)
     return g && (g->editorflags & 0x10);
 }
 
+// 2.55/3.0: a step's probe offset as upstream's zfix makes it an int, a half away from zero
+// (canmove's -1.5 is -2 there); 2.53's fix rounds a half up
+static int q30_probe_int(fix f)
+{
+    return int(f) - ((q30_active() && f.v < 0 && (f.v & 0xFFFF) == 0x8000) ? 1 : 0);
+}
+
 // returns true if next step is ok, false if there is something there
 // 2.55/3.0 (upstream's canmove): an enemy with the size tab's hit size or offset looks at every
 // 16 pixels across its hit box (and its last pixel), from its hit offset; an off-grid one at
@@ -2939,7 +2946,7 @@ bool enemy::q30_canmove(int ndir,fix s,int special,int dx1,int dy1,int dx2,int d
         }
     } b = { this, ex, ey, w, h, sv, offgrid ? 8 : 16 };
 
-    const int up_y = dy1-s, down_y = dy2+s, left_x = dx1-s, right_x = dx2+s;
+    const int up_y = q30_probe_int(dy1-s), down_y = dy2+s, left_x = q30_probe_int(dx1-s), right_x = dx2+s;
 
     switch(ndir)
     {
@@ -3015,7 +3022,7 @@ bool enemy::canmove(int ndir,fix s,int special,int dx1,int dy1,int dx2,int dy2)
         if(canfall(id) && q30_sideview_gravity(tmpscr))
             return false;
             
-        dy = dy1-s;
+        dy = q30_probe_int(dy1-s);
         special = (special==spw_clipbottomright)?spw_none:special;
         ok = !m_walkflag(x,y+dy,special, x, y) && !flyerblocked(x,y+dy, special);
         break;
@@ -3031,7 +3038,7 @@ bool enemy::canmove(int ndir,fix s,int special,int dx1,int dy1,int dx2,int dy2)
         
     case 14:
     case left:
-        dx = dx1-s;
+        dx = q30_probe_int(dx1-s);
         sv = ((q30_sideview_gravity(tmpscr))?7:(q30_active()?0:8));   // (2.55/3.0: upstream probes the top row)
         special = (special==spw_clipbottomright||special==spw_clipright)?spw_none:special;
         ok = !m_walkflag(x+dx,y+sv,special, x, y) && !flyerblocked(x+dx,y+8, special);
@@ -3047,7 +3054,7 @@ bool enemy::canmove(int ndir,fix s,int special,int dx1,int dy1,int dx2,int dy2)
     case 9:
     case r_up:
         dx = dx2+s;
-        dy = dy1-s;
+        dy = q30_probe_int(dy1-s);
         ok = !m_walkflag(x,y+dy,special, x, y) && !m_walkflag(x+dx,y+sv,special, x, y) &&
              !flyerblocked(x,y+dy, special) && !flyerblocked(x+dx,y+8, special);
         break;
@@ -3062,7 +3069,7 @@ bool enemy::canmove(int ndir,fix s,int special,int dx1,int dy1,int dx2,int dy2)
         
     case 13:
     case l_down:
-        dx = dx1-s;
+        dx = q30_probe_int(dx1-s);
         dy = dy2+s;
         ok = !m_walkflag(x,y+dy,special, x, y) && !m_walkflag(x+dx,y+sv,special, x, y) &&
              !flyerblocked(x,y+dy, special) && !flyerblocked(x+dx,y+8, special);
@@ -3070,8 +3077,8 @@ bool enemy::canmove(int ndir,fix s,int special,int dx1,int dy1,int dx2,int dy2)
         
     case 15:
     case l_up:
-        dx = dx1-s;
-        dy = dy1-s;
+        dx = q30_probe_int(dx1-s);
+        dy = q30_probe_int(dy1-s);
         ok = !m_walkflag(x,y+dy,special, x, y) && !m_walkflag(x+dx,y+sv,special, x, y) &&
              !flyerblocked(x,y+dy, special) && !flyerblocked(x+dx,y+8, special);
         break;
