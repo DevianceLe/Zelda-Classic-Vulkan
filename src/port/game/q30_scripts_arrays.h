@@ -24,6 +24,11 @@
 // the end of the run), in the order it reached 0, so ids are handed out again as upstream's are.
 // The check that nothing else refers to it marks from the scripts' typed stack slots only: the id
 // a variable that left scope leaves behind in its slot keeps nothing alive.
+//
+// That check takes any number that looks like an id for a reference, so an object a script only
+// remembers in an int can outlive upstream's. IsValidObject asks about just such ids, so it looks
+// only where upstream counts references (zasm30_object_valid): the arrays made to hold objects
+// (zasm30_object_arrays) and the engine's own, which take both.
 
 static inline bool zasm30_gc_arrays() { return zasm30_zscript_version >= 28; }
 
@@ -40,6 +45,8 @@ static std::set<long> zasm30_pool_set;
 static std::vector<long> zasm30_dead;           // ids whose count reached 0, to be checked (in order)
 static std::map<long, long> zasm30_obj_refs;    // class objects, files, directories, stacks: counts
 static bool zasm30_mark_no_regs = false;        // zasm30_mark_script: leave the registers out
+static bool zasm30_mark_held = false;           // zasm30_collect_mark: only what holds an object uncounted
+static std::set<long> zasm30_object_arrays;     // slots of the arrays made to hold objects
 
 static void zasm30_arrays_size()
 {
@@ -63,6 +70,7 @@ static void zasm30_arrays_forget()
     zasm30_pool_set.clear();
     zasm30_dead.clear();
     zasm30_obj_refs.clear();
+    zasm30_object_arrays.clear();
     zasm30_internals_forget();
 }
 
@@ -124,6 +132,7 @@ static void zasm30_arr_unbind(long slot)
     const long id = zasm30_slot_aid[slot];
     zasm30_slot_aid[slot] = 0;
     zasm30_slot_refs[slot] = 0;
+    zasm30_object_arrays.erase(slot);
     zasm30_aid_slot.erase(id);
 
     if(zasm30_pool_set.erase(id))
@@ -318,6 +327,7 @@ static void zasm30_mark_type_stack(long type, long arg)
 }
 
 // ---- freeing what reached 0 ------------------------------------------------------------------
+static void zasm30_mark(long v, std::vector<long> &work);   // ffscript.cpp
 static void zasm30_collect_mark();      // the mark half of zasm30_collect
 static bool zasm30_reached(long id);    // ffscript.cpp: did the last mark reach this object?
 static bool zasm30_free_handle(long id);    // q30_scripts_cmds.h: a file, directory or stack goes
@@ -459,6 +469,86 @@ static void zasm30_free_dead()
     busy = false;
 }
 
+// The kind of object an array was made to hold (upstream's script_object_type; 0: none).
+static void zasm30_array_type(long id, long type)
+{
+    const long p = zasm30_gc_arrays() ? zasm30_aptr(id) : 0;
+
+    if(p > 0 && type > 0)
+        zasm30_object_arrays.insert(p);
+}
+
+// The elements of the arrays made to hold objects that are alive themselves: those equal to `id`
+// (true: there is one), or every one marked (`work`).
+static bool zasm30_object_array_elements(long id, std::vector<long> *work)
+{
+    for(std::set<long>::const_iterator it = zasm30_object_arrays.begin(); it != zasm30_object_arrays.end(); ++it)
+    {
+        const long p = *it, g = p - MAX_ZCARRAY_SIZE;
+        const bool heap = zasm30_heap_slot(p);
+
+        if(heap ? zasm30_slot_refs[p] <= 0 : (g < 0 || g >= (long)game->globalRAM.size()))
+            continue;
+
+        ZScriptArray &a = heap ? localRAM[p] : game->globalRAM[g];
+
+        for(dword m = 0; m < a.Size(); ++m)
+        {
+            if(work)
+                zasm30_mark(a[m], *work);
+            else if(a[m] == id)
+                return true;
+        }
+    }
+
+    return false;
+}
+
+// IsValidObject(): a class object that exists. Upstream frees one as its last reference goes, so
+// one that only numbers still name is gone: it goes here too, whatever else let go with it.
+static bool zasm30_object_valid(long id)
+{
+    const Zasm30Object *o = zasm30_object(id);
+
+    if(!o)
+        return false;
+
+    if(!zasm30_gc_arrays() || o->own != Z30_OWN_NONE)
+        return true;
+
+    const bool counted = zasm30_obj_refcount(id) != 0;
+
+    if(counted ? zasm30_dead.empty() : zasm30_object_array_elements(id, NULL))
+        return true;
+
+    zasm30_mark_no_regs = zasm30_mark_held = true;
+    zasm30_collect_mark();
+    zasm30_mark_no_regs = zasm30_mark_held = false;
+
+    std::vector<long> dead, others;
+    dead.swap(zasm30_dead);
+
+    if(!counted && std::find(dead.begin(), dead.end(), id) == dead.end())
+        dead.push_back(id);
+
+    while(!dead.empty())
+    {
+        for(size_t n = 0; n < dead.size(); ++n)
+        {
+            if(zasm30_object_index(dead[n]) < 0)
+                others.push_back(dead[n]);      // (an array, a file...: as ever, zasm30_free_dead)
+            else if(zasm30_obj_refcount(dead[n]) == 0 && !zasm30_reached(dead[n]))
+                zasm30_release_now(dead[n]);
+        }
+
+        dead.clear();
+        dead.swap(zasm30_dead);     // (what reached 0 while those went)
+    }
+
+    zasm30_dead.swap(others);
+    return zasm30_object(id) != NULL;
+}
+
 // A script's frame ends (it quits, or starts again): the objects its typed stack slots hold
 // let go, as upstream's take_script_object_refs.
 static void zasm30_release_frame(Zasm30Frame &f)
@@ -510,7 +600,10 @@ void zasm30_arrays_load_globals(long count)
     zasm30_arrays_forget();
 
     for(long n = 0; n < count; ++n)
+    {
         zasm30_arr_bind(MAX_ZCARRAY_SIZE + n, zasm30_object_id_new());
+        zasm30_object_arrays.insert(MAX_ZCARRAY_SIZE + n);      // (the save doesn't say which hold objects)
+    }
 }
 
 // ---- internal arrays (LOAD_INTERNAL_ARRAY / LOAD_INTERNAL_ARRAY_REF, version 28 on) ----------

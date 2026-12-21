@@ -227,6 +227,14 @@ static std::vector<std::pair<size_t, size_t> > *g_meta7_spans = NULL;
 static std::vector<std::pair<size_t, size_t> > *g_meta6_attrs = NULL;  // layout 6's attribute label list
 static std::vector<size_t> *g_arg3_at = NULL;   // each command's third argument (before version 27)
 
+// The commands whose third argument the engine needs: STACKWRITEATVV_IF (the condition),
+// LOAD_INTERNAL_ARRAY_REF (its ref register), ALLOCATEMEMR/V and ALLOCATEGMEMV/R (the kind of
+// object the array holds: 0, for numbers and text, isn't kept)
+static bool keeps_arg3(long command, long arg3)
+{
+    return command == 1115 || command == 1152 || (arg3 && (command == 147 || command == 148 || command == 149 || command == 210));
+}
+
 static int skip_meta(Q255Section &s, word meta)
 {
     if(g_meta_v_at)
@@ -429,9 +437,7 @@ static int read_stream(Q255Section &s)
 
         skip_or_keep_literal(s, code ? &code[j] : NULL, s.keep);
 
-        // STACKWRITEATVV_IF needs its third argument (the condition), LOAD_INTERNAL_ARRAY_REF its
-        // ref register
-        if(code && (command == 1115 || command == 1152))
+        if(code && keeps_arg3(command, arg3))
             zasm30_literals[&code[j]].vec.assign(1, arg3);
     }
 
@@ -722,7 +728,7 @@ static int read_one_script(Q255Section &s, word meta, ffscript **slot, int kind,
             if(s.version >= 21)
                 skip_or_keep_literal(s, &script[j], true);
 
-            if(script[j].command == 1115 || script[j].command == 1152)
+            if(keeps_arg3(script[j].command, arg3))
                 zasm30_literals[&script[j]].vec.assign(1, arg3);
         }
         s.pos = end;

@@ -3923,13 +3923,9 @@ static bool zasm30_command(word cmd)
         // millions of lines and run five times slower.
         set_register(sarg1, ArrayH::isValid(zasm30_aptr(get_register(sarg1))) ? 10000 : 0);
         return true;
-    case Z30C_ISVALIDOBJECT:    // IsValidObject(): a class object that still exists (what nothing holds any more goes first)
-    {
-        zasm30_free_dead();
-        const Zasm30Object *o = zasm30_object(get_register(sarg1));
-        set_register(sarg1, o ? 10000 : 0);
+    case Z30C_ISVALIDOBJECT:
+        set_register(sarg1, zasm30_object_valid(get_register(sarg1)) ? 10000 : 0);
         return true;
-    }
     case Z30C_OWNARRAYR:
     {
         // OwnArray(): the array now belongs to the script that asked, so it goes when that

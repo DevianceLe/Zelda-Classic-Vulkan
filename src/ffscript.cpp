@@ -10116,7 +10116,7 @@ static void zasm30_mark_script(const refInfo &r, const long *stack_base, const Z
             zasm30_mark(stack_base[n], work);
     }
 
-    for(int n = 0; n < 256; ++n)
+    for(int n = 0; n < 256 && !zasm30_mark_held; ++n)       // (an object one holds is counted: SET_OBJECT)
         zasm30_mark(frame.inst[n], work);
 
     for(size_t n = 0; n < frame.vargs.size(); ++n)
@@ -10173,10 +10173,11 @@ static void zasm30_collect_mark()
             zasm30_mark(tmpscr->initd[i][n], work);
     }
 
-    for(int n = 0; n < 256; ++n)
+    // (zasm30_mark_held: the objects these hold are counted, SET_OBJECT)
+    for(int n = 0; n < 256 && !zasm30_mark_held; ++n)
         zasm30_mark(game->global_d[n], work);
 
-    for(int n = 0; n < ZASM30_GD_LAST - 255; ++n)
+    for(int n = 0; n < ZASM30_GD_LAST - 255 && !zasm30_mark_held; ++n)
         zasm30_mark(zasm30_extra_gd[n], work);
 
     // Objects of quests from before reference counting (ZScript version 25) live for good.
@@ -10187,7 +10188,10 @@ static void zasm30_collect_mark()
         if(zasm30_objects[n].live && (!counted || zasm30_objects[n].own != Z30_OWN_NONE))
             zasm30_mark(zasm30_objects[n].id, work);
 
-    for(size_t n = 0; n < game->globalRAM.size(); ++n)
+    if(zasm30_mark_held)
+        zasm30_object_array_elements(0, &work);
+
+    for(size_t n = 0; n < game->globalRAM.size() && !zasm30_mark_held; ++n)
         for(dword m = 0; m < game->globalRAM[n].Size(); ++m)
             zasm30_mark(game->globalRAM[n][m], work);
 
@@ -10212,6 +10216,9 @@ static void zasm30_collect_mark()
     {
         long p = work.back();
         work.pop_back();
+
+        if(zasm30_mark_held && (p < 0 || !zasm30_object_arrays.count(p)))
+            continue;       // (an object's typed fields and its arrays are counted)
 
         if(p < 0)
         {
@@ -10308,6 +10315,13 @@ static long zasm30_new_array_or_collect(long size)
     }
 
     return ptr;
+}
+
+// The third argument of a command that keeps it (q255_scripts.cpp's keeps_arg3); 0 if it has none.
+static long zasm30_arg3(const ffscript *cmd)
+{
+    std::map<const ffscript *, Zasm30Literal>::const_iterator it = zasm30_literals.find(cmd);
+    return it == zasm30_literals.end() || it->second.vec.empty() ? 0 : it->second.vec[0];
 }
 
 // ALLOCATEMEMR/V from a 3.0 script: a heap array, which only the collector frees. From ZScript
@@ -11067,17 +11081,22 @@ int run_script(const byte type, const word script, const byte i)
             
         case ALLOCATEGMEMR:
             if(type == SCRIPT_GLOBAL) do_allocatemem(false, false, type==SCRIPT_FFC?i:255);
+            if(curscript == zasm30_stream) zasm30_array_type(get_register(sarg1), zasm30_arg3(&curscript[pc]));
             
             break;
             
         case ALLOCATEGMEMV:
             if(type == SCRIPT_GLOBAL) do_allocatemem(true, false, type==SCRIPT_FFC?i:255);
+            if(curscript == zasm30_stream) zasm30_array_type(get_register(sarg1), zasm30_arg3(&curscript[pc]));
             
             break;
             
         case ALLOCATEMEMR:
             if(curscript == zasm30_stream && zasm30_zscript_version >= 28)
+            {
                 zasm30_allocate(false);
+                zasm30_array_type(get_register(sarg1), zasm30_arg3(&curscript[pc]));
+            }
             else if(curscript == zasm30_stream)
                 zasm30_allocate_old(false, type==SCRIPT_FFC?i:255);
             else
@@ -11086,7 +11105,10 @@ int run_script(const byte type, const word script, const byte i)
             
         case ALLOCATEMEMV:
             if(curscript == zasm30_stream && zasm30_zscript_version >= 28)
+            {
                 zasm30_allocate(true);
+                zasm30_array_type(get_register(sarg1), zasm30_arg3(&curscript[pc]));
+            }
             else if(curscript == zasm30_stream)
                 zasm30_allocate_old(true, type==SCRIPT_FFC?i:255);
             else
@@ -12585,8 +12607,9 @@ int run_script(const byte type, const word script, const byte i)
 
             if(o && sarg2 >= 0 && sarg2 < (long)o->data.size())
             {
-                // a field typed as an object holds a reference (upstream's writeclass_impl)
-                if(sarg2 < (long)o->types.size() && o->types[sarg2])
+                // a field typed as an object holds a reference, and one for an array always does
+                // (upstream's writeclass_impl and isMemberObjectType)
+                if(sarg2 >= o->nvars || (sarg2 < (long)o->types.size() && o->types[sarg2]))
                 {
                     zasm30_ref_inc(ri->d[2]);
                     zasm30_ref_dec(o->data[sarg2]);
@@ -12666,6 +12689,9 @@ int run_script(const byte type, const word script, const byte i)
 
                     for(size_t k = 0; k + 1 < vec.size(); k += 2)
                     {
+                        if(vec[k] >= o->nvars && vec[k] < (long)o->data.size())     // (a member array)
+                            zasm30_array_type(o->data[vec[k]], vec[k + 1]);
+
                         if(vec[k] < 0 || vec[k] >= o->nvars || vec[k + 1] <= 0)
                             continue;
 
