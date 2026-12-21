@@ -488,7 +488,14 @@ static void q255_dump_scan(const char *path)
                     DMaps[d].type & dmfTYPE, DMaps[d].cont, DMaps[d].name, DMaps[d].title);
     for(int i = 0; i < MAXITEMS; ++i)
         if(item_string[i] && item_string[i][0])
+        {
             fprintf(f, "item %d fam %ld init %d '%s'\n", i, q30_item_family(i), (int)zinit.items[i], item_string[i]);
+            if(q30_item_family(i) == itype_rocs)    // (upstream's passive jump: a button in attribute 2)
+                fprintf(f, "roc %d jumps %ld button %ld coyote %ld flags 0x%x power %ld gravity %ld terminal %ld decay %ld\n", i,
+                        (long)itemsbuf[i].misc1, (long)itemsbuf[i].misc2, (long)itemsbuf[i].misc5, (unsigned)itemsbuf[i].flags,
+                        q30_item_rec(i) ? q30_item_rec(i)->power : (long)itemsbuf[i].power, (long)itemsbuf[i].misc3,
+                        (long)itemsbuf[i].misc4, (long)itemsbuf[i].misc6);
+        }
     // enemies with 2.55's big animation styles (51-55) and the screens that place them
     for(int i = 0; i < MAXGUYS; ++i)
         if((guysbuf[i].anim >= a2FRMB + 1 && guysbuf[i].anim <= a2FRMB + 5) || (guysbuf[i].e_anim >= a2FRMB + 1 && guysbuf[i].e_anim <= a2FRMB + 5))
