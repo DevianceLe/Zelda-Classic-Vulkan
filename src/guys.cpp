@@ -1531,14 +1531,19 @@ void enemy::FireWeapon()
         {
             int kids = guys.Count();
             int bats=(zc_game_rand()%zc_max(1,dmisc4))+1;
+            bool q30_made=false;
             
             for(int i=0; i<bats; i++)
             {
                 if(addenemy(x,y,dmisc3,-10))
+                {
                     ((enemy*)guys.spr(kids+i))->count_enemy = false;
+                    q30_made=true;
+                }
             }
             
-            sfx(fire_sfx_or(id,get_bit(quest_rules,qr_MORESOUNDS) ? WAV_ZN1SUMMON : WAV_FIRE),pan(int(x)));
+            if(q30_made || !q30_active())     // (2.55/3.0: only when one came, as upstream)
+                sfx(fire_sfx_or(id,get_bit(quest_rules,qr_MORESOUNDS) ? WAV_ZN1SUMMON : WAV_FIRE),pan(int(x)));
         }
         
         break;
@@ -1576,6 +1581,8 @@ void enemy::FireWeapon()
                     {
                         if(addenemy(x2,y2,get_bit(quest_rules,qr_ENEMIESZAXIS) ? 64 : 0,id2,-10))
                             ((enemy*)guys.spr(kids+i))->count_enemy = false;
+                        else if(q30_active())
+                            break;      // (2.55/3.0: the sound only when one came, as upstream)
                             
                         summoned=true;
                         break;
@@ -9184,14 +9191,20 @@ void eWizzrobe::wizzrobe_attack_for_real()
             int kids = guys.Count();
             int bats=(zc_game_rand()%3)+1;
             
+            bool q30_made=false;
+            
             for(int i=0; i<bats; i++)
             {
                 // Summon bats (or anything)
                 if(addenemy(x,y,dmisc3,-10))
+                {
                     ((enemy*)guys.spr(kids+i))->count_enemy = false;
+                    q30_made=true;
+                }
             }
             
-            sfx(fire_sfx_or(id,WAV_FIRE),pan(int(x)));
+            if(q30_made || !q30_active())     // (2.55/3.0: only when one came, as upstream)
+                sfx(fire_sfx_or(id,WAV_FIRE),pan(int(x)));
         }
     }
     else if(dmisc2==3)  //summon from layer
@@ -9226,6 +9239,8 @@ void eWizzrobe::wizzrobe_attack_for_real()
                     {
                         if(addenemy(x2,y2,get_bit(quest_rules,qr_ENEMIESZAXIS) ? 64 : 0,id2,-10))
                             ((enemy*)guys.spr(kids+i))->count_enemy = false;
+                        else if(q30_active())
+                            break;      // (2.55/3.0: the sound only when one came, as upstream)
                             
                         summoned=true;
                         break;
