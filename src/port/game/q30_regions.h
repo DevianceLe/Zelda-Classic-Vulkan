@@ -276,13 +276,16 @@ enum
     Q30_EACH_SCREEN_SCRIPT, Q30_EACH_FFC_SCRIPTS, Q30_EACH_FFC_PRELOAD, Q30_EACH_FFC_MOVE,
     Q30_EACH_COMBO_SCRIPTS, Q30_EACH_FFC_WAITDRAW, Q30_EACH_COMBO_WAITDRAW,
     Q30_EACH_COMBO_CYCLE,   // combos cycling, and (another screen) its combo triggers' timers
-    Q30_EACH_AUTO_TRIGGERS  // its combos' automatic triggers (Link's frame)
+    Q30_EACH_AUTO_TRIGGERS, // its combos' automatic triggers (Link's frame)
+    Q30_EACH_LIGHT          // its light targets and Light-> triggers (q30_light_update)
 };
 
 // Runs fn(arg) for every screen of the region that has something to do for `what` (the current
 // screen always), each standing in for the current one in turn. False when not in a region with
 // live screens: the caller runs fn itself, for the current screen, as before.
 bool q30_region_each_screen(int what, void (*fn)(int), int arg);
+// whether a screen (its combos and layers 1-6) has light targets or Light-> triggers (q30_triggers.cpp)
+bool q30_light_screen_work(const mapscr *m, const mapscr *layers);
 
 // While a screen of the region loads beside the current one (loadscr: no screen-change events,
 // no FFC arrays freed, its own trigger setup).

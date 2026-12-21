@@ -9944,14 +9944,37 @@ struct BeamCell
     int mirror[4];
 };
 
-BeamCell g_beam_cells[176];
-dword g_beam_trig[176];
+// (a 3.0 scrolling region: the beams' world is the whole region, as upstream's beam_world: its
+// cells by rpos, g_bw by g_bh combos across; one screen elsewhere)
+std::vector<BeamCell> g_beam_cells;
+std::vector<dword> g_beam_trig;
+int g_bw = 16, g_bh = 11;
+int g_beam_hero_x = 0, g_beam_hero_y = 0;   // Link in region pixels
+bool g_beam_view = false;                   // the picture is drawn as the camera showed it
 std::map<int, std::vector<word> > g_beam_grids;
 long g_beam_steps = 0;
 bool g_beam_present = false;
 BITMAP *g_beam_bmp = NULL;
 int g_beam_hero_pos = -1, g_beam_hero_dir = 0;
 bool g_beam_hero_blocks = false, g_beam_hero_reflects = false;
+
+inline int beam_rpos(int x, int y) { return ((y / 11) * (g_bw / 16) + x / 16) * 176 + (y % 11) * 16 + x % 16; }
+inline void beam_xy(int rpos, int &x, int &y) { const int i = rpos / 176, p = rpos % 176; x = (i % (g_bw / 16)) * 16 + (p & 15); y = (i / (g_bw / 16)) * 11 + (p >> 4); }
+inline int beam_px(int rpos, bool horiz) { int x, y; beam_xy(rpos, x, y); return (horiz ? x : y) * 16; }
+
+// a layer (0 the screen, 1-6 its layers) of the region's screen at index si (its rpos start at
+// si * 176); NULL for a layer it lacks
+const mapscr *beam_layer(int si, int lyr)
+{
+    int pos;
+    bool current;
+    const mapscr *m = q30_region_rpos_screen(si * 176, lyr, &pos, &current);
+
+    if(current)
+        m = lyr ? &tmpscr2[lyr - 1] : &tmpscr[0];
+
+    return (!m || (lyr && !m->valid) || m->data.size() < 176) ? NULL : m;
+}
 
 inline word sp_flag(int d) { return (word)(0x2 << d); }
 inline word sp_goflag(int d) { return (word)(0x20 << d); }
@@ -10024,7 +10047,8 @@ void beam_run(std::vector<word> &grid, int age, int d, int pos, unsigned set)
 
     while(++g_beam_steps < BEAM_STEP_LIMIT)
     {
-        int x = pos & 15, y = pos >> 4;
+        int x, y;
+        beam_xy(pos, x, y);
 
         if((grid[pos] & sp_goflag(d)) == sp_goflag(d))
             return;
@@ -10047,10 +10071,10 @@ void beam_run(std::vector<word> &grid, int age, int d, int pos, unsigned set)
         case right: ++x; break;
         }
 
-        if(x < 0 || x > 15 || y < 0 || y > 10)
+        if(x < 0 || x >= g_bw || y < 0 || y >= g_bh)
             return;
 
-        pos = y * 16 + x;
+        pos = beam_rpos(x, y);
         const BeamCell &cell = g_beam_cells[pos];
 
         if(cell.type == BEAM_SOLID || cell.type == cBLOCKALL)
@@ -10100,24 +10124,24 @@ void beam_run(std::vector<word> &grid, int age, int d, int pos, unsigned set)
 // by pixel position; upstream's lattice holds the same data.
 long ff_key(int x, int y)
 {
-    return ((long)(y + 1000) << 12) | (long)(x + 1000);
+    return ((long)(y + 1000) << 16) | (long)(x + 1000);
 }
 
 int ff_cell(int x, int y)
 {
-    int cx = x < 0 ? 0 : (x > 255 ? 255 : x), cy = y < 0 ? 0 : (y > 175 ? 175 : y);
-    return (cy >> 4) * 16 + (cx >> 4);
+    int cx = x < 0 ? 0 : (x > g_bw * 16 - 1 ? g_bw * 16 - 1 : x), cy = y < 0 ? 0 : (y > g_bh * 16 - 1 ? g_bh * 16 - 1 : y);
+    return beam_rpos(cx >> 4, cy >> 4);
 }
 
 bool ff_valid(int x, int y)
 {
-    return x + 16 >= 0 && x - 16 < 256 && y + 16 >= 0 && y - 16 < 176;
+    return x + 16 >= 0 && x - 16 < g_bw * 16 && y + 16 >= 0 && y - 16 < g_bh * 16;
 }
 
 bool ff_hits_hero(int x, int y, int wid)
 {
     int bx = x - wid / 2, by = y - wid / 2;
-    int hx = int(Link.getX()), hy = int(Link.getY());
+    int hx = g_beam_hero_x, hy = g_beam_hero_y;
     return hx + 15 >= bx && hx < bx + wid && hy + 15 >= by && hy < by + wid;
 }
 
@@ -10233,7 +10257,7 @@ void beam_launch(const Q30Combo *c, int pos)
     std::vector<word> &grid = g_beam_grids[beam_id(c)];
 
     if(grid.empty())
-        grid.resize(176, 0);
+        grid.resize(g_beam_trig.size(), 0);
 
     if(d > 3)
     {
@@ -10320,6 +10344,44 @@ bool cond_light(const Q30Trigger &t, size_t, void *ctx)
 
 } // namespace
 
+// whether a screen (a region's other screen, its slot) has light targets or Light-> triggers
+bool q30_light_screen_work(const mapscr *m, const mapscr *layers)
+{
+    auto works = [](int cid) -> bool
+    {
+        const Q30Combo *c = q30_combo(cid);
+
+        for(size_t q = 0; c && q < c->triggers.size(); ++q)
+            if(c->triggers[q].flags.get(Q30TF_LIGHTON) || c->triggers[q].flags.get(Q30TF_LIGHTOFF))
+                return true;
+
+        return c && c->type == Q30C_LIGHTTARGET;
+    };
+
+    for(int lyr = 0; lyr <= 6; ++lyr)
+    {
+        const mapscr *s = lyr ? &layers[lyr - 1] : m;
+
+        if(lyr && (!s->valid || s->data.empty()))
+            continue;
+
+        for(int pos = 0; pos < 176 && pos < (int)s->data.size(); ++pos)
+            if(works(s->data[pos]))
+                return true;
+    }
+
+    for(int i = 0; i < m->ffc_count(); ++i)
+        if(m->ffdata[i] && !(m->ffflags[i] & ffCHANGER) && works(m->ffdata[i]))
+            return true;
+
+    return false;
+}
+
+static void light_targets(int);
+static void light_secrets(int);
+static bool g_lt_had = false, g_lt_all = true;     // a target anywhere; every one lit
+static std::set<int> g_lt_screens;                  // screens with targets, not solved yet
+
 // Once per frame: builds the beams and fires light targets and Light-> triggers.
 void q30_light_update()
 {
@@ -10327,24 +10389,27 @@ void q30_light_update()
         return;
 
     bool any_spot = false, any_light_use = false;
-    memset(g_beam_trig, 0, sizeof(g_beam_trig));
-    memset(g_beam_cells, 0, sizeof(g_beam_cells));
+    const int nrpos = q30_region_num_rpos(), nscr = nrpos / 176;
+    g_bw = q30_region_screens_wide() * 16;
+    g_bh = q30_region_screens_high() * 11;
+    g_beam_trig.assign(nrpos, 0);
+    g_beam_cells.assign(nrpos, BeamCell());
     g_beam_grids.clear();
     g_ffbeams.clear();
     g_beam_steps = 0;
 
+    for(int si = 0; si < nscr; ++si)    // (each screen of a 3.0 scrolling region: pos is an rpos)
     {
         bool seen[176];
         memset(seen, 0, sizeof(seen));
 
         for(int lyr = 6; lyr >= 0; --lyr)
         {
-            if(lyr && (!tmpscr2[lyr - 1].valid || tmpscr2[lyr - 1].data.empty()))
-                continue;
+            const mapscr *m = beam_layer(si, lyr);
 
-            for(int pos = 0; pos < 176; ++pos)
+            for(int pos = si * 176; m && pos < si * 176 + 176; ++pos)
             {
-                int cid = h_data(H(lyr, pos));
+                int cid = m->data[pos % 176];
                 const Q30Combo *c = q30_combo(cid);
 
                 if(c && (c->type == Q30C_SPOTLIGHT || c->type == Q30C_LIGHTTARGET))
@@ -10354,7 +10419,7 @@ void q30_light_update()
                     if(c->triggers[q].flags.get(Q30TF_LIGHTON) || c->triggers[q].flags.get(Q30TF_LIGHTOFF))
                         any_light_use = true;
 
-                if(seen[pos])
+                if(seen[pos % 176])
                     continue;
 
                 int t = q30_combo_type(cid);
@@ -10407,19 +10472,21 @@ void q30_light_update()
                 }
 
                 if(found)
-                    seen[pos] = true;
+                    seen[pos % 176] = true;
                 else if(lyr < 3 && (walk_byte(cid) & 0xF))
                     cell.type = BEAM_SOLID;
             }
         }
     }
 
-    for(int i = 0; i < tmpscr[0].ffc_count(); ++i)
+    for(int si = 0; si < nscr; ++si)    // (every screen's FFCs in a 3.0 scrolling region)
+    for(const mapscr *f = q30_region_ffc_table(q30_region_index_screen(si)); f; f = NULL)
+    for(int i = 0; i < f->ffc_count(); ++i)
     {
-        if(tmpscr[0].ffflags[i] & (ffCHANGER | ffETHEREAL))
+        if(f->ffflags[i] & (ffCHANGER | ffETHEREAL))
             continue;
 
-        const Q30Combo *c = q30_combo(tmpscr[0].ffdata[i]);
+        const Q30Combo *c = q30_combo(f->ffdata[i]);
 
         if(c && c->type == Q30C_SPOTLIGHT && (c->usrflags & 0x2))
             any_spot = true;
@@ -10439,39 +10506,45 @@ void q30_light_update()
         int shield = current_item_id(itype_shield);
         g_beam_hero_reflects = shield >= 0 && (itemsbuf[shield].misc2 & 0x200);
         g_beam_hero_blocks = !g_beam_hero_reflects && shield >= 0 && (itemsbuf[shield].misc1 & 0x200);
-        int hx = int(Link.getX()) + 8, hy = int(Link.getY()) + 8;
-        g_beam_hero_pos = (hx >= 0 && hy >= 0 && hx < 256 && hy < 176) ? (hy >> 4) * 16 + (hx >> 4) : -1;
+        g_beam_hero_x = int(Link.getX()) + q30_region_offset_x();
+        g_beam_hero_y = int(Link.getY()) + q30_region_offset_y();
+        int hx = g_beam_hero_x + 8, hy = g_beam_hero_y + 8;
+        g_beam_hero_pos = (hx >= 0 && hy >= 0 && hx < g_bw * 16 && hy < g_bh * 16) ? beam_rpos(hx >> 4, hy >> 4) : -1;
         g_beam_hero_dir = Link.getDir();
 
         if(g_beam_hero_pos >= 0 && (g_beam_cells[g_beam_hero_pos].type == BEAM_SOLID || g_beam_cells[g_beam_hero_pos].type == cBLOCKALL))
             g_beam_hero_pos = -1;
 
+        for(int si = 0; si < nscr; ++si)    // (screen by screen, as upstream's for_every_rpos)
         for(int lyr = 0; lyr <= 6; ++lyr)
         {
-            if(lyr && (!tmpscr2[lyr - 1].valid || tmpscr2[lyr - 1].data.empty()))
-                continue;
+            const mapscr *m = beam_layer(si, lyr);
 
-            for(int pos = 0; pos < 176; ++pos)
+            for(int pos = si * 176; m && pos < si * 176 + 176; ++pos)    // (pos: an rpos)
             {
-                const Q30Combo *c = q30_combo(h_data(H(lyr, pos)));
+                const Q30Combo *c = q30_combo(m->data[pos % 176]);
 
                 if(c && c->type == Q30C_SPOTLIGHT)
                     beam_launch(c, pos);
             }
         }
 
-        for(int i = 0; i < tmpscr[0].ffc_count(); ++i)
+        for(int si = 0; si < nscr; ++si)    // (every screen's FFCs in a 3.0 scrolling region)
+        for(const mapscr *f = q30_region_ffc_table(q30_region_index_screen(si)); f; f = NULL)
+        for(int i = 0; i < f->ffc_count(); ++i)
         {
-            if(tmpscr[0].ffflags[i] & (ffCHANGER | ffETHEREAL))
+            if(f->ffflags[i] & (ffCHANGER | ffETHEREAL))
                 continue;
 
-            const Q30Combo *c = q30_combo(tmpscr[0].ffdata[i]);
+            const Q30Combo *c = q30_combo(f->ffdata[i]);
 
             if(!c || c->type != Q30C_SPOTLIGHT || !(c->usrflags & 0x2))
                 continue;
 
-            int cx, cy;
-            h_center(H(i), cx, cy);
+            int cx, cy;     // (its middle, as h_center finds it, in region pixels)
+            q30_region_screen_pixels(q30_region_index_screen(si), &cx, &cy);
+            cx += int(f->ffx[i] / 10000) + ((f->ffwidth[i] & 63) + 1) / 2;
+            cy += int(f->ffy[i] / 10000) + ((f->ffheight[i] & 63) + 1) / 2;
             int d = a_int(c->attributes[8]);
             unsigned set = a_int(c->attributes[12]);
             int wid = a_int(c->attributes[13]);
@@ -10492,9 +10565,9 @@ void q30_light_update()
 
             switch(d)
             {
-            case up: cy = zc_min(175, cy); break;
+            case up: cy = zc_min(g_bh * 16 - 1, cy); break;
             case down: cy = zc_max(0, cy); break;
-            case left: cx = zc_min(255, cx); break;
+            case left: cx = zc_min(g_bw * 16 - 1, cx); break;
             case right: cx = zc_max(0, cx); break;
             }
 
@@ -10514,19 +10587,44 @@ void q30_light_update()
         {
             clear_bitmap(g_beam_bmp);
 
+            // (a 3.0 scrolling region's beams as the camera shows them now, as upstream's viewport)
+            int vx = 0, vy = 0;
+            g_beam_view = q30_region_on();
+
+            if(g_beam_view)
+            {
+                q30_region_camera(0, 0, &vx, &vy);
+                vx += q30_region_offset_x();
+                vy += q30_region_offset_y();
+            }
+
             for(std::map<int, std::vector<word> >::iterator it = g_beam_grids.begin(); it != g_beam_grids.end(); ++it)
-                for(int pos = 0; pos < 176; ++pos)
+                for(int pos = 0; pos < nrpos; ++pos)
                     if(it->second[pos] & SP_MASK)
-                        beam_draw_cell(g_beam_bmp, (pos & 15) * 16, (pos >> 4) * 16, it->second[pos], it->first);
+                        beam_draw_cell(g_beam_bmp, beam_px(pos, true) - vx, beam_px(pos, false) - vy, it->second[pos], it->first);
 
             for(std::map<int, std::map<long, word> >::iterator it = g_ffbeams.begin(); it != g_ffbeams.end(); ++it)
                 for(std::map<long, word>::iterator sp = it->second.begin(); sp != it->second.end(); ++sp)
                     if(sp->second & SP_MASK)
-                        beam_draw_cell(g_beam_bmp, (int)(sp->first & 4095) - 1000 - 8, (int)(sp->first >> 12) - 1000 - 8, sp->second, it->first);
+                        beam_draw_cell(g_beam_bmp, (int)(sp->first & 0xFFFF) - 1000 - 8 - vx, (int)(sp->first >> 16) - 1000 - 8 - vy, sp->second, it->first);
 }
     }
 
-    // targets and Light-> triggers
+    // targets and Light-> triggers: every screen of a 3.0 scrolling region that has them, each
+    // standing in for the current one; their secrets once all the region's targets are lit (upstream)
+    g_lt_had = false;
+    g_lt_all = true;
+    g_lt_screens.clear();
+
+    if(!q30_region_each_screen(Q30_EACH_LIGHT, light_targets, 0))
+        light_targets(0);
+
+    if(g_lt_had && g_lt_all && !q30_region_each_screen(Q30_EACH_LIGHT, light_secrets, 0))
+        light_secrets(0);
+}
+
+static void light_targets(int)
+{
     bool had_target = false, all_lit = true;
     byte &solved_state = q30_pos_state(cur_mi(), 2264);
     bool solved = (solved_state & 1) != 0;
@@ -10546,7 +10644,7 @@ void q30_light_update()
 
             if(c->type != Q30C_LIGHTTARGET)
             {
-                int ctx = pos;
+                int ctx = q30_region_rpos_of_pos(pos);
 
                 if(!c->triggers.empty())
                     execute(h, cond_light, &ctx);
@@ -10555,7 +10653,7 @@ void q30_light_update()
             }
 
             had_target = true;
-            bool lit = (g_beam_trig[pos] & beam_flag(a_int(c->attributes[12]))) != 0;
+            bool lit = (g_beam_trig[q30_region_rpos_of_pos(pos)] & beam_flag(a_int(c->attributes[12]))) != 0;
 
             if(c->usrflags & 0x2)
                 lit = !lit;
@@ -10587,11 +10685,13 @@ void q30_light_update()
 
         int cx, cy;
         h_center(H(i), cx, cy);
+        cx += q30_region_offset_x();    // (region pixels)
+        cy += q30_region_offset_y();
 
-        if(cx < 0 || cy < 0 || cx > 255 || cy > 175)
+        if(cx < 0 || cy < 0 || cx >= g_bw * 16 || cy >= g_bh * 16)
             continue;
 
-        int ctx = (cy >> 4) * 16 + (cx >> 4);
+        int ctx = beam_rpos(cx >> 4, cy >> 4);
 
         if(c->type == Q30C_LIGHTTARGET)
         {
@@ -10618,7 +10718,18 @@ void q30_light_update()
             execute(H(i), cond_light, &ctx);
     }
 
-    if(had_target && all_lit && !solved)
+    g_lt_had |= had_target;
+    g_lt_all &= all_lit;
+
+    if(had_target && !solved)
+        g_lt_screens.insert(currscr);
+}
+
+static void light_secrets(int)
+{
+    byte &solved_state = q30_pos_state(cur_mi(), 2264);
+
+    if(g_lt_screens.count(currscr))
     {
         hidden_entrance(0, true, false);
         sfx(tmpscr[0].secretsfx);
@@ -10643,6 +10754,9 @@ void q30_draw_beams(BITMAP *dest)
     enum { QR_LIGHTBEAM_TRANSPARENT = 252 };
     int cx, cy;
     q30_region_camera(0, 0, &cx, &cy);
+
+    if(g_beam_view)     // (drawn as the camera showed them, q30_light_update)
+        cx = cy = 0;
 
     if(rule(QR_LIGHTBEAM_TRANSPARENT))
     {
