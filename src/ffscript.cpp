@@ -3288,6 +3288,9 @@ void clearScriptHelperData()
 //           Array Helper Functions           //
 ///---------------------------------------------//
 
+static void zasm30_resize_array(ZScriptArray &a, long size);
+extern int q255_header_version[3];      // q255_basic.cpp: a 2.55/3.0 quest's header version
+
 //Array Helper
 class ArrayH : public SH
 {
@@ -3488,8 +3491,29 @@ public:
     }
     
     
-    static int setArray(const long ptr, const string s2)
+    // 2.55/3.0 (upstream's can_grow): whether what an engine command writes may make the array larger.
+    // Any array but an internal one, unless qr_OLD_SCRIPTS_TRUNCATE_TO_ARRAY_SIZE has it cut to fit;
+    // always: for the commands that grew it before that rule came. Never in a 2.53 quest.
+    static bool canGrow(const long ptr, bool always = false)
     {
+        return q30_active() && !zasm30_is_iarr_proxy(ptr) && (always || !q30_version_rule(492));
+    }
+
+    static void grow(const long ptr, size_t size, bool always = false)
+    {
+        if(!canGrow(ptr, always) || !isValid(ptr))
+            return;
+
+        ZScriptArray &a = getArray(ptr);
+
+        if(a.Size() < size)
+            zasm30_resize_array(a, (long)zc_min(size, (size_t)65535));
+    }
+
+    static int setArray(const long ptr, const string s2, bool always_grow = false)
+    {
+        grow(ptr, s2.size() + 1, always_grow);
+
         ZScriptArray &a = getArray(ptr);
         
         if(a == INVALIDARRAY)
@@ -9748,7 +9772,8 @@ void do_getmessage(const bool v)
     if(BC::checkMessage(ID, "Game->GetMessage") != SH::_NoError)
         return;
         
-    if(ArrayH::setArray(arrayptr, string(MsgStrings[ID].s)) == SH::_Overflow)
+    // (upstream: 3.0 grew the array here before every command did, 2.55 didn't)
+    if(ArrayH::setArray(arrayptr, string(MsgStrings[ID].s), q255_header_version[0] >= 3) == SH::_Overflow)
         Z_scripterrlog("Array supplied to 'Game->GetMessage' not large enough\n");
 }
 
@@ -9772,7 +9797,7 @@ void do_getdmaptitle(const bool v)
     if(BC::checkDMapID(ID, "Game->GetDMapTitle") != SH::_NoError)
         return;
         
-    if(ArrayH::setArray(arrayptr, string(DMaps[ID].title)) == SH::_Overflow)
+    if(ArrayH::setArray(arrayptr, string(DMaps[ID].title), !q30_compat_rule(561)) == SH::_Overflow)   // qr_OLD_DMAP_INTRO_STRINGS
         Z_scripterrlog("Array supplied to 'Game->GetDMapTitle' not large enough\n");
 }
 
@@ -10024,7 +10049,7 @@ static void zasm255_sprintf(long num_args)
     ArrayH::getString(zasm30_aptr(SH::read_stack(SPR + num_args)), format, 4096);
     const string output = zasm255_format(format, num_args);
 
-    if(ArrayH::setArray(dest, output) == SH::_Overflow)
+    if(ArrayH::setArray(dest, output, true) == SH::_Overflow)
     {
         string kept;
         ArrayH::getString(dest, kept, 4096);

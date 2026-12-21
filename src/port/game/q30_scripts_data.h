@@ -587,7 +587,7 @@ static bool z30d_dmap_command(word cmd)
         d.name[20] = 0;
         break;
     case Z30C_DMAPDATAGETTITLER: case Z30C_DMAPDATAGETTITLEV:
-        ArrayH::setArray(ptr, z30d_dmap_title((int)id));
+        ArrayH::setArray(ptr, z30d_dmap_title((int)id), !q30_compat_rule(561));     // qr_OLD_DMAP_INTRO_STRINGS
         break;
     case Z30C_DMAPDATASETTITLER: case Z30C_DMAPDATASETTITLEV:
     {

@@ -420,7 +420,7 @@ static bool z30_savemenu_command(word cmd)
         {
             const long ptr = zasm30_aptr(get_register(sarg1));
             if(cmd == Z30C_SAVEMENU_GETNAME)
-                ArrayH::setArray(ptr, m->name);
+                z30_set_string(ptr, m->name);
             else
                 ArrayH::getString(ptr, m->name, Q30_SAVEMENU_NAME_LENGTH);
         }
@@ -503,7 +503,7 @@ static bool z30_savemenu_command(word cmd)
             std::string &text = opt ? m->options[ix].text : m->misc_texts[ix].text;
 
             if(get)
-                ArrayH::setArray(ptr, text);
+                z30_set_string(ptr, text);
             else
                 ArrayH::getString(ptr, text, opt ? Q30_SAVEMENU_OPTION_TEXT_LENGTH : Q30_SAVEMENU_MISC_TEXT_LENGTH);
         }
@@ -1381,7 +1381,7 @@ static bool z30_websocket_command(word cmd)
     {
         const long ptr = zasm30_aptr(get_register(sarg1));
         Z30WebSocket *ws = z30_websocket(Z30_REF(WEBSOCKET));
-        ArrayH::setArray(ptr, std::string(ws ? ws->err : "Invalid pointer"));
+        z30_set_string(ptr, std::string(ws ? ws->err : "Invalid pointer"));
         return true;
     }
 
@@ -1804,7 +1804,7 @@ static bool z30_sub_sys_command(word cmd)
             return true;
         const long ptr = zasm30_aptr(get_register(sarg1));
         if(cmd == Z30C_SUBWIDG_GET_SELTEXT_OVERRIDE)
-            ArrayH::setArray(ptr, w->seltext);
+            z30_set_string(ptr, w->seltext);
         else
             ArrayH::getString(ptr, w->seltext, 65535);
         return true;

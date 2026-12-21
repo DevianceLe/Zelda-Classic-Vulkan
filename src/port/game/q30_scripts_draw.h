@@ -647,8 +647,13 @@ static void z30d_convert_from_rgb()
 
     const long target = color_space == Z30D_CSPACE_CMYK ? 4 : 3;
 
+    ArrayH::grow(buf, target);
+
     if((long)a.Size() < target)
-        zasm30_resize_array(a, target);
+    {
+        Z_scripterrlog("Array is too small and was not resized: size is %ld, but at least %ld is needed\n", (long)a.Size(), target);
+        return;
+    }
 
     RGB c = z30d_make_rgb((clri >> 16) & 0xFF, (clri >> 8) & 0xFF, clri & 0xFF);
     double convert[4] = { 0, 0, 0, 0 };

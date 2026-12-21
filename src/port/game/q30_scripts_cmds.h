@@ -595,10 +595,10 @@ static void z30_file_open(long path_ptr, const char *mode)
         Z_scripterrlog("Script failed to open path '%s'.\n", path.c_str());
 }
 
-// 3.0's arrays grow to fit what is read into them.
-static void z30_fit_array(ZScriptArray &a, long size)
+// Arrays grow to fit what is read into them (ArrayH::canGrow: unless the quest has them cut it short).
+static void z30_fit_array(long ptr, ZScriptArray &a, long size)
 {
-    if(zasm30_ffscript_version >= 27 && size > (long)a.Size() && size <= Z30_MAX_ARRAY)
+    if(ArrayH::canGrow(ptr) && size > (long)a.Size() && size <= Z30_MAX_ARRAY)
         zasm30_resize_array(a, size);
 }
 
@@ -616,7 +616,7 @@ static Z30File *z30_array_args(ZScriptArray *&a, long &pos, long &count, bool re
         return NULL;
 
     if(reading && count > 0)
-        z30_fit_array(*a, pos + count);
+        z30_fit_array(zasm30_aptr(get_register(sarg1)), *a, pos + count);
 
     const long size = (long)a->Size();
 
@@ -697,14 +697,15 @@ static void z30_file_read_ints()
 
 static void z30_file_read_line()
 {
-    ZScriptArray &a = ArrayH::getArray(zasm30_aptr(get_register(sarg1)));
+    const long ptr = zasm30_aptr(get_register(sarg1));
+    ZScriptArray &a = ArrayH::getArray(ptr);
     ri->d[2] = 0;
     Z30File *f = z30_file(Z30_REF(FILE), true);
 
     if(!f || &a == &INVALIDARRAY)
         return;
 
-    const bool growable = zasm30_ffscript_version >= 27;
+    const bool growable = ArrayH::canGrow(ptr);
     const size_t limit = growable ? Z30_MAX_ARRAY - 1 : (a.Size() ? a.Size() - 1 : 0);
     std::string line;
 
@@ -721,7 +722,7 @@ static void z30_file_read_line()
             break;
     }
 
-    z30_fit_array(a, (long)line.size() + 1);
+    z30_fit_array(ptr, a, (long)line.size() + 1);
 
     if(a.Size() == 0)
         return;
@@ -1902,16 +1903,11 @@ static void z30_arrayptr_to_string(long ptr, string &out)
     ArrayH::getString(zasm30_aptr(ptr), out, 4096);
 }
 
-// Writes a string into a script's array as upstream's ArrayH::setArray does: an array a script
-// made grows to fit it first. Returns what setArray returns.
+// Writes a string into a script's array for the commands that always make it larger to fit it
+// (upstream's always_resize). Returns what setArray returns.
 static int z30_set_string(long ptr, const std::string &s)
 {
-    ZScriptArray &a = ArrayH::getArray(ptr);
-
-    if(&a != &INVALIDARRAY && a.Size() < s.size() + 1)
-        zasm30_resize_array(a, (long)s.size() + 1);
-
-    return ArrayH::setArray(ptr, s);
+    return ArrayH::setArray(ptr, s, true);
 }
 
 // sprintf for the variadic forms (args from PUSHVARG): the same conversions as zasm255_format,
@@ -3756,7 +3752,7 @@ static bool zasm30_command(word cmd)
 
     case Z30C_MUSICDATA_GETPATH:
     case Z30C_MUSICDATA_GETNAME:
-        ArrayH::setArray(zasm30_aptr(get_register(sarg1)), string(cmd == Z30C_MUSICDATA_GETPATH ? q30_musicdata_path(Z30_REF(MUSIC)) : q30_musicdata_name(Z30_REF(MUSIC))));
+        z30_set_string(zasm30_aptr(get_register(sarg1)), string(cmd == Z30C_MUSICDATA_GETPATH ? q30_musicdata_path(Z30_REF(MUSIC)) : q30_musicdata_name(Z30_REF(MUSIC))));
         return true;
 
     case Z30C_MUSICDATA_SETPATH:
@@ -4544,7 +4540,7 @@ static bool zasm30_command(word cmd)
         const long id = Z30_REF(MSGDATA);
 
         if(BC::checkMessage(id, "messagedata->Get()") == SH::_NoError)
-            ArrayH::setArray(zasm30_aptr(get_register(sarg1)), string(MsgStrings[id].s));
+            ArrayH::setArray(zasm30_aptr(get_register(sarg1)), string(MsgStrings[id].s), q255_header_version[0] >= 3);    // (as Game->GetMessage)
         return true;
     }
 
@@ -5076,7 +5072,7 @@ static bool zasm30_command(word cmd)
         else
         {
             const std::string s = cmd == Z30C_ITEMGETSHOWNNAME ? q30_item_shown_name(id) : z30_item_display_name(id);
-            if(z30_set_string(ptr, s) == SH::_Overflow)
+            if(ArrayH::setArray(ptr, s) == SH::_Overflow)
                 Z_scripterrlog("Array supplied to 'itemdata->GetDisplayName' not large enough.\n");
         }
         return true;
