@@ -484,7 +484,7 @@ static long z30_wpn_v(weapon *w, bool vx)
 
 static void z30_wpn_set_v(weapon *w, bool vx, long value)
 {
-    const double v = value / 10000.0;
+    const double v = zc_script_num(value);
     double other = z30_wpn_v(w, !vx) / 10000.0;
 
     if(w->angular)      // (the trig value and the product each cut to 1/10000ths: upstream's zfix)

@@ -2323,7 +2323,7 @@ static bool z30_misc_command(word cmd)
     }
     case Z30C_POWERV2:      // do_power(true, true)
     {
-        const double temp = get_register(sarg2) / 10000.0, temp2 = sarg1 / 10000.0;
+        const double temp = zc_script_num(get_register(sarg2)), temp2 = zc_script_num(sarg1);
 
         if(temp == 0 && temp2 == 0)
             set_register(sarg2, 10000);

@@ -14,6 +14,7 @@
 #include "ffscript.h"
 #include "port/game/q30_triggers.h"
 #include "port/game/q30_regions.h"
+#include "port/game/q30_math.h"     // zc_rng_upstream, zc_script_num
 #include <stdio.h>
 #include <set>
 
@@ -642,8 +643,8 @@ void do_liner(BITMAP *bmp, int *sdci, int xoffset, int yoffset)
     {
         int w=x2-x1+1;
         int h=y2-y1+1;
-        int w2=int(w*((double)sdci[7]/10000.0));
-        int h2=int(h*((double)sdci[7]/10000.0));
+        int w2=zc_rng_upstream ? int((w*0.0001)*sdci[7]) : int(w*((double)sdci[7]/10000.0));    // (upstream 3.0's order)
+        int h2=zc_rng_upstream ? int((h*0.0001)*sdci[7]) : int(h*((double)sdci[7]/10000.0));
         x1=x1-((w2-w)/2);
         x2=x2+((w2-w)/2);
         y1=y1-((h2-h)/2);
@@ -1343,22 +1344,22 @@ void do_drawintr(BITMAP *bmp, int *sdci, int xoffset, int yoffset)
 			
 		    case 1:
 			//sprintf(numbuf,"%.01f",number);
-			sprintf(numbuf,"%.01f",(static_cast<float>(sdci[9])/10000.0f)); //Would this be slower? 
+			sprintf(numbuf,"%.01f",zc_script_numf(sdci[9])); //Would this be slower? 
 			break;
 			
 		    case 2:
 			//sprintf(numbuf,"%.02f",number);
-			sprintf(numbuf,"%.02f",(static_cast<float>(sdci[9])/10000.0f));
+			sprintf(numbuf,"%.02f",zc_script_numf(sdci[9]));
 			break;
 			
 		    case 3:
 			//sprintf(numbuf,"%.03f",number);
-			sprintf(numbuf,"%.03f",(static_cast<float>(sdci[9])/10000.0f));
+			sprintf(numbuf,"%.03f",zc_script_numf(sdci[9]));
 			break;
 			
 		    case 4:
 			//sprintf(numbuf,"%.04f",number);
-			sprintf(numbuf,"%.04f",(static_cast<float>(sdci[9])/10000.0f));
+			sprintf(numbuf,"%.04f",zc_script_numf(sdci[9]));
 			break;
 	    }
 	    
@@ -1459,22 +1460,22 @@ void do_drawintr(BITMAP *bmp, int *sdci, int xoffset, int yoffset)
 			
 		    case 1:
 			//sprintf(numbuf,"%.01f",number);
-			sprintf(numbuf,"%.01f",(static_cast<float>(sdci[9])/10000.0f)); //Would this be slower? 
+			sprintf(numbuf,"%.01f",zc_script_numf(sdci[9])); //Would this be slower? 
 			break;
 			
 		    case 2:
 			//sprintf(numbuf,"%.02f",number);
-			sprintf(numbuf,"%.02f",(static_cast<float>(sdci[9])/10000.0f));
+			sprintf(numbuf,"%.02f",zc_script_numf(sdci[9]));
 			break;
 			
 		    case 3:
 			//sprintf(numbuf,"%.03f",number);
-			sprintf(numbuf,"%.03f",(static_cast<float>(sdci[9])/10000.0f));
+			sprintf(numbuf,"%.03f",zc_script_numf(sdci[9]));
 			break;
 			
 		    case 4:
 			//sprintf(numbuf,"%.04f",number);
-			sprintf(numbuf,"%.04f",(static_cast<float>(sdci[9])/10000.0f));
+			sprintf(numbuf,"%.04f",zc_script_numf(sdci[9]));
 			break;
 	    }
 	    

@@ -679,7 +679,7 @@ static void z30d_convert_to_rgb()
     double convert[4] = { 0, 0, 0, 0 };
 
     for(long q = 0; q < target; ++q)
-        convert[q] = a[q] / 10000.0;
+        convert[q] = zc_script_num(a[q]);
 
     const RGB c = z30d_rgb_from(convert, color_space);
     ri->d[2] = (long(c.r) << 16) | (long(c.g) << 8) | c.b;

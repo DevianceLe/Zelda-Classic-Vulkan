@@ -3036,7 +3036,7 @@ static bool z30_npc_dir_delta(long dir, double px, double &dx, double &dy)
 // x distance, rEXP2 the distance or y distance, rEXP1 the special; the answer goes in rEXP1.
 static void z30_npc_move_command(word cmd)
 {
-    const double a = ri->d[0] / 10000.0, b = ri->d[3] / 10000.0;
+    const double a = zc_script_num(ri->d[0]), b = zc_script_num(ri->d[3]);
     const int special = ri->d[2] / 10000;
     ri->d[2] = 0;
 
@@ -3057,7 +3057,7 @@ static void z30_npc_move_command(word cmd)
     case Z30C_NPCMOVEANGLE:
     case Z30C_NPCCANMOVEANGLE:
     {
-        const double radians = a * PI / 180.0;    // (upstream's PI and deterministic trig)
+        const double radians = zc_script_radians(ri->d[0]);    // (upstream's PI and deterministic trig)
         dx = zc_cos(radians) * b;
         dy = zc_sin(radians) * b;
         break;
@@ -4300,7 +4300,7 @@ static bool zasm30_command(word cmd)
     case Z30C_HEROMOVE:
     case Z30C_HEROCANMOVE:
     {
-        const double a = SH::read_stack(SPR + 4) / 10000.0, b = SH::read_stack(SPR + 3) / 10000.0;
+        const double a = zc_script_num(SH::read_stack(SPR + 4)), b = zc_script_num(SH::read_stack(SPR + 3));
         const bool shove = SH::read_stack(SPR) != 0;
         double dx = 0, dy = 0;
         bool valid = true;
@@ -4315,8 +4315,8 @@ static bool zasm30_command(word cmd)
 
         case Z30C_HEROMOVEATANGLE:
         case Z30C_HEROCANMOVEATANGLE:
-            dx = zc_cos(a * PI / 180.0) * b;      // (upstream's PI and deterministic trig)
-            dy = zc_sin(a * PI / 180.0) * b;
+            dx = zc_cos(zc_script_radians(SH::read_stack(SPR + 4))) * b;      // (upstream's PI and deterministic trig)
+            dy = zc_sin(zc_script_radians(SH::read_stack(SPR + 4))) * b;
             break;
 
         default:
@@ -4715,7 +4715,7 @@ static bool zasm30_command(word cmd)
         RGB start, end;
         start.r = (byte)((a >> 16) & 0xFF); start.g = (byte)((a >> 8) & 0xFF); start.b = (byte)(a & 0xFF); start.filler = 0;
         end.r = (byte)((b >> 16) & 0xFF); end.g = (byte)((b >> 8) & 0xFF); end.b = (byte)(b & 0xFF); end.filler = 0;
-        const RGB out = z30_mix_color(start, end, SH::read_stack(SPR + 1) / 10000.0, SH::read_stack(SPR) / 10000);
+        const RGB out = z30_mix_color(start, end, (float)zc_script_num(SH::read_stack(SPR + 1)), SH::read_stack(SPR) / 10000);
         ri->d[2] = (long(out.r) << 16) | (long(out.g) << 8) | out.b;
         return true;
     }
@@ -4805,7 +4805,7 @@ static bool zasm30_command(word cmd)
         Z30PalData *pd = z30_paldata(SH::read_stack(SPR + 4 + off));
         Z30PalData *a = z30_paldata(SH::read_stack(SPR + 3 + off)), *b = z30_paldata(SH::read_stack(SPR + 2 + off));
         const long cset = off ? SH::read_stack(SPR + 2) / 10000 : -1;
-        const double percent = SH::read_stack(SPR + 1) / 10000.0;
+        const double percent = zc_script_num(SH::read_stack(SPR + 1));
         const long space = SH::read_stack(SPR) / 10000;
 
         if(pd && a && b && (off == 0 || (cset >= 0 && cset < 16)))

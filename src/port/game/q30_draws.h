@@ -618,10 +618,10 @@ static void z30d_bmp_poly3d(BITMAP *refbmp, int *sdci, std::vector<long> *vp, in
 // [10] horizon, [11], [12] scale, [13] masked. (Upstream never adds the x offset.)
 static void z30d_mode7(BITMAP *destBMP, BITMAP *sourceBitmap, int *sdci, int yoffset)
 {
-    const double srcX = sdci[3] / 10000.0, srcY = sdci[4] / 10000.0;
-    const double destY = sdci[6] / 10000.0, destW = sdci[7] / 10000.0, destH = sdci[8] / 10000.0;
-    const double space_z = sdci[9] / 10000.0, horizon = sdci[10] / 10000.0;
-    const double scale_x = sdci[11] / 10000.0, scale_y = sdci[12] / 10000.0;
+    const double srcX = zc_script_num(sdci[3]), srcY = zc_script_num(sdci[4]);
+    const double destY = zc_script_num(sdci[6]), destW = zc_script_num(sdci[7]), destH = zc_script_num(sdci[8]);
+    const double space_z = zc_script_num(sdci[9]), horizon = zc_script_num(sdci[10]);
+    const double scale_x = zc_script_num(sdci[11]), scale_y = zc_script_num(sdci[12]);
     const bool masked = sdci[13] != 0;
     const int screen_x = 0;
 

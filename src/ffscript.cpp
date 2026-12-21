@@ -6825,7 +6825,7 @@ void set_register(const long arg, const long value)
         
     case LWPNANGLE:
         if(0!=(s=checkLWpn(ri->lwpn,"Angle")))
-            ((weapon*)s)->angle=(double)(value/10000.0);
+            ((weapon*)s)->angle=zc_script_num(value);
             
         break;
         
@@ -7046,7 +7046,7 @@ void set_register(const long arg, const long value)
         
     case EWPNANGLE:
         if(0!=(s=checkEWpn(ri->ewpn,"Angle")))
-            ((weapon*)s)->angle=(double)(value/10000.0);
+            ((weapon*)s)->angle=zc_script_num(value);
             
         break;
         
@@ -8407,7 +8407,7 @@ void do_mod(const bool v)
 
 void do_trig(const bool v, const byte type)
 {
-    double rangle = (SH::get_arg(sarg2, v) / 10000.0) * PI / 180.0;
+    double rangle = zc_script_radians(SH::get_arg(sarg2, v));
     
     switch(type)
     {
@@ -8427,7 +8427,7 @@ void do_trig(const bool v, const byte type)
 
 void do_asin(const bool v)
 {
-    double temp = double(SH::get_arg(sarg2, v)) / 10000.0;
+    double temp = zc_script_num(SH::get_arg(sarg2, v));
     
     if(temp >= -1 && temp <= 1)
         set_register(sarg1, long(zc_asin(temp) * 10000.0));
@@ -8440,7 +8440,7 @@ void do_asin(const bool v)
 
 void do_acos(const bool v)
 {
-    double temp = double(SH::get_arg(sarg2, v)) / 10000.0;
+    double temp = zc_script_num(SH::get_arg(sarg2, v));
     
     if(temp >= -1 && temp <= 1)
         set_register(sarg1, long(zc_acos(temp) * 10000.0));
@@ -8453,8 +8453,8 @@ void do_acos(const bool v)
 
 void do_arctan()
 {
-    double xpos = ri->d[0] / 10000.0;
-    double ypos = ri->d[1] / 10000.0;
+    double xpos = zc_script_num(ri->d[0]);
+    double ypos = zc_script_num(ri->d[1]);
     
     set_register(sarg1, long(zc_atan2(ypos, xpos) * 10000.0));
 }
@@ -8467,7 +8467,7 @@ void do_abs(const bool v)
 
 void do_log10(const bool v)
 {
-    double temp = double(SH::get_arg(sarg1, v)) / 10000.0;
+    double temp = zc_script_num(SH::get_arg(sarg1, v));
     
     if(temp > 0)
         set_register(sarg1, long(zc_log10(temp) * 10000.0));
@@ -8485,7 +8485,7 @@ void do_log10(const bool v)
 
 void do_naturallog(const bool v)
 {
-    double temp = double(SH::get_arg(sarg1, v)) / 10000.0;
+    double temp = zc_script_num(SH::get_arg(sarg1, v));
     
     if(temp > 0)
         set_register(sarg1, long(zc_log(temp) * 10000.0));
@@ -8564,8 +8564,8 @@ void do_factorial(const bool v)
 
 void do_power(const bool v)
 {
-    double temp = double(SH::get_arg(sarg2, v)) / 10000.0;
-    double temp2 = double(get_register(sarg1)) / 10000.0;
+    double temp = zc_script_num(SH::get_arg(sarg2, v));
+    double temp2 = zc_script_num(get_register(sarg1));
     
     if(temp == 0 && temp2 == 0)
     {
@@ -8580,7 +8580,7 @@ void do_power(const bool v)
 void do_ipower(const bool v)
 {
     double temp = 10000.0 / double(SH::get_arg(sarg2, v));
-    double temp2 = double(get_register(sarg1)) / 10000.0;
+    double temp2 = zc_script_num(get_register(sarg1));
     
     if(temp == 0 && temp2 == 0)
     {
@@ -8594,7 +8594,7 @@ void do_ipower(const bool v)
 
 void do_sqroot(const bool v)
 {
-    double temp = double(SH::get_arg(sarg2, v)) / 10000.0;
+    double temp = zc_script_num(SH::get_arg(sarg2, v));
     
     if(temp < 0)
     {
@@ -11893,7 +11893,7 @@ int run_script(const byte type, const word script, const byte i)
             break;
 
         case ZASM255_RADTODEG:
-            set_register(sarg1, (long)((get_register(sarg2) / 10000.0) * (180.0 / 3.14159265358979323846) * 10000.0));
+            set_register(sarg1, (long)(get_register(sarg2) * (180.0 / 3.14159265358979323846)));
             break;
 
         case ZASM255_ITOA:
@@ -12014,7 +12014,7 @@ int run_script(const byte type, const word script, const byte i)
 
         case ZASM255_DEGTORAD:
         {
-            double radians = (get_register(sarg2) / 10000.0) * (3.14159265358979323846 / 180.0);
+            double radians = zc_script_radians(get_register(sarg2));
             radians += radians < 0 ? -0.00005 : 0.00005;
             set_register(sarg1, (long)(radians * 10000.0));
             break;

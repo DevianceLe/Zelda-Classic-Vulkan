@@ -3383,13 +3383,13 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_LWPNDEGANGLE:
     {
         weapon *w = (weapon *)Lwpns.getByUID(ri->lwpn);
-        if(w) { w->angular = true; w->angle = (value / 10000.0) * (PI / 180.0); }
+        if(w) { w->angular = true; w->angle = zc_script_radians(value); }
         return true;
     }
     case Z30R_EWPNDEGANGLE:
     {
         weapon *w = (weapon *)Ewpns.getByUID(ri->ewpn);
-        if(w) { w->angular = true; w->angle = (value / 10000.0) * (PI / 180.0); }
+        if(w) { w->angular = true; w->angle = zc_script_radians(value); }
         return true;
     }
 

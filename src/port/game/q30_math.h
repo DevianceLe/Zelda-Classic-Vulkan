@@ -10,9 +10,9 @@
 
 #include <math.h>
 
-#ifdef ZC_PORT
-
 #include "port/game/zc_rng.h"       // zc_rng_upstream: the loaded quest is 2.55 or 3.0
+
+#ifdef ZC_PORT
 
 double q30_sin(double x);
 double q30_cos(double x);
@@ -34,6 +34,16 @@ inline double zc_log(double x) { return zc_rng_upstream ? q30_log(x) : log(x); }
 inline double zc_log10(double x) { return zc_rng_upstream ? q30_log10(x) : log10(x); }
 inline double zc_pow(double b, double e) { return zc_rng_upstream ? q30_pow(b, e) : pow(b, e); }
 
+// A script number (ten-thousandths) as a double, and one in degrees as radians: upstream's zslong_to_double and
+// zslong_degrees_to_radians, the one multiply its optimized builds make of the division (Sqrt(8.9401) is 2.99, not
+// 2.9899). 2.53 quests keep the division.
+inline double zc_script_num(int v) { return zc_rng_upstream ? v * 0.0001 : v / 10000.0; }
+inline double zc_script_radians(int v)
+{
+    return zc_rng_upstream ? v * (3.14159265358979323846 / 180.0 / 10000.0) : (v / 10000.0) * 3.14159265358979323846 / 180.0;
+}
+inline float zc_script_numf(int v) { return zc_rng_upstream ? (float)v * (1.0f / 10000.0f) : (float)v / 10000.0f; }   // (the same, for draws' numbers)
+
 #else   // the Allegro reference build: libm
 
 inline double zc_sin(double x) { return sin(x); }
@@ -45,6 +55,9 @@ inline double zc_atan2(double y, double x) { return atan2(y, x); }
 inline double zc_log(double x) { return log(x); }
 inline double zc_log10(double x) { return log10(x); }
 inline double zc_pow(double b, double e) { return pow(b, e); }
+inline double zc_script_num(int v) { return v / 10000.0; }
+inline double zc_script_radians(int v) { return (v / 10000.0) * 3.14159265358979323846 / 180.0; }
+inline float zc_script_numf(int v) { return (float)v / 10000.0f; }
 
 #endif
 
