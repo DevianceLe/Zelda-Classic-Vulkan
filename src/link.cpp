@@ -7340,8 +7340,11 @@ bool LinkClass::startwpn(int itemid)
         
     case itype_rocs:
     {
-        if(q30_active())    // 2.55/3.0: upstream's do_jump
-            q30_do_jump(itemid, false);
+        if(q30_active())    // 2.55/3.0: upstream's do_jump (no jump: the feather isn't used up)
+        {
+            if(!q30_do_jump(itemid, false))
+                return false;
+        }
         else if(!inlikelike && z==0 && charging==0 && !(isSideview() && !ON_SIDEPLATFORM && !ladderx && !laddery) && hoverclk==0)
         {
             if(!checkmagiccost(itemid))
