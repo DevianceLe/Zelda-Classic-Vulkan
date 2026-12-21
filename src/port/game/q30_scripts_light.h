@@ -293,6 +293,9 @@ static bool zasm30_generic_get(long index, long &ret)
     if(!l)
         l = q30_triggers_generic(index);
 
+    if(!l)
+        l = zasm30_generic_hi(index);
+
     if(l)
     {
         ret = (long)((uint32_t)*l * 10000u);   // (wrapping as upstream's int32 product)
@@ -314,6 +317,9 @@ static bool zasm30_generic_set(long index, long value)
 
     if(!l)
         l = q30_triggers_generic(index);
+
+    if(!l)
+        l = zasm30_generic_hi(index);
 
     if(l)
         *l = value;

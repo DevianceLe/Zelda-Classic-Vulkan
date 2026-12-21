@@ -1947,6 +1947,9 @@ enum { ZASM30_CMP_GT = 0x01, ZASM30_CMP_LT = 0x02, ZASM30_CMP_EQ = 0x04, ZASM30_
 
 // Registers that only 3.0 scripts use. The numbers are spare in 2.53.
 enum { ZASM30_SP2 = 0x02ED, ZASM30_THISKEY = 0x1483, ZASM30_INST_VARS = 0x1800, ZASM30_GD_LAST = 1023 };
+// Game->Generic[] from 127 on: 2.53's byte array holds the player's own state there (bottles
+// 127-253, item positions 254-255), so a script's values are kept after the global variables.
+enum { ZASM30_GEN_HI = 127, ZASM30_EXTRA = ZASM30_GD_LAST - 255 + 256 - ZASM30_GEN_HI };
 
 struct Zasm30Literal
 {
@@ -2014,7 +2017,11 @@ long q30_script_length(const ffscript *code);
 std::vector<std::map<int, long> > zasm30_inst_inits;
 
 static long zasm30_cmp_op1 = 0, zasm30_cmp_op2 = 0;
-static long zasm30_extra_gd[ZASM30_GD_LAST - 255];
+static long zasm30_extra_gd[ZASM30_EXTRA];
+static long *zasm30_generic_hi(long index)
+{
+    return (index >= ZASM30_GEN_HI && index <= 255) ? &zasm30_extra_gd[ZASM30_GD_LAST - 255 + index - ZASM30_GEN_HI] : NULL;
+}
 static Zasm30Frame zasm30_frames[35];
 static Zasm30Frame *zasm30_cur_frame = &zasm30_frames[33];
 // The FFC scripts' frames (one per FFC slot, 128), behind a pointer so each screen of a 3.0
@@ -2372,14 +2379,14 @@ void zasm30_extra_gd_load(gamedata *g)
     memset(zasm30_extra_gd, 0, sizeof(zasm30_extra_gd));
 
     if(ZScriptArray *a = g ? zasm30_gd_array(g) : NULL)
-        for(dword i = 1; i < a->Size() && i <= ZASM30_GD_LAST - 255; ++i)
+        for(dword i = 1; i < a->Size() && i <= ZASM30_EXTRA; ++i)
             zasm30_extra_gd[i - 1] = (*a)[i];
 }
 
 // q30_states_flush_for_save (2.55/3.0 quests): the game is being copied to its save slot
 void zasm30_extra_gd_store(gamedata *g)
 {
-    int n = ZASM30_GD_LAST - 255;
+    int n = ZASM30_EXTRA;
 
     while(n > 0 && !zasm30_extra_gd[n - 1])
         --n;
