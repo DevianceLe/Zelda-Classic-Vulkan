@@ -8408,6 +8408,11 @@ static int pit_cid_at(int x, int y)
 
 int q30_pitfall_at(int x, int y)
 {
+    int r;  // (a 3.0 scrolling region: past the screen's edge, the region's screen there)
+
+    if(q30_active() && q30_region_look(x, y, [](int px, int py, void *) -> int { return pit_cid_at(px, py); }, NULL, &r))
+        return r;
+
     if(!q30_active() || x < 0 || y < 0 || x > 255 || y > 175)
         return 0;
 
@@ -8443,7 +8448,8 @@ static bool pit_old_sensitivity()
 // the pit under a point of Link's (the sums round as upstream's zfix does)
 static int pit_at(fix x, int dx, fix y, int dy)
 {
-    return pit_cid_at(int(x + (fix)dx), int(y + (fix)dy));
+    // (a 3.0 scrolling region: past the screen's edge, the region's screen there)
+    return q30_region_at(int(x + (fix)dx), int(y + (fix)dy), [](int px, int py, void *) -> int { return pit_cid_at(px, py); });
 }
 
 static bool can_pitfall()

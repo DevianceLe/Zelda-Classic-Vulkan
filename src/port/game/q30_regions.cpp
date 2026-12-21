@@ -2592,6 +2592,44 @@ bool q30_region_point(int x, int y, int (*fn)(int, int, void *), void *ctx, int 
     return done;
 }
 
+// the screen q30_region_at's fn is reading (its slot holds the current screen meanwhile): -1 none
+static int g_look_scr = -1;
+
+bool q30_region_look(int x, int y, int (*fn)(int, int, void *), void *ctx, int *ret)
+{
+    if(!g_live || !g_reg.on || g_look_scr >= 0 || q30_scroll_on() || (x >= 0 && x < 256 && y >= 0 && y < 176))
+        return false;
+
+    const int sdx = floordiv(x, 256), sdy = floordiv(y, 176);
+    int scr;
+    RegionScreen *rs = in_region(sdx, sdy, &scr) ? region_screen(scr) : NULL;
+
+    if(!rs)
+        return false;   // past the region: as off-screen always was
+
+    std::swap(tmpscr[0], rs->base);
+
+    for(int i = 0; i < 6; ++i)
+        std::swap(tmpscr2[i], rs->layers[i]);
+
+    g_look_scr = scr;
+    const int r = fn(x - sdx * 256, y - sdy * 176, ctx);
+    g_look_scr = -1;
+    std::swap(tmpscr[0], rs->base);
+
+    for(int i = 0; i < 6; ++i)
+        std::swap(tmpscr2[i], rs->layers[i]);
+
+    *ret = r;
+    return true;
+}
+
+int q30_region_at(int x, int y, int (*fn)(int, int, void *), void *ctx)
+{
+    int r;
+    return q30_region_look(x, y, fn, ctx, &r) ? r : fn(x, y, ctx);
+}
+
 bool q30_region_loadguys()
 {
     static bool busy = false;   // (loadguys asks this first: not for the screens loading from here)
@@ -2938,7 +2976,7 @@ void *q30_region_screen_scripts(int scr)
 
 int q30_region_ffcombo_at(int x, int y)
 {
-    if(!g_live || !g_reg.on)
+    if(!g_live || !g_reg.on || g_look_scr >= 0)   // (q30_region_at: a screen's own FFCs only)
         return 0;
 
     for(std::map<int, RegionScreen *>::iterator it = g_screens.begin(); it != g_screens.end(); ++it)
@@ -2967,7 +3005,7 @@ int q30_region_ffcombo_at(int x, int y)
 // the current screen's)
 bool q30_region_ffc_solid_at(int x, int y, int cnt)
 {
-    if(!g_live || !g_reg.on)
+    if(!g_live || !g_reg.on || g_look_scr >= 0)
         return false;
 
     for(std::map<int, RegionScreen *>::iterator it = g_screens.begin(); it != g_screens.end(); ++it)

@@ -319,6 +319,14 @@ bool q30_ffc_by_uid(long uid, int *scr, int *index);
 // coordinates; *ret gets what it returns. False: the point is on the current screen or past the
 // region, or no screen can stand in (the caller goes on as before).
 bool q30_region_point(int x, int y, int (*fn)(int, int, void *), void *ctx = NULL, int *ret = NULL);
+// A read-only look at a point (upstream reads combos region-wide: water, pits, damage combos, what
+// stops enemies): past the current screen's edge on another screen of the region, fn(x, y, ctx)
+// reads that screen (its combos, layers and FFCs stand in for the current screen's, nothing else
+// moves) at the point in its own coordinates; anywhere else fn reads the current screen at x, y
+// as ever. fn must change nothing. Returns what fn returns. q30_region_look: only the look past
+// the edge (*ret gets fn's result); false when there is none (the caller goes on as before).
+int q30_region_at(int x, int y, int (*fn)(int, int, void *), void *ctx = NULL);
+bool q30_region_look(int x, int y, int (*fn)(int, int, void *), void *ctx, int *ret);
 
 // Solid FFCs of the region's other screens over the points walkflag tests (cnt of them, 8 apart).
 bool q30_region_ffc_solid_at(int x, int y, int cnt);

@@ -415,6 +415,11 @@ static int q30_ss_water_layer(int layer, int x, int y, bool shallow)   // layer 
 
 static int q30_ss_water(int x, int y, bool shallow = false)
 {
+    int q30_r;  // (a 3.0 scrolling region: past the screen's edge, the region's screen there)
+
+    if(q30_region_look(x, y, [](int px, int py, void *s) -> int { return q30_ss_water(px, py, s != NULL); }, shallow ? &q30_r : NULL, &q30_r))
+        return q30_r;
+
     x = vbound(x, 0, 255);
     y = vbound(y, 0, 175);
 
@@ -630,6 +635,11 @@ static inline bool q30_iswater(int combo)
 
     if(noted && isSideview() && q30_quest_rule(244))
         return q30_ss_water(q30_mc_x, q30_mc_y) != 0;
+
+    int r;  // (a 3.0 scrolling region: a point past the screen's edge is the region's screen there's)
+
+    if(noted && q30_region_look(q30_mc_x, q30_mc_y, [](int x, int y, void *) -> int { return iswater(MAPCOMBO(x, y)); }, NULL, &r))
+        return r != 0;
 
     return iswater(combo);
 }
@@ -5226,11 +5236,13 @@ bool LinkClass::checkdamagecombos(int dx1, int dx2, int dy1, int dy2, int layer,
         return false;
         
     int hp_mod[4];
+    // the combo on the layer at a point (a 3.0 scrolling region: past the screen's edge, the region's screen there)
+    auto q30_cmb = [](int cx, int cy, void *l) -> int { const int lyr = *(int *)l; return lyr>-1?MAPCOMBO2(lyr,cx,cy):MAPCOMBO(cx,cy); };
     
-    hp_mod[0]=combo_class_buf[combobuf[layer>-1?MAPCOMBO2(layer,dx1,dy1):MAPCOMBO(dx1,dy1)].type].modify_hp_amount;
-    hp_mod[1]=combo_class_buf[combobuf[layer>-1?MAPCOMBO2(layer,dx1,dy2):MAPCOMBO(dx1,dy2)].type].modify_hp_amount;
-    hp_mod[2]=combo_class_buf[combobuf[layer>-1?MAPCOMBO2(layer,dx2,dy1):MAPCOMBO(dx2,dy1)].type].modify_hp_amount;
-    hp_mod[3]=combo_class_buf[combobuf[layer>-1?MAPCOMBO2(layer,dx2,dy2):MAPCOMBO(dx2,dy2)].type].modify_hp_amount;
+    hp_mod[0]=combo_class_buf[combobuf[q30_region_at(dx1,dy1,q30_cmb,&layer)].type].modify_hp_amount;
+    hp_mod[1]=combo_class_buf[combobuf[q30_region_at(dx1,dy2,q30_cmb,&layer)].type].modify_hp_amount;
+    hp_mod[2]=combo_class_buf[combobuf[q30_region_at(dx2,dy1,q30_cmb,&layer)].type].modify_hp_amount;
+    hp_mod[3]=combo_class_buf[combobuf[q30_region_at(dx2,dy2,q30_cmb,&layer)].type].modify_hp_amount;
     
     int hp_modtotal=0;
     
@@ -5284,7 +5296,7 @@ bool LinkClass::checkdamagecombos(int dx1, int dx2, int dy1, int dy2, int layer,
 
             int q30_hdir = dir^1, q30_iframes = 48;
             const int q30_hit = q30_hit_events(-hp_modmin, global_ring!=current_ring, q30_hdir, q30_iframes, 4,
-                                               layer>-1 ? MAPCOMBO2(layer,dx1,dy1) : MAPCOMBO(dx1,dy1));
+                                               q30_region_at(dx1,dy1,q30_cmb,&layer));
 
             if(q30_hit == 0)    // a script nullified the hit
                 return false;
@@ -10461,12 +10473,15 @@ int LinkClass::q30_drown_water(bool drownonly)
     {
         const int px[5] = { x1, x1, x2, x2, mx }, py[5] = { y1, y2, y1, y2, my };
         bool all = true;
+        // (a 3.0 scrolling region: a point past the screen's edge reads the region's screen there)
+        auto water = [](int qx, int qy, void *) -> int { return combo_class_buf[MAPFFCOMBO(qx, qy) ? FFCOMBOTYPE(qx, qy) : COMBOTYPE(qx, qy)].water != 0; };
+        auto combo = [](int qx, int qy, void *) -> int { return MAPFFCOMBO(qx, qy) ? MAPFFCOMBO(qx, qy) : MAPCOMBO(qx, qy); };
 
         for(int i = 0; i < 5 && all; ++i)
-            all = combo_class_buf[MAPFFCOMBO(px[i], py[i]) ? FFCOMBOTYPE(px[i], py[i]) : COMBOTYPE(px[i], py[i])].water != 0;
+            all = q30_region_at(px[i], py[i], water) != 0;
 
         if(all)
-            cid = MAPFFCOMBO(mx, my) ? MAPFFCOMBO(mx, my) : MAPCOMBO(mx, my);
+            cid = q30_region_at(mx, my, combo);
     }
 
     return cid > 0 && (!drownonly || q30_ss_drowns(cid)) ? cid : 0;
