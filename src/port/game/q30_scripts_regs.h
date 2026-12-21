@@ -167,6 +167,12 @@ static long z30_wpn_fakez_write(long value) { return zc_max(q30_quest_rule(644) 
 
 static long &z30_hero_moveflags();
 
+// upstream enemy_has_hero: a Wallmaster or a Like Like-type walker holding the Hero
+static bool z30_npc_has_hero(enemy *e)
+{
+    return e->family == eeWALLM ? ((eWallM *)e)->haslink : e->family == eeWALK ? ((eStalfos *)e)->haslink : false;
+}
+
 // The script state of the sprite r names. An enemy's is filled in from its data first (its move
 // flags), so a sprite field written before anything else asked about it isn't lost.
 static Zasm30SpriteState *z30_sprite_st(const Z30Sprite &r)
@@ -555,10 +561,17 @@ static bool zasm30_sprite_write(const long arg, const long value, const Z30Sprit
         return true;
     case Z30R_SPRITE_DRAW_STYLE: if(s) s->drawstyle = value / 10000; return true;
     case Z30R_SPRITE_JUMP:
+        if(r.kind == Z30S_NPC && !canfall(s->id)) return true;
         if(ishero) Link.setFall(fix(-(value / 10000.0) * 100));
         else if(s) s->fall = fix(-(value / 10000.0) * 100);
+        if(r.kind == Z30S_NPC && z30_npc_has_hero((enemy *)s)) Link.setFall(s->fall);
         return true;
-    case Z30R_SPRITE_FAKE_JUMP: if(st) st->fakefall = z30_fake_jump_write(value); return true;
+    case Z30R_SPRITE_FAKE_JUMP:
+        if(r.kind == Z30S_NPC && !canfall(s->id)) return true;
+        if(st) st->fakefall = z30_fake_jump_write(value);
+        if(r.kind == Z30S_NPC && z30_npc_has_hero((enemy *)s))
+            zasm30_sprite_state(Link.getUID()).fakefall = st->fakefall;
+        return true;
     case Z30R_SPRITE_GRAVITY:
         if(ishero) z30_hero_moveflags() = value ? (z30_hero_moveflags() | 1) : (z30_hero_moveflags() & ~1L);
         else if(st) st->move_flags = value ? (st->move_flags | 1) : (st->move_flags & ~1L);
