@@ -673,22 +673,49 @@ static void z30_glow_centre(sprite *s, int ofs, int &x, int &y)
 }
 
 // A sprite's light shines whether or not the sprite is drawn (upstream b73cb59ea), but for an item
-// that isn't and an enemy that is underground, submerged or phased out: upstream's draw functions
-// return for these before they come to the light.
+// that isn't and an enemy that is underground, submerged, phased out, in the wall or yet to come:
+// upstream's draw functions return for these before they come to the light.
 bool q30_item_force_grab(long uid);     // q30_scripts_sys.h
+int q30_enemy_clk2(enemy *e);           // guys.cpp
 
 static bool z30_glow_hidden(sprite *s)
 {
     if(enemy *e = dynamic_cast<enemy *>(s))
     {
+        const bool falls = q30_enemy_fall_clk(e->getUID()) != 0;    // (into a pit: drawn)
+
         if(dynamic_cast<eLeever *>(e))
-            return e->misc == 0 || e->misc == -1;
+            return !falls && (e->misc == 0 || e->misc == -1);
 
         if(dynamic_cast<eZora *>(e))
             return e->clk < 3;
 
         if(dynamic_cast<eWizzrobe *>(e))
             return e->dmisc1 && (e->misc == 1 || e->misc == 3) && (e->clk3 & 1) && e->hp > 0 && !watch && !e->stunclk;
+
+        if(dynamic_cast<eWallM *>(e))
+            return !falls && e->misc <= 0;
+
+        if(dynamic_cast<eRock *>(e) || dynamic_cast<eBoulder *>(e))
+            return !falls && q30_enemy_clk2(e) < 0;
+
+        if(dynamic_cast<guy *>(e))      // the frames a fade leaves out
+            return e->mainguy && fadeclk >= 0 && !(fadeclk & 1);
+
+        if(dynamic_cast<eItemFairy *>(e))   // (only its item is drawn)
+            return true;
+
+        // segments still waiting for their turn
+        if(dynamic_cast<esMoldorm *>(e) || dynamic_cast<esLanmola *>(e) || dynamic_cast<esPatra *>(e) || dynamic_cast<esPatraBS *>(e))
+            return e->clk < 0;
+
+        if(eGanon *g = dynamic_cast<eGanon *>(e))   // (as eGanon::draw; dying he is only guts and flashes)
+        {
+            if(g->misc == 1 || g->misc == 3 || g->misc == -1)
+                return false;
+
+            return (g->misc != 2 && (g->misc != 0 || db != 999)) || (g->Stunclk < 64 && (g->Stunclk & 1));
+        }
 
         return false;
     }
