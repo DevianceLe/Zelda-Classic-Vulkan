@@ -1644,19 +1644,46 @@ void q30_set_screen_midi(int index, mapscr *scr, long midi)
         scr->screen_midi = music == 0 ? -2 : -1;
 }
 
+// The music object a script's change to DMap `dmap`'s music goes to (upstream's
+// find_or_make_dmap_music): its own, or for a DMap saved without music the object "DMap n", made
+// if there is none. 0 for a DMap that plays 2.53's fields.
+static long dmap_music_to_set(int dmap)
+{
+    const long music = q30_dmap_music(dmap);
+
+    if(!g_dmap_new_format.count(dmap))
+        return 0;
+
+    if(music)
+        return q30_music_exists(music) ? music : 0;
+
+    char name[32];
+    sprintf(name, "DMap %d", dmap);
+
+    // (one already there isn't given to the DMap again, as upstream)
+    for(size_t q = 0; q < g_music.size(); ++q)
+        if(g_music[q].name == name)
+            return (long)q + 1;
+
+    if(g_music.size() >= 65535)
+        return 0;
+
+    return g_dmap_music[dmap] = q30_music_add(name, "", 0, 0, 0, 0, 0, 0);
+}
+
 // dmapdata->MIDI and Game->DMapMIDI[] set by a script, in the old numbering (-3 none, -2 overworld,
 // -1 dungeon, 0 level 9, 1 and up a tune): upstream sets it on the DMap's music object, which is
-// what plays; a DMap without one keeps the field alone.
+// what plays; a DMap of the older format without one keeps the field alone.
 void q30_set_dmap_midi_script(int dmap, long old_id)
 {
     if(dmap < 0 || dmap >= MAXDMAPS)
         return;
 
     const byte field = old_id == -3 ? 0 : old_id == -2 ? 1 : old_id == -1 ? 2 : (old_id >= 0 && old_id + 3 < 255) ? (byte)(old_id + 3) : 0;
-    const long music = q30_dmap_music(dmap);
+    const long music = dmap_music_to_set(dmap);
     DMaps[dmap].midi = field;
 
-    if(!g_dmap_new_format.count(dmap) || !q30_music_exists(music))
+    if(!music)
         return;
 
     // (no restart, unlike musicdata->MIDI: it is heard when the level's music next starts)
