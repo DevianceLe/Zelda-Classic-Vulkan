@@ -36,6 +36,7 @@ extern byte unpackbuf[UNPACKSIZE];
 extern const char *tileformat_string[tfMax];
 extern comboclass   *combo_class_buf;
 
+void register_blank_tile(int tile);     // the blank tables for one tile, after its pixels change
 void register_blank_tiles();
 int count_tiles(tiledata *buf);
 word count_combos();

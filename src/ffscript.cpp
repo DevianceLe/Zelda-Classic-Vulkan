@@ -9877,6 +9877,22 @@ void do_fliprotatetile(const bool v, const bool v2)
 
 void do_settilepixel(const bool v)
 {
+    if(q30_active())    // 2.55/3.0: Graphics->SetTilePixel(tile, x, y, value), on the stack
+    {
+        const long tile = SH::read_stack(SPR + 3) / 10000;
+        const int x = vbound(SH::read_stack(SPR + 2) / 10000, 0, 15), y = vbound(SH::read_stack(SPR + 1) / 10000, 0, 15);
+        const long val = SH::read_stack(SPR) / 10000;
+
+        if(BC::checkTile(tile, "Graphics->SetTilePixel()") != SH::_NoError)
+            return;
+
+        unpack_tile(newtilebuf, tile, 0, true);
+        unpackbuf[y * 16 + x] = (byte)(newtilebuf[tile].format == tf4Bit ? val & 15 : val);
+        pack_tile(newtilebuf, unpackbuf, tile);
+        register_blank_tile(tile);      // (drawing skips a tile marked blank)
+        return;
+    }
+
     long tile = SH::get_arg(sarg1, v) / 10000;
     
     if(BC::checkTile(tile, "SetTilePixel") != SH::_NoError)
@@ -9887,6 +9903,20 @@ void do_settilepixel(const bool v)
 
 void do_gettilepixel(const bool v)
 {
+    if(q30_active())    // 2.55/3.0: Graphics->GetTilePixel(tile, x, y, cset)
+    {
+        const long tile = SH::read_stack(SPR + 3) / 10000;
+        const int x = vbound(SH::read_stack(SPR + 2) / 10000, 0, 15), y = vbound(SH::read_stack(SPR + 1) / 10000, 0, 15);
+        const long cs = SH::read_stack(SPR) / 10000;
+
+        if(BC::checkTile(tile, "Graphics->GetTilePixel()") != SH::_NoError)
+            return;
+
+        unpack_tile(newtilebuf, tile, 0, true);
+        ri->d[2] = 10000 * (unpackbuf[y * 16 + x] + (newtilebuf[tile].format == tf8Bit ? 0 : cs * 16));
+        return;
+    }
+
     long tile = SH::get_arg(sarg1, v) / 10000;
     
     if(BC::checkTile(tile, "GetTilePixel") != SH::_NoError)
@@ -9915,6 +9945,12 @@ void do_cleartile(const bool v)
         return;
         
     reset_tile(newtilebuf, tile, newtilebuf[tile].format);
+
+    if(q30_active())
+    {
+        register_blank_tile(tile);
+        unpack_tile(newtilebuf, tile, 0, true);     // the cached copy follows
+    }
 }
 
 void do_combotile(const bool v)

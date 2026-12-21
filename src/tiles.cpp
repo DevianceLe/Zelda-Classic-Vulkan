@@ -144,6 +144,12 @@ void register_blank_tile_quarters(int tile)
 
 
 
+void register_blank_tile(int tile)
+{
+    register_blank_tile_quarters(tile);
+    blank_tile_table[tile]=isblanktile(newtilebuf, tile);
+}
+
 void register_blank_tiles()
 {
     //int tiles_used=count_tiles(newtilebuf);
