@@ -73,19 +73,10 @@ void playLevelMusic();
 bool q30_slopes_here();
 int q30_check_slope(int tx, int ty, int tw, int th, bool fallthrough, bool platformonly);
 
-// 2.55+ slopes hold enemies up in sideview, as upstream's isOnSideviewPlatform does
-// (a 16x16 box one pixel lower touching any slope). False at once on a screen with none.
-static bool q30_enemy_on_slope(fix ex, fix ey)
-{
-    if(!q30_slopes_here())
-        return false;
-
-    int rx = (int)floor(double(ex) * 10000 + 0.5), ry = (int)floor(double(ey) * 10000 + 0.5);
-    return q30_check_slope(rx, ry + 10000, 160000, 160000, false, false) != 0;
-}
+bool q30_npc_jump_step(enemy *e, double dy);    // q30_scripts_cmds.h
 
 #undef ON_SIDEPLATFORM
-#define ON_SIDEPLATFORM (_walkflag(x+4,y+16,0) || (y>=160 && currscr>=0x70 && !(tmpscr->flags2&wfDOWN)) || q30_enemy_on_slope(x,y))
+#define ON_SIDEPLATFORM (q30_active() ? q30_on_sv_platform() : (_walkflag(x+4,y+16,0) || (y>=160 && currscr>=0x70 && !(tmpscr->flags2&wfDOWN))))
 
 // If an enemy is this far out of the playing field, just remove it.
 // (In a 3.0 scrolling region the playing field is the region: q30_region_bounds.)
@@ -1125,6 +1116,8 @@ bool enemy::animate(int index)
                     fall = 0;
             }
         }
+        else if(q30_active())
+            q30_sv_fall();
         else if(q30_sideview_gravity(tmpscr))
         {
             if(!ON_SIDEPLATFORM)
@@ -1136,7 +1129,7 @@ bool enemy::animate(int index)
             }
             else
             {
-                if(fall!=0 && !q30_enemy_on_slope(x,y))   // Only fix pos once
+                if(fall!=0)   // Only fix pos once
                     y-=(int)y%8; // Fix position
                     
                 fall = 0;
@@ -2889,6 +2882,155 @@ bool enemy::q30_offgrid()
 {
     const Q30GuyData *x = q30_active() ? q30_guy_data(id & 0xFFF) : NULL;
     return x && (x->editorflags & 0x4000);
+}
+
+// a fix as upstream's zfix value (1/10000ths)
+static long q30_zf(fix f)
+{
+    return (long)floor(double(f) * 10000 + 0.5);
+}
+
+// Upstream's enemy::isOnSideviewPlatform (2.55/3.0): whether something holds the enemy up in sideview:
+// ground, a slope, or the edge of a sideview platform or ladder (unless its editor flag 14 is on).
+// With qr_BROKEN_ENEMY_SIDEVIEW_PLATFORM_HITBOX only the left half of each 16 pixels of its width
+// is looked at, and with qr_OLD_250_ENEMY_SIDEVIEW_PLATFORM_HITBOX as well both halves, as in 2.50;
+// without either, its whole hit box.
+bool enemy::q30_on_sv_platform()
+{
+    const dword mf = q30_npc_moveflags(this);
+
+    if((mf & 0x800) && (mf & 0x4000))   // move_ignore_solidity, move_new_movement
+        return false;
+
+    if(fall < 0 && !q30_version_rule(563))      // qr_BROKEN_SIDEVIEW_SPRITE_JUMP: it's jumping
+        return false;
+
+    const int w = (q30_sizeflags & 0x4) ? hxsz : 16, h = (q30_sizeflags & 0x8) ? hysz : 16;
+    const long zx = q30_zf(x), zy = q30_zf(y);
+    int l, t, r, b;
+    q30_region_bounds(&l, &t, &r, &b);     // 0, 0, 256, 176 outside regions
+
+    if(zy + h * 10000L >= b * 10000L && currscr >= 0x70 && !(tmpscr->flags2 & wfDOWN))
+        return true;
+
+    if(q30_slopes_here() && q30_check_slope((int)zx, (int)zy + 10000, w * 10000, h * 10000, false, false) != 0)
+        return true;
+
+    const Q30GuyData *g = q30_guy_data(id & 0xFFF);
+    const bool platforms = !(g && (g->editorflags & 0x2000));
+
+    // (solid ground is looked at with the fraction cut off, platforms at the nearest pixel)
+    if(q30_version_rule(584))
+    {
+        const bool two_points = q30_version_rule(495);
+        const int wy = (int)floor((zy + h * 10000L) / 10000.0), py = q30_zfix_int(zy) + h;
+
+        for(int nx = q30_zfix_int(zx + 40000L); nx * 10000L <= zx + (w - 4) * 10000L; nx += 16)
+        {
+            // (two tests of one point: with two, 2.53's walkflag takes a platform at any height)
+            if(_walkflag(nx, wy, 1) || (two_points && _walkflag(nx + 8, wy, 1)))
+                return true;
+
+            if(platforms && py % 16 == 0 && (q30_sideview_platform_at(nx, py) || (two_points && q30_sideview_platform_at(nx + 8, py))))
+                return true;
+        }
+
+        return false;
+    }
+
+    const int lx = q30_zfix_int(zx + (hxofs + 4) * 10000L), rx = q30_zfix_int(zx + (hxofs + w - 4) * 10000L);
+    const int py = q30_zfix_int(zy + (hyofs + h) * 10000L);
+
+    for(int nx = lx; ; nx += 4)
+    {
+        if(nx > rx)
+            nx = rx;
+
+        if(_walkflag(nx, py, 1) || (platforms && py % 16 == 0 && q30_sideview_platform_at(nx, py)))
+            return true;
+
+        if(nx == rx)
+            return false;
+    }
+}
+
+// The sideview half of upstream's fall in enemy::animate (2.55/3.0).
+void enemy::q30_sv_fall()
+{
+    const int grav = q30_link_gravity(), termv = q30_link_terminalv();
+    const bool on = q30_on_sv_platform();
+
+    if(q30_compat_rule(352))    // qr_OLD_SIDEVIEW_LANDING_CODE
+    {
+        const int h = (q30_sizeflags & 0x8) ? hysz : 16;
+        const Q30GuyData *g = q30_guy_data(id & 0xFFF);
+
+        if(on)
+        {
+            if(fall != 0)   // Only fix pos once
+            {
+                const int c = q30_zfix_int(q30_zf(y));
+                y = c - c % 8;
+            }
+
+            fall = 0;
+            return;
+        }
+
+        // onto a sideview platform's edge
+        const int fy = q30_zfix_int(q30_zf(y)) + h - 1;
+        const long zfall = q30_zf(fall) / 100;
+
+        if(fall > 0 && !(g && (g->editorflags & 0x2000)) &&
+           q30_sideview_platform_at(q30_zfix_int(q30_zf(x) + 40000L), q30_zfix_int(q30_zf(y) + zfall) + h - 1) &&
+           ((fy + q30_zfix_int(q30_zf(fall)) / 100) & 0xF0) != (fy & 0xF0))
+        {
+            const int c = q30_zfix_int(q30_zf(y) + zfall);
+            y = c - c % 16;
+            fall = 0;
+            return;
+        }
+
+        y += fall/100;
+
+        if(fall <= termv)
+            fall += grav;
+
+        return;
+    }
+
+    if(on)
+    {
+        fall = 0;
+        return;
+    }
+
+    // a pixel at a time, so it lands on whatever it comes to first
+    fix amount = fall/100;
+    bool hit = false;
+
+    while(amount >= 1 && !hit)
+    {
+        amount -= 1;
+        y += 1;
+
+        if(q30_on_sv_platform())
+        {
+            y = q30_zfix_int(q30_zf(y));
+            amount = 0;
+            hit = true;
+        }
+    }
+
+    if(amount > 0)
+        y += amount;
+    else if(amount < 0 && !(q30_version_rule(563) && (q30_npc_moveflags(this) & 0x01)))
+        hit = !q30_npc_jump_step(this, double(amount));     // (with the rule upstream's movexy doesn't go up)
+
+    if(hit)
+        fall = 0;
+    else if(fall <= termv)
+        fall += grav;
 }
 
 // 2.55/3.0: the enemy editor's flag 5 for the old bosses (upstream's ENEMY_FLAG5): Aquamentus,

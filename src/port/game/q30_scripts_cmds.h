@@ -2834,7 +2834,7 @@ static bool z30_mapdata_solid(const mapscr *m, int x, int y)
 
 // (px,py) is the point to test, (nx,ny) where the hitbox's corner would end up. mf: the
 // enemy's move flags, of which "ignore screen edge" and "ignore block flags" count here.
-enum { Z30_MOVE_IGNORE_BLOCKFLAGS = 1 << 12, Z30_MOVE_IGNORE_SCREENEDGE = 1 << 13 };
+enum { Z30_MOVE_IGNORE_SOLIDITY = 1 << 11, Z30_MOVE_IGNORE_BLOCKFLAGS = 1 << 12, Z30_MOVE_IGNORE_SCREENEDGE = 1 << 13 };
 
 static bool z30_npc_blocked(int px, int py, int special, int nx, int ny, dword mf)
 {
@@ -2842,10 +2842,14 @@ static bool z30_npc_blocked(int px, int py, int special, int nx, int ny, dword m
     const int nb = get_bit(quest_rules, qr_NOBORDER) ? 16 : 0;
     const bool edge = !(mf & Z30_MOVE_IGNORE_SCREENEDGE), blockflags = !(mf & Z30_MOVE_IGNORE_BLOCKFLAGS);
 
-    if(edge && (nx < 16 - nb || ny < zc_max(16 - yg - nb, 0) || nx >= 240 + nb || ny >= 160 + nb))
+    // the playing field's edges: the screen's, or a 3.0 scrolling region's
+    int rl, rt, rr, rb;
+    q30_region_bounds(&rl, &rt, &rr, &rb);
+
+    if(edge && (nx < rl + 16 - nb || ny < rt + zc_max(16 - yg - nb, 0) || nx >= rr - 16 + nb || ny >= rb - 16 + nb))
         return true;
 
-    if(px < 0 || px >= 256 || py < 0 || py >= 176)
+    if(px < rl || px >= rr || py < rt || py >= rb)
         return edge;
 
     bool flying = false;
@@ -2853,13 +2857,13 @@ static bool z30_npc_blocked(int px, int py, int special, int nx, int ny, dword m
     switch(special)
     {
     case spw_clipbottomright:
-        if(py >= 128 || px >= 208)
+        if(py >= rb - 48 || px >= rr - 48)
             return true;
         break;
 
     case spw_wizzrobe:
     case spw_floater:
-        if(edge && isdungeon() && (py < 32 - yg || py >= 144 || px < 32 || px >= 224))
+        if(edge && isdungeon() && (py < rt + 32 - yg || py >= rb - 32 || px < rl + 32 || px >= rr - 32))
             return true;
         if(blockflags && flyerblocked(px, py, special))
             return true;
@@ -2876,15 +2880,20 @@ static bool z30_npc_blocked(int px, int py, int special, int nx, int ny, dword m
     if(blockflags && groundblocked(px, py))
         return true;
 
+    if(mf & Z30_MOVE_IGNORE_SOLIDITY)
+        return false;
+
     return special == spw_water ? water_walkflag(px, py, 1) : _walkflag(px, py, 1);
 }
+
+static bool z30_npc_ign_sv = false;     // (upstream's ign_sv: q30_npc_jump_step)
 
 static bool z30_npc_can_step(enemy *e, double dx, double dy, int special)
 {
     if(dx == 0 && dy == 0)
         return true;
 
-    if(dy < 0 && canfall(e->id) && (q30_sideview_gravity(tmpscr)))
+    if(dy < 0 && !z30_npc_ign_sv && canfall(e->id) && (q30_sideview_gravity(tmpscr)))
         return false;
 
     if(dx != 0 && dy != 0)
@@ -2976,7 +2985,7 @@ static bool z30_npc_move_axis(enemy *e, double d, bool horizontal, int special, 
 
 static bool z30_npc_movexy(enemy *e, double dx, double dy, int special, bool earlyret)
 {
-    if(dy < 0 && canfall(e->id) && (q30_sideview_gravity(tmpscr)))
+    if(dy < 0 && !z30_npc_ign_sv && canfall(e->id) && (q30_sideview_gravity(tmpscr)))
         dy = 0;
 
     bool ret = true;
@@ -3007,6 +3016,15 @@ static bool z30_npc_movexy(enemy *e, double dx, double dy, int special, bool ear
 
     const bool y_ok = z30_npc_move_axis(e, dy, false, special, earlyret);
     return ret && x_ok && y_ok;
+}
+
+// An enemy's jump in sideview (guys.cpp): up by dy (below 0) as far as nothing is in the way.
+bool q30_npc_jump_step(enemy *e, double dy)
+{
+    z30_npc_ign_sv = true;
+    const bool ok = z30_npc_movexy(e, 0, dy, spw_none, false);
+    z30_npc_ign_sv = false;
+    return ok;
 }
 
 static bool z30_npc_dir_delta(long dir, double px, double &dx, double &dy)
