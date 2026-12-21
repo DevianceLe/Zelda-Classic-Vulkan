@@ -458,6 +458,39 @@ static bool zasm30_region_ffc_set(const long arg, long value)
     return true;
 }
 
+// Another screen of the region had its screen script changed: it starts from the beginning.
+static void zasm30_restart_region_screen_script(int scr)
+{
+    if(Zasm30ScreenState *s = (Zasm30ScreenState *)q30_region_screen_scripts(scr))
+        s->screen_index = -1;
+}
+
+// A script can't change its own script (upstream's do_set). An FFC in the same slot of another
+// screen of the region isn't the one running.
+static bool zasm30_own_ffc_script()
+{
+    if(!q30_region_on())
+        return true;
+
+    const int screen = zasm30_frame().ffc_screen;
+    return screen < 0 || screen == currscr;
+}
+
+// For a screen script: Screen->Script, and its own screen's mapdata->Script.
+static bool zasm30_own_screen_script()
+{
+    if(sarg1 != Z30R_SCREENSCRIPT && sarg1 != Z30R_MAPDATASCRIPT)
+        return false;
+
+    const long ref = Z30_REF(MAPDATA);
+
+    if(sarg1 == Z30R_MAPDATASCRIPT && (!z30_md_here(ref) || z30_md_layer(ref) != 0))
+        return false;
+
+    Z_scripterrlog("Script attempted to change own object's script! This has been ignored.\n");
+    return true;
+}
+
 // The sprite registers (X, Y, Tile, CSet, Misc[]...) of an FFC in a scrolling region, read or
 // written in its screen's table, X and Y in region pixels (zasm30_sprite_get / _set).
 static bool zasm30_region_ffc_sprite_get(const long arg, long &ret, const Z30Sprite &r)

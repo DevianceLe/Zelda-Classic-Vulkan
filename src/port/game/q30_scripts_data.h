@@ -42,6 +42,8 @@ static bool z30d_index(long index, long size, bool compat_bound, long &out)
     return z30_array_index(index, size, out);
 }
 
+static void zasm30_restart_region_screen_script(int scr);   // q30_scripts_region.h
+
 static long z30d_bound(long v, long lo, long hi)
 {
     return v < lo ? lo : v > hi ? hi : v;
@@ -2633,7 +2635,11 @@ static bool z30d_scr_more_reg(const long arg, long &ret, const long value, const
     }
     case X_SCRIPT:
     {
-        std::map<int, Zasm30ScreenScript>::iterator it = index >= 0 ? zasm30_screen_scripts.find(index) : zasm30_screen_scripts.end();
+        // (one screen of a scrolling region has its map screen's; a layer's isn't run, and isn't kept)
+        const bool layer = !screen && ref < 0 && z30_md_layer(ref) != 0;
+        const bool other = !screen && !layer && index < 0 && z30_md_one(ref) && q30_region_screen_index(z30_md_screen(ref)) >= 0;
+        const int which = layer ? -1 : other ? currmap * MAPSCRS + z30_md_screen(ref) : index;
+        std::map<int, Zasm30ScreenScript>::iterator it = which >= 0 ? zasm30_screen_scripts.find(which) : zasm30_screen_scripts.end();
 
         if(!write)
         {
@@ -2641,10 +2647,10 @@ static bool z30d_scr_more_reg(const long arg, long &ret, const long value, const
             return true;
         }
 
-        if(index < 0)
+        if(which < 0)
             return true;
 
-        Zasm30ScreenScript &s = zasm30_screen_scripts[index];
+        Zasm30ScreenScript &s = zasm30_screen_scripts[which];
 
         if(it == zasm30_screen_scripts.end())
             memset(s.initd, 0, sizeof(s.initd));
@@ -2654,9 +2660,11 @@ static bool z30d_scr_more_reg(const long arg, long &ret, const long value, const
 
         s.script = (word)z30d_bound(v, 0, 255);
 
-        // the current screen's script starts again (upstream's on_reassign_script_engine_data)
-        if(index == currmap * MAPSCRS + currscr)
+        // that screen's script starts again (upstream's on_reassign_script_engine_data)
+        if(which == currmap * MAPSCRS + currscr)
             zasm30_screen_index = -1;
+        else if(other)
+            zasm30_restart_region_screen_script(z30_md_screen(ref));
         return true;
     }
     case X_EXSTATE:     // (upstream's get_mi: the screen's state, as the triggers keep it)

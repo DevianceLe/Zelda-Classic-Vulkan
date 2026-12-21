@@ -2128,6 +2128,8 @@ static void zasm30_ffc_this(int i);
 static long zasm30_ffc_ref(int screen, int index);
 static long zasm30_selected_ffc_id();
 static int zasm30_script_screen();
+static bool zasm30_own_ffc_script();        // do_set: a running script's own ffc->Script,
+static bool zasm30_own_screen_script();     // or its own screen's Script
 long zasm30_ffscript_version = 0; // the quest's script format version (0 for a 2.53 quest)
 extern long zasm30_zscript_version;   // q255_scripts.cpp: upstream's ZScriptVersion (gc, FFC refs, arrays as objects)
 static bool zasm30_generic_get(long index, long &ret);    // Game->Generic[] (q30_scripts_light.h)
@@ -8146,7 +8148,7 @@ case COMBODDM:
 void do_set(const bool v, byte whichFFC)
 {
     // Trying to change the current script?
-    if(sarg1==FFSCRIPT && ri->ffcref==whichFFC)
+    if(sarg1==FFSCRIPT && ri->ffcref==whichFFC && zasm30_own_ffc_script())
         return;
         
     long temp = SH::get_arg(sarg2, v);
@@ -10586,6 +10588,12 @@ int run_script(const byte type, const word script, const byte i)
         
         if(!tmpscr->initialized[i])
         {
+            if(q30_active())    // (from its start again: mapdata->FFCRunning[] set off)
+            {
+                ri->Clear();
+                *zasm30_cur_frame = Zasm30Frame();
+            }
+
             memcpy(ri->d, tmpscr->initd[i], 8 * sizeof(long));
             memcpy(ri->a, tmpscr->inita[i], 2 * sizeof(long));
 
@@ -11006,10 +11014,16 @@ int run_script(const byte type, const word script, const byte i)
             break;
             
         case SETV:
+            if(type==SCRIPT_SCREEN && zasm30_own_screen_script())
+                break;
+
             do_set(true, type==SCRIPT_FFC ? i : -1);
             break;
             
         case SETR:
+            if(type==SCRIPT_SCREEN && zasm30_own_screen_script())
+                break;
+
             do_set(false, type==SCRIPT_FFC ? i : -1);
             break;
             
