@@ -45,6 +45,7 @@ The final run was stopped before its last 11 quests. Their results are from the 
 - 6 of 3.0's script values still read differently, none of them used by a quest in this collection: values that come from the machine's own settings or clock, a stack write past the stack's end, and one line 3.0's own test run prints only because it stops in the middle of a wipe.
 - What 3.0's five newest quest rules (prereleases 242 to 245) change when they're off: longer strings in script arrays that are too small, hops into and out of water with Newer Player Movement, how far enemies reach over a ledge in sideview, and Link's own script graphics. A quest made in those versions plays the way 3.0 did before them. Older quests have the rules on, so nothing changes for them.
 - 3.0's "Loopy Maze" and "Can Get Lost In Maze" screen options: those mazes work as plain ones.
+- Destructors of script classes (code a 3.0 script runs when one of its objects goes away) never run. The Rosemaster and Infinite Quest have some.
 
 **Built, but tried in only a few quests**
 
@@ -81,6 +82,7 @@ The final run was stopped before its last 11 quests. Their results are from the 
 
 **Written, but not yet seen working in real play**
 
+- What 3.0's script language gained up to prerelease 246 (Game->CreateMessage, messagedata->CopyStyle and ID, IsValidObject, functions that take any number of arguments, a class that extends one defined further down, portals and FFCs with the variables other sprites have): checked with 3.0's own test scripts and a few of ours. No quest in this collection uses the new commands.
 - 3.0's fixes to its script variables and commands, up to prerelease 246 (weapon speeds, enemy, combo and combo trigger data, SetItemSlot, printf, DMap music, saved portals, screen and FFC scripts in scrolling regions): 39 of 3.0's 43 test scripts for them pass here. Copying the screen into a bitmap with BlitTo still copies nothing. A few of the fixes were only checked against 3.0's code.
 - Push blocks on layers, scripts running through screen scrolls, passive item scripts, and secret-screen rules
 - Most of the script commands added in 2.53.444.10 (drawing, data objects, live objects, save menus, portals, subscreen widgets): each group matches 3.0 in test scripts, but most haven't been seen in a quest's own play yet
