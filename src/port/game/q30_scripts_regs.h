@@ -1456,7 +1456,7 @@ static void z30_bits_put(Q30Bits &bits, size_t i, bool on)
 
 // Scripts' colours are 0-255, or 0-63 under qr_SCRIPTS_6_BIT_COLOR (z30_color_max, q30_scripts_cmds.h);
 // a trigger's tint is kept 8-bit (upstream's scripting_write_pal_color: a 6-bit value is scaled up as
-// _rgb_scale_6 does, keeping its sign). Reads give the kept value as it is, as upstream's do.
+// _rgb_scale_6 does, keeping its sign), and read back in the script's units (scripting_read_pal_color).
 static short z30_trig_tint_from_script(long v)
 {
     const int max = q30_quest_rule(480) ? 63 : 255;     // qr_SCRIPTS_6_BIT_COLOR
@@ -1620,14 +1620,6 @@ static Q30Trigger *z30_first_trigger(long cid, Q30Combo **combo)
     if(combo)
         *combo = cc;
     return &cc->triggers[0];
-}
-
-// What upstream's combotrigger-> getters give for a zfix field: the zfix as a whole number (its
-// int conversion, rounding halves away from 0), not the script's own fixed number.
-static long z30_trig_fix_get(long raw)
-{
-    const long d = (raw % 10000) / 5000;
-    return raw / 10000 + (raw < 0 ? (d < -1 ? -1 : d > 0 ? 0 : d) : (d < 0 ? 0 : d > 1 ? 1 : d));
 }
 
 static bool zasm30_trigger_reg(const long arg, long &ret, const long value, const bool write)
@@ -1820,7 +1812,7 @@ static bool zasm30_trigger_reg(const long arg, long &ret, const long value, cons
 #define Z30_V_FIX(ctr, f) \
     case ctr: \
         if(write) t->f = value; \
-        else ret = z30_trig_fix_get(t->f); \
+        else ret = t->f; \
         return true;
 
     switch(arg)
@@ -1840,7 +1832,7 @@ static bool zasm30_trigger_reg(const long arg, long &ret, const long value, cons
         if(write)
             t->trigtint[i] = z30_trig_tint_from_script(v);
         else
-            ret = long(t->trigtint[i]) * 10000;
+            ret = long(q30_quest_rule(480) ? t->trigtint[i] / 4 : t->trigtint[i]) * 10000;
         return true;
     }
     case Z30R_CMBTRIG_MUSIC_REFRESH:
@@ -1916,7 +1908,11 @@ static bool zasm30_trigger_reg(const long arg, long &ret, const long value, cons
                         : t->flags;
         long n;
 
-        if(!z30_array_index(Z30_INDEX, arg == Z30R_CMBTRIGFLAGS ? (long)Q30TF_MAX : 256, n))
+        const long size = arg == Z30R_CMBTRIGFLAGS ? (long)Q30TF_MAX
+                          : arg == Z30R_CMBTRIGREQSCRSTATE || arg == Z30R_CMBTRIGUNREQSCRSTATE ? 17        // mMAXIND
+                          : arg == Z30R_CMBTRIGREQSCREXSTATE || arg == Z30R_CMBTRIGUNREQSCREXSTATE ? 32 : 256;
+
+        if(!z30_array_index(Z30_INDEX, size, n))
         {
             if(!write)
                 ret = z30_array_default(0);
