@@ -15445,6 +15445,13 @@ void q30_mirror_portal_remove()
     states_mark();
 }
 
+// A screen has loaded (q30_portals_loadscr): the mirror's portal stands on it before its scripts run
+void q30_mirror_portal_loadscr()
+{
+    if(g_portal.srcdmap >= 0)
+        portal_load();
+}
+
 // its script registers, by Q30Portal's fields 0-8, then the fractions of x and y. NULL: no such field.
 int *q30_mirror_portal_field(int field)
 {

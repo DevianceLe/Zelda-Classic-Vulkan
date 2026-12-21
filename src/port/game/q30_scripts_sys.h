@@ -20,6 +20,7 @@ int count_layer_enemies();
 int q30_summon_layered_enemies(enemy *e, int count, int limit, bool random_count);    // guys.cpp
 bool q30_switchhook_script(int style, int pos, enemy *e, sprite *s);   // q30_triggers.cpp
 void q30_mirror_portal_remove();
+void q30_mirror_portal_loadscr();
 int *q30_mirror_portal_field(int field);    // q30_triggers.cpp: the fields of the Magic Mirror's saved portal
 void q30_states_changed();                  // q30_triggers.cpp: the state array written again
 extern short ffposx[], ffposy[];            // maps.cpp: each FFC's last changer (upstream's changer_x/y)
@@ -718,7 +719,8 @@ void q30_portals_clear()        // ALLOFF: as upstream's mirror_portal.clear() a
 // (upstream's load_portals in loadscr, e1bca7016).
 void q30_portals_loadscr()
 {
-    q30_portals_clear();    // (the Magic Mirror's loads again on Link's next frame)
+    q30_portals_clear();
+    q30_mirror_portal_loadscr();
 
     for(size_t i = 0; i < zasm30_user_portals.size(); ++i)
         if(Z30Portal *p = z30_load_portal(zasm30_user_portals[i]))
