@@ -3958,10 +3958,10 @@ static bool zasm30_data_command(word cmd)
         return true;
     }
     // Game->CreateMessage (upstream do_createmessagedata, 3.0 prerelease 243): a string after the last one,
-    // as init_msgstr makes it. Upstream holds 8192, or 65535 in a quest that has more.
+    // as init_msgstr makes it. Upstream holds 8192, or 65535 in a quest that came with that many or more.
     case Z30C_GAME_CREATE_MESSAGE:
     {
-        const int limit = msg_count > 8192 ? MAXMSGS : 8192;
+        const int limit = q30_msg_limit;
         Z30_REF(MSGDATA) = 0;
 
         if(msg_count >= limit)

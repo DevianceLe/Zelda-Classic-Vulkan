@@ -1304,6 +1304,8 @@ int q255_read_rules(Q255Section &s)
     return 0;
 }
 
+int q30_msg_limit = 8192;   // Game->CreateMessage: how many strings the quest can hold (q30.h)
+
 int q255_read_strings(Q255Section &s)
 {
     if(s.version < 5 || s.version > 13)
@@ -1527,7 +1529,10 @@ int q255_read_strings(Q255Section &s)
         return qe_invalid;
 
     if(s.keep)
+    {
         msg_count = count;
+        q30_msg_limit = count >= 8192 ? MAXMSGS : 8192;
+    }
 
     return 0;
 }
