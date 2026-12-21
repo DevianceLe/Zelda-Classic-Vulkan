@@ -4170,7 +4170,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
         {
             const int midi = z30_new_midi_id(value / 10000);
             if(midi >= 0)
-                DMaps[Z30_REF(DMAPDATA)].midi = (byte)midi;
+                q30_set_dmap_midi_script((int)Z30_REF(DMAPDATA), value / 10000);
         }
         return true;
     case Z30R_DMAPDATASUBSCRA: if(unsigned(Z30_REF(DMAPDATA)) < MAXDMAPS) DMaps[Z30_REF(DMAPDATA)].active_subscreen = (byte)(value / 10000); return true;

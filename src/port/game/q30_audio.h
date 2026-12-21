@@ -147,5 +147,6 @@ long q30_dmap_music(int dmap);
 long q30_screen_midi(int index, short screen_midi);
 void q30_set_screen_midi(int index, mapscr *scr, long midi);
 void q30_set_dmap_music_script(int dmap, long music);
+void q30_set_dmap_midi_script(int dmap, long old_id);   // dmapdata->MIDI, Game->DMapMIDI[]: -3 none, -2..0, 1 and up
 
 #endif

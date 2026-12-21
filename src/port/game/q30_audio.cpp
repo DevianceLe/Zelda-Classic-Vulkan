@@ -1644,6 +1644,29 @@ void q30_set_screen_midi(int index, mapscr *scr, long midi)
         scr->screen_midi = music == 0 ? -2 : -1;
 }
 
+// dmapdata->MIDI and Game->DMapMIDI[] set by a script, in the old numbering (-3 none, -2 overworld,
+// -1 dungeon, 0 level 9, 1 and up a tune): upstream sets it on the DMap's music object, which is
+// what plays; a DMap without one keeps the field alone.
+void q30_set_dmap_midi_script(int dmap, long old_id)
+{
+    if(dmap < 0 || dmap >= MAXDMAPS)
+        return;
+
+    const byte field = old_id == -3 ? 0 : old_id == -2 ? 1 : old_id == -1 ? 2 : (old_id >= 0 && old_id + 3 < 255) ? (byte)(old_id + 3) : 0;
+    const long music = q30_dmap_music(dmap);
+    DMaps[dmap].midi = field;
+
+    if(!g_dmap_new_format.count(dmap) || !q30_music_exists(music))
+        return;
+
+    const long obj = old_id == -3 ? 0 : old_id == -2 ? -5 : old_id == -1 ? -1 : old_id == 0 ? -4 : old_id > 0 ? old_id : 0;
+    q30_musicdata_set(music, q30md_MIDI, obj * 10000L);
+
+    for(std::map<int, int>::const_iterator it = g_dmap_music.begin(); it != g_dmap_music.end(); ++it)
+        if(it->second == music && it->first >= 0 && it->first < MAXDMAPS)
+            DMaps[it->first].midi = field;
+}
+
 long q30_dmap_music(int dmap)
 {
     std::map<int, int>::const_iterator it = g_dmap_music.find(dmap);

@@ -33,6 +33,7 @@ FFScript FFCore;
 #include "port/game/q30_scripts_defs.h"
 
 std::string z30_printf_text(const std::string &format, const std::vector<long> &args);   // below (ZC_SCRIPT_PRINTF)
+void q30_set_dmap_midi_script(int dmap, long old_id);   // q30_audio.cpp
 void q30_save_at_game_end();      // q30_scripts_sys.h: Game->SaveAndQuit/SaveAndContinue save after OnExit
 #include "port/game/q30_triggers.h"   // generic script events (ffscript_engine)
 
@@ -7694,6 +7695,13 @@ if(GuyH::loadNPC(ri->guyref, str) == SH::_NoError) \
         
         if(BC::checkDMapID(ID, "Game->DMapMIDI") == SH::_NoError)
         {
+            if(q30_active())    // 2.55/3.0: the same numbers, on the DMap's music object
+            {
+                const long v = value / 10000;
+                q30_set_dmap_midi_script(ID, v == -6 ? -1 : v == -3 ? 0 : v == 0 ? -3 : v);
+                break;
+            }
+
             // Based on play_DmapMusic
             switch(value / 10000)
             {
