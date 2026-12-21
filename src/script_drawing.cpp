@@ -15,6 +15,7 @@
 #include "port/game/q30_triggers.h"
 #include "port/game/q30_regions.h"
 #include <stdio.h>
+#include <set>
 
 // 0 for a 2.53 quest. A 2.55 or 3.0 quest's scripts get two of upstream 2.55.18's checks below: a
 // negative tile (a combo) past the last combo is clamped to it, and a Quad or Triangle texture
@@ -2413,6 +2414,8 @@ bool zasm30_draw_cmd(BITMAP *bmp, int *sdci, std::vector<long> *v, int xoffset, 
 int q30_screen_hidden_layers(int index, bool script);   // q30_scripts_data.h
 int q30_region_origin();                                 // q30_regions.cpp
 
+static bool q30_only_pending_offscreen = false;     // q30_clear_script_draws, below
+
 void do_primitives(BITMAP *targetBitmap, int type, mapscr *, int xoff, int yoff)
 {
     color_map = &trans_table2;
@@ -2460,6 +2463,11 @@ void do_primitives(BITMAP *targetBitmap, int type, mapscr *, int xoff, int yoff)
 
         if(sdci[1] != type_mul_10000)
             continue;
+
+        if(q30_only_pending_offscreen && (script_drawing_commands[i].q30_ran || sdci[18] < 0 || sdci[18] > 6))
+            continue;
+
+        script_drawing_commands[i].q30_ran = 1;
             
         // get the correct render target, if set.
         BITMAP *bmp = zscriptDrawingRenderTarget->GetTargetBitmap(sdci[18]);
@@ -2695,6 +2703,31 @@ void zasm30_draw_now(BITMAP *bmp, int *sdci, std::string *str)
     }
 
     color_map = &trans_table;
+}
+
+void q30_clear_script_draws()
+{
+    if(q30_active())
+    {
+        std::set<int> layers;       // (upstream's run_pending_offscreen_script_draws)
+
+        for(int i = 0; i < script_drawing_commands.Count(); ++i)
+        {
+            const int target = script_drawing_commands[i][18];
+
+            if(target >= 0 && target <= 6 && !script_drawing_commands[i].q30_ran && script_drawing_commands[i][1] % 10000 == 0)
+                layers.insert(script_drawing_commands[i][1] / 10000);
+        }
+
+        q30_only_pending_offscreen = true;
+
+        for(std::set<int>::iterator it = layers.begin(); it != layers.end(); ++it)
+            do_primitives(framebuf, *it, tmpscr, 0, playing_field_offset);
+
+        q30_only_pending_offscreen = false;
+    }
+
+    script_drawing_commands.Clear();
 }
 
 // Draws what the menu-type scripts (on death, on save, frozen generic ...) put on the layers.

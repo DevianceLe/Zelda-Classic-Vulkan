@@ -281,6 +281,7 @@ public:
     // 2.53 command, which keeps the old offsets (see do_primitives).
     int q30_origin;
     int q30_origin_target;
+    int q30_ran;        // it has been drawn (q30_clear_script_draws)
 
 protected:
     int data[ SCRIPT_DRAWING_COMMAND_VARIABLES ];
@@ -288,6 +289,11 @@ protected:
 };
 
 
+
+// Empties the queue as a warp does. 2.55/3.0: the drawing to the render targets (RT_BITMAP0..6)
+// that hasn't been drawn yet is drawn first, since it outlives the frame. (A script's own bitmaps
+// are drawn on at once and lose nothing.)
+void q30_clear_script_draws();
 
 class CScriptDrawingCommands
 {

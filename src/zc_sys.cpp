@@ -4909,7 +4909,7 @@ void zapout()
     BITMAP *zsrc = (q30_active() && q30_last_shown) ? q30_last_shown : framebuf;
     blit(zsrc,scrollbuf,0,0,256,0,256,zc_view_h);
     
-    script_drawing_commands.Clear();
+    q30_clear_script_draws();
     
     // zap out
     for(int i=1; i<=24; i++)
@@ -5098,7 +5098,7 @@ void wavyin()
 void blackscr(int fcnt,bool showsubscr)
 {
     reset_pal_cycling();
-    script_drawing_commands.Clear();
+    q30_clear_script_draws();
     q30_warp_script_check();    // 2.55/3.0 quests' scripts get a frame first (nothing for 2.53)
     
     while(fcnt>0)

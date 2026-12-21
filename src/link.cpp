@@ -16195,7 +16195,7 @@ bool LinkClass::dowarp(int type, int index)
     bool wasSideview = q30_sideview_gravity(&tmpscr[t]) && !ignoreSideview;     // (with its DMap's sideview, as upstream)
     
     // Drawing commands probably shouldn't carry over...
-    script_drawing_commands.Clear();
+    q30_clear_script_draws();
     
     
     switch(type)
