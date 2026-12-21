@@ -1784,8 +1784,9 @@ long g_gswitch_timers[256];                 // 0 off, -1 on until toggled, >0 fr
 struct Q30Portal
 {
     int destdmap, srcdmap, srcscr, destscr, x, y, sfx, warpfx, spr;
+    int xf, yf;     // the ten thousandths of x and y (only a script sets them)
 };
-const Q30Portal Q30_NO_PORTAL = { -1, -1, 0, 0, 0, 0, 0, 0, 0 };
+const Q30Portal Q30_NO_PORTAL = { -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 Q30Portal g_portal = Q30_NO_PORTAL;
 
 void states_setup()
@@ -1889,11 +1890,14 @@ void states_flush()
 
     if(g_portal.srcdmap >= 0)
     {
-        const int fields[9] = { g_portal.destdmap, g_portal.srcdmap, g_portal.srcscr, g_portal.destscr, g_portal.x,
-                                g_portal.y, g_portal.sfx, g_portal.warpfx, g_portal.spr };
+        const int fields[11] = { g_portal.destdmap, g_portal.srcdmap, g_portal.srcscr, g_portal.destscr, g_portal.x,
+                                 g_portal.y, g_portal.sfx, g_portal.warpfx, g_portal.spr, g_portal.xf, g_portal.yf };
 
-        for(int k = 0; k < 9; ++k)
+        for(int k = 0; k < 11; ++k)
         {
+            if(k >= 9 && !fields[k])    // (most portals stand on whole pixels)
+                continue;
+
             out.push_back(5);
             out.push_back(k);
             out.push_back(fields[k]);
@@ -2024,10 +2028,10 @@ void states_sync()
 
         case 5:
         {
-            int *fields[9] = { &g_portal.destdmap, &g_portal.srcdmap, &g_portal.srcscr, &g_portal.destscr, &g_portal.x,
-                               &g_portal.y, &g_portal.sfx, &g_portal.warpfx, &g_portal.spr };
+            int *fields[11] = { &g_portal.destdmap, &g_portal.srcdmap, &g_portal.srcscr, &g_portal.destscr, &g_portal.x,
+                                &g_portal.y, &g_portal.sfx, &g_portal.warpfx, &g_portal.spr, &g_portal.xf, &g_portal.yf };
 
-            if(key >= 0 && key < 9)
+            if(key >= 0 && key < 11)
                 *fields[key] = (int)val;
 
             break;
@@ -15506,10 +15510,10 @@ void q30_mirror_portal_remove(bool saved)
 // upstream's mirror_portal) also by 9-13 (aclk, aframe, aspd, frames, o_tile). NULL: no such field.
 int *q30_mirror_portal_field(int field)
 {
-    int *const f[14] = { &g_portal.destdmap, &g_portal.srcdmap, &g_portal.srcscr, &g_portal.destscr, &g_portal.x, &g_portal.y,
+    int *const f[16] = { &g_portal.destdmap, &g_portal.srcdmap, &g_portal.srcscr, &g_portal.destscr, &g_portal.x, &g_portal.y,
                          &g_portal.sfx, &g_portal.warpfx, &g_portal.spr, &g_portal_aclk, &g_portal_aframe, &g_portal_aspd,
-                         &g_portal_frames, &g_portal_tile };
-    return (field >= 0 && field < 14) ? f[field] : NULL;
+                         &g_portal_frames, &g_portal_tile, &g_portal.xf, &g_portal.yf };
+    return (field >= 0 && field < 16) ? f[field] : NULL;
 }
 
 bool q30_mirror_portal_live() { return g_portal_live && portal_here(); }

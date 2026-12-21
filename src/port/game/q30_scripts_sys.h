@@ -829,7 +829,11 @@ static bool z30_portal_command(word cmd)
 
     case Z30C_LOADSAVPORTAL:
     {
-        const long val = get_register(sarg1) / 10000;
+        long val = get_register(sarg1) / 10000;
+
+        if(val == -1)       // the Magic Mirror's
+            val = Z30_MIRROR_SAVED_UID;
+
         const bool ok = val == Z30_MIRROR_SAVED_UID || z30_saved_portal(val) != NULL;     // (the mirror's is always there)
         Z30_REF(SAVPORTAL) = ok ? val : 0;
         ri->d[2] = Z30_REF(SAVPORTAL);
@@ -1006,9 +1010,8 @@ static bool z30_portal_reg(const long arg, long &ret, const long value, const bo
         case Z30R_PORTALSCREEN:
             ret = (mirror ? z30_mirror_ifield(3) : p->destscr) * 10000;     // (DMap-relative, 05c4e1fed)
             break;
-        // (upstream gives these two back as "is it unset")
-        case Z30R_PORTALWARPSFX: ret = (mirror ? z30_mirror_ifield(6) : p->wsfx) ? 0 : 10000; break;
-        case Z30R_PORTALWARPVFX: ret = (mirror ? z30_mirror_ifield(7) : p->weffect) ? 0 : 10000; break;
+        case Z30R_PORTALWARPSFX: ret = (mirror ? z30_mirror_ifield(6) : p->wsfx) * 10000; break;
+        case Z30R_PORTALWARPVFX: ret = (mirror ? z30_mirror_ifield(7) : p->weffect) * 10000; break;
         // (region-wide, as other sprites' positions)
         case Z30R_PORTALX:
             ret = mirror ? (z30_mirror_ifield(4) + q30_mirror_portal_region_dx()) * 10000L
@@ -1118,7 +1121,7 @@ static bool z30_savedportal_reg(const long arg, long &ret, const long value, con
         if(field < 0)
             ret = z30_portal_from_saved(uid);
         else if(field == 4 || field == 5)       // (x and y are kept as zslongs)
-            ret = mirror ? z30_mirror_ifield(field) * 10000L : (field == 4 ? sp->x : sp->y);
+            ret = mirror ? z30_mirror_ifield(field) * 10000L + z30_mirror_ifield(field + 10) : (field == 4 ? sp->x : sp->y);
         else
             ret = (mirror ? z30_mirror_ifield(field) : *f[field]) * 10000L;
         return true;
@@ -1148,7 +1151,11 @@ static bool z30_savedportal_reg(const long arg, long &ret, const long value, con
     if(field == 4 || field == 5)
     {
         if(mirror)
+        {
             z30_mirror_iset(field, value / 10000);
+            z30_mirror_iset(field + 10, value % 10000);     // (its fraction, 14 and 15)
+            q30_states_changed();
+        }
         else
             (field == 4 ? sp->x : sp->y) = value;
     }
