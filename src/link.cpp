@@ -241,6 +241,21 @@ void q30_set_init_swim_step(int mult, int div)
     q30_swim_div = div;
 }
 
+// Upstream's fast_solid_water_hops and hop_in_delay: with 'Disable LA_HOPPING', and without
+// qr_SLOW_SOLID_WATER_HOPS (494), Link hops into solid water as soon as he pushes against it, and hops
+// in and out at walking speed. Otherwise he pushes for 22 frames first.
+extern int q30_game_frame_base;     // zelda.cpp (upstream's global_frame = frame - this during the frame)
+
+static bool q30_fast_water_hops()
+{
+    return q30_quest_rule(Q30_QR_NO_HOPPING) && !q30_version_rule(494);
+}
+
+static int q30_hop_in_delay()
+{
+    return q30_fast_water_hops() ? 1 : 22;
+}
+
 static bool q30_new_hero_movement()
 {
     return q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT) || q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT2);
@@ -8503,8 +8518,21 @@ void LinkClass::do_hopping()
     }
     else                                                      // hopping in or out (need to separate the cases...)
     {
-        if(diagonalMovement||q30_no_gridlock())
+        // (2.55/3.0's quick solid water hops go at Link's walking speed: in every 100 frames the
+        // step rate's number of pixels, animated once a frame; any other hop a pixel a frame)
+        int q30_hop_steps = 1;
+
+        if(q30_fast_water_hops())
         {
+            const int rate = q30_steprate + q30_step_boost, f = (frame - q30_game_frame_base) % 100;
+            q30_hop_steps = ((f + 1) * rate) / 100 - (f * rate) / 100;
+        }
+
+        if(diagonalMovement||q30_no_gridlock())
+        for(int q30_hop = 0; q30_hop < q30_hop_steps; ++q30_hop)
+        {
+            auto linkstep = [&]() { if(!q30_hop) this->linkstep(); };
+
             if(hopclk==1) //hopping out
 		    //>= 1 possible fix for getting stuck on land edges. 
 		//No, this is not a clock. it's a type. 1 == out, 2 == in. 
@@ -10556,9 +10584,8 @@ bool LinkClass::q30_walk_solid(double wx, double wy, int d2)
         else
         {
             const bool drown = get_bit(quest_rules, qr_DROWN) != 0;
-            const int ls = (drown || !diagonalMovement || q30_quest_rule(Q30_QR_NO_HOPPING)) ? 1 : 22;
 
-            if(landswim < ls && ix >= 0 && iy >= 0 && ix < 256 && iy < 176 && !(drown && !ilswim))
+            if(landswim < q30_hop_out_delay() && ix >= 0 && iy >= 0 && ix < 256 && iy < 176 && !(drown && !ilswim))
                 solid = !wet;
         }
     }
@@ -10571,7 +10598,7 @@ bool LinkClass::q30_walk_solid(double wx, double wy, int d2)
 
         if(solid)
             solid = !wet;
-        else if(landswim < 1 && ix >= 0 && iy >= 0 && ix < 256 && iy < 176 && !(get_bit(quest_rules, qr_DROWN) && !ilswim))
+        else if(landswim < q30_hop_out_delay() && ix >= 0 && iy >= 0 && ix < 256 && iy < 176 && !(get_bit(quest_rules, qr_DROWN) && !ilswim))
             solid = !wet;
     }
 
@@ -11076,7 +11103,177 @@ bool LinkClass::q30_fit_step(int d, double &step, int cd, double cs)
     }
 }
 
+// Swimming under qr_NEW_HERO_MOVEMENT's walk: what moveheroOld asks walkflag() about a step, way d by s (cd
+// and cs: the way across it, already cleared), and does with the answer: he pushes against land, or hops out.
+void LinkClass::q30_swim_step_info(int d, double s, int cd, double cs)
+{
+    const double bx = double(x), by = double(y), top = by + (bigHitbox ? 0 : 8);
+    const bool horz = d == left || d == right;
+    WalkflagInfo info;
+
+    if(cd >= 0)     // (the corner both steps lead to)
+    {
+        const int h = horz ? d : cd, v = horz ? cd : d;
+        const double hs = horz ? s : cs, vs = horz ? cs : s;
+        info = walkflag(int(q30_walk_px(h == left ? bx - hs : bx + 15 + hs)), int(q30_walk_px(v == up ? top - vs : by + 15 + vs)), 1, d);
+    }
+    else if(horz)
+    {
+        const int ex = int(q30_walk_px(d == left ? bx - s : bx + 15 + s));
+        info = walkflag(ex, int(q30_walk_px(top)), 1, d) || walkflag(ex, int(q30_walk_px(by + 8)), 1, d)
+            || walkflag(ex, int(q30_walk_px(by + 15)), 1, d);
+    }
+    else
+    {
+        const int ey = int(q30_walk_px(d == up ? top - s : by + 15 + s));
+        info = walkflag(int(q30_walk_px(bx)), ey, 2, d) || walkflag(int(q30_walk_px(bx + 15)), ey, 1, d);
+    }
+
+    execute(info);
+}
+
 bool q30_effect_square(int x, int y);     // (zc_sprite.cpp)
+
+static inline int q30_ss_int(double v);     // (below, with the sideview swimming)
+
+// How many frames Link pushes toward land before he can get out of the water (upstream's hop_out_delay).
+int LinkClass::q30_hop_out_delay()
+{
+    return ((get_bit(quest_rules, qr_DROWN) && isSwimming()) || !diagonalMovement || q30_quest_rule(Q30_QR_NO_HOPPING)) ? 1 : 22;
+}
+
+// Upstream's newer_move_water_hop: what walkflag() does to hop into and out of water, for
+// qr_NEW_HERO_MOVEMENT2's walk, unless qr_BROKEN_NEWER_MOVEMENT_WATER_HOPS (493) leaves it out. Pushing
+// against solid water with the flippers hops Link in, pushing against land while he swims hops him out.
+// True if it took this frame's movement (a hop starts, or he slides to line up with a gap).
+bool LinkClass::q30_water_hop(double dx, double dy)
+{
+    if(toogam || q30_version_rule(493))
+        return false;
+
+    auto solid = [](int px, int py) { return _walkflag(px, py, 1); };
+    auto water = [](int px, int py) { return q30_ss_water(px, py); };
+    // solid things other than combos, which walkflag() also looks at before any water
+    auto blocked = [&](int px, int py) {
+        return (blockpath && py + q30_region_offset_y() < (bigHitbox ? 80 : 88))
+            || (blockmoving && mblock2.hit(px, py, 0, 1, 1, 1))
+            || q30_ffc_solid_at(px, py, 1);
+    };
+
+    const int ix = q30_ss_int(double(x)), iy = q30_ss_int(double(y));
+    const int left_x = ix, right_x = ix + 15;
+    const int top_y = iy + (bigHitbox ? 0 : 8), bottom_y = iy + 15;
+    // the two rows walkflag() looks at in the middle of Link's left and right sides
+    const int mid_y1 = iy + (bigHitbox ? 6 : 11), mid_y2 = iy + (bigHitbox ? 9 : 12);
+
+    const bool in_water = action == swimming || q30_is_side_swim();
+
+    if(in_water)
+    {
+        // with hopping off he walks out of walkable water, and only hops out of solid water
+        const bool in_solid = solid(ix + 7, mid_y1) || solid(ix + 7, mid_y2) || solid(ix + 8, mid_y1) || solid(ix + 8, mid_y2);
+
+        if(!in_solid && (q30_quest_rule(Q30_QR_NO_HOPPING) || q30_can_side_swim()))
+            return false;
+    }
+    else if(!current_item(itype_flippers) || z != 0 || ladderx || laddery)
+        return false;
+
+    int bl, bt, br, bb;
+    q30_region_bounds(&bl, &bt, &br, &bb);      // 0, 0, 256, 176 outside regions
+
+    if(!q30_show_bottom_8px())
+        bb -= 8;
+
+    int dirs[2], num_dirs = 0;
+
+    if(dx != 0) dirs[num_dirs++] = dx < 0 ? left : right;
+    if(dy != 0) dirs[num_dirs++] = dy < 0 ? up : down;
+
+    for(int i = 0; i < num_dirs; ++i)
+    {
+        const int d2 = dirs[i];
+        const bool vertical = d2 == up || d2 == down;
+        // just past the edge of Link's hit box, that way
+        const int edge_x = d2 == left ? left_x - 1 : right_x + 1;
+        const int edge_y = d2 == up ? top_y - 1 : bottom_y + 1;
+
+        if(in_water)
+        {
+            if(dir != d2 && shiftdir != d2)
+                continue;
+
+            // only the middle of the edge has to reach land: the hop sidesteps him the rest of the way
+            auto land = [&](int px, int py) {
+                return px >= bl && px < br && py >= bt && py < bb && !water(px, py) && !solid(px, py) && !blocked(px, py);
+            };
+
+            if(vertical ? !land(ix + 7, edge_y) || !land(ix + 8, edge_y) : !land(edge_x, mid_y1) || !land(edge_x, mid_y2))
+                continue;
+
+            // one corner against a wall: slide to the open side first, so the hop doesn't end with
+            // him partly in the wall
+            auto wall = [&](int px, int py) { return !water(px, py) && (solid(px, py) || blocked(px, py)); };
+            const bool wall1 = vertical ? wall(left_x, edge_y) : wall(edge_x, top_y);
+            const bool wall2 = vertical ? wall(right_x, edge_y) : wall(edge_x, bottom_y);
+
+            if(wall1 && wall2)
+                continue;   // the gap is too narrow for him
+
+            if(wall1 || wall2)
+            {
+                const int step = wall1 ? 1 : -1;
+
+                if(!q30_move_xy(vertical ? step : 0, vertical ? 0 : step, false))
+                    continue;
+
+                ilswim = true;
+                return true;
+            }
+
+            if(landswim >= q30_hop_out_delay())
+            {
+                hopclk = 1;
+                hopdir = d2;
+                return true;
+            }
+
+            ilswim = true;
+            return false;
+        }
+
+        // in sideview he can't sink into water he stands on, as with walkflag()
+        if(dir != d2 || (vertical && isSideview()))
+            continue;
+
+        // in, if every point just past that edge is water he can swim in and some of it is solid
+        // (walkable water he just walks into)
+        const int px[3] = { vertical ? left_x : edge_x, vertical ? ix + 8 : edge_x, vertical ? right_x : edge_x };
+        const int py[3] = { vertical ? edge_y : top_y, vertical ? edge_y : iy + 8, vertical ? edge_y : bottom_y };
+        bool all_water = true, any_solid = false;
+
+        for(int q = 0; q < 3 && all_water; ++q)
+        {
+            const int cid = water(px[q], py[q]);
+            all_water = cid && !blocked(px[q], py[q]) && !q30_ss_drowns(cid);
+            any_solid = any_solid || solid(px[q], py[q]);
+        }
+
+        if(!all_water || !any_solid)
+            continue;
+
+        if(landswim >= q30_hop_in_delay())
+        {
+            hopclk = 2;
+            return true;
+        }
+
+        ilswim = true;
+        return false;
+    }
+
+    return false;
+}
 
 void LinkClass::q30_free_walk(int push)
 {
@@ -11224,6 +11421,9 @@ void LinkClass::q30_free_walk(int push)
         const bool walkable = !sv_block && q30_fit_step(movedir, q30_hero_newstep, -1, 0);
         still = !walkable;
 
+        if(swim)
+            q30_swim_step_info(movedir, q30_hero_newstep, -1, 0);
+
         q30_old_blocked = !walkable && q30_old_diag && !sv_block;
         q30_old_unwalkable = !walkable;
 
@@ -11231,8 +11431,16 @@ void LinkClass::q30_free_walk(int push)
         {
             bool clear = q30_fit_step(shiftdir, q30_hero_newstep_diag, -1, 0);
 
+            if(swim)
+                q30_swim_step_info(shiftdir, q30_hero_newstep_diag, -1, 0);
+
             if(clear && walkable)
+            {
                 clear = q30_fit_step(shiftdir, q30_hero_newstep_diag, movedir, q30_hero_newstep);
+
+                if(swim)
+                    q30_swim_step_info(shiftdir, q30_hero_newstep_diag, movedir, q30_hero_newstep);
+            }
 
             if(!clear)
             {
@@ -11278,6 +11486,9 @@ void LinkClass::q30_free_walk(int push)
         if(shiftdir == up) dy = -side;
         else if(shiftdir == down) dy = side;
     }
+
+    if(q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT2) && q30_water_hop(dx, dy))
+        return;
 
     if(swim)   // (upstream's new_engine_move: a swimming Link steps every other frame)
     {
@@ -11377,7 +11588,10 @@ void LinkClass::q30_free_walk(int push)
     default: info = walkflag(int(x) + 17, top, 1, right); break;
     }
 
-    execute(info);
+    // (qr_NEW_HERO_MOVEMENT2's walk hops into and out of water by q30_water_hop alone, and a swimming
+    // step of qr_NEW_HERO_MOVEMENT's has been seen to: q30_swim_step_info)
+    if(!q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT2) && !(swim && new_movement))
+        execute(info);
 }
 
 // ---- 2.55/3.0 sideview swimming: each frame's upkeep and the movement ------------------
@@ -11773,6 +11987,9 @@ void LinkClass::q30_side_swim_move(int push)
         const double dy = vd == up ? up_step : vd == down ? down_step : 0;
 
         q30_side_swim_face(movedir);
+
+        if(q30_water_hop(dx, dy))
+            return;
 
         if(!(frame & 1))
             linkstep();
@@ -13348,7 +13565,7 @@ LinkClass::WalkflagInfo LinkClass::walkflag(int wx,int wy,int cnt,byte d2)
             unwalkablex = unwalkablex && !wtrx;
             unwalkablex8 = unwalkablex8 && !wtrx8;
             
-            if(landswim >= 22)
+            if(landswim >= (wf ? q30_hop_in_delay() : 22))
             {
                 ret.setHopClk(2);
                 ret.setUnwalkable(false);

@@ -259,6 +259,9 @@ class LinkClass : public sprite
     void q30_stop_step(double d, bool horiz);
     bool q30_solid_coord(double tx, double ty, int sdir, int mdir, double earlyterm, double &out);
     void q30_free_walk(int push);
+    int q30_hop_out_delay();
+    void q30_swim_step_info(int d, double s, int cd, double cs);
+    bool q30_water_hop(double dx, double dy);   // upstream's newer_move_water_hop
     // 2.55/3.0 sideview swimming (qr_SIDESWIM; link.cpp). No data members.
     bool q30_can_side_swim();
     bool q30_is_side_swim();
