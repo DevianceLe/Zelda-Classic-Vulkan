@@ -216,6 +216,7 @@ void q30_reset_step_statics()
 static bool q30_ss = false;
 static bool q30_ss_drown = false;       // the drowning under way is upstream's sidedrowning
 static bool q30_ss_draw = false;        // LinkClass::draw: Link is drawn from the sideswim sets
+static int q30_dead_fall = 0;           // gameover: the fall's clock when Link died falling into a pit (upstream's fallclk stays)
 static int q30_ss_dir = right;          // upstream's sideswimdir
 // The init data's steps (1/100 pixel a frame), jump out of the water and swim gravity (1/10000).
 static long q30_ss_up = 150, q30_ss_side = 100, q30_ss_down = 75;
@@ -3023,10 +3024,12 @@ attack:
                     extend==2?tile+=2:++tile;
             }
         }
-        else if(q30_pit_falling())
+        else if(q30_pit_falling() || q30_dead_fall)
         {
+            // (upstream draws the falling sprite while its fallclk runs, whatever the action)
+            const int fclk = q30_pit_falling() ? (int)drownclk : q30_dead_fall;
             q255_herotile(&tile, &flip, &extend, Q255HS_FALLING, dir);
-            tile += (zc_max(0, 70 - drownclk) / 10) * (extend == 2 ? 2 : 1);
+            tile += (zc_max(0, 70 - fclk) / 10) * (extend == 2 ? 2 : 1);
         }
         else if(!q30_quest_rule(351) && q30_lift_anim(&q30_liftclk, &q30_tliftclk)
                 && !((z > 0 || isSideview()) && jumping2 > 0 && jumping2 < 24 && game->get_life() > 0))
@@ -6178,6 +6181,9 @@ bool LinkClass::animate(int)
             // 2.55/3.0 (upstream): the Hero's onDeath script runs to its end before the death
             // animation, or after it with qr_ONDEATH_RUNS_AFTER_DEATH_ANIM (662)
             const bool ondeath = q30_active(), ondeath_after = ondeath && q30_quest_rule(662);
+
+            // (Link dying as he falls into a pit keeps the fall's sprite, as upstream's fallclk)
+            q30_dead_fall = q30_pit_falling() ? zc_max((int)drownclk, 1) : 0;
 
             if(ondeath)     // (and every sprite and the message are off before it and after it)
                 ALLOFF(true, true);
@@ -22541,7 +22547,8 @@ void LinkClass::gameover()
     // plays its own animation, however long it is
     const bool sprite_death = q30_active() && !q30_compat_rule(242);
     int deathclk = 0, deathfrm = 0;
-    
+
+    // (2.55/3.0: q30_dead_fall, set as Link dies, keeps a pit fall's sprite through it)
     action=none;
     Playing=false;
     
@@ -22871,6 +22878,7 @@ void LinkClass::gameover()
     destroy_bitmap(subscrbmp);
     action=none;
     dontdraw=false;
+    q30_dead_fall = 0;
 }
 
 
