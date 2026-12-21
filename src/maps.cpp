@@ -1685,6 +1685,22 @@ endhe:
 
 bool findentrance(int x, int y, int flag, bool setflag)
 {
+    // (a 3.0 scrolling region, a box across a screen border: as upstream, corner by corner in this
+    // order, each on its own screen; the first with the flag is the screen whose secrets go)
+    if(q30_region_screen_at(x, y) != q30_region_screen_at(x + 15, y + 15))
+    {
+        const int cx[4] = { x, x + 15, x, x + 15 }, cy[4] = { y, y, y + 15, y + 15 };
+        int rl, rt, rr, rb;
+        q30_region_bounds(&rl, &rt, &rr, &rb);
+
+        for(int k = 0; k < 4; ++k)
+            if(cx[k] >= rl && cy[k] >= rt && cx[k] < rr && cy[k] < rb      // (none past the region)
+               && findentrance(cx[k] & ~15, cy[k] & ~15, flag, setflag))  // (that corner's combo alone)
+                return true;
+
+        return false;
+    }
+
     // (a 3.0 scrolling region: a place past the screen's edge is the other screen's, q30_region_point)
     struct Q30At { int flag; bool setflag; } q30_at = { flag, setflag };
     int q30_found = 0;
