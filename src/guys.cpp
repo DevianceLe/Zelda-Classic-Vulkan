@@ -8594,6 +8594,23 @@ int eStalfos::takehit(weapon *w)
     return ret;
 }
 
+// 2.55/3.0: whether a dashing Rope goes 1 pixel a frame faster than it walks (upstream's
+// qr_ROPE_ENEMIES_SPEED_NOT_CONFIGURABLE, 486, on for quests from before its attribute 10 set the
+// dash's speed: compat rules before 81 in a 3.0 quest, 2.55 before 2.55.6)
+static bool q30_rope_speed_fixed()
+{
+    extern int q255_header_version[3];
+    const int *v = q255_header_version;
+
+    if(q30_quest_rule(486))
+        return true;
+
+    if(v[0] >= 3)
+        return q255_compat_rule_version < 81;
+
+    return v[0] < 2 || v[1] < 55 || (v[1] == 55 && v[2] < 6);
+}
+
 void eStalfos::charge_attack()
 {
     if(slide())
@@ -8615,6 +8632,9 @@ void eStalfos::charge_attack()
                 dir=ldir;
                 dashing=true;
                 step=(dstep/100.0)+1;
+
+                if(q30_active() && dmisc10 > 0 && !q30_rope_speed_fixed())
+                    step=dmisc10/100.0;
             }
             else newdir(4,0,0);
         }
