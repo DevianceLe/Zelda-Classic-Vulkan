@@ -897,9 +897,6 @@ int q30_mirror_sprite_frame()
     const bool saved = p->saved_data == Z30_MIRROR_SAVED_UID;
     const int r = z30_portal_step(p);
 
-    if(r)
-        zasm30_mirror_loaded = false;   // (the warp loaded a screen)
-
     if(r == 1)
         z30_portals_prox();
 
