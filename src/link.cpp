@@ -20913,10 +20913,7 @@ void q30_set_item_slot(int itm, int slot, int force)
     case 0: Bwpn = itm < 0 ? 0 : itm; game->bwpn = 255; q30_forced_bwpn = itm; directItemB = itm; break;
     case 1: Awpn = itm < 0 ? 0 : itm; game->awpn = 255; q30_forced_awpn = itm; directItemA = itm; break;
     case 2: Xwpn = itm; q30_xpos = 255; q30_store_extra_buttons(); q30_forced_xwpn = itm; directItemX = itm; break;
-    case 3:
-        Ywpn = itm; q30_ypos = 255; q30_store_extra_buttons(); q30_forced_ywpn = itm;
-        (force == 0 ? directItemX : directItemY) = itm;
-        break;
+    case 3: Ywpn = itm; q30_ypos = 255; q30_store_extra_buttons(); q30_forced_ywpn = itm; directItemY = itm; break;
     }
 }
 

@@ -1524,8 +1524,8 @@ static bool zasm30_live_set(const long arg, const long value)
     case Z30R_LINKOTILE:
     case Z30R_LINKOFLIP: return true;
     case Z30R_SETITEMSLOT:
-        // item, slot, force (upstream: "value = third arg")
-        q30_set_item_slot(vbound(Z30_INDEX, -1, Q30_MAX_ITEMS - 1), ri->d[1] / 10000, ri->d[2] / 10000);
+        // item, slot, force: force is the value being set
+        q30_set_item_slot(vbound(Z30_INDEX, -1, Q30_MAX_ITEMS - 1), ri->d[1] / 10000, value / 10000);
         return true;
 
     // Game->

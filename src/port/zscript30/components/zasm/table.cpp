@@ -3535,6 +3535,7 @@ static std::vector<int> _get_register_dependencies(int reg)
 		case SCREENSTATEDD:
 		case SCRIPTRAM:
 		case SDDD:
+		case SETITEMSLOT:
 		{
 			return {rINDEX, rINDEX2};
 		}
@@ -3546,7 +3547,6 @@ static std::vector<int> _get_register_dependencies(int reg)
 		case COMBOSDM:
 		case COMBOTDM:
 		case SDDDD:
-		case SETITEMSLOT:
 		{
 			return {rINDEX, rINDEX2, rEXP1};
 		}
