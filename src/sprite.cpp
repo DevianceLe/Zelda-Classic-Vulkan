@@ -410,8 +410,29 @@ void sprite::move(fix dx,fix dy)
     y+=dy;
 }
 
+// 2.55/3.0: upstream's zfix product of an angular move's cosine or sine and its step: the trig
+// value kept to four decimals and the product cut to four, both toward zero (2.53's fix rounds).
+// Player only: ZQuest compiles sprite.cpp too, and q30_active() is a player function.
+#ifdef ZC_PLAYER_BUILD
+static fix q30_trig_step(double t, fix s)
+{
+    const int64_t sv = (int64_t)floor(double(s) * 10000.0 + 0.5);
+    const int64_t tv = (int64_t)(t * 10000.0);
+    return fix(double(sv * tv / 10000) / 10000.0);
+}
+#endif
+
 void sprite::move(fix s)
 {
+#ifdef ZC_PLAYER_BUILD
+    if(angular && q30_active())
+    {
+        x += q30_trig_step(zc_cos(angle), s);
+        y += q30_trig_step(zc_sin(angle), s);
+        return;
+    }
+#endif
+
     if(angular)
     {
         x += zc_cos(angle)*s;
