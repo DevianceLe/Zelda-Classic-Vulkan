@@ -4453,7 +4453,9 @@ void loadscr(int tmp,int destdmap, int scr,int ldir,bool overlay=false)
         q30_clear_secrets_note();
         q30_dark_screen_loaded();
         q30_screen_change_events(false);    // 2.55+ generic scripts: DMap, level, screen changes
-        zasm30_screens_load();              // 2.55+ screen scripts: as the quest has them
+
+        if(!q30_region_handing_off())       // (that is no screen load in upstream)
+            zasm30_screens_load();          // 2.55+ screen scripts: as the quest has them
     }
 
     //  introclk=intropos=msgclk=msgpos=dmapmsgclk=0;
