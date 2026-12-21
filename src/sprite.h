@@ -59,6 +59,10 @@ public:
     static bool uid_side;       // (subscreen items: uids of their own, below 0)
     // the next uid, for what upstream makes a sprite and this engine doesn't (a 2.55/3.0 FFC)
     static long q30_take_uid() { return getNextUID(); }
+    // the uid it has, without giving it one (0: none yet), and for a sprite made anew that keeps
+    // the uid scripts know it by (the Magic Mirror's portal)
+    long q30_uid() const { return uid; }
+    void q30_set_uid(long u) { uid = u; }
     // 2.55/3.0: upstream draws a subscreen item (putitem3) or its selector as a new temporary
     // sprite each time, which takes the next uid as it draws (item::draw -> getUID); this
     // engine's subscreen sprites stay, so each of their draws takes one here

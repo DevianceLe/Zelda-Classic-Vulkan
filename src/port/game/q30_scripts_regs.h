@@ -80,7 +80,7 @@ enum
     Z30_DRAW_ORIGIN_REGION_SCROLLING_NEW, Z30_DRAW_ORIGIN_REGION_SCROLLING_OLD, Z30_DRAW_ORIGIN_SPRITE
 };
 
-enum { Z30S_NONE, Z30S_HERO, Z30S_NPC, Z30S_LWPN, Z30S_EWPN, Z30S_ITEM, Z30S_FFC };
+enum { Z30S_NONE, Z30S_HERO, Z30S_NPC, Z30S_LWPN, Z30S_EWPN, Z30S_ITEM, Z30S_FFC, Z30S_PORTAL };
 
 // Hero->ScriptTile and friends. Hero->ScriptTile is 0 when unset; the others are -1. A sprite
 // reference to the Hero reads and sets the same ScriptTile and ScriptFlip (upstream's
@@ -102,6 +102,9 @@ static bool zasm30_ffc_from_ref(long ref, int *screen, int *index);
 static long zasm30_selected_ffc_id();
 static bool zasm30_region_ffc_sprite_get(const long arg, long &ret, const Z30Sprite &r);
 static bool zasm30_region_ffc_sprite_set(const long arg, long value, const Z30Sprite &r);
+// a script's portal or the Magic Mirror's (q30_scripts_sys.h)
+static sprite *z30_portal_sprite(long uid);
+static int z30_portal_spawn_screen(const sprite *s);
 
 static Z30Sprite z30_sprite(long uid)
 {
@@ -123,6 +126,7 @@ static Z30Sprite z30_sprite(long uid)
     if((r.s = q30_lifted_weapon(uid)) != NULL) { r.kind = Z30S_LWPN; return r; }  // (held over Link's head)
     if((r.s = Ewpns.getByUID(uid)) != NULL) { r.kind = Z30S_EWPN; return r; }
     if((r.s = items.getByUID(uid)) != NULL) { r.kind = Z30S_ITEM; return r; }
+    if((r.s = z30_portal_sprite(uid)) != NULL) { r.kind = Z30S_PORTAL; return r; }
 
     // an FFC (upstream's are sprites, numbered with the rest): its slot, and in a scrolling region
     // its screen (IDs go across the region there)
@@ -186,6 +190,9 @@ static Zasm30SpriteState *z30_sprite_st(const Z30Sprite &r)
 
     if(r.kind == Z30S_ITEM)     // (its data's move flags first, as upstream's item gets them)
         return zasm30_item_state((item *)r.s);
+
+    if(r.kind == Z30S_PORTAL && !zasm30_sprite_state_if(r.s->getUID()))
+        zasm30_sprite_state(r.s->getUID()).scale = 0;   // (upstream's sprites start with none; 0 and 1 draw the same)
 
     return &zasm30_sprite_state(r.s->getUID());
 }
@@ -296,6 +303,8 @@ static bool zasm30_sprite_read(const long arg, long &ret, const Z30Sprite &r)
 
         if(r.kind == Z30S_HERO)
             scr = q30_region_origin();
+        else if(r.kind == Z30S_PORTAL)
+            scr = z30_portal_spawn_screen(s);
         else if(s && q30_region_sprite_screen(s->getUID()) >= 0)
             scr = q30_region_sprite_screen(s->getUID());
 
@@ -316,11 +325,11 @@ static bool zasm30_sprite_read(const long arg, long &ret, const Z30Sprite &r)
     // FFCs keep theirs as they are here (see the FFC position code).
     case Z30R_SPRITE_X:
         if(isffc) ret = tmpscr->ffx[f];
-        else ret = z30_fixreg(s->x, r.kind == Z30S_HERO && q30_quest_rule(644)) + q30_region_origin_x() * 10000L;
+        else ret = z30_fixreg(s->x, r.kind == Z30S_PORTAL || (r.kind == Z30S_HERO && q30_quest_rule(644))) + q30_region_origin_x() * 10000L;
         return true;
     case Z30R_SPRITE_Y:
         if(isffc) ret = tmpscr->ffy[f];
-        else ret = z30_fixreg(s->y, r.kind == Z30S_HERO && q30_quest_rule(644)) + q30_region_origin_y() * 10000L;
+        else ret = z30_fixreg(s->y, r.kind == Z30S_PORTAL || (r.kind == Z30S_HERO && q30_quest_rule(644))) + q30_region_origin_y() * 10000L;
         return true;
     case Z30R_SPRITE_Z:
         if(isffc) ret = 0;
@@ -495,12 +504,14 @@ static bool zasm30_sprite_write(const long arg, const long value, const Z30Sprit
         if(isffc) tmpscr->ffx[f] = value;
         else if(ishero && q30_quest_rule(644)) Link.setXfix(fix(value / 10000.0 - q30_region_origin_x()));
         else if(ishero) Link.setX(value / 10000 - q30_region_origin_x());
+        else if(r.kind == Z30S_PORTAL) s->x = fix(value / 10000.0 - q30_region_origin_x());
         else s->x = fix(value / 10000 - q30_region_origin_x());
         return true;
     case Z30R_SPRITE_Y:
         if(isffc) tmpscr->ffy[f] = value;
         else if(ishero && q30_quest_rule(644)) Link.setYfix(fix(value / 10000.0 - q30_region_origin_y()));
         else if(ishero) Link.setY(value / 10000 - q30_region_origin_y());
+        else if(r.kind == Z30S_PORTAL) s->y = fix(value / 10000.0 - q30_region_origin_y());
         else
         {
             const fix ny = fix(value / 10000 - q30_region_origin_y());

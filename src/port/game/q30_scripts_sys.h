@@ -19,12 +19,8 @@ void zapin();
 int count_layer_enemies();
 int q30_summon_layered_enemies(enemy *e, int count, int limit, bool random_count);    // guys.cpp
 bool q30_switchhook_script(int style, int pos, enemy *e, sprite *s);   // q30_triggers.cpp
-void q30_mirror_portal_remove(bool saved);
-int *q30_mirror_portal_field(int field);    // q30_triggers.cpp: the Magic Mirror's portals' fields
-bool q30_mirror_portal_live();
-bool *q30_mirror_portal_prox();
-int q30_mirror_portal_region_dx();
-int q30_mirror_portal_region_dy();
+void q30_mirror_portal_remove();
+int *q30_mirror_portal_field(int field);    // q30_triggers.cpp: the fields of the Magic Mirror's saved portal
 void q30_states_changed();                  // q30_triggers.cpp: the state array written again
 extern short ffposx[], ffposy[];            // maps.cpp: each FFC's last changer (upstream's changer_x/y)
 bool isblanktile(tiledata *buf, int i);     // tiles.cpp
@@ -533,12 +529,18 @@ public:
     int destdmap, destscr, weffect, wsfx, aclk, aframe, aspd, frames, o_tile;
     long saved_data;
     bool prox_active;
+    int spawn_screen;       // SpawnScreen: the screen it was made on (-1 none)
 
     Z30Portal() : sprite(), destdmap(-1), destscr(0), weffect(0), wsfx(0), aclk(0), aframe(0), aspd(0), frames(0), o_tile(0), saved_data(0),
-        prox_active(false)
+        prox_active(false), spawn_screen(-1)
     {
         id = 0;     // (a negative id isn't drawn)
+        x = -q30_region_origin_x();     // (0, 0 for scripts, which count from the region's top-left)
+        y = -q30_region_origin_y();
     }
+
+    // what a script set on it as a sprite, if anything (without giving it a uid)
+    Zasm30SpriteState *state() const { return q30_uid() ? zasm30_sprite_state_if(q30_uid()) : NULL; }
 
     void loadgfx(int spr)
     {
@@ -553,18 +555,64 @@ public:
 
     virtual bool animate(int)
     {
-        if(++aclk >= aspd)
-        {
-            aclk = 0;
+        Zasm30SpriteState *st = state();
 
-            if(++aframe >= frames)
-                aframe = 0;
+        if(!st || st->engine_animate)
+        {
+            if(++aclk >= aspd)
+            {
+                aclk = 0;
+
+                if(++aframe >= frames)
+                    aframe = 0;
+            }
+
+            tile = o_tile + aframe;
         }
 
-        tile = o_tile + aframe;
+        if(st && st->invis_clk > 0)
+            --st->invis_clk;
+
         return false;
     }
+
+    virtual void draw(BITMAP *dest)
+    {
+        const Zasm30SpriteState *st = state();
+
+        if(!st || !st->invis_clk)
+            sprite::draw(dest);
+    }
 };
+
+// The Magic Mirror's portal on this screen (upstream's mirror_portal): a portal that is always
+// there for scripts, doing nothing while it has no destination. Each game makes its own, and it
+// has a uid from the first time a script asks for it. q30_triggers.cpp loads it from the saved
+// one (q30_mirror_sprite_load) as Link comes to a screen.
+static Z30Portal *zasm30_mirror_portal = NULL;
+static bool zasm30_mirror_loaded = false;               // it is as loaded for the DMap and screen (or region) below
+static int zasm30_mirror_dmap = -1, zasm30_mirror_scr = -1;
+
+static Z30Portal *z30_mirror_portal()
+{
+    if(!zasm30_mirror_portal)
+        zasm30_mirror_portal = new Z30Portal();
+
+    return zasm30_mirror_portal;
+}
+
+// upstream's portal::clear: a new portal, but for the uid; what a script set on it and what it owned go
+static void z30_mirror_portal_clear()
+{
+    Z30Portal *p = z30_mirror_portal();
+    const long uid = p->q30_uid();
+
+    if(uid)
+        q30_sprite_destroyed(uid);
+
+    *p = Z30Portal();
+    p->q30_set_uid(uid);
+}
 
 struct Z30SavedPortal
 {
@@ -583,9 +631,14 @@ static long zasm30_next_saved_portal = Z30_MIRROR_SAVED_UID + 1;
 
 static Z30Portal *z30_portal(long ref, bool quiet = false)
 {
+    // (-1 is what the mirror's was to scripts before 3.0's portals were sprites; a saved script
+    // variable may still hold it)
+    if(ref == -1 || (ref && zasm30_mirror_portal && zasm30_mirror_portal->q30_uid() == ref))
+        return z30_mirror_portal();
+
     Z30Portal *p = (Z30Portal *)zasm30_portals.getByUID(ref);
 
-    if(!p && !quiet && ref != -1)
+    if(!p && !quiet)
         Z_scripterrlog("Invalid portal pointer: %ld\n", ref);
 
     return p;
@@ -606,6 +659,9 @@ static Z30SavedPortal *z30_saved_portal(long uid, bool quiet = false)
 // q30_scripts_live.h: Game->NumSavedPortals and Game->SavedPortals[] (upstream's game->user_portals)
 static long zasm30_saved_portal_count() { return (long)zasm30_user_portals.size(); }
 static long zasm30_saved_portal_uid(long i) { return (i >= 0 && i < (long)zasm30_user_portals.size()) ? zasm30_user_portals[i].uid : 0; }
+// q30_scripts_regs.h: a portal as a sprite, and its SpawnScreen
+static sprite *z30_portal_sprite(long uid) { return uid > 0 ? z30_portal(uid, true) : NULL; }
+static int z30_portal_spawn_screen(const sprite *s) { return ((const Z30Portal *)s)->spawn_screen; }
 static int zasm30_portal_count() { return zasm30_portals.Count(); }     // (Screen->NumPortals, Portals[]: q30_scripts_data.h)
 static long zasm30_portal_uid(int i) { return zasm30_portals.spr(i)->getUID(); }
 
@@ -631,12 +687,17 @@ static Z30Portal *z30_load_portal(const Z30SavedPortal &s)
     p->x = fix(s.x / 10000.0) + (srcscr % 16 - currscr % 16) * 256;
     p->y = fix(s.y / 10000.0) + (srcscr / 16 - currscr / 16) * 176;
     p->saved_data = s.uid;
+    p->spawn_screen = srcscr;
     return p;
 }
 
-void q30_portals_clear()        // ALLOFF: as upstream's portals.clear()
+void q30_portals_clear()        // ALLOFF: as upstream's mirror_portal.clear() and portals.clear()
 {
     zasm30_portals.clear();
+    zasm30_mirror_loaded = false;
+
+    if(zasm30_mirror_portal)
+        z30_mirror_portal_clear();
 }
 
 // A screen has loaded (not a hand-off inside a region): the portals of the screen before go, also
@@ -644,7 +705,7 @@ void q30_portals_clear()        // ALLOFF: as upstream's portals.clear()
 // (upstream's load_portals in loadscr, e1bca7016).
 void q30_portals_loadscr()
 {
-    zasm30_portals.clear();
+    q30_portals_clear();    // (the Magic Mirror's loads again on Link's next frame)
 
     for(size_t i = 0; i < zasm30_user_portals.size(); ++i)
         if(Z30Portal *p = z30_load_portal(zasm30_user_portals[i]))
@@ -656,6 +717,9 @@ void q30_script_audio_restore();
 void q30_portals_reset()        // a new game (the saved portals come with its state array: states_sync)
 {
     zasm30_portals.clear();
+    zasm30_mirror_loaded = false;
+    delete zasm30_mirror_portal;    // (its uid is about to be handed out again)
+    zasm30_mirror_portal = NULL;
     q30_script_audio_restore();     // (and the player's own volumes come back, as upstream's)
 }
 
@@ -668,6 +732,12 @@ void q30_portals_shift(int dx, int dy)
     {
         zasm30_portals.spr(i)->x += dx;
         zasm30_portals.spr(i)->y += dy;
+    }
+
+    if(zasm30_mirror_portal)
+    {
+        zasm30_mirror_portal->x += dx;
+        zasm30_mirror_portal->y += dy;
     }
 }
 
@@ -737,40 +807,116 @@ void q30_draw_script_portals(BITMAP *dest)
         zasm30_portals.draw(dest, true);
 }
 
+static bool z30_portal_touching(const Z30Portal *p)
+{
+    return fabs(double(Link.getX()) - double(p->x)) < 12 && fabs(double(Link.getY()) - double(p->y)) < 12;
+}
+
 static void z30_portals_prox()
 {
     for(int i = 0; i < zasm30_portals.Count(); ++i)
     {
         Z30Portal *p = (Z30Portal *)zasm30_portals.spr(i);
-        p->prox_active = !(abs(int(Link.getX()) - int(p->x)) < 12 && abs(int(Link.getY()) - int(p->y)) < 12);
+        p->prox_active = !z30_portal_touching(p);
     }
 }
 
-// Each frame, with Link's (upstream's handle_portal_collide for every portal)
+// One portal's frame (upstream's handle_portal_collide): 0 nothing, 1 Link warped and couldn't
+// stand there, so came back, 2 he warped
+static int z30_portal_step(Z30Portal *p)
+{
+    p->animate(0);
+
+    if(p->destdmap < 0 || p->destdmap >= MAXDMAPS)
+        return 0;
+
+    if(!z30_portal_touching(p))
+    {
+        p->prox_active = true;
+        return 0;
+    }
+
+    if(!p->prox_active)
+        return 0;
+
+    // (its place on its own screen, from its region-wide position as upstream's p->x % 256)
+    const int x = (int(p->x) + q30_region_origin_x()) % 256, y = (int(p->y) + q30_region_origin_y()) % 176;
+
+    return q30_portal_warp(x, y, p->destdmap, p->destscr, p->weffect, p->wsfx) ? 1 : 2;
+}
+
+// The Magic Mirror's portal for q30_triggers.cpp, which has the saved one: is it as loaded for
+// this DMap and screen (or region); load it, on screen srcscr at x, y from the current screen's
+// top-left (destdmap -1: none here, so cleared); its frame (z30_portal_step, 3 when its saved
+// portal is used up); its drawing
+bool q30_mirror_sprite_loaded()
+{
+    return zasm30_mirror_loaded && zasm30_mirror_dmap == currdmap && zasm30_mirror_scr == q30_region_origin();
+}
+
+void q30_mirror_sprite_load(int destdmap, int destscr, int effect, int sound, int spr, int srcscr, double x, double y)
+{
+    z30_mirror_portal_clear();
+    zasm30_mirror_loaded = true;
+    zasm30_mirror_dmap = currdmap;
+    zasm30_mirror_scr = q30_region_origin();    // (it stays while Link walks through the region)
+
+    if(destdmap < 0)
+        return;
+
+    Z30Portal *p = z30_mirror_portal();
+    p->destdmap = destdmap;
+    p->destscr = destscr;
+    p->weffect = effect;
+    p->wsfx = sound;
+    p->loadgfx(spr);
+    p->x = fix(x);
+    p->y = fix(y);
+    p->saved_data = Z30_MIRROR_SAVED_UID;
+    p->spawn_screen = srcscr;
+}
+
+int q30_mirror_sprite_frame()
+{
+    Z30Portal *p = z30_mirror_portal();
+    const bool saved = p->saved_data == Z30_MIRROR_SAVED_UID;
+    const int r = z30_portal_step(p);
+
+    if(r)
+        zasm30_mirror_loaded = false;   // (the warp loaded a screen)
+
+    if(r == 1)
+        z30_portals_prox();
+
+    return r == 2 && saved ? 3 : r;
+}
+
+void q30_mirror_sprite_draw(BITMAP *dest)
+{
+    Z30Portal *p = zasm30_mirror_portal;
+
+    if(!p || p->destdmap < 0 || !q30_mirror_sprite_loaded())
+        return;
+
+    if(p->q30_uid())
+        p->draw(dest);
+    else    // (no script knows it: as a sprite it would take a uid here, which upstream's doesn't)
+        overtile16(dest, p->tile, int(p->x) - q30_draw_cam_x, int(p->y) + playing_field_offset - q30_draw_cam_y, p->cs, 0);
+}
+
+// Each frame, with Link's, after the mirror's (upstream's handle_portal_collide for every portal)
 void q30_portals_frame()
 {
     for(int i = 0; i < zasm30_portals.Count(); ++i)
     {
         Z30Portal *p = (Z30Portal *)zasm30_portals.spr(i);
-        p->animate(0);
-
-        if(p->destdmap < 0 || p->destdmap >= MAXDMAPS)
-            continue;
-
-        if(!(abs(int(Link.getX()) - int(p->x)) < 12 && abs(int(Link.getY()) - int(p->y)) < 12))
-        {
-            p->prox_active = true;
-            continue;
-        }
-
-        if(!p->prox_active)
-            continue;
-
         const long saved = p->saved_data;
-        // (its place on its own screen, from its region-wide position as upstream's p->x % 256)
-        const int x = (int(p->x) + q30_region_origin_x()) % 256, y = (int(p->y) + q30_region_origin_y()) % 176;
+        const int r = z30_portal_step(p);
 
-        if(q30_portal_warp(x, y, p->destdmap, p->destscr, p->weffect, p->wsfx))
+        if(!r)
+            continue;
+
+        if(r == 1)
             z30_portals_prox();
         else if(saved)
         {
@@ -796,7 +942,9 @@ static bool z30_portal_command(word cmd)
     {
         long val = get_register(sarg1) / 10000;
 
-        if(val != -1)
+        if(val == -1)
+            val = z30_mirror_portal()->getUID();
+        else
         {
             if(sprite *p = zasm30_portals.spr(val))
                 val = p->getUID();
@@ -818,7 +966,10 @@ static bool z30_portal_command(word cmd)
         long uid = 0;
 
         if(zasm30_portals.add(p))
+        {
             uid = p->getUID();
+            p->spawn_screen = zasm30_script_screen();
+        }
         else
             Z_scripterrlog("Unable to create new portal! Limit reached!\n");
 
@@ -860,9 +1011,11 @@ static bool z30_portal_command(word cmd)
     {
         const long ref = Z30_REF(PORTAL);
 
-        if(ref == -1)
-            q30_mirror_portal_remove(false);
-        else if(Z30Portal *p = z30_portal(ref, true))
+        Z30Portal *p = z30_portal(ref, true);
+
+        if(p && p == zasm30_mirror_portal)
+            z30_mirror_portal_clear();
+        else if(p)
         {
             for(int i = 0; i < zasm30_portals.Count(); ++i)
                 if(zasm30_portals.spr(i) == p)
@@ -891,7 +1044,7 @@ static bool z30_portal_command(word cmd)
         const long uid = Z30_REF(SAVPORTAL);
 
         if(uid == Z30_MIRROR_SAVED_UID)
-            q30_mirror_portal_remove(true);
+            q30_mirror_portal_remove();
         else if(z30_saved_portal(uid, true))
         {
             for(int i = 0; i < zasm30_portals.Count(); ++i)
@@ -915,7 +1068,7 @@ static bool z30_portal_command(word cmd)
         long ret = 0;
 
         if(uid == Z30_MIRROR_SAVED_UID)
-            ret = -1;       // (getPortalFromSaved: the mirror's own portal)
+            ret = z30_mirror_portal()->getUID();    // (getPortalFromSaved: the mirror's own portal)
         else if(Z30SavedPortal *s = z30_saved_portal(uid))
         {
             for(int i = 0; i < zasm30_portals.Count() && !ret; ++i)
@@ -940,9 +1093,9 @@ static bool z30_portal_command(word cmd)
     return false;
 }
 
-// portal-> and savedportal-> registers (upstream's portal.cpp and savedportal.cpp). Portal ref -1
-// is the Magic Mirror's portal on this screen (upstream's mirror_portal: a cleared portal when it
-// isn't here), savedportal uid 2 the mirror's saved one; both live in q30_triggers.cpp.
+// portal-> and savedportal-> registers (upstream's portal.cpp and savedportal.cpp). The Magic
+// Mirror's portal on this screen is zasm30_mirror_portal; savedportal uid 2 is the mirror's saved
+// one, which lives in q30_triggers.cpp.
 static int z30_mirror_ifield(int field)
 {
     const int *f = q30_mirror_portal_field(field);
@@ -954,9 +1107,7 @@ static void z30_mirror_iset(int field, long v)
     if(int *f = q30_mirror_portal_field(field))
     {
         *f = (int)v;
-
-        if(field <= 8)
-            q30_states_changed();   // (the saved one)
+        q30_states_changed();
     }
 }
 
@@ -972,18 +1123,7 @@ static bool z30_portal_reg(const long arg, long &ret, const long value, const bo
         return false;
     }
 
-    const long ref = Z30_REF(PORTAL);
-    Z30Portal *p = ref == -1 ? NULL : z30_portal(ref);
-    // the mirror's portal while it stands here, else upstream's cleared mirror_portal
-    static Z30Portal mirror_cleared;
-    const bool mirror = ref == -1 && q30_mirror_portal_live();
-
-    if(ref == -1 && !mirror)
-    {
-        mirror_cleared = Z30Portal();
-        p = &mirror_cleared;
-    }
-
+    Z30Portal *p = z30_portal(Z30_REF(PORTAL));
     const long v = value / 10000;
 
     if(!write)
@@ -992,86 +1132,67 @@ static bool z30_portal_reg(const long arg, long &ret, const long value, const bo
                                   arg == Z30R_PORTALWARPVFX;
         ret = zero_default ? 0 : -10000;
 
-        if(!p && !mirror)
+        if(!p)
             return true;
-
-        const int destdmap = mirror ? z30_mirror_ifield(0) : p->destdmap;
 
         switch(arg)
         {
-        case Z30R_PORTALACLK: ret = (mirror ? z30_mirror_ifield(9) : p->aclk) * 10000; break;
-        case Z30R_PORTALAFRM: ret = (mirror ? z30_mirror_ifield(10) : p->aframe) * 10000; break;
-        case Z30R_PORTALASPD: ret = (mirror ? z30_mirror_ifield(11) : p->aspd) * 10000; break;
-        case Z30R_PORTALCLOSEDIS: ret = (mirror ? *q30_mirror_portal_prox() : p->prox_active) ? 0 : 10000; break;  // (inverted)
-        case Z30R_PORTALDMAP: ret = destdmap * 10000; break;
-        case Z30R_PORTALFRAMES: ret = (mirror ? z30_mirror_ifield(12) : p->frames) * 10000; break;
-        case Z30R_PORTALOTILE: ret = (mirror ? z30_mirror_ifield(13) : p->o_tile) * 10000; break;
-        case Z30R_PORTALSAVED: ret = mirror ? Z30_MIRROR_SAVED_UID : p->saved_data; break;
-        case Z30R_PORTALSCREEN:
-            ret = (mirror ? z30_mirror_ifield(3) : p->destscr) * 10000;     // (DMap-relative, 05c4e1fed)
-            break;
-        case Z30R_PORTALWARPSFX: ret = (mirror ? z30_mirror_ifield(6) : p->wsfx) * 10000; break;
-        case Z30R_PORTALWARPVFX: ret = (mirror ? z30_mirror_ifield(7) : p->weffect) * 10000; break;
-        // (region-wide, as other sprites' positions)
-        case Z30R_PORTALX:
-            ret = mirror ? (z30_mirror_ifield(4) + q30_mirror_portal_region_dx()) * 10000L
-                         : (long)floor((double(p->x) + (ref == -1 ? 0 : q30_region_origin_x())) * 10000.0 + 0.5);
-            break;
-        case Z30R_PORTALY:
-            ret = mirror ? (z30_mirror_ifield(5) + q30_mirror_portal_region_dy()) * 10000L
-                         : (long)floor((double(p->y) + (ref == -1 ? 0 : q30_region_origin_y())) * 10000.0 + 0.5);
-            break;
+        case Z30R_PORTALACLK: ret = p->aclk * 10000; break;
+        case Z30R_PORTALAFRM: ret = p->aframe * 10000; break;
+        case Z30R_PORTALASPD: ret = p->aspd * 10000; break;
+        case Z30R_PORTALCLOSEDIS: ret = p->prox_active ? 0 : 10000; break;  // (inverted)
+        case Z30R_PORTALDMAP: ret = p->destdmap * 10000; break;
+        case Z30R_PORTALFRAMES: ret = p->frames * 10000; break;
+        case Z30R_PORTALOTILE: ret = p->o_tile * 10000; break;
+        case Z30R_PORTALSAVED: ret = p->saved_data; break;
+        case Z30R_PORTALSCREEN: ret = p->destscr * 10000; break;    // (DMap-relative, 05c4e1fed)
+        case Z30R_PORTALWARPSFX: ret = p->wsfx * 10000; break;
+        case Z30R_PORTALWARPVFX: ret = p->weffect * 10000; break;
+        // (region-wide, as other sprites' positions; scripts built since portals became sprites use
+        // the sprite's own X and Y)
+        case Z30R_PORTALX: ret = (long)floor((double(p->x) + q30_region_origin_x()) * 10000.0 + 0.5); break;
+        case Z30R_PORTALY: ret = (long)floor((double(p->y) + q30_region_origin_y()) * 10000.0 + 0.5); break;
         }
 
         return true;
     }
 
-    if(!p && !mirror)
+    if(!p)
         return true;
 
     switch(arg)
     {
-    case Z30R_PORTALACLK: if(mirror) z30_mirror_iset(9, vbound(v, 0L, 9999L)); else p->aclk = vbound((int)v, 0, 9999); break;
-    case Z30R_PORTALAFRM: if(mirror) z30_mirror_iset(10, vbound(v, 0L, 9999L)); else p->aframe = vbound((int)v, 0, 9999); break;
-    case Z30R_PORTALASPD: if(mirror) z30_mirror_iset(11, vbound(v, 0L, 9999L)); else p->aspd = vbound((int)v, 0, 9999); break;
-    case Z30R_PORTALCLOSEDIS: if(mirror) *q30_mirror_portal_prox() = value == 0; else p->prox_active = value == 0; break;
-    case Z30R_PORTALDMAP: if(mirror) z30_mirror_iset(0, vbound(v, -1L, (long)MAXDMAPS - 1)); else p->destdmap = vbound((int)v, -1, MAXDMAPS - 1); break;
-    case Z30R_PORTALFRAMES: if(mirror) z30_mirror_iset(12, vbound(v, 0L, 9999L)); else p->frames = vbound((int)v, 0, 9999); break;
-    case Z30R_PORTALOTILE: if(mirror) z30_mirror_iset(13, vbound(v, 0L, (long)NEWMAXTILES - 1)); else p->o_tile = vbound((int)v, 0, NEWMAXTILES - 1); break;
+    case Z30R_PORTALACLK: p->aclk = vbound((int)v, 0, 9999); break;
+    case Z30R_PORTALAFRM: p->aframe = vbound((int)v, 0, 9999); break;
+    case Z30R_PORTALASPD: p->aspd = vbound((int)v, 0, 9999); break;
+    case Z30R_PORTALCLOSEDIS: p->prox_active = value == 0; break;
+    case Z30R_PORTALDMAP: p->destdmap = vbound((int)v, -1, MAXDMAPS - 1); break;
+    case Z30R_PORTALFRAMES: p->frames = vbound((int)v, 0, 9999); break;
+    case Z30R_PORTALOTILE: p->o_tile = vbound((int)v, 0, NEWMAXTILES - 1); break;
     case Z30R_PORTALSAVED:
-        if(ref < 0 || value < 0)
+        // (the mirror's portal and saved portal only go with each other)
+        if(value < 0 || p == zasm30_mirror_portal)
             break;
         if(!value)
             p->saved_data = 0;
         else if(value == Z30_MIRROR_SAVED_UID || z30_saved_portal(value))
             p->saved_data = value;
         break;
-    case Z30R_PORTALSCREEN:
-        if(mirror)
-            z30_mirror_iset(3, vbound(v, 0L, 255L));
-        else
-            p->destscr = vbound((int)v, 0, 255);
-        break;
-    case Z30R_PORTALWARPSFX: if(mirror) z30_mirror_iset(6, vbound(v, 0L, 255L)); else p->wsfx = vbound((int)v, 0, 255); break;
-    case Z30R_PORTALWARPVFX: if(mirror) z30_mirror_iset(7, vbound(v, 0L, 255L)); else p->weffect = vbound((int)v, 0, 255); break;
-    case Z30R_PORTALX:
-        if(mirror) z30_mirror_iset(4, v - q30_mirror_portal_region_dx());
-        else p->x = fix(value / 10000.0 - (ref == -1 ? 0 : q30_region_origin_x()));
-        break;
-    case Z30R_PORTALY:
-        if(mirror) z30_mirror_iset(5, v - q30_mirror_portal_region_dy());
-        else p->y = fix(value / 10000.0 - (ref == -1 ? 0 : q30_region_origin_y()));
-        break;
+    case Z30R_PORTALSCREEN: p->destscr = vbound((int)v, 0, 255); break;
+    case Z30R_PORTALWARPSFX: p->wsfx = vbound((int)v, 0, 255); break;
+    case Z30R_PORTALWARPVFX: p->weffect = vbound((int)v, 0, 255); break;
+    case Z30R_PORTALX: p->x = fix(value / 10000.0 - q30_region_origin_x()); break;
+    case Z30R_PORTALY: p->y = fix(value / 10000.0 - q30_region_origin_y()); break;
     }
 
     return true;
 }
 
-// upstream's getPortalFromSaved: the portal standing for a saved one (-1 the mirror's), 0 none
+// upstream's getPortalFromSaved: the portal standing for a saved one, 0 none
 static long z30_portal_from_saved(long uid)
 {
     if(uid == Z30_MIRROR_SAVED_UID)
-        return -1;
+        return z30_mirror_portal()->getUID();
 
     for(int i = 0; i < zasm30_portals.Count(); ++i)
         if(((Z30Portal *)zasm30_portals.spr(i))->saved_data == uid)
@@ -1121,7 +1242,7 @@ static bool z30_savedportal_reg(const long arg, long &ret, const long value, con
         if(field < 0)
             ret = z30_portal_from_saved(uid);
         else if(field == 4 || field == 5)       // (x and y are kept as zslongs)
-            ret = mirror ? z30_mirror_ifield(field) * 10000L + z30_mirror_ifield(field + 10) : (field == 4 ? sp->x : sp->y);
+            ret = mirror ? z30_mirror_ifield(field) * 10000L + z30_mirror_ifield(field + 5) : (field == 4 ? sp->x : sp->y);
         else
             ret = (mirror ? z30_mirror_ifield(field) : *f[field]) * 10000L;
         return true;
@@ -1129,7 +1250,7 @@ static bool z30_savedportal_reg(const long arg, long &ret, const long value, con
 
     if(field < 0)
     {
-        if(uid < 0 || value < 0)
+        if(mirror)      // (the mirror's portal and saved portal only go with each other)
             return true;
 
         const long id = z30_portal_from_saved(uid);
@@ -1137,7 +1258,9 @@ static bool z30_savedportal_reg(const long arg, long &ret, const long value, con
         if(id == value)
             return true;
 
-        if(Z30Portal *p = z30_portal(value))
+        Z30Portal *p = z30_portal(value);
+
+        if(p && p != zasm30_mirror_portal)
         {
             p->saved_data = uid;
 
@@ -1153,7 +1276,7 @@ static bool z30_savedportal_reg(const long arg, long &ret, const long value, con
         if(mirror)
         {
             z30_mirror_iset(field, value / 10000);
-            z30_mirror_iset(field + 10, value % 10000);     // (its fraction, 14 and 15)
+            z30_mirror_iset(field + 5, value % 10000);      // (its fraction, 9 and 10)
             q30_states_changed();
         }
         else

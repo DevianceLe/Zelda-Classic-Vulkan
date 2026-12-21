@@ -12924,10 +12924,12 @@ static bool mirror_bonk()
     return solid || water || pit;
 }
 
-// the portal standing on this screen (upstream's mirror_portal), not saved
-static bool g_portal_live = false, g_portal_prox = false;
-static int g_portal_at_dmap = -1, g_portal_at_scr = -1;
-static int g_portal_tile = 0, g_portal_cs = 0, g_portal_aspd = 1, g_portal_frames = 1, g_portal_aclk = 0, g_portal_aframe = 0;
+// the portal standing on this screen (upstream's mirror_portal), not saved: a sprite of the
+// scripts' portals (q30_scripts_sys.h)
+bool q30_mirror_sprite_loaded();
+void q30_mirror_sprite_load(int destdmap, int destscr, int effect, int sound, int spr, int srcscr, double x, double y);
+int q30_mirror_sprite_frame();
+void q30_mirror_sprite_draw(BITMAP *dest);
 
 // the screen the portal stands on (srcscr is DMap-relative)
 static int portal_screen()
@@ -12946,22 +12948,14 @@ static bool portal_here()
 static int portal_x() { return g_portal.x + (portal_screen() % 16 - currscr % 16) * 256; }
 static int portal_y() { return g_portal.y + (portal_screen() / 16 - currscr / 16) * 176; }
 
-static bool portal_touching()
-{
-    return abs(int(Link.getX()) - portal_x()) < 12 && abs(int(Link.getY()) - portal_y()) < 12;
-}
-
+// upstream's load_portal: the saved portal stands on this screen, or the screen has none
 static void portal_load()
 {
-    const wpndata &w = wpnsbuf[(g_portal.spr >= 0 && g_portal.spr < MAXWPNS) ? g_portal.spr : 0];
-    g_portal_tile = w.tile;
-    g_portal_aspd = w.speed ? w.speed : 1;
-    g_portal_frames = w.frames ? w.frames : 1;
-    g_portal_cs = w.csets & 0xF;
-    g_portal_aclk = g_portal_aframe = 0;
-    g_portal_live = true;
-    g_portal_at_dmap = currdmap;
-    g_portal_at_scr = q30_region_origin();  // (it stays while Link walks through the region)
+    if(portal_here())
+        q30_mirror_sprite_load(g_portal.destdmap, g_portal.destscr, g_portal.warpfx, g_portal.sfx, g_portal.spr, portal_screen(),
+                               portal_x() + g_portal.xf / 10000.0, portal_y() + g_portal.yf / 10000.0);
+    else
+        q30_mirror_sprite_load(-1, 0, 0, 0, 0, 0, 0, 0);
 }
 
 // A warp the mirror or its portal made that lands somewhere Link can't stand goes back.
@@ -13095,8 +13089,7 @@ static void do_mirror(int id)
         Q30Portal p = { undo.dmap, destdmap, offscr, offscr, int(Link.getX()), int(Link.getY()), mirror.usesound, mirror.misc1, mirror.wpn };
         g_portal = p;
         states_mark();
-        portal_load();
-        g_portal_prox = false;  // don't take it straight back
+        portal_load();          // (Link has to step off it first)
 
         if(currdmap != game->get_continue_dmap())
             game->set_continue_scrn(DMaps[currdmap].cont + DMaps[currdmap].xoff);
@@ -13111,68 +13104,20 @@ static void do_mirror(int id)
 // this screen, after having stepped off it, warps back and removes it.
 static void mirror_portal_frame()
 {
-    if(!portal_here())
-    {
-        g_portal_live = false;
-        return;
-    }
-
-    if(!g_portal_live || g_portal_at_dmap != currdmap || g_portal_at_scr != q30_region_origin())
-    {
+    if(!q30_mirror_sprite_loaded())
         portal_load();
-        g_portal_prox = !portal_touching();
-    }
 
-    static bool was_prox = false;
-    if(getenv("ZC_EVENTLOG") && was_prox != g_portal_prox)
-        al_trace("q30 mirror portal at %d,%d: %s (Link at %d,%d)\n", g_portal.x, g_portal.y, g_portal_prox ? "armed" : "not armed",
-                 int(Link.getX()), int(Link.getY()));
-    was_prox = g_portal_prox;
-
-    if(++g_portal_aclk >= g_portal_aspd)
-    {
-        g_portal_aclk = 0;
-
-        if(++g_portal_aframe >= g_portal_frames)
-            g_portal_aframe = 0;
-    }
-
-    if(!portal_touching())
-    {
-        g_portal_prox = true;
-        return;
-    }
-
-    if(!g_portal_prox)
-        return;
-
-    const Q30Portal p = g_portal;
-    const MirrorUndo undo = mirror_undo_point();
-    Link.setX(p.x);
-    Link.setY(p.y);
-    mirror_warp(p.destdmap, p.destscr, p.warpfx, p.sfx);
-
-    if(mirror_bonk())
-    {
-        mirror_undo(undo, p.warpfx, p.sfx);
-        g_portal_live = false;      // reloaded on this screen, Link standing on it
-    }
-    else
+    if(q30_mirror_sprite_frame() == 3)
     {
         g_portal = Q30_NO_PORTAL;   // used up
-        g_portal_live = false;
         states_mark();
     }
 }
 
 void q30_draw_mirror_portal(BITMAP *dest)
 {
-    if(!q30_active() || !g_portal_live || !portal_here())
-        return;
-
-    // (where the sprites are: the region's camera)
-    overtile16(dest, g_portal_tile + g_portal_aframe, portal_x() - q30_draw_cam_x, portal_y() + playing_field_offset - q30_draw_cam_y,
-               g_portal_cs, 0);
+    if(q30_active())
+        q30_mirror_sprite_draw(dest);
 }
 
 // Test runs (ZC_LIGHTSCAN): screens with liftable combos, torches and switch-hook targets, as
@@ -15492,36 +15437,21 @@ bool q30_switchhook_script(int style, int pos, enemy *e, sprite *s)
     return true;
 }
 
-// The Magic Mirror's portal for scripts (upstream's mirror_portal and saved_mirror_portal):
-// portal->Remove() on it takes it off this screen, savedportal->Remove() forgets it.
-void q30_mirror_portal_remove(bool saved)
+// The Magic Mirror's saved portal for scripts (upstream's saved_mirror_portal, savedportal uid 2):
+// savedportal->Remove() on it forgets it.
+void q30_mirror_portal_remove()
 {
-    g_portal_live = false;
-
-    if(saved)
-    {
-        g_portal = Q30_NO_PORTAL;
-        states_mark();
-    }
+    g_portal = Q30_NO_PORTAL;
+    states_mark();
 }
 
-// Script registers on the Magic Mirror's portals: the saved one (savedportal uid 2, upstream's
-// saved_mirror_portal) by Q30Portal's fields 0-8, the one standing on this screen (portal ref -1,
-// upstream's mirror_portal) also by 9-13 (aclk, aframe, aspd, frames, o_tile). NULL: no such field.
+// its script registers, by Q30Portal's fields 0-8, then the fractions of x and y. NULL: no such field.
 int *q30_mirror_portal_field(int field)
 {
-    int *const f[16] = { &g_portal.destdmap, &g_portal.srcdmap, &g_portal.srcscr, &g_portal.destscr, &g_portal.x, &g_portal.y,
-                         &g_portal.sfx, &g_portal.warpfx, &g_portal.spr, &g_portal_aclk, &g_portal_aframe, &g_portal_aspd,
-                         &g_portal_frames, &g_portal_tile, &g_portal.xf, &g_portal.yf };
-    return (field >= 0 && field < 16) ? f[field] : NULL;
+    int *const f[11] = { &g_portal.destdmap, &g_portal.srcdmap, &g_portal.srcscr, &g_portal.destscr, &g_portal.x, &g_portal.y,
+                         &g_portal.sfx, &g_portal.warpfx, &g_portal.spr, &g_portal.xf, &g_portal.yf };
+    return (field >= 0 && field < 11) ? f[field] : NULL;
 }
-
-bool q30_mirror_portal_live() { return g_portal_live && portal_here(); }
-bool *q30_mirror_portal_prox() { return &g_portal_prox; }
-// the standing portal's screen's top-left in its scrolling region's pixels (0 outside one): its
-// X and Y for scripts are region-wide, as upstream's mirror_portal sprite
-int q30_mirror_portal_region_dx() { return portal_x() - g_portal.x + q30_region_origin_x(); }
-int q30_mirror_portal_region_dy() { return portal_y() - g_portal.y + q30_region_origin_y(); }
 
 // The state array again now (kind 9, a script changed the saved portals)
 void q30_states_changed()
