@@ -3715,7 +3715,15 @@ static bool zasm30_set_register_inner(const long arg, const long value)
         if(value / 10000 < 0 || value / 10000 >= MAXLEVELS)
             Z_scripterrlog("Invalid palette: %ld - must be >= 0 and <= %d\n", (long)(value / 10000), MAXLEVELS - 1);
         else if(unsigned(Z30_REF(DMAPDATA)) < MAXDMAPS)
+        {
             DMaps[Z30_REF(DMAPDATA)].color = (word)(value / 10000);
+
+            if(Z30_REF(DMAPDATA) == currdmap)       // (the DMap Link is on: its colors change at once)
+            {
+                loadlvlpal(value / 10000);
+                currcset = value / 10000;
+            }
+        }
         return true;
     case Z30R_DMAPDATAFLAGARR:
     {
