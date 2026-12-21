@@ -1695,9 +1695,9 @@ void LinkClass::setFall(fix new_fall)
 {
     fall=new_fall;
 
-    // 2.55/3.0 (upstream's setFall): under qr_BETTER_PLAYER_JUMP_ANIM (427) only a fall set from
+    // 2.55/3.0 (upstream's setFall): under qr_BETTER_PLAYER_JUMP_ANIM (464) only a fall set from
     // rest starts a jump; a 0 written (Hero->Jump = 0) leaves him as he was, on a ladder too
-    if(!q30_active() || (!jumping && new_fall != 0) || !q30_quest_rule(427))
+    if(!q30_active() || (!jumping && new_fall != 0) || !q30_quest_rule(464))
         jumping=-1;
 }
 void LinkClass::setClimbCoverX(int new_x)
@@ -3134,6 +3134,11 @@ attack:
         }
 
         int jumping2 = int(jumping*(q30_hero_gravity(double(fall))/16.0));
+
+        // 2.55/3.0, qr_BETTER_PLAYER_JUMP_ANIM: the jump's three frames go round for as long as
+        // he is in the air, six ticks each
+        if(q30_active() && q30_quest_rule(464))
+            jumping2 = jumping ? ((jumping/6)%3)*8+1 : 0;
         
         //if (jumping!=0) al_trace("%d %d %f %d\n",jumping,q30_link_gravity(),q30_link_gravity()/16.0,jumping2);
         int q30_liftclk = 0, q30_tliftclk = 0;
@@ -6012,6 +6017,8 @@ bool LinkClass::animate(int)
                 fall += herograv;
             }
         }
+        else if(q30_active() && q30_quest_rule(464) && (fall != 0 || hoverclk > 0))
+            jumping++;      // (at full speed too)
     }
     else // Topdown gravity
     {
@@ -6099,6 +6106,8 @@ bool LinkClass::animate(int)
             }
             else fall += herograv;
         }
+        else if(q30_active() && q30_quest_rule(464) && (fall != 0 || hoverclk > 0))
+            jumping++;
     }
     
     q30_handle_termv();
