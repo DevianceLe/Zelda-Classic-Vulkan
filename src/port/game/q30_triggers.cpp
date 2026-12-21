@@ -9847,7 +9847,7 @@ int q30_link_gravity()
         return (int)zinit.gravity;
     if(g_grav_set)
         return g_grav;
-    if(q30_custom_gravity(currmap * MAPSCRS + currscr, (tmpscr->flags10 & 0x03) != 0, currdmap, g, t))
+    if(q30_custom_gravity(currmap * MAPSCRS + currscr, (tmpscr->flags10 & 0x04) != 0, currdmap, g, t))
         return (int)(g / 100);
     return (int)zinit.gravity;
 }
@@ -9860,7 +9860,7 @@ int q30_link_terminalv()
         return (int)zinit.terminalv;
     if(g_grav_set)
         return g_termv;
-    if(q30_custom_gravity(currmap * MAPSCRS + currscr, (tmpscr->flags10 & 0x03) != 0, currdmap, g, t))
+    if(q30_custom_gravity(currmap * MAPSCRS + currscr, (tmpscr->flags10 & 0x04) != 0, currdmap, g, t))
         return (int)(t / 100);
     return (int)zinit.terminalv;
 }
