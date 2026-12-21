@@ -336,7 +336,15 @@ static bool zasm30_free_handle(long id);    // q30_scripts_cmds.h: a file, direc
 // (those that reach 0 and nothing reached go before it, as upstream's delete_script_object).
 static void zasm30_release_now(long id);
 
-static void zasm30_object_drop(long id)
+// An object on its way out: what only it held goes before it does.
+struct Zasm30Drop
+{
+    long n, id;
+    std::vector<long> now;
+    size_t k;
+};
+
+static void zasm30_drop_begin(long id, std::vector<Zasm30Drop> &drops)
 {
     const long n = zasm30_object_index(id);
 
@@ -359,23 +367,56 @@ static void zasm30_object_drop(long id)
     for(size_t k = 0; k < held.size(); ++k)
         zasm30_ref_dec(held[k]);
 
-    std::vector<long> now(zasm30_dead.begin() + first, zasm30_dead.end());
+    drops.push_back(Zasm30Drop());
+    drops.back().n = n;
+    drops.back().id = id;
+    drops.back().k = 0;
+    drops.back().now.assign(zasm30_dead.begin() + first, zasm30_dead.end());
     zasm30_dead.resize(first);
+}
 
-    for(size_t k = 0; k < now.size(); ++k)
-        if(zasm30_obj_refcount(now[k]) == 0 && !zasm30_reached(now[k]))
-            zasm30_release_now(now[k]);
+// Each object let go before the next one, with everything only it held, in order. (A list of
+// objects can be any length: a call inside a call for each ran out of stack.)
+static void zasm30_object_drop(long id)
+{
+    std::vector<Zasm30Drop> drops;
+    zasm30_drop_begin(id, drops);
 
-    Zasm30Object &o = zasm30_objects[n];
-    o.own = Z30_OWN_NONE;
-    o.owner = 0;
-    std::vector<long>().swap(o.data);
-    std::vector<byte>().swap(o.types);
-    zasm30_free_objects.push_back(n);
-    zasm30_object_ids.erase(id);
-    if(id != Z30_OBJECT_BASE + n)
-        zasm30_object_id_free(id);
-    o.id = 0;
+    while(!drops.empty())
+    {
+        Zasm30Drop &d = drops.back();
+
+        if(d.k < d.now.size())
+        {
+            const long next = d.now[d.k++];
+
+            if(zasm30_obj_refcount(next) != 0 || zasm30_reached(next))
+                continue;
+
+            const Zasm30Object *held = zasm30_counted_slot(next) ? NULL : zasm30_object(next);
+
+            if(!held)
+                zasm30_release_now(next);
+            else if(held->own == Z30_OWN_NONE)
+                zasm30_drop_begin(next, drops);     // (`d` is gone from here)
+
+            continue;
+        }
+
+        const long gone = d.id, n = d.n;
+        drops.pop_back();
+
+        Zasm30Object &o = zasm30_objects[n];
+        o.own = Z30_OWN_NONE;
+        o.owner = 0;
+        std::vector<long>().swap(o.data);
+        std::vector<byte>().swap(o.types);
+        zasm30_free_objects.push_back(n);
+        zasm30_object_ids.erase(gone);
+        if(gone != Z30_OBJECT_BASE + n)
+            zasm30_object_id_free(gone);
+        o.id = 0;
+    }
 }
 
 static void zasm30_release_now(long id)
