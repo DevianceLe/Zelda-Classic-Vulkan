@@ -3616,6 +3616,10 @@ mirrors:
             
             dead = 1;
         }
+
+        // 2.55/3.0: its sound goes on each frame, its pan following it (upstream's cont_sfx)
+        if(q30_active() && dead == -1 && clk >= 0 && get_bit(quest_rules,qr_MORESOUNDS))
+            sfx(q30_weapon_special_sfx(this, WAV_BRANG), pan(int(x)), true, false);
     }
     }
     
