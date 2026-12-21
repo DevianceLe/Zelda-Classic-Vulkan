@@ -13,7 +13,7 @@
 // MAP v32+:  maze_transition_wipe
 // MAP v33+:  FFC layer
 // MAP v34+:  exstate_reset, exstate_carry, the high 16 bits of noreset and nocarry
-// MAP v35+:  screen_gravity, screen_terminal_v (from v42 under a flag of their own, before under the maze flags)
+// MAP v35+:  screen_gravity, screen_terminal_v (q30_screen_gravity.h)
 // MAP v40+:  FFC viewport_suspend_range, viewport_despawn_range
 // MAP v41+:  inst_init maps of the screen script and of every FFC script
 // DMAP v10+: sideview
@@ -49,6 +49,7 @@
 #include "q30.h"
 #include "q30_audio.h"
 #include "q30_triggers.h"
+#include "q30_screen_gravity.h"
 #include <map>
 
 #ifdef ZC_PLAYER_BUILD
@@ -93,9 +94,6 @@ static const dword HAS_MISC      = 0x00008000;
 
 static const byte FLAG_PUSHED_NEW = 104;    // mfPUSHED in the newer enum
 static const byte PATTERN_NOSPAWN = 6;
-static const int NEWEST_MAPS = 42;              // upstream's V_MAPS
-static const byte SCREEN_GRAVITY = 0x04;        // its fSCREEN_GRAVITY in flags10, from version 42 on
-static const byte SCREEN_GRAVITY_OLD = 0x03;    // before: either maze flag (fMAZE_CAN_GET_LOST, fMAZE_LOOPY)
 static const long DMF_CUSTOM_GRAVITY = 0x800000;
 static const long DMF_CUSTOM_VIEWPORT_FOLLOW = 0x1000000;
 static const dword FFC_FLAGS_253 = 0xFC0007FF;  // bits 0-10 and the changer bits 26-31
@@ -434,7 +432,7 @@ static void read_screen(Q255Section &s, mapscr *t)
     t->flags9 = s.getc();
     t->flags10 = s.getc();
 #ifdef ZC_PLAYER_BUILD
-    t->flags10 &= ~SCREEN_GRAVITY;
+    t->flags10 &= ~Q30_FLAGS10_GRAVITY;    // (a version 42 flag: q30_screen_gravity.h)
 #endif
     t->csensitive = s.getc();
     t->oceansfx = s.getc();
@@ -976,25 +974,21 @@ static void read_screen_new(Q255Section &s, mapscr *t, int screen, const word *a
             s.skip(notes);
     }
 
-    // the player holds a screen's own gravity as version 42 does, under a flag of its own (ZQuest keeps
-    // flags10 as the file has it: a quest saves in its own version)
-    const bool old_gravity = s.version < 42 && (flags10 & SCREEN_GRAVITY_OLD);
+    long gravity = 0, terminal_v = 0;       // zfix values (x10000)
+    const bool stored = q30_screen_gravity_stored(s.version, flags10);
 
-    if(s.version >= 42 ? (flags10 & SCREEN_GRAVITY) != 0 : s.version >= 35 && old_gravity)
+    if(stored)
     {
-        const long gravity = s.igetl_s(), terminal_v = s.igetl_s();     // zfix values (x10000)
-#ifdef ZC_PLAYER_BUILD
-        if(s.keep && g_screen_index >= 0 && !s.failed)
-            q30_set_screen_extras(g_screen_index, 0, 0, 0, 0, gravity, terminal_v, Q30_SCREEN_EXTRA_GRAVITY);
-#else
-        (void)gravity;
-        (void)terminal_v;
-#endif
+        gravity = s.igetl_s();
+        terminal_v = s.igetl_s();
     }
 
 #ifdef ZC_PLAYER_BUILD
-    if(s.version < 42)
-        t->flags10 = (flags10 & ~SCREEN_GRAVITY) | (old_gravity ? SCREEN_GRAVITY : 0);
+    // (ZQuest keeps the flags and values as the file has them: a quest saves in its own version)
+    t->flags10 = q30_screen_gravity_42(s.version, t->flags, flags10, gravity, terminal_v);
+
+    if(stored && s.keep && g_screen_index >= 0 && !s.failed)
+        q30_set_screen_extras(g_screen_index, 0, 0, 0, 0, gravity, terminal_v, Q30_SCREEN_EXTRA_GRAVITY);
 #endif
 }
 
@@ -1003,7 +997,7 @@ static void read_screen_new(Q255Section &s, mapscr *t, int screen, const word *a
 // q255_read_maps reads it, keeping nothing beside it. Only ZQuest sets q255_keep_for_editor.
 int q255_editor_read_screen(Q255Section &s, mapscr *t, int screen, const word *autolayers, word autopalette)
 {
-    if(!q255_keep_for_editor || s.version < 18 || s.version > NEWEST_MAPS)
+    if(!q255_keep_for_editor || s.version < 18 || s.version > Q30_MAPS_NEWEST)
         return Q255_NOT_HANDLED;
 
     const int index = g_screen_index;
@@ -1111,7 +1105,7 @@ int q255_read_maps(Q255Section &s)
         g_high_screen_sfx.clear();
     }
 
-    if(s.version < 18 || s.version > NEWEST_MAPS)
+    if(s.version < 18 || s.version > Q30_MAPS_NEWEST)
         return Q255_NOT_HANDLED;
 
     const int count = s.igetw();

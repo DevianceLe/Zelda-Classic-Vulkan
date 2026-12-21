@@ -12,6 +12,8 @@
 #ifdef ZC_PLAYER_BUILD
 #include "q30_triggers.h"
 #include "q30_scripts.h"
+#include "q30_screen_gravity.h"
+bool q30_custom_gravity(int index, bool screen_grav, int dmap, long &gravity, long &terminal_v);  // q30_scripts_data.h
 #endif
 
 extern const char *skip_text[];
@@ -623,6 +625,11 @@ void dump_loaded_data()
         al_trace("dump: sidewarpindex %d item %d hasitem %d at %d,%d catchall %d enemyflags %x\n", m.sidewarpindex, mapscr_item(&m), m.hasitem,
                  m.itemx, m.itemy, m.catchall, m.enemyflags);
 #ifdef ZC_PLAYER_BUILD     // (fflayer / ffvp* are player-only mapscr fields)
+        long grav = 0, term = 0;
+
+        if(q30_custom_gravity(index, (m.flags10 & Q30_FLAGS10_GRAVITY) != 0, -1, grav, term))
+            al_trace("dump: own gravity %ld terminal velocity %ld\n", grav, term);
+
         for(int i = 0; i < m.ffc_count(); ++i)
             if(m.ffscript[i] || m.ffdata[i])
                 al_trace("dump: ffc %d layer %d data %d script %d flags %lx x %ld y %ld vx %ld vy %ld ax %ld ay %ld delay %d link %d combo type %d initd %ld %ld %ld %ld %ld %ld %ld %ld vp %ld %ld\n", i, (int)m.fflayer[i] + 1, m.ffdata[i], m.ffscript[i], (unsigned long)m.ffflags[i],
