@@ -5777,7 +5777,7 @@ bool LinkClass::animate(int)
     // 3.0 scrolling region: once Link's centre is past a border inside it (checkscroll saw it last
     // frame), he goes on to that screen now, at the start of the frame, as upstream's hero screen
     // changes (HeroClass::animate's update_current_screen)
-    if(q30_region_on())
+    if(q30_region_on() && !q30_maze_active())   // (in a maze he stays on its screen until he is out)
     {
         int ndx, ndy;
 
@@ -18394,6 +18394,252 @@ bool LinkClass::q30_check_prescroll()
     return true;
 }
 
+// ---- 2.55/3.0: mazes with options (upstream's maze_state) ------------------------------------
+// A maze screen that is loopy (flags10 0x02: his way out of it but by the exit is in again at the
+// other side, with no scroll), can get him lost (0x01: once he has gone some other way, the exit
+// only finds the way back), has a transition wipe, or is in a scrolling region. The maze goes on
+// from when its screen loads, or he steps onto it in a region, until he is out; other mazes stay
+// with scrollscr.
+struct Q30Maze
+{
+    bool active, lost, can_get_lost, loopy;
+    int wipe;               // 1 and up: openscreen's shape + 1
+    int last_x, last_y;     // where he last tried an edge: the next try is 16 pixels off, or after he was inside
+    int enter_dir;          // the side he came in from, inside a region; -1 none
+};
+
+static Q30Maze q30_maze = { false, false, false, false, 0, 0, 0, -1 };
+static int q30_maze_solved = 0;     // the screen of this region whose path he has walked
+static int q30_maze_from = -1;      // the screen he was on before this one, inside a region
+
+int q30_screen_maze_wipe(int index);        // q30_scripts_data.h
+
+static bool q30_advanced_maze(const mapscr *scr)
+{
+    return q30_active() && ((scr->flags10 & 3) || q30_region_on() || q30_screen_maze_wipe(currmap*MAPSCRS+currscr));
+}
+
+static int q30_screen_towards(int scr, int dir)
+{
+    return dir==up ? scr-16 : dir==down ? scr+16 : dir==left ? scr-1 : dir==right ? scr+1 : scr;
+}
+
+// (ALLOFF ends a maze, as upstream's)
+void q30_maze_stop()
+{
+    q30_maze.active = false;
+}
+
+bool q30_maze_active()
+{
+    return q30_maze.active;
+}
+
+// Whether a region shows the loopy maze again in place of its screen (sdx, sdy) screens from it:
+// all around it but past the exit, and past the side he came in from, until he is lost
+bool q30_maze_repeats(int sdx, int sdy)
+{
+    if(!q30_maze.active || !q30_maze.loopy)
+        return false;
+
+    if(q30_maze.lost)
+        return true;
+
+    const int h = sdx==1 ? right : sdx==-1 ? left : -1, v = sdy==1 ? down : sdy==-1 ? up : -1;
+    const int exitdir = tmpscr->exitdir, from = q30_maze.enter_dir;
+    return h!=exitdir && v!=exitdir && (from<0 || (h!=from && v!=from));
+}
+
+void LinkClass::q30_maze_begin()
+{
+    if(!q30_active() || q30_maze.active || !(tmpscr->flags&fMAZE) || currscr==q30_maze_solved || !q30_advanced_maze(tmpscr))
+        return;
+
+    q30_maze.active = true;
+    q30_maze.lost = false;
+    q30_maze.can_get_lost = (tmpscr->flags10&1)!=0;
+    q30_maze.loopy = (tmpscr->flags10&2)!=0;
+    q30_maze.wipe = q30_screen_maze_wipe(currmap*MAPSCRS+currscr);
+    q30_maze.last_x = q30_ss_int(double(x));
+    q30_maze.last_y = q30_ss_int(double(y));
+    q30_maze.enter_dir = -1;
+
+    if(q30_maze.loopy && q30_region_on() && q30_maze_from>=0)
+        for(int d=0; d<4; d++)
+            if(q30_screen_towards(currscr, d)==q30_maze_from)
+                q30_maze.enter_dir = d;
+}
+
+// A screen has loaded (not a step inside a region)
+void LinkClass::q30_maze_screen_loaded()
+{
+    q30_maze_solved = 0;
+    q30_maze_from = -1;
+    q30_maze_begin();
+}
+
+void LinkClass::q30_maze_inside()
+{
+    if(x<0) x = 0;
+    else if(x>240) x = 240;
+
+    if(y<0) y = 0;
+    else if(y>160) y = 160;
+}
+
+// What the maze does with Link at its edges (upstream's checkscroll); true: that is all for now
+bool LinkClass::q30_maze_check()
+{
+    if(action==inwind && whirlwind==0)      // the whistle's wind takes him out of here (checkscroll's warp)
+        return false;
+
+    q30_maze_begin();
+
+    if(!q30_maze.active)
+        return false;
+
+    if(action==inwind)
+    {
+        q30_maze.active = false;
+        return true;
+    }
+
+    Q30Maze &m = q30_maze;
+    const int x0 = q30_ss_int(double(x)), y0 = q30_ss_int(double(y)), exitdir = tmpscr->exitdir;
+
+    if(!m.lost)
+    {
+        // (inside a region: his next frame goes on to that screen)
+        const int on = q30_region_screen_at(x0, y0);
+
+        if(on==q30_screen_towards(currscr, exitdir) || (m.enter_dir>=0 && on==q30_maze_from))
+        {
+            m.active = false;
+            return true;
+        }
+    }
+
+    const int advance = y0<0 ? up : y0>160 ? down : x0<0 ? left : x0>240 ? right : -1;
+
+    if(advance<0)
+        m.last_x = m.last_y = -10000;
+    else
+    {
+        const bool again = abs(m.last_x-x0)>=16 || abs(m.last_y-y0)>=16;
+        const fix tx = x, ty = y;
+
+        if(again)
+        {
+            m.last_x = x0;
+            m.last_y = y0;
+            q30_maze_inside();      // (a warp, like a scroll, starts from inside the screen here)
+
+            if(maze_enabled_sizewarp(advance))
+            {
+                m.active = false;
+                return true;
+            }
+
+            x = tx;
+            y = ty;
+        }
+
+        if(!m.lost && (lastdir[3]==exitdir || lastdir[3]==m.enter_dir))
+        {
+            // the way out: the edge below, as on any screen
+        }
+        else if(again && q30_maze_path_done())
+        {
+            const int here = currscr, dest = q30_screen_towards(here, advance);
+            m.last_x = x0;
+            m.last_y = y0;
+            m.enter_dir = -1;
+
+            sfx(tmpscr->secretsfx);
+
+            if(q30_region_has_neighbour(advance))
+                q30_maze_solved = here;
+            else if(advance==up ? here>=16 : advance==down ? here<112 : advance==left ? (here&15)>0 : (here&15)<15)
+            {
+                q30_maze_inside();
+                scrollscr(advance, dest);
+            }
+
+            m.active = false;
+        }
+        else if(again && m.loopy)
+        {
+            if(m.wipe)
+                closescreen(m.wipe-1);
+
+            // in again at the other side, inside the screen or the region
+            const int ox = q30_region_offset_x(), oy = q30_region_offset_y();
+
+            if(advance==left || advance==right)
+            {
+                x += advance==left ? 256 : -256;
+
+                if(x<-ox) x = -ox;
+                else if(x>q30_region_width()-ox-16) x = q30_region_width()-ox-16;
+            }
+            else
+            {
+                y += advance==up ? 176 : -176;
+
+                if(y<-oy) y = -oy;
+                else if(y>q30_region_height()-oy-16) y = q30_region_height()-oy-16;
+            }
+
+            m.last_x = q30_ss_int(double(x));
+            m.last_y = q30_ss_int(double(y));
+            m.enter_dir = -1;
+
+            if(m.can_get_lost)
+                m.lost = advance!=exitdir;
+
+            if(m.wipe)
+                openscreen(m.wipe-1);
+        }
+        else if(!m.loopy)
+        {
+            if(m.wipe)
+                closescreen(m.wipe-1);
+
+            // the screen starts over, and he is in at the other side
+            q30_trig_screen_unload();
+            loadscr(0,currdmap,currscr,-1,false);
+            const Q30Maze keep = m;
+            ALLOFF();
+            m = keep;
+            putscr(scrollbuf,0,0,tmpscr);
+            putscrdoors(scrollbuf,0,0,tmpscr);
+
+            if(advance==left) x = 240;
+            else if(advance==right) x = 0;
+            else if(advance==up) y = 160;
+            else y = 0;
+
+            if(m.can_get_lost)
+                m.lost = advance!=exitdir;
+
+            if(m.wipe)
+                openscreen(m.wipe-1);
+        }
+    }
+
+    return m.active && (m.lost || advance!=exitdir);
+}
+
+// The secret path alone, whatever the exit (upstream's checkmaze_ignore_exit)
+bool LinkClass::q30_maze_path_done()
+{
+    for(int i=0; i<4; i++)
+        if(lastdir[i]!=tmpscr->path[i])
+            return false;
+
+    return true;
+}
+
 void LinkClass::checkscroll()
 {
     //DO NOT scroll if Link is vibrating due to Farore's Wind effect -DD
@@ -18403,6 +18649,8 @@ void LinkClass::checkscroll()
     if(!q30_check_prescroll())  // (2.55/3.0: he drowns or falls at the edge instead)
         return;
 
+    if(q30_active() && q30_maze_check())    // (2.55/3.0: a maze with options)
+        return;
     // 3.0 scrolling region: once Link's centre is past a border inside it, he goes on to that
     // screen with no scroll at the start of the next frame (animate; q30_regions.h); its other
     // borders scroll as usual
@@ -18692,7 +18940,7 @@ bool LinkClass::checkmaze(mapscr *scr, bool sound)
 
 bool LinkClass::edge_of_dmap(int side)
 {
-    if(checkmaze(tmpscr,false)==false)
+    if(!q30_advanced_maze(tmpscr) && checkmaze(tmpscr,false)==false)
         return false;
         
     // needs fixin'
@@ -19050,7 +19298,8 @@ void LinkClass::scrollscr(int scrolldir, int destscr, int destdmap)
             return;
     }
     
-    if(maze_enabled_sizewarp(scrolldir))  // dowarp() was called
+    // (2.55/3.0: a maze with options has done this in checkscroll)
+    if(!q30_advanced_maze(tmpscr) && maze_enabled_sizewarp(scrolldir))  // dowarp() was called
         return;
         
     kill_enemy_sfx();
@@ -24238,6 +24487,8 @@ void LinkClass::q30_region_handoff(int ndx, int ndy)
 {
     const int shx = ndx * 256, shy = ndy * 176;
     const int sdir = ndy < 0 ? up : ndy > 0 ? down : ndx < 0 ? left : right;
+    q30_maze_from = currscr;
+
 
     q30_region_keep_current();      // the screen he leaves stays drawn as he left it
     q30_region_tag_sprites();       // its enemies, items and enemy weapons stay its own

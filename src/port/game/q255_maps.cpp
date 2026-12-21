@@ -189,6 +189,7 @@ void q30_set_screen_carry(int index, dword noreset, dword nocarry, dword exreset
 // hidelayers / hidescriptlayers, screen_gravity / screen_terminal_v (index -1 forgets them all)
 void q30_set_screen_extras(int index, byte lens_show, byte lens_hide, byte hidelayers, byte hidescriptlayers,
                            long gravity, long terminal_v, int which);
+void q30_set_screen_maze_wipe(int index, byte wipe);
 void q30_set_dmap_gravity(int dmap, long gravity, long terminal_v);
 enum { Q30_SCREEN_EXTRA_LENS = 1, Q30_SCREEN_EXTRA_HIDE = 2, Q30_SCREEN_EXTRA_GRAVITY = 4 };
 #endif
@@ -779,7 +780,15 @@ static void read_screen_new(Q255Section &s, mapscr *t, int screen, const word *a
         t->exitdir = s.getc();
 
         if(s.version >= 32)
-            s.skip(1);  // maze_transition_wipe
+        {
+            const byte wipe = s.getc();     // maze_transition_wipe
+#ifdef ZC_PLAYER_BUILD
+            if(s.keep && g_screen_index >= 0 && wipe)
+                q30_set_screen_maze_wipe(g_screen_index, wipe);
+#else
+            (void)wipe;
+#endif
+        }
     }
 
     if(has & HAS_D_S_U)

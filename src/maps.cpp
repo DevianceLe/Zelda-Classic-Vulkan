@@ -3064,9 +3064,88 @@ void do_walkflags(BITMAP *dest,mapscr* layer,int x, int y, int tempscreen)
     }
 }
 
+static bool q30_classic_drawing_order();
+void q30_draw_script_layer(BITMAP *bmp, int layer);
+
+// A loopy maze in a 3.0 scrolling region: the maze is drawn again all around, and what stands on the
+// screens next to it must not show there. As upstream has it: in the classic drawing order the
+// enemies and items of other screens, and scripts' drawings on their layers, stay within the maze's
+// screen (its draw_smooth_maze); in the newer one all it sorts does.
+class q30_maze_clip
+{
+    BITMAP *under;
+    const bool on;
+    
+public:
+    q30_maze_clip(bool want) : under(NULL), on(want && q30_region_on() && q30_maze_repeats(0,0)) {}
+    ~q30_maze_clip()
+    {
+        clip(false);
+    }
+    
+    void clip(bool within)
+    {
+        if(!on || within == (under != NULL))
+            return;
+            
+        if(within)
+            under = q30_region_maze_sprites_begin(framebuf);
+        else
+        {
+            q30_region_maze_sprites_end(framebuf, under);
+            under = NULL;
+        }
+    }
+    static bool foreign(sprite *s)
+    {
+        const int scr = q30_region_sprite_screen(s->getUID());
+        return scr >= 0 && scr != currscr;
+    }
+    void draw(sprite_list &list)
+    {
+        if(!on)
+        {
+            list.draw(framebuf,true);
+            return;
+        }
+        
+        for(int i=0; i<list.Count(); i++)
+        {
+            clip(foreign(list.spr(i)));
+            list.spr(i)->draw(framebuf);
+        }
+        
+        clip(false);
+    }
+    void drawshadow(sprite_list &list, bool trans)
+    {
+        if(!on)
+        {
+            list.drawshadow(framebuf,trans,true);
+            return;
+        }
+        
+        for(int i=0; i<list.Count(); i++)
+        {
+            if(foreign(list.spr(i)))
+                clip(true);     // (and the rest of the list with it, as upstream's drawshadow_smooth_maze)
+                
+            list.spr(i)->drawshadow(framebuf,trans);
+        }
+        
+        clip(false);
+    }
+    void script_layer(int layer)
+    {
+        clip(true);
+        q30_draw_script_layer(framebuf, layer);
+        clip(false);
+    }
+};
+
 // 2.55+ quest rules qr_WEAPONSHADOWS (649) and qr_ITEMSHADOWS (650): weapons and items in the
 // air cast the shadow sprite, drawn just before them as upstream's draw() does. Off for 2.53.
-static void q30_draw_air_shadows(sprite_list &list, bool items_list, int behind)
+static void q30_draw_air_shadows(sprite_list &list, bool items_list, int behind, q30_maze_clip *maze = NULL)
 {
     if(!q30_quest_rule(items_list ? 650 : 649))
         return;
@@ -3122,11 +3201,17 @@ static void q30_draw_air_shadows(sprite_list &list, bool items_list, int behind)
             aframe = a.fr;
         }
 
+        if(maze)
+            maze->clip(q30_maze_clip::foreign(s));
+
         int keep = s->shadowtile;
         s->shadowtile = wpnsbuf[iwShadow].tile + aframe;
         s->sprite::drawshadow(framebuf, trans);
         s->shadowtile = keep;
     }
+
+    if(maze)
+        maze->clip(false);
 }
 
 extern long zasm30_ffscript_version;     // ffscript.cpp: 0 for a 2.53 quest
@@ -3141,16 +3226,22 @@ void q30_draw_script_layer(BITMAP *bmp, int layer)
     do_primitives(bmp, layer, tmpscr, -q30_draw_cam_x, playing_field_offset - q30_draw_cam_y);
 }
 
+// (upstream turns the rule on for quests saved before compat version 90)
+static bool q30_classic_drawing_order()
+{
+    enum { QR_CLASSIC_DRAWING_ORDER = 469 };
+    return q255_compat_rule_version < 90 || q30_quest_rule(QR_CLASSIC_DRAWING_ORDER);
+}
+
 bool q30_new_layer_draw_order()
 {
-    enum { QR_CLASSIC_DRAWING_ORDER = 469, QR_OLD_LAYER_DRAW_ORDER = 581 };
+    enum { QR_OLD_LAYER_DRAW_ORDER = 581 };
 
     if(!zasm30_ffscript_version)
         return false;
 
     // upstream turns the rule on for quests saved before it, when they draw in the classic order
-    // (which it turns on for quests saved before compat version 90)
-    const bool classic = q255_compat_rule_version < 90 || q30_quest_rule(QR_CLASSIC_DRAWING_ORDER);
+    const bool classic = q30_classic_drawing_order();
     const bool old_order = q30_quest_rule(QR_OLD_LAYER_DRAW_ORDER) || (q255_compat_rule_version < 110 && classic);
     return !old_order;
 }
@@ -3553,6 +3644,10 @@ void draw_screen(mapscr* this_screen, bool showlink)
         masked_blit(pricesdisplaybuf,framebuf,0,0,0,playing_field_offset,256,zc_field_h());
     }
     
+    // (a loopy maze in a 3.0 scrolling region shows no sprites past the maze's own screen)
+    q30_maze_clip q30_maze_all(!q30_classic_drawing_order()), q30_maze_some(q30_classic_drawing_order());
+    q30_maze_all.clip(true);
+
     if(showlink && ((Link.getAction()!=climbcovertop)&&(Link.getAction()!=climbcoverbottom)))
     {
         Link.draw_under(framebuf);
@@ -3588,11 +3683,11 @@ void draw_screen(mapscr* this_screen, bool showlink)
             
             if(get_bit(quest_rules,qr_SHADOWS)&&(!get_bit(quest_rules,qr_SHADOWSFLICKER)||frame&1))
             {
-                guys.drawshadow(framebuf,get_bit(quest_rules,qr_TRANSSHADOWS)!=0,true);
+                q30_maze_some.drawshadow(guys,get_bit(quest_rules,qr_TRANSSHADOWS)!=0);
             }
             
-            guys.draw(framebuf,true);
-            q30_draw_script_layer(framebuf, Q30_SPLAYER_NPC_DRAW);
+            q30_maze_some.draw(guys);
+            q30_maze_some.script_layer(Q30_SPLAYER_NPC_DRAW);
             chainlinks.draw(framebuf,true);
             q30_draw_script_layer(framebuf, Q30_SPLAYER_CHAINLINK_DRAW);
             //Lwpns.draw(framebuf,true);
@@ -3615,9 +3710,9 @@ void draw_screen(mapscr* this_screen, bool showlink)
             q30_draw_script_layer(framebuf, Q30_SPLAYER_LWEAP_FRONT_DRAW);
 	    
             
-            q30_draw_air_shadows(items, true, -1);
-            items.draw(framebuf,true);
-            q30_draw_script_layer(framebuf, Q30_SPLAYER_ITEMSPRITE_DRAW);
+            q30_draw_air_shadows(items, true, -1, &q30_maze_some);
+            q30_maze_some.draw(items);
+            q30_maze_some.script_layer(Q30_SPLAYER_ITEMSPRITE_DRAW);
         }
         else
         {
@@ -3734,6 +3829,8 @@ void draw_screen(mapscr* this_screen, bool showlink)
         q30_draw_script_layer(framebuf, Q30_SPLAYER_NPC_ABOVEPLAYER_DRAW);
     }
     
+    q30_maze_all.clip(false);
+
     //4. Blit framebuf onto temp_buf
     
     //you have to do this, because do_layer calls overcombo, which doesn't respect the clipping rectangle, which messes up the triforce curtain. -DD
@@ -4804,6 +4901,9 @@ void loadscr(int tmp,int destdmap, int scr,int ldir,bool overlay=false)
         // 2.55/3.0 (upstream's loadscr): the screen is charted as it loads, with the DMap it loads
         // into (2.53 charts it after a scroll)
         q30_markBmap_dmap(-1, scr, destdmap);
+
+        if(!handoff)
+            Link.q30_maze_screen_loaded();  // 2.55/3.0: a maze with options
     }
 }
 

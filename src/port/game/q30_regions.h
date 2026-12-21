@@ -171,6 +171,14 @@ int q30_region_walkflag(int x, int y, int cnt);
 // region lies that way (up/down/left/right), so checkscroll doesn't scroll there.
 int q30_region_crossed(int x, int y, int *ndx, int *ndy);
 bool q30_region_has_neighbour(int dir);
+// 2.55/3.0 mazes with options (link.cpp, before checkscroll): one is on; whether it is loopy and shows
+// again in place of the screen (sdx, sdy) screens from it; and its end
+bool q30_maze_active();
+// around the drawing of sprites in a loopy maze: what is drawn between them only shows on its screen
+BITMAP *q30_region_maze_sprites_begin(BITMAP *bmp);
+void q30_region_maze_sprites_end(BITMAP *bmp, BITMAP *before);
+bool q30_maze_repeats(int sdx, int sdy);
+void q30_maze_stop();
 void q30_region_keep_current();     // before the hand-off: keep the screen Link leaves for display
 
 // Sprites live on across the region (upstream keeps them in region-wide coordinates). In the

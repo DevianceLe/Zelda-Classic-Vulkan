@@ -298,6 +298,11 @@ class LinkClass : public sprite
     bool checkdamagecombos(int dx1, int dx2, int dy1, int dy2, int layer = -1, bool solid = false, bool do_health_check = true);
     void checkscroll();
     void q30_region_handoff(int ndx, int ndy);  // 3.0 scrolling region: on to the next screen, no scroll
+    // 2.55/3.0 mazes with options (link.cpp, before checkscroll)
+    void q30_maze_begin();
+    bool q30_maze_check();
+    bool q30_maze_path_done();
+    void q30_maze_inside();
     void checkspecial(bool q30_other = false);  // (q30_other: another screen of a 3.0 region, its enemies gone)
     void checkspecial2(int *ls);
     void checkspecial3();
@@ -476,6 +481,7 @@ void reset_swordcharge();
     bool q30_step_blocked();     // 2.55/3.0: checkspecial2's early returns that also stop generic step triggers
     bool isSwimming();
     void q30_side_swim_cast_tile();     // 2.55/3.0: the casting sprite while sideview swimming
+    void q30_maze_screen_loaded();      // 2.55/3.0: a maze with options begins (loadscr)
     void setDontDraw(bool new_dontdraw);
     bool getDontDraw();
     void setHClk(int newhclk);

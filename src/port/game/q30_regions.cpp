@@ -680,8 +680,49 @@ RegionScreen *region_screen(int scr)
 struct LayersIn
 {
     RegionScreen *rs;
-    LayersIn(RegionScreen *r) : rs(r) { for(int i = 0; i < 6; ++i) std::swap(tmpscr3[i], rs->layers[i]); }
-    ~LayersIn() { for(int i = 0; i < 6; ++i) std::swap(tmpscr3[i], rs->layers[i]); }
+    LayersIn(RegionScreen *r) : rs(r) { swap(); }
+    ~LayersIn() { swap(); }
+
+private:
+    void swap()
+    {
+        for(int i = 0; i < 6 && rs; ++i)
+            std::swap(tmpscr3[i], rs->layers[i]);
+    }
+};
+
+// What shows (sdx, sdy) screens from the current one: the region's screen there, or the current one
+// again around a loopy maze (link.cpp's q30_maze_repeats). False: nothing does.
+struct OtherScreen
+{
+    int scr;
+    RegionScreen *rs;       // NULL: the current screen
+    mapscr *base, *layers;
+    int source;             // do_layer's: its layers are in tmpscr2 (2), or tmpscr3 by a LayersIn (3)
+
+    bool find(int sdx, int sdy)
+    {
+        if(!sdx && !sdy)
+            return false;
+
+        if(q30_maze_repeats(sdx, sdy))
+        {
+            scr = currscr;
+            rs = NULL;
+            base = &tmpscr[0];
+            layers = tmpscr2;
+            source = 2;
+            return true;
+        }
+
+        if(!in_region(sdx, sdy, &scr) || !(rs = region_screen(scr)))
+            return false;
+
+        base = &rs->base;
+        layers = rs->layers;
+        source = 3;
+        return true;
+    }
 };
 
 } // namespace
@@ -698,6 +739,7 @@ void q30_region_forget()
     g_reg.on = false;
     g_reg.map = -1;
     g_map_valid.clear();
+    q30_maze_stop();
     forget_screens();
     g_listed = false;
     q30_scroll_reset();
@@ -1546,30 +1588,25 @@ void q30_region_lower_layer(BITMAP *lower, int which)
     for(int sdy = y0; sdy <= y1; ++sdy)
         for(int sdx = x0; sdx <= x1; ++sdx)
         {
-            int scr;
+            OtherScreen o;
 
-            if((!sdx && !sdy) || !in_region(sdx, sdy, &scr))
+            if(!o.find(sdx, sdy))
                 continue;
 
-            RegionScreen *rs = region_screen(scr);
-
-            if(!rs)
-                continue;
-
-            mapscr *s = &rs->base;
+            mapscr *s = o.base;
             const int ox = g_canvas_x + sdx * 256, oy = g_canvas_y + sdy * 176;
             const int x = -ox, y = pfo - oy;
-            LayersIn in(rs);
+            LayersIn in(o.rs);
 
             // as draw_screen draws this screen's: each by the other screen's own flags
             switch(which)
             {
             case Q30_LOWER_BG2:
-                if(q30_layer_is_bg(s, 2)) do_layer(lower, 1, s, x, y, 3);
+                if(q30_layer_is_bg(s, 2)) do_layer(lower, 1, s, x, y, o.source);
                 break;
 
             case Q30_LOWER_BG3:
-                if(q30_layer_is_bg(s, 3)) do_layer(lower, 2, s, x, y, 3);
+                if(q30_layer_is_bg(s, 3)) do_layer(lower, 2, s, x, y, o.source);
                 break;
 
             case Q30_LOWER_LAYER0:
@@ -1577,15 +1614,15 @@ void q30_region_lower_layer(BITMAP *lower, int which)
                 break;
 
             case Q30_LOWER_LAYER1:
-                do_layer(lower, 0, s, x, y, 3);
+                do_layer(lower, 0, s, x, y, o.source);
                 break;
 
             case Q30_LOWER_FFCS:
-                do_layer(lower, -3, s, x, y, 3);
+                do_layer(lower, -3, s, x, y, o.source);
                 break;
 
             case Q30_LOWER_LAYER2:
-                if(!q30_layer_is_bg(s, 2)) do_layer(lower, 1, s, x, y, 3);
+                if(!q30_layer_is_bg(s, 2)) do_layer(lower, 1, s, x, y, o.source);
                 break;
             }
         }
@@ -1645,16 +1682,15 @@ void q30_region_lens_under(bool layer, void (*draw)(BITMAP *, bool))
     for(int sdy = y0; sdy <= y1; ++sdy)
         for(int sdx = x0; sdx <= x1; ++sdx)
         {
-            int scr;
+            OtherScreen o;
 
-            if((!sdx && !sdy) || !in_region(sdx, sdy, &scr))
+            if(!o.find(sdx, sdy))
                 continue;
 
-            RegionScreen *rs = region_screen(scr);
             // (its top-left on the canvas: the lens draws its rows from there, playing field offset 0)
             const int bx = g_canvas_x + sdx * 256, by = g_canvas_y + sdy * 176;
 
-            if(!rs || bx < 0 || by < 0 || bx >= 768 || by >= 704)
+            if(bx < 0 || by < 0 || bx >= 768 || by >= 704)
                 continue;
 
             BITMAP *sub = create_sub_bitmap(g_canvas, bx, by, 768 - bx, 704 - by);
@@ -1662,8 +1698,8 @@ void q30_region_lens_under(bool layer, void (*draw)(BITMAP *, bool))
             if(!sub)
                 continue;
 
-            q30_lens_scr = &rs->base;
-            q30_lens_mapflags = game->maps[g_reg.map * MAPSCRSNORMAL + scr];
+            q30_lens_scr = o.base;
+            q30_lens_mapflags = game->maps[g_reg.map * MAPSCRSNORMAL + o.scr];
             playing_field_offset = 0;
             draw(sub, layer);
             playing_field_offset = pfo;
@@ -1701,19 +1737,14 @@ void q30_region_upper_layer(BITMAP *bmp, int type, mapscr *this_screen, bool dra
     for(int sdy = y0; sdy <= y1; ++sdy)
         for(int sdx = x0; sdx <= x1; ++sdx)
         {
-            int scr;
-
-            if((!sdx && !sdy) || !in_region(sdx, sdy, &scr))
-                continue;
-
-            RegionScreen *rs = region_screen(scr);
+            OtherScreen o;
 
             // (a background layer 3 went with the lower layers)
-            if(!rs || (type == 2 && q30_layer_is_bg(&rs->base, 3)))
+            if(!o.find(sdx, sdy) || (type == 2 && q30_layer_is_bg(o.base, 3)))
                 continue;
 
-            LayersIn in(rs);
-            do_layer(bmp, type, &rs->base, cx - sdx * 256, cy - sdy * 176, 3);
+            LayersIn in(o.rs);
+            do_layer(bmp, type, o.base, cx - sdx * 256, cy - sdy * 176, o.source);
         }
 }
 
@@ -1739,19 +1770,14 @@ void q30_region_overhead_layers(BITMAP *bmp)
     for(int sdy = y0; sdy <= y1; ++sdy)
         for(int sdx = x0; sdx <= x1; ++sdx)
         {
-            int scr;
+            OtherScreen o;
 
-            if((!sdx && !sdy) || !in_region(sdx, sdy, &scr))
-                continue;
-
-            RegionScreen *rs = region_screen(scr);
-
-            if(!rs)
+            if(!o.find(sdx, sdy))
                 continue;
 
             for(int l = 0; l < 2; ++l)
-                if(rs->layers[l].valid & mVALID)
-                    do_layer(bmp, -1, &rs->layers[l], cx - sdx * 256, cy - sdy * 176, 3);
+                if(o.layers[l].valid & mVALID)
+                    do_layer(bmp, -1, &o.layers[l], cx - sdx * 256, cy - sdy * 176, o.source);
         }
 }
 
@@ -1773,20 +1799,15 @@ int q30_region_view_screens(Q30ViewScreen *out, int extra)
     for(int sdy = y0; sdy <= y1; ++sdy)
         for(int sdx = x0; sdx <= x1 && n < Q30_VIEW_SCREENS; ++sdx)
         {
-            int scr;
+            OtherScreen o;
 
-            if((!sdx && !sdy) || !in_region(sdx, sdy, &scr))
-                continue;
-
-            RegionScreen *rs = region_screen(scr);
-
-            if(!rs)
+            if(!o.find(sdx, sdy))
                 continue;
 
             out[n].ox = sdx * 256;
             out[n].oy = sdy * 176;
-            out[n].base = &rs->base;
-            out[n].layers = rs->layers;
+            out[n].base = o.base;
+            out[n].layers = o.layers;
             ++n;
         }
 
@@ -1805,6 +1826,33 @@ void q30_region_end_sprites()
 {
     q30_draw_cam_x = q30_draw_cam_y = 0;
     q30_draw_region_round = false;
+}
+
+// (the tiles are drawn whatever the clip rectangle is, so the picture is put back outside the maze's
+// screen afterwards)
+BITMAP *q30_region_maze_sprites_begin(BITMAP *bmp)
+{
+    BITMAP *before = create_bitmap_ex(bitmap_color_depth(bmp), bmp->w, bmp->h);
+
+    if(before)
+        blit(bmp, before, 0, 0, 0, 0, bmp->w, bmp->h);
+
+    return before;
+}
+
+void q30_region_maze_sprites_end(BITMAP *bmp, BITMAP *before)
+{
+    if(!before)
+        return;
+
+    // (one more pixel to the right and below, as upstream's clip rectangle has it)
+    const int l = vbound(-q30_draw_cam_x, 0, bmp->w), r = vbound(-q30_draw_cam_x + 257, 0, bmp->w);
+    const int t = vbound(playing_field_offset - q30_draw_cam_y, 0, bmp->h), b = vbound(playing_field_offset - q30_draw_cam_y + 177, 0, bmp->h);
+    blit(before, bmp, 0, 0, 0, 0, bmp->w, t);
+    blit(before, bmp, 0, b, 0, b, bmp->w, bmp->h - b);
+    blit(before, bmp, 0, t, 0, t, l, b - t);
+    blit(before, bmp, r, t, r, t, bmp->w - r, b - t);
+    destroy_bitmap(before);
 }
 
 extern sprite_list guys, items, Lwpns, Ewpns;
@@ -2378,7 +2426,8 @@ void region_make_live(int destdmap)
 // with do_layer offsets (x, y)
 bool region_draw_ffcs(BITMAP *bmp, int type, int x, int y)
 {
-    if(!g_live || !g_reg.on)
+    // (a loopy maze: by the screens in view, which are its own again)
+    if(!g_live || !g_reg.on || q30_maze_repeats(0, 0))
         return false;
 
     for(std::map<int, RegionScreen *>::iterator it = g_screens.begin(); it != g_screens.end(); ++it)

@@ -1171,6 +1171,7 @@ void ALLOFF(bool messagesToo, bool decorationsToo)
     Ewpns.clear();
     chainlinks.clear();
     q30_portals_clear();    // 2.55/3.0 scripts' portals (q30_scripts_sys.h)
+    q30_maze_stop();        // 2.55/3.0: a maze with options (link.cpp)
     clearScriptHelperData();
     
     if(decorationsToo)

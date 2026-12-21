@@ -2355,6 +2355,7 @@ static bool z30d_scr_reg(const long arg, long &ret, const long value, const bool
 struct Z30dScreenExtra
 {
     byte lens_show, lens_hide, hidelayers, hidescriptlayers, entry_x, entry_y;
+    byte maze_wipe;         // (v32+; link.cpp's mazes)
     long gravity, terminal_v;
 };
 static std::map<int, Z30dScreenExtra> zasm30_screen_extras;
@@ -2373,6 +2374,17 @@ void q30_set_screen_extras(int index, byte lens_show, byte lens_hide, byte hidel
     if(which & 1) { e.lens_show = lens_show; e.lens_hide = lens_hide; }
     if(which & 2) { e.hidelayers = hidelayers; e.hidescriptlayers = hidescriptlayers; }
     if(which & 4) { e.gravity = gravity; e.terminal_v = terminal_v; }
+}
+
+void q30_set_screen_maze_wipe(int index, byte wipe)
+{
+    zasm30_screen_extras[index].maze_wipe = wipe;
+}
+
+int q30_screen_maze_wipe(int index)
+{
+    std::map<int, Z30dScreenExtra>::const_iterator it = zasm30_screen_extras.find(index);
+    return it == zasm30_screen_extras.end() ? 0 : it->second.maze_wipe;
 }
 
 // upstream's sprite::get_gravity / get_terminalv for a 2.55/3.0 quest: the screen's own gravity (flags10
