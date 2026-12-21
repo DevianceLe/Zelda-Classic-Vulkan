@@ -6595,8 +6595,8 @@ bool LinkClass::animate(int)
         if(q30_quest_rule(Q30_QR_NO_HOPPING) && !q30_is_side_swim()
            && !(_walkflag(x+7,y+(bigHitbox?6:11),1) || _walkflag(x+7,y+(bigHitbox?9:12),1) ||
                 _walkflag(x+8,y+(bigHitbox?6:11),1) || _walkflag(x+8,y+(bigHitbox?9:12),1))
-           && (!q30_ss_water(int(x)+4, int(y)+9) || !q30_ss_water(int(x)+4, int(y)+15) ||
-               !q30_ss_water(int(x)+11, int(y)+9) || !q30_ss_water(int(x)+11, int(y)+15)))
+           && (!q30_ss_water(int(x)+4, int(y)+9) || !q30_ss_water(int(x)+4, int(y)+14) ||
+               !q30_ss_water(int(x)+11, int(y)+9) || !q30_ss_water(int(x)+11, int(y)+14)))   // (as q30_drown_water)
         {
             hopclk = 0;
             q30_set_dive(0);
@@ -10496,10 +10496,6 @@ static inline int q30_round(double v)
     return (int)(v + (v < 0 ? -0.00001 : 0.00001));
 }
 
-// q30_step_blocked asks q30_walk_solid for upstream's moveheroOld walkflag, whose blocked top of a
-// guy's room and NES dungeon top differ from scr_walkflag's (movehero / movexy)
-static bool q30_old_walkflag = false;
-
 static bool q30_ffc_solid_at(int wx, int wy, int cnt);     // (with LinkClass::walkflag)
 
 bool LinkClass::q30_walk_solid(double wx, double wy, int d2)
@@ -10512,7 +10508,7 @@ bool LinkClass::q30_walk_solid(double wx, double wy, int d2)
     int ix = q30_round(wx), iy = q30_round(wy);
 
     // (a 3.0 scrolling region: upstream's y is the region's, so only its top row of screens is blocked)
-    if(blockpath && iy + q30_region_offset_y() < (q30_old_walkflag && !bigHitbox ? 88 : 80))
+    if(blockpath && iy + q30_region_offset_y() < (bigHitbox ? 80 : 88))
         return true;
 
     if(blockmoving && mblock2.hit(ix, iy, 0, 1, 1, 1))
@@ -10523,7 +10519,7 @@ bool LinkClass::q30_walk_solid(double wx, double wy, int d2)
 
     bool freeform = get_bit(quest_rules, qr_FREEFORM) != 0;
 
-    if(isdungeon() && currscr < 128 && iy < (q30_old_walkflag && bigHitbox ? 32 : 40) && (x <= 112 || x >= 128 || _walkflag(120, 24, 2)) && !freeform)
+    if(isdungeon() && currscr < 128 && iy < (bigHitbox ? 32 : 40) && (x <= 112 || x >= 128 || _walkflag(120, 24, 2)) && !freeform)
         return true;
 
     bool solid = _walkflag(ix, iy, 1);
@@ -10896,7 +10892,7 @@ bool LinkClass::q30_move_xy(double dx, double dy, bool shove)
                             }
                         }
                     }
-                    else if((skipdmg || !checkdamagecombos(int(tx), int(y) + (sensitive ? 0 : 4))) &&
+                    else if((skipdmg || !checkdamagecombos(int(tx), int(y) + (bigHitbox ? 0 : 8) + (sensitive ? 0 : 4))) &&
                             q30_solid_coord(tx, ly, down, mdir, ly + shove_offset, target)) // shove down
                     {
                         double d = target - double(y);
@@ -11021,13 +11017,6 @@ static inline double q30_walk_px(double v)
 
 bool LinkClass::q30_step_blocked(int d, double s, int cd, double cs)
 {
-    struct OldWalkflag      // (upstream's walkflag for this check)
-    {
-        const bool was;
-        OldWalkflag() : was(q30_old_walkflag) { q30_old_walkflag = q30_active(); }
-        ~OldWalkflag() { q30_old_walkflag = was; }
-    } old_walkflag;
-
     const double bx = double(x), by = double(y), top = by + (bigHitbox ? 0 : 8);
     double hx = d == left ? -s : d == right ? s : 0, hy = d == up ? -s : d == down ? s : 0;
 
@@ -11425,8 +11414,10 @@ void LinkClass::q30_side_swim_tick()
        _walkflag(x + 8, y + (bigHitbox ? 6 : 11), 1) || _walkflag(x + 8, y + (bigHitbox ? 9 : 12), 1))
         return;
 
-    if(!iswater(MAPCOMBO(ix + 4, iy + 9)) || !iswater(MAPCOMBO(ix + 4, iy + 15)) ||
-       !iswater(MAPCOMBO(ix + 11, iy + 9)) || !iswater(MAPCOMBO(ix + 11, iy + 15)))
+    // (y + 14 as the check that starts the swim, q30_drown_water: a pixel lower, he stopped and started
+    // it again every frame at the water's bottom edge and couldn't swim out)
+    if(!iswater(MAPCOMBO(ix + 4, iy + 9)) || !iswater(MAPCOMBO(ix + 4, iy + 14)) ||
+       !iswater(MAPCOMBO(ix + 11, iy + 9)) || !iswater(MAPCOMBO(ix + 11, iy + 14)))
     {
         hopclk = 0;
         diveclk = 0;
