@@ -694,15 +694,28 @@ static long z30_md_tmp_ref(bool region, int screen, int layer)
 }
 static long z30_md_bits(long ref) { return ref < 0 ? -(ref + 1) : 0; }
 static int z30_md_layer(long ref) { return (int)((z30_md_bits(ref) >> 16) & 0xFF); }
-static int z30_md_screen(long ref) { return (int)((z30_md_bits(ref) >> 8) & 0xFF); }
 static bool z30_md_region(long ref) { return ref < 0 && (z30_md_bits(ref) & 3) == 2; }   // (whole region)
 static bool z30_md_one(long ref) { return ref < 0 && (z30_md_bits(ref) & 3) == 0; }      // (one screen)
+// its map screen: for the whole region, whose combo arrays cover all of it, the top-left one
+// (upstream's decode_mapdata_ref: cur_screen)
+static int z30_md_screen(long ref) { return z30_md_region(ref) ? q30_region_origin() : (int)((z30_md_bits(ref) >> 8) & 0xFF); }
 // Game->LoadScrollingScreen(layer): the screen a scroll leaves (upstream's TemporaryScrollingRegion);
 // the scroll keeps it in tmpscr[1], its layers in tmpscr3
 static long z30_md_scroll_ref(int layer) { return -(1L | ((long)(layer & 0xFF) << 16)) - 1; }
 static bool z30_md_scroll(long ref) { return ref < 0 && (z30_md_bits(ref) & 3) == 1; }
-// a temporary mapdata of the screen being played (the region's, or the one screen currscr)
-static bool z30_md_here(long ref) { return z30_md_region(ref) || (z30_md_one(ref) && z30_md_screen(ref) == currscr); }
+// a temporary mapdata of the current screen
+static bool z30_md_here(long ref) { return (z30_md_region(ref) || z30_md_one(ref)) && z30_md_screen(ref) == currscr; }
+
+// map*MAPSCRS+screen of a temporary mapdata of the region (or the lone screen) being played; -1
+// for any other mapdata
+static int z30_md_index(long ref)
+{
+    if(!z30_md_region(ref) && !z30_md_one(ref))
+        return -1;
+
+    const int scr = z30_md_screen(ref);
+    return q30_region_screen_index(scr) >= 0 ? currmap * MAPSCRS + scr : -1;
+}
 
 static mapscr *z30_mapdata(long ref)
 {
@@ -716,20 +729,10 @@ static mapscr *z30_mapdata(long ref)
         if(layer > 6)
             return NULL;
 
-        if(z30_md_one(ref))     // one screen of the region (q30_scripts_sys.h)
-        {
-            const int index = q30_region_screen_index(z30_md_screen(ref));
-            int pos;
-            bool current;
-            return index < 0 ? NULL : q30_region_rpos_screen(index * 176, layer, &pos, &current);
-        }
-
         if(z30_md_scroll(ref))
             return layer ? &tmpscr3[layer - 1] : &tmpscr[1];
 
-        if(!z30_md_region(ref))
-            return NULL;
-        return layer ? &tmpscr2[layer - 1] : tmpscr;
+        return z30_md_index(ref) < 0 ? NULL : q30_region_screen_layer(z30_md_screen(ref), layer);
     }
 
     const long index = ref - 1;
@@ -978,9 +981,8 @@ static int z30_mapdata_mi(long ref)
     // 0x80 and up: upstream reads and sets nothing there, where this indexed the next map's)
     if(ref < 0)
     {
-        const int scr = z30_md_region(ref) ? currscr : z30_md_one(ref) ? z30_md_screen(ref) : -1;
-        return (z30_md_layer(ref) == 0 && scr >= 0 && scr < MAPSCRSNORMAL && q30_region_screen_index(scr) >= 0)
-               ? currmap * MAPSCRSNORMAL + scr : -1;
+        const int scr = z30_md_screen(ref);
+        return (z30_md_layer(ref) == 0 && z30_md_index(ref) >= 0 && scr < MAPSCRSNORMAL) ? currmap * MAPSCRSNORMAL + scr : -1;
     }
 
     const long index = ref - 1, screen = index % MAPSCRS;
@@ -3054,7 +3056,7 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
         if(m && n >= 0 && n < 8)
         {
             const long ref = Z30_REF(MAPDATA);
-            const int index = ref < 0 ? currmap * MAPSCRS + (z30_md_one(ref) ? z30_md_screen(ref) : currscr) : ref - 1;
+            const int index = ref < 0 ? currmap * MAPSCRS + (z30_md_scroll(ref) ? currscr : z30_md_screen(ref)) : ref - 1;
             std::map<int, Zasm30ScreenScript>::const_iterator it = zasm30_screen_scripts.find(index);
             if(it != zasm30_screen_scripts.end())
                 ret = it->second.initd[n];
@@ -3542,7 +3544,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
         if(arg == Z30R_MAPDATAINITDARRAY)
         {
             const long ref = Z30_REF(MAPDATA);
-            index = !z30_mapdata_now() ? -1 : ref < 0 ? currmap * MAPSCRS + (z30_md_one(ref) ? z30_md_screen(ref) : currscr) : ref - 1;
+            index = !z30_mapdata_now() ? -1 : ref < 0 ? currmap * MAPSCRS + (z30_md_scroll(ref) ? currscr : z30_md_screen(ref)) : ref - 1;
         }
 
         if(index >= 0 && Z30_INDEX >= 0 && Z30_INDEX < 8)

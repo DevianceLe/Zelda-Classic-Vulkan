@@ -1328,6 +1328,8 @@ static bool z30d_mapdata_reg(const long arg, long &ret, const long value, const 
             m->door[n] = (byte)z30d_bound(value / 10000, 0, 255);
         else if(z30_md_here(ref) && z30_md_layer(ref) == 0)
             putdoor(scrollbuf, 0, (int)n, (int)z30d_bound(value / 10000, 0, 255), true, true);
+        else if(z30_md_index(ref) >= 0 && z30_md_layer(ref) == 0)
+            q30_region_put_door(z30_md_screen(ref), (int)n, (int)z30d_bound(value / 10000, 0, 255));
         return true;
     }
 
@@ -2067,7 +2069,7 @@ void q30_set_screen_carry(int index, dword noreset, dword nocarry, dword exreset
 }
 
 // the map screen index (map*MAPSCRS+screen) of a mapdata ref or of the current screen; -1 for
-// one screen of a scrolling region
+// the screen a scroll leaves
 static int z30d_screen_index(long ref, bool screen)
 {
     if(screen)
@@ -2076,7 +2078,7 @@ static int z30d_screen_index(long ref, bool screen)
     if(ref > 0)
         return (int)(ref - 1);
 
-    return z30_md_here(ref) ? currmap * MAPSCRS + currscr : -1;
+    return z30_md_index(ref);
 }
 
 // mapdata-> and Screen-> fields 2.53's mapscr holds (upstream's GET/SET_MAPDATA_VAR_* and the
@@ -2635,10 +2637,8 @@ static bool z30d_scr_more_reg(const long arg, long &ret, const long value, const
     }
     case X_SCRIPT:
     {
-        // (one screen of a scrolling region has its map screen's; a layer's isn't run, and isn't kept)
-        const bool layer = !screen && ref < 0 && z30_md_layer(ref) != 0;
-        const bool other = !screen && !layer && index < 0 && z30_md_one(ref) && q30_region_screen_index(z30_md_screen(ref)) >= 0;
-        const int which = layer ? -1 : other ? currmap * MAPSCRS + z30_md_screen(ref) : index;
+        // (a layer's isn't run, and isn't kept)
+        const int which = !screen && ref < 0 && z30_md_layer(ref) != 0 ? -1 : index;
         std::map<int, Zasm30ScreenScript>::iterator it = which >= 0 ? zasm30_screen_scripts.find(which) : zasm30_screen_scripts.end();
 
         if(!write)
@@ -2663,7 +2663,7 @@ static bool z30d_scr_more_reg(const long arg, long &ret, const long value, const
         // that screen's script starts again (upstream's on_reassign_script_engine_data)
         if(which == currmap * MAPSCRS + currscr)
             zasm30_screen_index = -1;
-        else if(other)
+        else if(ref < 0)
             zasm30_restart_region_screen_script(z30_md_screen(ref));
         return true;
     }
@@ -3790,7 +3790,7 @@ static bool z30d_r18_reg(const long arg, long &ret, const long value, const bool
         const long ref = Z30_REF(MAPDATA);
         const bool here = arg == Z30R_SCREENDATAFFINITIALISED || z30_md_here(ref);
         // (or the FFCs of another screen of the scrolling region)
-        mapscr *m = here ? tmpscr : (z30_md_one(ref) && z30_md_layer(ref) == 0 && q30_region_on()) ? q30_region_ffc_table(z30_md_screen(ref)) : NULL;
+        mapscr *m = here ? tmpscr : (z30_md_index(ref) >= 0 && z30_md_layer(ref) == 0) ? q30_region_ffc_table(z30_md_screen(ref)) : NULL;
         const long i = arg == Z30R_SCREENDATAFFINITIALISED ? n : m ? z30d_ffc_slot(m, n, true) : -1;
         const bool ok = m && i >= 0 && i < m->ffc_count();
 

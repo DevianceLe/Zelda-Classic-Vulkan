@@ -4534,7 +4534,8 @@ static bool zasm30_command(word cmd)
 
         if(!m)
             set_register(sarg1, 10000);
-        else if(m == tmpscr)    // (a temp screen's x, y are region pixels in a scrolling region)
+        // (a temp screen's x, y are region pixels in a scrolling region)
+        else if(m == tmpscr || (z30_md_region(ref) && z30_md_layer(ref) == 0))
             set_register(sarg1, _walkflag(x - q30_region_origin_x(), y - q30_region_origin_y(), 1) ? 10000 : 0);
         else
             set_register(sarg1, z30_mapdata_solid(m, x, y) ? 10000 : 0);

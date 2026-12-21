@@ -61,6 +61,9 @@ int q30_region_rpos_of_pos(int pos);            // a position on the current scr
 // use); *pos gets the position on it. NULL also for an rpos past the region. *current says
 // whether it is the current screen (whose combos the 2.53 code around them may also act on).
 mapscr *q30_region_rpos_screen(int rpos, int layer, int *pos, bool *current);
+// Screen scr of the region (currscr outside one) or its layer 1-6, a blank one for a layer it
+// doesn't use; NULL if it isn't in the region.
+mapscr *q30_region_screen_layer(int scr, int layer);
 // The region screen a point in current-screen pixels is on (currscr outside a region).
 int q30_region_screen_at(int lx, int ly);
 // A point in current-screen pixels past the screen's edge but inside the region: true, with *cid
@@ -310,6 +313,7 @@ int q30_region_screen_index(int scr);       // -1: not a screen of the region
 int q30_region_index_screen(int index);     // -1: no such screen in the region
 void q30_region_screen_pixels(int scr, int *x, int *y);    // its top-left in region pixels
 mapscr *q30_region_ffc_table(int scr);      // its FFCs: tmpscr for the current one; NULL if none
+bool q30_region_put_door(int scr, int side, int door);  // mapdata->Door[side] of another screen of the region
 void *q30_region_screen_scripts(int scr);   // its slot's script state (NULL for the current one)
 // FFCs as upstream's sprites (2.55/3.0 quests): slot i of screen m's sprite uid, given from the
 // sprite uid counter the first time it is drawn or named (0 for no such slot); and the live FFC

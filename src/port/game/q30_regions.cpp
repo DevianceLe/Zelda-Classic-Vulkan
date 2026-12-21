@@ -1148,6 +1148,18 @@ mapscr *q30_region_rpos_screen(int rpos, int layer, int *pos, bool *current)
     return rs->base.layermap[layer - 1] > 0 ? &rs->layers[layer - 1] : NULL;
 }
 
+mapscr *q30_region_screen_layer(int scr, int layer)
+{
+    if(layer < 0 || layer > 6 || q30_region_screen_index(scr) < 0)
+        return NULL;
+
+    if(scr == currscr)
+        return layer ? &tmpscr2[layer - 1] : tmpscr;
+
+    RegionScreen *rs = region_screen(scr);
+    return !rs ? NULL : layer ? &rs->layers[layer - 1] : &rs->base;
+}
+
 int q30_region_screen_at(int lx, int ly)
 {
     if(!g_reg.on)
@@ -3796,4 +3808,23 @@ bool q30_region_trigger_secrets(int scr)
         return false;
 
     return stand_in(scr, secrets_here);
+}
+
+// mapdata->Door[side] of a screen of the region other than the current one: its door's combos, not
+// drawn here (the screen is drawn from them).
+static int g_put_side = 0, g_put_door = 0;
+
+static void put_door_here()
+{
+    putdoor(scrollbuf, 0, g_put_side, g_put_door, false, true);
+}
+
+bool q30_region_put_door(int scr, int side, int door)
+{
+    if(!g_live || !g_reg.on || q30_region_screen_index(scr) < 0)
+        return false;
+
+    g_put_side = side;
+    g_put_door = door;
+    return stand_in(scr, put_door_here);
 }
