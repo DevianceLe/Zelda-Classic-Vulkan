@@ -47,6 +47,7 @@
 #include "subscr.h"
 #include "zq_writers.h"
 #include "zqn_maps.h"
+#include "q30_screen_gravity.h"
 
 extern dmap *DMaps;
 extern std::vector<mapscr> TheMaps;
@@ -2463,8 +2464,9 @@ void write_screen(Out &o, const UScr &s, int j, int target, long music)
     if(v30 || zq_newer_255_release() >= 2)
         o.p32(0);       // the user's notes (map version 30, from 2.55.2)
 
-    // 3.0 writes a screen gravity when flags10 has either of its two low bits
-    if(v30 && (s.flags[9] & 0x03))
+    // 3.0 writes a screen gravity when flags10 has either of its two low bits, and from map version
+    // 42 its own bit, which means nothing in an older quest (zqn_maps clears it)
+    if(v30 && q30_screen_gravity_stored(zq_newer_30_maps(), s.flags[9]))
     {
         o.p32(0);
         o.p32(0);
@@ -2536,11 +2538,16 @@ int zqn_maps(PACKFILE *f, const ZqNewerContext &ctx)
         }
 
         for(int j = 0; j < MAPSCRS; ++j)
+        {
+            if(target == ZQ_NEWER_30 && zq_newer_30_maps() >= 42)
+                scr[(size_t)i * MAPSCRS + j].flags[9] &= ~Q30_FLAGS10_GRAVITY;
+
             write_screen(o, scr[(size_t)i * MAPSCRS + j], j, target, music[(size_t)i * MAPSCRS + j]);
+        }
     }
 
     if(target == ZQ_NEWER_30)
-        return put_section(f, ID_MAPS, 41, 41, o);
+        return put_section(f, ID_MAPS, (word)zq_newer_30_maps(), (word)zq_newer_30_maps(), o);
 
     return put_section(f, ID_MAPS, zq_newer_255_release() >= 2 ? 30 : 29, 9, o);
 }

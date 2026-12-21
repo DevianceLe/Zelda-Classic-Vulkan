@@ -1,4 +1,4 @@
-// The quest rule numbers of ZC 3.0 Nightly (upstream core/qrs.h at ef321f8). 2.55.17 numbers
+// The quest rule numbers of ZC 3.0 Nightly (upstream core/qrs.h at prerelease 246). 2.55.17 numbers
 // the rules it has the same way (base/qrs.h keeps its slots aligned with 3.0); it only has
 // fewer of them (qr_MAX_255). Generated from those enums, in the same order.
 
@@ -465,6 +465,11 @@ enum
     qr_OLD_SCRIPTS_MESSAGE_DATA_BINARY_ENCODING = 489,
     qr_BROKEN_FFC_WRAP_CHANGERS = 490,
     qr_TURN_WHILE_CHARGING_HAMMER = 491,
+    qr_OLD_SCRIPTS_TRUNCATE_TO_ARRAY_SIZE = 492,
+    qr_BROKEN_NEWER_MOVEMENT_WATER_HOPS = 493,
+    qr_SLOW_SOLID_WATER_HOPS = 494,
+    qr_OLD_250_ENEMY_SIDEVIEW_PLATFORM_HITBOX = 495,
+    qr_OLD_HERO_SCRIPT_GRAPHICS = 496,
     qr_OLD_SCRIPT_VOLUME = 560,
     qr_OLD_DMAP_INTRO_STRINGS = 561,
     qr_SCRIPTDRAWSFROZENMSG = 562,

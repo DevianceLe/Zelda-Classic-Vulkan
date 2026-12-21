@@ -228,7 +228,7 @@ void zq_tape_raw_config_hook(TapeParser &p, const char *key, int script, size_t 
 bool zq_tape_item(TapeParser &p, int v);
 bool zq_tape_guy(TapeParser &p, int v);
 bool zq_tape_dmap(TapeParser &p, int v);
-bool zq_tape_screen(TapeParser &p, int v);  // a screen of the MAP section (versions 18-41)
+bool zq_tape_screen(TapeParser &p, int v);  // a screen of the MAP section (versions 18-42)
 bool zq_tape_init(TapeParser &p, int v);    // the whole INIT section (versions 18-52)
 bool zq_tape_misc(TapeParser &p, int v);    // the whole MISC section (versions 7-23), zq_tape_misc.cpp
 bool zq_tape_strings(TapeParser &p, int v); // the whole STR section (versions 5-13), zq_tape_strings.cpp

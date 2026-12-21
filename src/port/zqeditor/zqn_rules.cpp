@@ -1013,6 +1013,12 @@ void readrules_compat(Bits &q, byte *deprecated, bool t30, word zv, byte build, 
 
     if(fix(17) && hv.older_than(2, 55, 17))
         q.set(qr_BROKEN_FFC_WRAP_CHANGERS, 1);
+
+    // The rules 3.0's prereleases 242 to 246 added, those the build saved as has: 495 by compat < 34,
+    // 496 by compat < 126, the others for quests older than 2.55.17 and 2.55.20, which are all here.
+    for(int r = qr_OLD_SCRIPTS_TRUNCATE_TO_ARRAY_SIZE; t30 && r <= qr_OLD_HERO_SCRIPT_GRAPHICS; ++r)
+        if(zq_rule_30_since(r) <= zq_newer_30_compat() && (r != qr_OLD_250_ENEMY_SIDEVIEW_PLATFORM_HITBOX || compat < 34))
+            q.set(r, 1);
 }
 
 // 3.0's compat_qr_hide_bottom_pixels for a quest older than 2.55.9: true when any script sets

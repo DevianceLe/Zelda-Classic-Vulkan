@@ -351,7 +351,7 @@ void add()
         zq_ui_add_profile(&g_newest);
     }
 
-    // and our 3.0 Nightly (made after the newest prerelease: order 240), under the name the
+    // and one for the builds after those (prerelease 240 on and our 3.0 Nightly), under the name the
     // framework's hand-written 3.0 profile has, which it replaces
     g_nightly = g_profiles[g_count - 1];
     g_nightly.build = "3.0 Nightly 2026-11-06";

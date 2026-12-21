@@ -115,7 +115,7 @@ std::string zq_part_name(const ZqQuestPart &p);
 enum ZqNewerTarget
 {
     ZQ_NEWER_255 = 1,       // ZC 2.55.19, the last 2.55 release (its section formats are 2.55.18's)
-    ZQ_NEWER_30 = 2         // ZC 3.0 Nightly (upstream main at ef321f8)
+    ZQ_NEWER_30 = 2         // ZC 3.0 Nightly (upstream's prerelease 246, 2026-12-20)
 };
 
 const char *zq_newer_target_name(int target);      // "2.55.19", "3.0 Nightly"
@@ -132,6 +132,16 @@ void zq_newer_set_255_release(int patch);
 // Whether the target's loader has readrules' "older than 2.55.<k>" fix (always for 3.0; for 2.55,
 // from the release that added it: 2.55.6's came in 2.55.10, the others in their own release).
 bool zq_newer_255_has_fix(int target, int k);
+
+// The map section and compat rule versions ZQ_NEWER_30 writes: 42 and 126, prerelease 246's, but
+// while a quest is saved as an older 3.0 build (zq_builds_30.cpp) at most that build's, down to 41 and
+// 122 (prerelease 239's; what older builds hold still is laid out again from those).
+int zq_newer_30_maps();
+int zq_newer_30_compat();
+// The compat rule version a rule came with, for the rules of prereleases 242 to 246 (492 to 496); 0
+// for the others. A build with an older one doesn't know the rule, and a loader with a newer one
+// sets it again by the version.
+int zq_rule_30_since(int rule);
 
 // What a newer-version writer knows about the quest it converts. Upstream's loader converts an
 // old quest's data as it reads it, by the quest's header version and by each section's own

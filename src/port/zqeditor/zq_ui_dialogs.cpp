@@ -205,7 +205,7 @@ std::string build_id()
     if(sscanf(name, "3.0.0-prerelease.%d", &n) == 1)
         return "3.0.p" + std::to_string(n);
 
-    // the catalog's newest 3.0 run (prereleases 236 to 239): its newest
+    // the interface of prerelease 240 on (zq_ui_profiles_300.cpp): the newest build whose dialogs we have
     if(!strcmp(name, "3.0 Nightly 2026-11-06"))
         return "3.0.p239";
 

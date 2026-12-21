@@ -1,11 +1,12 @@
 // The 3.0 builds ZQuest can save a quest as or start a new quest in (zq_builds.h).
 //
-// Upstream's 3.0 builds are its 3.0.0-prerelease.N tags on main (its site's 3.0 nightlies, 239 of
-// them to 2026-11-19) and the commit our 3.0 Nightly writers follow (ef321f8, between 236 and
+// Upstream's 3.0 builds are its 3.0.0-prerelease.N tags on main (its site's 3.0 nightlies, 246 of
+// them to 2026-12-20) and the commit our 3.0 Nightly writers followed first (ef321f8, between 236 and
 // 237). tools/zq_gen_30_builds.py reads every one's section versions, cversions, compat rule
-// version, ZASM metadata version and header writer from upstream's history and groups the runs of
-// builds that write quests alike (zq_builds_30_table.h): each run is one entry here, named by the
-// date of its first build. 240 builds, 89 formats.
+// version, ZASM metadata version and header writer from upstream's history (240 to 246, which the
+// local copy of it doesn't hold, from a list of what changed) and groups the runs of builds that
+// write quests alike (zq_builds_30_table.h): each run is one entry here, named by the date of its
+// first build. 247 builds, 93 formats.
 //
 // Save As a build: the quest is written as 3.0 Nightly (zq_save_newer, every section in the newest
 // format, with upstream's conversions of an older quest made), then each section whose version
@@ -88,6 +89,7 @@ void (*zq30_dmap_prep(void (*next)(Tape &, int), int from, int to))(Tape &, int)
 
 int zq30_format_count();
 int zq30_save_as(int fmt, const char *path, std::string &why);
+static long run_order(int f);
 
 namespace
 {
@@ -95,6 +97,10 @@ namespace
 #include "zq_builds_30_table.h"
 
 const int NFMT = (int)(sizeof(zq30_formats) / sizeof(zq30_formats[0]));
+
+// what zq_save_newer writes for 3.0 (zq_newer_30_maps, zq_newer_30_compat)
+const int NEWEST_MAPS = 42, NEWEST_COMPAT = 126;
+int g_newer_maps = NEWEST_MAPS, g_newer_compat = NEWEST_COMPAT;
 
 enum
 {
@@ -1765,6 +1771,19 @@ bool down_header(Sec &h, const Zq30Format &F, std::string &why)
     return true;
 }
 
+// The compat rule version of a quest made in 3.0, as its own save would store it; 0 for others.
+int quest_compat()
+{
+    const ZqQuestPart *p = zq_find_part(ID_RULES);
+    std::vector<byte> b;
+
+    if(!p || zq_quest_file.zelda_version < 0x255 || q255_header_version[0] != 3 || !zq_own_part_bytes(*p, b) ||
+       b.size() < 8 || le16(b, 0) < 17)
+        return 0;
+
+    return (int)le32(b, 4);
+}
+
 int save_as_format(int fmt, const char *path, std::string &why)
 {
     if(fmt < 0 || fmt >= NFMT)
@@ -1793,6 +1812,12 @@ int save_as_format(int fmt, const char *path, std::string &why)
                 too_new += (too_new.empty() ? "" : ", ") + sec_name(p.id);
         }
 
+        // rules decided in prerelease 242 or later, which an older build would forget
+        const int compat = quest_compat();
+
+        if(compat > 122 && compat > F.v[S_COMPATRULE] && zq_made_order_30() > run_order(fmt))
+            too_new += (too_new.empty() ? "" : ", ") + sec_name(ID_RULES) + " (compat rule version " + std::to_string(compat) + ")";
+
         // the editor names in a .zinfo file beside the quest (zq_zinfo.h): its section version
         int side_v = 0;
 
@@ -1811,7 +1836,12 @@ int save_as_format(int fmt, const char *path, std::string &why)
 
     std::string tmp = std::string(path) + ".z30.tmp";
     remove(tmp.c_str());
+    // the maps and rules as the build has them, if it has less than the newest one's
+    g_newer_maps = F.v[S_MAPS] < 41 ? 41 : F.v[S_MAPS];
+    g_newer_compat = F.v[S_COMPATRULE] < 122 ? 122 : F.v[S_COMPATRULE];
     int ret = zq_save_newer(tmp.c_str(), ZQ_NEWER_30, why);
+    g_newer_maps = NEWEST_MAPS;
+    g_newer_compat = NEWEST_COMPAT;
 
     if(ret)
     {
@@ -2006,15 +2036,16 @@ bool make_new_build(const zq_build &b)
     return zq30_new_quest(b, b.tag);
 }
 
-// the run whose section versions are the quest's own (the newest such run), or the oldest run
-// that holds them all
+// the run whose section and compat rule versions are the quest's own (the newest such run), or the
+// oldest run that holds them all
 int format_of_parts()
 {
     int exact = -1, holds = -1;
+    const int compat = quest_compat();
 
     for(int f = 0; f < NFMT; ++f)
     {
-        bool same = true, fits = true;
+        bool same = compat == zq30_formats[f].v[S_COMPATRULE], fits = compat <= zq30_formats[f].v[S_COMPATRULE];
 
         for(size_t i = 0; i < zq_quest_file.parts.size(); ++i)
         {
@@ -2047,6 +2078,24 @@ int format_of_parts()
 int zq30_format_count()
 {
     return NFMT;
+}
+
+int zq_newer_30_maps()
+{
+    return g_newer_maps;
+}
+
+int zq_newer_30_compat()
+{
+    return g_newer_compat;
+}
+
+int zq_rule_30_since(int rule)
+{
+    // upstream's 5e80a9f51 (prerelease 242), e068f74a4 (243), 2e9025732 (244), and 467dc6ad0 and
+    // 52b2314a6 (245)
+    static const int since[5] = { 123, 124, 125, 126, 126 };
+    return rule >= 492 && rule <= 496 ? since[rule - 492] : 0;
 }
 
 int zq30_save_as(int fmt, const char *path, std::string &why)
@@ -2098,17 +2147,17 @@ const char *zq30_format_date(int fmt)
 const char *const OLDEST_OFFERED = "2023-11-12";
 
 // Orders within the 3.0 builds (gen 0x300 only compares with itself): the prerelease number,
-// 1 to 239; our 3.0 Nightly (ef321f8, after 236) is 240. A catalog entry stands for its run of
+// 1 to 246; our 3.0 Nightly (what 246 writes) is 247. A catalog entry stands for its run of
 // builds and takes the run's last number, so a quest made in any build of the run is offered it;
 // the newest run is our 3.0 Nightly's.
-static const long ORDER_NIGHTLY = 240;
+static const long ORDER_NIGHTLY = 247;
 
 static long run_order(int f)
 {
     return f == newest_format() ? ORDER_NIGHTLY : (long)zq30_formats[f].last_n;
 }
 
-// The order of upstream's 3.0.0-prerelease.n (1 to 239; 240: our 3.0 Nightly), whether or not
+// The order of upstream's 3.0.0-prerelease.n (1 to 246; 247: our 3.0 Nightly), whether or not
 // the catalog lists its run: what the 3.0 interface profiles sort by.
 long zq30_order_of_prerelease(int n)
 {

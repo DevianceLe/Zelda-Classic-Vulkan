@@ -55,6 +55,7 @@
 #include "q30_triggers.h"
 #include "zq_tape.h"
 #include "zqn_255.h"
+#include "q30_screen_gravity.h"
 
 extern zquestheader header;
 extern word msg_count;
@@ -2217,7 +2218,7 @@ bool zqx_export_map(const char *path, int map, std::string &why)
 namespace
 {
 
-// A screen's tape of the newest format of its line (30 or 41) with the fields the quest's older
+// A screen's tape of the newest format of its line (30, 41 or 42) with the fields the quest's older
 // format qv holds under other names or in another form put in by those (the rebuild takes every
 // field by name): the script configs as a script and eight InitD (before 41), no music of its own
 // as the MIDI of before 37 (none or 0; a music object stays out), the FFCs in use as a bit per
@@ -2300,9 +2301,10 @@ void screen_keys_older(Tape &t, int from, int qv)
 
 // A map file's screens of format fv brought up to the quest's format qv (fv < qv), as
 // upstream's import reads them and its save writes them (zqn255_map_screens: to 2.55.18's 30 or
-// 3.0's 41, whichever line qv is in). A quest in its line's newest format takes them so. A quest
-// in an older one gets them laid out again in its own format, with the proof that nothing is
-// lost: converted up again the same way, every screen must come out as it did. Between the
+// 3.0's 41, whichever line qv is in, and a quest in 3.0's 42, prerelease 244 on, to that). A
+// quest in its line's newest format takes them so. A quest in an older one gets them laid out
+// again in its own format, with the proof that nothing is lost: converted up again the same way,
+// every screen must come out as it did. Between the
 // fixed-order formats (up to 22), where each format only adds fields at the end (19: the unused
 // arrays, 20: the script and InitD, 21: its preload, 22: the hidden layers) that a record of an
 // older one reads as none, the record is laid out again with those fields as none.
@@ -2332,10 +2334,10 @@ bool map_screens_to_format(std::vector<std::vector<byte> > &recs, int fv, int qv
     }
 
     const int target = qv <= 30 ? ZQ_NEWER_255 : ZQ_NEWER_30;
-    const int newest = target == ZQ_NEWER_255 ? 30 : 41;
+    const int newest = target == ZQ_NEWER_255 ? 30 : qv <= 41 ? 41 : 42;
     std::vector<std::vector<byte> > up = recs;
 
-    if(!zqn255_map_screens(target, up, fv, why))
+    if(!zqn255_map_screens(target, newest, up, fv, why))
         return false;
 
     if(qv == newest)
@@ -2371,7 +2373,7 @@ bool map_screens_to_format(std::vector<std::vector<byte> > &recs, int fv, int qv
     std::vector<std::vector<byte> > back = older;
     std::string w;
 
-    if(!zqn255_map_screens(target, back, qv, w))
+    if(!zqn255_map_screens(target, newest, back, qv, w))
     {
         why = "the screens laid out in this quest's map format don't read back: " + w;
         return false;
@@ -2420,7 +2422,7 @@ bool zqx_import_map(const char *path, int map, int bias, std::string &why, std::
     std::vector<std::vector<byte> > recs;
     char buf[200];
 
-    if(fv >= 18 && fv <= 41)
+    if(fv >= 18 && fv <= Q30_MAPS_NEWEST)
     {
         if(fv > qv)
         {

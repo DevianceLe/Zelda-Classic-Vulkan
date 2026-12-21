@@ -1603,7 +1603,7 @@ const ZqRuleInfo g_rules30[] =
       "Internally changes how water is checked to allow for easier feature additions. It also allows the Hero to disembark out of water onto an FFC or Bridge combo. 'Water Works On Layer 1/Layer 2' relies on this Quest Rule.",
       { -1, -1, -1, -1 } },
     { 218, 1, "Disable LA_HOPPING",
-      "Disables the transition state when entering/exiting walkable water where the Hero walks for a few frames without any Hero control. This transition state, also known as LA_HOPPING, is a major source of frustration among players not just for an unneccesary loss of control, but also because it has a frequent habit of glitching you through walls without your control and softlocking you. Note that LA_HOPPING is still enabled in certain necessary cases, such as when entering or exiting solid water.",
+      "Disables the transition state when entering/exiting walkable water where the Hero walks for a few frames without any Hero control. This transition state, also known as LA_HOPPING, is a major source of frustration among players not just for an unneccesary loss of control, but also because it has a frequent habit of glitching you through walls without your control and softlocking you. Note that LA_HOPPING is still enabled in certain necessary cases, such as when entering or exiting solid water, though then the Hero hops right away, at walking speed.",
       { -1, -1, -1, -1 } },
     { 219, 1, "Can't Swim In Solid Water",
       "If enabled, prevents swimming in solid water. Normally, when disabled, you can swim in walkable water (only if 'Hero Drowns in Walkable Water' is checked) and solid water (which requires pushing against it and triggers the LA_HOPPING state). Because of this, you could never have partially solid water. This changes it so only walkable water is swimmable, allowing you to have partially swimmable water.",
@@ -2220,6 +2220,15 @@ const ZqRuleInfo g_rules30[] =
     { 491, 2, "Can Turn While Charging Quake Hammer",
       "If enabled, the player can change direction while charging the Quake Hammer, as in 2.50.0 and 2.50.1.",
       { -1, -1, -1, -1 } },
+    { 493, 2, "Newer Hero Movement can't hop into solid water or out of water",
+      "If enabled, with 'Newer Hero Movement' the Hero can't get into solid water by pushing against it with Flippers, and never hops out of the water onto land: they can't leave solid water, and unless 'Disable LA_HOPPING' is on, they keep swimming after leaving walkable water.\nIf disabled, the Hero hops into and out of water as with the other movement rules.",
+      { -1, -1, -1, -1 } },
+    { 494, 2, "'Disable LA_HOPPING' doesn't speed up solid water hops",
+      "If enabled, even with 'Disable LA_HOPPING' on, the Hero has to push against solid water for a moment before hopping into it with Flippers, and hops in and out slower than they walk (unless 4-way gridlock is on).\nIf disabled, with 'Disable LA_HOPPING' on the Hero hops into solid water as soon as they push against it, and hops in and out at walking speed, as with 4-way gridlock.",
+      { -1, -1, -1, -1 } },
+    { 495, 2, "2.50 Enemy Sideview Platform Hitbox",
+      "Only does anything if 'Broken Enemy Sideview Platform Hitbox' is enabled.\nIf enabled, an enemy in sideview stands on the ground until both the left and right halves of its hitbox are off it, as in 2.50.\nIf disabled, it falls as soon as the left half is off the ground: when it walks left off a ledge, it falls while it is still mostly over the ledge.",
+      { 584, -1, -1, -1 } },
     { 55, 3, "Use New Enemy Tiles",
       "If enabled, enemies will use different, more modern animation instead of their more NES-styled animation. Enemies will use New Tile and E. Anim in the enemy editor instead of Old Tile and O. Anim, and enemies will have access to features such as firing animations, tiles for all 4/8 directions, unique segment tiles, and etc. If disabled, enemies will use more basic, more limited animation.",
       { -1, -1, -1, -1 } },
@@ -2816,6 +2825,12 @@ const ZqRuleInfo g_rules30[] =
       { -1, -1, -1, -1 } },
     { 604, 11, "Writing to some ->InitD[] affects others",
       "If checked, writes to 'itemdata->InitD[]' also modify 'itemdata->PickupInitD[]' and 'itemdata->SpriteInitD[]', and writes to 'dmapdata->SubInitD[]' also modify 'dmapdata->PassiveSubInitD[]'.",
+      { -1, -1, -1, -1 } },
+    { 492, 11, "Scripts truncate strings to fit too-small arrays",
+      "If checked, internal functions that write into a script array (such as 'npc->GetName()', 'itemdata->GetName()', 'strcpy()' and 'strcat()') only write as much as fits in the array, and log an error.\nIf unchecked, the array grows to fit what is written.",
+      { -1, -1, -1, -1 } },
+    { 496, 11, "Old Hero->ScriptTile, ScriptFlip and Animation",
+      "If checked, 'Hero->ScriptTile' is 0 by default and only a tile above 0 is used, the Hero's attack animation still moves on from that tile, and 'Hero->Animation' does nothing.\nIf unchecked, they work as they do for other sprites: 'Hero->ScriptTile' is -1 by default, any tile from 0 up is drawn exactly, and while 'Hero->Animation' is false the engine leaves the Hero's tile, flip and extend to scripts.",
       { -1, -1, -1, -1 } },
     { 644, 12, "Sprite Coordinates are Float",
       "",
@@ -3983,6 +3998,7 @@ void updates30(Bits &R, const Head &H)
             R.set(351,1);
         if(H.compat < 34)
         {
+            R.set(495,1);
             R.set(352,1);
             R.set(353,1);
             R.set(400,1);
@@ -4154,6 +4170,8 @@ void updates30(Bits &R, const Head &H)
             R.set(602, 1);
         if (H.compat < 121)
             R.set(604, 1);
+        if (H.compat < 126)
+            R.set(496, 1);
         R.set(190,0);
         if (H.s_version < 16)
             R.set(236,1);
@@ -4221,6 +4239,12 @@ void updates30(Bits &R, const Head &H)
                 R.set(600, 1);
             if (H.compat < 122)
                 R.set(490, 1);
+            if (H.compat < 123)
+                R.set(492, 1);
+            if (H.compat < 124)
+                R.set(493, 1);
+            if (H.compat < 125)
+                R.set(494, 1);
         }
         else
         {
@@ -4279,6 +4303,12 @@ void updates30(Bits &R, const Head &H)
             if (H.compare(2, 55, 17) < 0)
             {
                 R.set(490, 1);
+                R.set(492, 1);
+            }
+            if (H.compare(2, 55, 20) < 0)
+            {
+                R.set(493, 1);
+                R.set(494, 1);
             }
         }
 }
@@ -4300,7 +4330,7 @@ void zq_rules_upstream(bool is30, unsigned char *rules, const ZqRuleQuest &q)
 
 unsigned long zq_rules_latest_compat(bool is30)
 {
-    return is30 ? 122UL : 65UL;
+    return is30 ? 126UL : 65UL;
 }
 
 int zq_rule_count(bool is30)

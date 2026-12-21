@@ -11,6 +11,11 @@ follows), takes what decides how that build writes a quest file:
 Builds whose values all equal the build before them share its format. Each run of builds with one
 format becomes one entry, named by the date of the first build in it.
 
+The local copy of upstream's history ends at prerelease 239. The later builds are in LATER below: their
+tags, and the values that changed since 239, read from upstream's public source on 2026-12-20 and
+checked against the diffs of the commits that changed them; everything else is 239's. A build whose
+tag the repo has is read from the repo.
+
 usage: zq_gen_30_builds.py <upstream repo> <out.h> [<out.tsv>]
 """
 import hashlib
@@ -22,6 +27,18 @@ NEWEST = "ef321f8"
 # tilesets templates\ ships already under their own names (zq_builds_30_new.cpp's g_shipped)
 SHIPPED = {"3e4a32f2c8": "classic_2.55.0.qst", "2ff8058873": "classic_2.55.2.qst", "4f906dbb85": "classic_2.55.6.qst",
            "45978a13a4": "classic_3.0.qst"}      # the commit the 3.0 Nightly writers follow (zq_writers.h)
+
+
+# prereleases after the local history: number, date, what changed since the one before
+LATER = [
+    (240, "2026-12-03", {}),
+    (241, "2026-12-05", {}),
+    (242, "2026-12-07", {"V_COMPATRULE": 123}),                 # 5e80a9f51
+    (243, "2026-12-13", {"V_COMPATRULE": 124}),                 # e068f74a4
+    (244, "2026-12-14", {"V_COMPATRULE": 125, "V_MAPS": 42}),   # 2e9025732, 9f08ed4dd
+    (245, "2026-12-16", {"V_COMPATRULE": 126}),                 # 52b2314a6
+    (246, "2026-12-20", {}),
+]
 
 
 def git(repo, *args, data=None):
@@ -123,6 +140,14 @@ def main():
         d["HDRW"] = code_hash(function(zc, "writeheader"))
         tiles = [cat.blob_id(t, tp) for tp in ("resources/modules/classic/default.qst", "resources/tilesets/cambria.qst")]
         builds.append((num, date, name, d, tiles))
+
+    # the builds the history doesn't hold yet, from the newest one it does
+    last = max((b for b in builds if b[0] != 10000), key=lambda b: b[0])
+    for num, date, changed in LATER:
+        if num <= last[0]:
+            continue
+        last = (num, date, "3.0.0-prerelease.%d+%s" % (num, date), dict(last[3], **changed), last[4])
+        builds.append(last)
 
     # the newest build sits in date order among the prereleases
     builds.sort(key=lambda b: (b[1], b[0]))

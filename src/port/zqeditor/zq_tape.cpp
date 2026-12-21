@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "zq_tape.h"
+#include "q30_screen_gravity.h"
 
 // ---- the tape ---------------------------------------------------------------------------
 
@@ -1425,7 +1426,7 @@ bool zq_tape_dmap(TapeParser &p, int v)
     return !p.bad;
 }
 
-// ---- screens (q255_maps.cpp's read_screen and read_screen_new, versions 18 to 41) ---------
+// ---- screens (q255_maps.cpp's read_screen and read_screen_new, versions 18 to 42) ---------
 
 // the screen's "has" bits (v23+)
 enum
@@ -1937,7 +1938,7 @@ bool zq_tape_screen(TapeParser &p, int v)
         p.extra(false);
     }
 
-    if(v >= 35 && (flags10 & 0x03))
+    if(q30_screen_gravity_stored(v, (int)flags10))
     {
         p.group("Gravity");
         p.extra(true);

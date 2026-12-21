@@ -111,7 +111,8 @@ void zq_newer_set_255_release(int patch)
 // own release (upstream's readrules at each release tag).
 bool zq_rules_255_fix(int k)
 {
-    return g_release >= (k == 6 ? 10 : k);
+    // (2.55.20's, not released yet, are in 3.0's loader alone)
+    return k > 19 || g_release >= (k == 6 ? 10 : k);
 }
 
 bool zq_newer_255_has_fix(int target, int k)

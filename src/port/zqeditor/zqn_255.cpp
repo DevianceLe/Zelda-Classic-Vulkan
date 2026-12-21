@@ -40,7 +40,7 @@ const Newest g_newest[] =
     { ID_TILES, 3, 1, 4 },
     { ID_COMBOS, 45, 1, 73 },
     { ID_CSETS, 5, 1, 6 },
-    { ID_MAPS, 30, 9, 41 },
+    { ID_MAPS, 30, 9, 42 },
     { ID_DMAPS, 21, 1, 28 },
     { ID_DOORS, 1, 1, 1 },
     { ID_ITEMS, 59, 15, 71 },
@@ -78,6 +78,9 @@ void zqn255_newest(dword id, int target, word *version, word *cversion)
 
         *version = target == ZQ_NEWER_30 ? g_newest[i].v30 : g_newest[i].v255;
         *cversion = target == ZQ_NEWER_30 ? g_newest[i].v30 : g_newest[i].cv255;
+
+        if(target == ZQ_NEWER_30 && id == ID_MAPS)
+            *version = *cversion = (word)zq_newer_30_maps();
 
         // the three sections whose versions changed during 2.55 (the cversions stayed)
         if(target == ZQ_NEWER_255)

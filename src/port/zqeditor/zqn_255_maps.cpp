@@ -6,7 +6,8 @@
 // hold every field in a fixed order (readmapscreen_old, with the 2.55 additions it reads when the
 // quest's header is newer than 2.53: 100 unused bytes, the screen script, its preload flag, the
 // hidden layers); from 23 they come in groups a "has" bitfield says are there (readmapscreen).
-// Written as 3.0's version 41 (writemaps, writemapscreen in zq/zq_class.cpp).
+// Written as 3.0's version 42 (writemaps, writemapscreen in zq/zq_class.cpp), or 41 for the builds
+// before prerelease 244 (zq_newer_30_maps): the two differ in a screen's gravity flag alone.
 //
 // What 3.0 makes of them as it reads:
 // - every screen starts as a fresh mapscr: a group a screen doesn't have keeps those defaults
@@ -44,6 +45,7 @@
 #include "zdefs.h"
 #include "zq_writers.h"
 #include "zqn_255.h"
+#include "q30_screen_gravity.h"
 
 namespace
 {
@@ -70,7 +72,6 @@ const dword HAS_ROOMDATA = 0x1, HAS_ITEM = 0x2, HAS_TWARP = 0x4, HAS_SWARP = 0x8
             HAS_CARRY = 0x400, HAS_SCRIPT = 0x800, HAS_SECRETS = 0x2000, HAS_COMBOFLAG = 0x4000,
             HAS_MISC = 0x8000;
 
-const byte SCREEN_GRAVITY = 0x03;   // flags10: the screen has its own gravity
 const int QR_NOFAIRYGUYFIRES = 138, QR_OLD_FFC_FUNCTIONALITY = 400;
 
 // script_config: a script, its eight run arguments, its instance settings
@@ -463,7 +464,7 @@ bool read_config(Zqn255In &in, Config &c)
     return true;
 }
 
-// readmapscreen for versions 23-41: groups the "has" bits say are there. False when the screen
+// readmapscreen for versions 23-42: groups the "has" bits say are there. False when the screen
 // isn't one 3.0's reader takes. t255: as 2.55.17 reads it (versions 23-30: the states as stored,
 // the MIDI and InitA kept, the unused group read).
 bool read_grouped(Zqn255In &in, int v, bool nofairyfires, Scr &s, bool t255 = false)
@@ -772,7 +773,7 @@ bool read_grouped(Zqn255In &in, int v, bool nofairyfires, Scr &s, bool t255 = fa
         s.notes.assign(t.begin(), t.end());
     }
 
-    if(v >= 35 && (s.flags[9] & SCREEN_GRAVITY))
+    if(q30_screen_gravity_stored(v, s.flags[9]))
     {
         s.gravity = in.s32();
         s.terminal_v = in.s32();
@@ -808,7 +809,7 @@ bool any_bytes(const byte *b, int n)
 }
 
 // writemapscreen (3.0 zq/zq_class.cpp), screen j of its map. old_ffcs: qr_OLD_FFC_FUNCTIONALITY.
-void write_screen(Zqn255Out &o, const Scr &s, int j, bool old_ffcs)
+void write_screen(Zqn255Out &o, const Scr &s, int j, bool old_ffcs, int mv)
 {
     o.c(s.valid);
 
@@ -1074,7 +1075,7 @@ void write_screen(Zqn255Out &o, const Scr &s, int j, bool old_ffcs)
     o.l((int64_t)s.notes.size());
     o.put(s.notes.data(), s.notes.size());
 
-    if(s.flags[9] & SCREEN_GRAVITY)
+    if(q30_screen_gravity_stored(mv, s.flags[9]))
     {
         o.l(s.gravity);
         o.l(s.terminal_v);
@@ -1090,7 +1091,7 @@ int refuse(const char *why)
 int write_maps(PACKFILE *f, const ZqNewerContext &ctx)
 {
     if(!zqn255_source(ctx) || ctx.target != ZQ_NEWER_30 || !ctx.src_part || ctx.src_version < 18 ||
-       ctx.src_version > 41)
+       ctx.src_version > zq_newer_30_maps())
         return ZQW_UNSUPPORTED;
 
     Zqn255Section s;
@@ -1098,7 +1099,7 @@ int write_maps(PACKFILE *f, const ZqNewerContext &ctx)
     if(!zqn255_section(ctx, s))
         return 2;
 
-    const int v = s.version;
+    const int v = s.version, mv = zq_newer_30_maps();
     std::vector<byte> rules;
 
     if(!zqn255_rules_loaded(ctx.target, rules) || rules.size() * 8 <= (size_t)QR_OLD_FFC_FUNCTIONALITY)
@@ -1191,14 +1192,21 @@ int write_maps(PACKFILE *f, const ZqNewerContext &ctx)
         o.put(regions);
 
         for(int j = 0; j < SCREENS; ++j)
-            write_screen(o, scr[j], j, old_ffcs);
+        {
+            Scr &c = scr[j];
+
+            if(mv >= 42)
+                c.flags[9] = (byte)q30_screen_gravity_42(v, c.flags[0], c.flags[9], c.gravity, c.terminal_v);
+
+            write_screen(o, c, j, old_ffcs, mv);
+        }
     }
 
     if(!in.at_end())
         return refuse("its maps aren't laid out as expected");
 
     std::vector<byte> none;
-    return zqn255_emit(f, ID_MAPS, 41, 41, none, o.b);
+    return zqn255_emit(f, ID_MAPS, (word)mv, (word)mv, none, o.b);
 }
 
 ZqNewerRegistration g_reg_maps(ID_MAPS, write_maps, "2.55 maps as 3.0");
@@ -1592,10 +1600,9 @@ ZqNewerRegistration g_reg_maps_255(ID_MAPS, write_maps_255, "2.55 maps as 2.55.1
 // Upstream's map import (zmap::load in zq/zq_class.cpp) reads each screen with readmapscreen in
 // the file's version, the open quest's header and rules, no screen index (so an unused screen
 // gets no auto layers) and keep_music false; its save then writes the screens in its own format.
-bool zqn255_map_screens(int target, std::vector<std::vector<byte> > &recs, int v, std::string &why)
+bool zqn255_map_screens(int target, int newest, std::vector<std::vector<byte> > &recs, int v, std::string &why)
 {
     const bool t255 = target == ZQ_NEWER_255;
-    const int newest = t255 ? 30 : 41;
 
     if((target != ZQ_NEWER_255 && target != ZQ_NEWER_30) || v < 18 || v > newest || recs.size() != (size_t)SCREENS)
     {
@@ -1643,7 +1650,12 @@ bool zqn255_map_screens(int target, std::vector<std::vector<byte> > &recs, int v
         if(t255)
             write_screen_255(o, c, j, old_ffcs);
         else
-            write_screen(o, c, j, old_ffcs);
+        {
+            if(newest >= 42)
+                c.flags[9] = (byte)q30_screen_gravity_42(v, c.flags[0], c.flags[9], c.gravity, c.terminal_v);
+
+            write_screen(o, c, j, old_ffcs, newest);
+        }
 
         out[j].swap(o.b);
     }

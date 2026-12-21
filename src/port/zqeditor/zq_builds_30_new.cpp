@@ -188,6 +188,12 @@ bool zq30_new_from(int fmt, const char *version_name, int which, int ruleset, bo
     if(zq255_rules_get(s) && s.version >= 17)
     {
         s.compat = (dword)zq30_format_compat(fmt);
+
+        // rules newer than the build aren't stored
+        for(int r = 0; r < (int)s.total * 8; ++r)
+            if(zq_rule_30_since(r) > (int)s.compat)
+                s.rules[r >> 3] &= (byte)~(1 << (r & 7));
+
         std::string w2;
 
         if(!zq255_rules_put(s, w2) && rules_ok)

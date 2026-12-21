@@ -175,6 +175,11 @@ int upstream_rules(const ZqNewerContext &ctx, Zqn255Section &s, std::vector<byte
             set_rule(rules, spared[k], rule(before, spared[k]));
     }
 
+    // a 3.0 build older than a rule doesn't set it: as stored
+    for(int r = 0; t30 && r < 800; ++r)
+        if(zq_rule_30_since(r) > zq_newer_30_compat())
+            set_rule(rules, r, rule(before, r));
+
     // what the script reader (readffscript) and the combo reader set
     const int ffsc = part_version(ID_FFSCRIPT), cmbo = part_version(ID_COMBOS);
 
@@ -213,7 +218,7 @@ int write_rules(PACKFILE *f, const ZqNewerContext &ctx)
 
     const bool t30 = ctx.target == ZQ_NEWER_30;
     Zqn255Out compat;
-    compat.l((int64_t)zq_rules_latest_compat(t30));
+    compat.l(t30 ? (int64_t)zq_newer_30_compat() : (int64_t)zq_rules_latest_compat(false));
 
     if(t30)
     {

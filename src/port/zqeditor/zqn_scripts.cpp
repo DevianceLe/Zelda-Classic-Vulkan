@@ -467,7 +467,7 @@ bool held_tables(const ZqNewerContext &ctx, Held &held)
 // ---- writing --------------------------------------------------------------------------------
 
 const word GOTO = 11, GOTOTRUE = 16, GOTOFALSE = 17, GOTOLESS = 18, GOTOMORE = 19, LOOP = 65;
-const word CALLFUNC = 1105, GOTOCMP = 1108, NUMCOMMANDS_30 = 1190;
+const word CALLFUNC = 1105, GOTOCMP = 1108, NUMCOMMANDS_30 = 1193;
 
 // read_old_ffscript's checks in 3.0: a script whose first command it doesn't know, or with a
 // jump outside the script, is emptied.

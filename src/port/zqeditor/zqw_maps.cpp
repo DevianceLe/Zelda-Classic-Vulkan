@@ -32,6 +32,7 @@
 #include "q255.h"
 #include "zq_q255_store.h"
 #include "zq_tape.h"
+#include "q30_screen_gravity.h"
 
 extern DoorComboSet *DoorComboSets;
 extern dmap *DMaps;
@@ -1195,7 +1196,7 @@ word newer_map_version()
         return 0;
 
     const word v = (word)(b[0] | (b[1] << 8));
-    return v >= 18 && v <= 41 ? v : 0;
+    return v >= 18 && v <= Q30_MAPS_NEWEST ? v : 0;
 }
 
 // What upstream's mapscr starts with (2.55.18 and 3.0) where 2.53's clearscr and the reader of
@@ -1402,7 +1403,7 @@ int write_maps(PACKFILE *f, const ZqPartContext &ctx)
 
 ZqWriterRegistration g_reg_maps(ID_MAPS, write_maps, "maps, readmapscreen versions");
 
-// ---- MAP: 2.55 and 3.0 (q255_read_maps, versions 18-41) -----------------------------------
+// ---- MAP: 2.55 and 3.0 (q255_read_maps, versions 18-42) -----------------------------------
 
 word get16(const byte *p) { return (word)(p[0] | (p[1] << 8)); }
 dword get32(const byte *p) { return (dword)get16(p) | ((dword)get16(p + 2) << 16); }
@@ -1750,7 +1751,7 @@ bool parse_grouped(const std::vector<byte> &b, size_t at, word v, Grouped &g)
         g.notes_end = in.pos;
     }
 
-    if(v >= 35 && (flags10 & 0x03))
+    if(q30_screen_gravity_stored(v, flags10))
     {
         g.grav_at = in.pos;
         in.skip(8);
@@ -2223,7 +2224,7 @@ void put_screen_grouped(Out &o, word v, const mapscr &c, const mapscr &loaded, c
             o.p32(0);
     }
 
-    if(v >= 35 && (c.flags10 & 0x03))
+    if(q30_screen_gravity_stored(v, c.flags10))
     {
         if(rawvalid && g->grav_end > g->grav_at)
             o.copy(raw, g->grav_at, g->grav_end);
@@ -2521,7 +2522,7 @@ int write_maps_255(PACKFILE *f, const ZqPartContext &ctx)
 {
     const word v = ctx.version;
 
-    if(ctx.zelda_version != 0x255 || v < 18 || v > 41)
+    if(ctx.zelda_version != 0x255 || v < 18 || v > Q30_MAPS_NEWEST)
         return ZQW_UNSUPPORTED;
 
     std::vector<byte> orig;
@@ -2754,7 +2755,7 @@ int write_maps_255(PACKFILE *f, const ZqPartContext &ctx)
     return put_part(f, ctx.part->id, orig, o);
 }
 
-ZqWriterRegistration g_reg_maps_255(ID_MAPS, write_maps_255, "maps, 2.55/3.0 versions 18-41");
+ZqWriterRegistration g_reg_maps_255(ID_MAPS, write_maps_255, "maps, 2.55/3.0 versions 18-42");
 
 // ---- DMAP: 2.55 and 3.0 (q255_read_dmaps, versions 9-28) ----------------------------------
 
@@ -3182,7 +3183,7 @@ bool screen_raw(size_t index, std::vector<byte> &rec, word &v)
 
     v = (word)(orig[0] | (orig[1] << 8));
 
-    if(v < 18 || v > 41)
+    if(v < 18 || v > Q30_MAPS_NEWEST)
         return false;
 
     if(const std::vector<byte> *imp = imported_screen(index))
@@ -3294,7 +3295,7 @@ bool zq255_screen_records_all(std::vector<std::vector<byte> > &recs, int *versio
 
     const word v = (word)(orig[0] | (orig[1] << 8));
 
-    if(v < 18 || v > 41)
+    if(v < 18 || v > Q30_MAPS_NEWEST)
         return false;
 
     if(version)
@@ -3825,7 +3826,7 @@ int zq255_map_version()
         return 0;
 
     const word v = (word)(orig[0] | (orig[1] << 8));
-    return v >= 18 && v <= 41 ? v : 0;
+    return v >= 18 && v <= Q30_MAPS_NEWEST ? v : 0;
 }
 
 // Map `map`'s 136 screen records as the quest's own-version save writes them now (edits and
@@ -3847,7 +3848,7 @@ bool zq255_map_export(int map, std::vector<std::vector<byte> > &recs, word *vers
     const std::vector<byte> body(all.begin() + 8, all.end());
     MapPlace mp;
 
-    if(v < 18 || v > 41 || !find_map(body, v, map, mp) || !mp.found)
+    if(v < 18 || v > Q30_MAPS_NEWEST || !find_map(body, v, map, mp) || !mp.found)
     {
         why = "the map isn't in the quest's map section as expected";
         return false;
@@ -3889,7 +3890,7 @@ bool zq255_map_split(const std::vector<byte> &data, size_t at, word v, std::vect
 {
     recs.clear();
 
-    if(v < 18 || v > 41)
+    if(v < 18 || v > Q30_MAPS_NEWEST)
         return false;
 
     const word no_layers[6] = { 0, 0, 0, 0, 0, 0 };

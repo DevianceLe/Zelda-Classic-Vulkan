@@ -425,7 +425,7 @@ int zqn_rules_section(PACKFILE *f, const ZqNewerContext &ctx)
     }
 
     Out compat;
-    compat.l(t30 ? 122 : 65);   // V_COMPATRULE: every compatibility rule the version knows is decided
+    compat.l(t30 ? zq_newer_30_compat() : 65);  // V_COMPATRULE: every compatibility rule the version knows is decided
 
     Out o;
     o.put(r.now, ZQN_RULES_SIZE);

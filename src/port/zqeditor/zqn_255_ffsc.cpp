@@ -47,7 +47,7 @@ const word TERMINATOR = 0xFFFF;
 
 // 3.0's command numbers (components/zasm/defines.h) for the jump check.
 const word GOTO_ = 11, GOTOTRUE_ = 16, GOTOFALSE_ = 17, GOTOLESS_ = 18, GOTOMORE_ = 19, LOOP_ = 65;
-const word CALLFUNC_ = 1105, GOTOCMP_ = 1108, GOTOTABLE_ = 1187, GOTORANGES_ = 1188, NUMCOMMANDS_30 = 1190;
+const word CALLFUNC_ = 1105, GOTOCMP_ = 1108, GOTOTABLE_ = 1187, GOTORANGES_ = 1188, NUMCOMMANDS_30 = 1193;
 
 const int ATTRIBUTES = 24;          // NUM_ZMETA_ATTRIBUTES
 const word META_30 = 7;             // METADATA_V
