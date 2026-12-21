@@ -627,12 +627,18 @@ blargg_err_t Nsf_Emu::run_clocks( blip_time_t& duration, int )
 	{
 		nes_time_t end = min( (blip_time_t) next_play, duration );
 		end = min( end, time() + 32767 ); // allows CPU to use 16-bit time delta
+		nes_time_t start = time();
 		if ( cpu::run( end ) )
 		{
 			if ( r.pc != badop_addr )
 			{
 				set_warning( "Emulation error (illegal instruction)" );
 				r.pc++;
+				// Memory with nothing mapped reads as illegal instructions that take no time, so
+				// code that ran into it went through it with the music at a standstill: count
+				// each one skipped like that as a NOP.
+				if ( time() == start )
+					set_time( start + 2 );
 			}
 			else
 			{

@@ -129,6 +129,9 @@ blip_time_t Vgm_Emu_Impl::run_commands( vgm_time_t end_time )
 			set_warning( "Stream lacked end event" );
 	}
 
+	// The time at the last loop: a loop that doesn't move time on would never get to end_time.
+	vgm_time_t loop_time = vgm_time - 1;
+
 	while ( vgm_time < end_time && pos < data_end )
 	{
 		// A file can end in the middle of a command: don't read its bytes past the end.
@@ -167,6 +170,12 @@ blip_time_t Vgm_Emu_Impl::run_commands( vgm_time_t end_time )
 		switch ( *pos++ )
 		{
 		case cmd_end:
+			if ( vgm_time == loop_time )
+			{
+				pos = data_end; // (ends the track)
+				break;
+			}
+			loop_time = vgm_time;
 			pos = loop_begin; // if not looped, loop_begin == data_end
 			break;
 
