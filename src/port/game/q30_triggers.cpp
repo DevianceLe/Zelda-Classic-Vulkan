@@ -4776,6 +4776,18 @@ int dir_of_angle(double rad)
     return r_up;
 }
 
+// upstream's WrapAngle: -PI (not included) to PI
+double wrap_angle(double rad)
+{
+    while(rad <= -PI)
+        rad += PI * 2;
+
+    while(rad > PI)
+        rad -= PI * 2;
+
+    return rad;
+}
+
 bool trigger_shooter(const Q30Combo *c, int wx, int wy)
 {
     if(c->type != Q30C_SHOOTER || !a_int(c->attributes[9]))
@@ -4953,16 +4965,16 @@ bool trigger_shooter(const Q30Combo *c, int wx, int wy)
             }
         }
 
-        double spread = (c->attributes[3] / 10000.0) * PI / 180.0;
-        double start;
-
-        if(shotcount & 1)
-            start = radians - spread * (shotcount / 2);
-        else
-            start = radians - spread * (shotcount / 2.0 - 0.5);
+        const double spread = wrap_angle((c->attributes[3] / 10000.0) * PI / 180.0);
+        // (each shot spread times its place from the middle one, rounded on its own: the same angle on
+        // every compiler and CPU, as upstream 7a4bb74c3. An even count's middle is between two shots.)
+        const double middle = (shotcount & 1) ? shotcount / 2 : shotcount / 2.0 - 0.5;
 
         for(int q = 0; q < shotcount; ++q)
-            fire_shooter_wpn(c, wx, wy, start + q * spread, angular, dir);
+        {
+            volatile double offset = (q - middle) * spread;
+            fire_shooter_wpn(c, wx, wy, wrap_angle(radians + offset), angular, dir);
+        }
     }
     else
         fire_shooter_wpn(c, wx, wy, radians, angular, dir);

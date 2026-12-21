@@ -353,12 +353,13 @@ static int z30_wave_rad(int rad)
     return vbound(rad + offset, 0, 65535);
 }
 
-// Upstream's scale_by_percent, the way x64 computes it (/fp:fast multiplies by 0.01 where this
-// divided by 100; GCC and Clang would divide): the same light radii on every compiler and CPU.
+// Upstream's scale_by_percent, in the order all its builds share since December 2026 (c9b6e56cf:
+// Clang's, val * 0.01 first; its MSVC builds before went by perc * 0.01, a pixel more for a few
+// sizes): the same light radii on every compiler and CPU.
 static int z30_scale_perc(int val, int perc)
 {
-    volatile double frac = perc * 0.01;
-    volatile double prod = val * frac;
+    volatile double scaled = val * 0.01;
+    volatile double prod = scaled * perc;
     return (int)prod;
 }
 
