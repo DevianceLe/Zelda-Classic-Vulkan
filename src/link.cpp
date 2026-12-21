@@ -6922,6 +6922,26 @@ void LinkClass::deselectbombs(int super)
 int potion_life=0;
 int potion_magic=0;
 
+// 2.55/3.0: a Roc's Feather's jump (upstream do_jump): with its flag 1 ("Jump is Power/100") the
+// power itself, which can be past the 255 itemdata keeps
+static int q30_roc_jump_fall(int itemid)
+{
+    int power = itemsbuf[itemid].power;
+
+    if(q30_active())
+    {
+        const Q30ItemRec *r = q30_item_rec(itemid);
+
+        if(r && r->power > 255 && power == 255)     // (unless a script changed it)
+            power = (int)r->power;
+
+        if(itemsbuf[itemid].flags & ITEM_FLAG1)
+            return power;
+    }
+
+    return FEATHERJUMP*(power+2);
+}
+
 bool LinkClass::startwpn(int itemid)
 {
     if(itemid < 0) return false;
@@ -7027,7 +7047,7 @@ bool LinkClass::startwpn(int itemid)
                 
             paymagiccost(itemid);
             q30_start_cooldown(itemid);     // 2.55/3.0: its cooldown (upstream)
-            fall -= FEATHERJUMP*(itemsbuf[itemid].power+2);
+            fall -= q30_roc_jump_fall(itemid);      // (2.55/3.0: 'Jump is Power/100' too)
             q30_set_sv_ladder(false);   // (2.55/3.0: a jump lets go of a sideview ladder)
             
             // Reset the ladder, unless on an unwalkable combo

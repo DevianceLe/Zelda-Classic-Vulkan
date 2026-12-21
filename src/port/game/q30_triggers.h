@@ -344,6 +344,7 @@ struct Q30ItemRec
     long cooldown, collectflags;
     long wpn_misc_d[32];
     long collect_initd[8];
+    long power;     // the item's power as the quest has it (itemdata keeps 0-255)
 
     Q30ItemRec();
 };

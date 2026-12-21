@@ -425,7 +425,13 @@ it.family = (byte)family;
     it.fam_type = s.getc();
 
     if(s.version >= 31)
-        it.power = (byte)item_bound(s.igetl_s(), 0, 255);
+    {
+        const long power = s.igetl_s();
+        it.power = (byte)item_bound(power, 0, 255);
+#ifdef ZC_PLAYER_BUILD
+        g_item_rec.power = power;   // (a Roc's Feather's 'Jump is Power/100' can be past 255)
+#endif
+    }
     else
         it.power = s.getc();
 

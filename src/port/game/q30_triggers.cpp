@@ -11717,7 +11717,7 @@ Q30ItemRec::Q30ItemRec()
     magiccosttimer[0] = magiccosttimer[1] = 0;
     pickup_litems = 0;
     pickup_litem_level = -1;
-    cooldown = collectflags = 0;
+    cooldown = collectflags = power = 0;
     memset(wpn_misc_d, 0, sizeof(wpn_misc_d));
     memset(collect_initd, 0, sizeof(collect_initd));
 }
