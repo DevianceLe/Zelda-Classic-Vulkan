@@ -9962,125 +9962,12 @@ static long zasm255_clock(long type)
 // 2.55's sprintf. The arguments sit on the stack, the first one deepest.
 static string zasm255_format(const string &format, long num_args)
 {
-    string out;
-    long next = 0;
+    std::vector<long> args;
 
-    for(size_t i = 0; i < format.size(); ++i)
-    {
-        if(format[i] != '%')
-        {
-            out += format[i];
-            continue;
-        }
+    for(long next = 0; next < num_args; ++next)
+        args.push_back(SH::read_stack(SPR + num_args - 1 - next));
 
-        if(++i >= format.size())
-            break;
-
-        bool zero_fill = false;
-        int min_digits = 0;
-
-        if(format[i] == '0')
-        {
-            zero_fill = true;
-            ++i;
-        }
-
-        while(i < format.size() && format[i] >= '0' && format[i] <= '9')
-            min_digits = min_digits * 10 + (format[i++] - '0');
-
-        if(i >= format.size())
-            break;
-
-        const char f = format[i];
-
-        if(f == '%')
-        {
-            out += '%';
-            continue;
-        }
-
-        const long arg = next < num_args ? SH::read_stack(SPR + num_args - 1 - next) : 0;
-        ++next;
-        char spec[16], buf[64];
-        min_digits = zc_min(min_digits, 10);
-        sprintf(spec, "%%%s%dl%c", zero_fill ? "0" : "", min_digits, (f == 'x' || f == 'X') ? f : 'd');
-
-        switch(f)
-        {
-        case 'd':
-        case 'f':
-        case 'i':
-        case 'p':
-        {
-            sprintf(buf, min_digits ? spec : "%ld", arg / 10000);
-
-            if(arg < 0 && buf[0] != '-')
-                out += '-';
-
-            out += buf;
-
-            if(f == 'f' || (f == 'd' && (arg % 10000)))
-            {
-                unsigned long fraction = (arg < 0 ? (0ul - (unsigned long)arg) : (unsigned long)arg) % 10000;
-                sprintf(buf, ".%04lu", fraction);
-                size_t end = strlen(buf);
-
-                while(end > 2 && buf[end - 1] == '0')
-                    buf[--end] = 0;
-
-                out += buf;
-            }
-
-            break;
-        }
-
-        case 'l':
-            sprintf(buf, min_digits ? spec : "%ld", arg);
-            out += buf;
-            break;
-
-        case 's':
-            if(arg)
-            {
-                string text;
-                ArrayH::getString(zasm30_aptr(arg), text, 4096);
-                out += text;
-            }
-            else
-                out += "<NULL>";
-
-            break;
-
-        case 'c':
-            out += (char)(arg / 10000);
-            break;
-
-        case 'x':
-        case 'X':
-            sprintf(buf, min_digits ? spec : (f == 'x' ? "%lx" : "%lX"), arg / 10000);
-            out += "0x";
-            out += buf;
-            break;
-
-        case 'b':
-        case 'B':
-        {
-            const unsigned long bits = f == 'b' ? (unsigned long)(arg / 10000) : (unsigned long)arg;
-            int digits = min_digits;
-
-            for(int q = digits; q < 32; ++q)
-                if(bits & (1ul << q))
-                    digits = q + 1;
-
-            for(int q = digits - 1; q >= 0; --q)
-                out += (bits & (1ul << q)) ? '1' : '0';
-
-            break;
-        }
-        }
-    }
-
-    return out;
+    return z30_printf_text(format, args);
 }
 
 static void zasm255_sprintf(long num_args)

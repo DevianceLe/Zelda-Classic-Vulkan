@@ -1918,9 +1918,17 @@ static std::string z30_format(const std::string &format, const std::vector<long>
 {
     std::string out;
     size_t next = 0;
+    const bool old_args = q30_quest_rule(683);      // qr_OLD_PRINTF_ARGS: no digits, an unknown letter prints as it is
+    const bool no_fill = q30_quest_rule(689);       // qr_PRINTF_NO_0FILL: out of arguments, the rest prints as it is
 
     for(size_t i = 0; i < format.size(); ++i)
     {
+        if(no_fill && next >= args.size())
+        {
+            out += format.substr(i);
+            break;
+        }
+
         if(format[i] != '%')
         {
             out += format[i];
@@ -1933,7 +1941,7 @@ static std::string z30_format(const std::string &format, const std::vector<long>
         bool zero_fill = false;
         int min_digits = 0;
 
-        if(format[i] == '0')
+        if(!old_args && format[i] == '0')
         {
             zero_fill = true;
             ++i;
@@ -1941,7 +1949,7 @@ static std::string z30_format(const std::string &format, const std::vector<long>
 
         // (the width is capped at 10 below; a longer run of digits must not overflow the count
         // first, which made the width negative and the number overrun its buffer)
-        while(i < format.size() && format[i] >= '0' && format[i] <= '9')
+        while(!old_args && i < format.size() && format[i] >= '0' && format[i] <= '9')
         {
             if(min_digits < 100)
                 min_digits = min_digits * 10 + (format[i] - '0');
@@ -1960,10 +1968,19 @@ static std::string z30_format(const std::string &format, const std::vector<long>
             continue;
         }
 
+        if(!strchr("dfiplscxXbBa", f))      // not a specifier: takes no argument, and the text goes on
+        {
+            if(old_args)
+                out += f;
+            else
+                Z_scripterrlog("Error: '%%%c' is not a valid printf argument.\n", f);
+            continue;
+        }
+
         const long arg = next < args.size() ? args[next] : 0;
         ++next;
         char spec[16], buf[64];
-        min_digits = zc_min(min_digits, 10);
+        min_digits = zc_min(min_digits, (f == 'b' || f == 'B') ? 32 : 10);
         sprintf(spec, "%%%s%dl%c", zero_fill ? "0" : "", min_digits, (f == 'x' || f == 'X') ? f : 'd');
 
         switch(f)
@@ -2007,6 +2024,54 @@ static std::string z30_format(const std::string &format, const std::vector<long>
         case 'c':
             out += (char)(arg / 10000);
             break;
+        case 'a':       // an array, each value in the format that follows
+        {
+            size_t last = i + 1;
+
+            while(last < format.size() && format[last] == 'a')      // (arrays of arrays)
+                ++last;
+
+            if(last >= format.size() || !strchr("dfiplscxXbB", format[last]))
+            {
+                Z_scripterrlog("Format '%%a%c' is invalid!\n", last < format.size() ? format[last] : ' ');
+                break;
+            }
+
+            const std::string each = format.substr(i + 1, last - i);
+            i = last;
+
+            if(!arg)
+            {
+                out += "{ NULL }";
+                break;
+            }
+
+            ZScriptArray &a = ArrayH::getArray(zasm30_aptr(arg));
+
+            if(&a == &INVALIDARRAY)
+            {
+                out += "{ INVALID ARRAY }";
+                break;
+            }
+
+            sprintf(buf, "%%%s", zero_fill ? "0" : "");
+            std::string one = buf;
+
+            if(min_digits)
+            {
+                sprintf(buf, "%d", min_digits);
+                one += buf;
+            }
+
+            one += each;
+            out += "{ ";
+
+            for(dword q = 0; q < a.Size(); ++q)
+                out += (q ? ", " : "") + z30_format(one, std::vector<long>(1, a[q]));
+
+            out += " }";
+            break;
+        }
         case 'x': case 'X':
             sprintf(buf, min_digits ? spec : (f == 'x' ? "%lx" : "%lX"), arg / 10000);
             out += "0x";
