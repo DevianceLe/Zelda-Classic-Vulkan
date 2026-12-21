@@ -1277,6 +1277,9 @@ static int z30_widget_sso(int ty)
     case Z30W_SELECTOR: return ssoSELECTOR1;
     case Z30W_LGAUGE: return ssoLIFEGAUGE;
     case Z30W_MGAUGE: return ssoMAGICGAUGE;
+    case Z30W_MISCGAUGE: return ssoLIFEGAUGE;           // (with SSO_GAUGE_MISC)
+    case Z30W_ITMCOOLDOWNGAUGE: return ssoLIFEGAUGE;    // (with SSO_GAUGE_COOLDOWN)
+    case Z30W_ITMCOOLDOWNTEXT: return ssoTEXT;          // (with SSO_TEXT_COOLDOWN)
     case Z30W_TEXTBOX: return ssoTEXTBOX;
     case Z30W_SELECTEDTEXT: return ssoSELECTEDITEMNAME;
     }
@@ -1513,6 +1516,24 @@ static bool z30_sub_sys_command(word cmd)
         wd.obj = -1;
         wd.posflags = sspUP | sspDOWN | sspSCROLLING;
         wd.w = wd.h = 1;
+        const bool gauge = wty == Z30W_LGAUGE || wty == Z30W_MGAUGE || wty == Z30W_MISCGAUGE || wty == Z30W_ITMCOOLDOWNGAUGE;
+        const bool cooldown = wty == Z30W_ITMCOOLDOWNGAUGE || wty == Z30W_ITMCOOLDOWNTEXT;
+
+        // upstream's defaults: a gauge piece's (SW_GaugePiece), a misc gauge's and a cooldown widget's
+        if(gauge)
+        {
+            wd.ty.frames = wd.ty.speed = 1;
+            wd.ty.inf_item = -1;
+        }
+        if(wty == Z30W_MISCGAUGE || wty == Z30W_ITMCOOLDOWNGAUGE)
+            wd.ty.per_container = 1;
+        if(wty == Z30W_ITMCOOLDOWNGAUGE)
+            wd.ty.total = 16;
+        if(cooldown)
+        {
+            wd.ty.iid = -1;
+            wd.ty.btn = -1;
+        }
 
         // its 2.53 object, last on the page (drawn over the others, as upstream's)
         const int sso = z30_widget_sso(wty);
@@ -1526,6 +1547,33 @@ static bool z30_sub_sys_command(word cmd)
             o.type = sso;
             o.pos = sspUP | sspDOWN | sspSCROLLING;
             o.w = o.h = 1;
+
+            // (upstream's text widgets start in the text colour, its gauges draw as gauge pieces;
+            // a cooldown widget's item is kept as q255_init.cpp keeps a quest's)
+            if(z30_sub_is_textual(wty))
+            {
+                o.colortype1 = ssctMISC;
+                o.color1 = ssctTEXT;
+            }
+            if(gauge)
+            {
+                extern bool q255_old_gauge_layout();
+                o.d6 = o.d7 = 1;
+                o.d10 = SSO_GAUGE_NEWER | (q255_old_gauge_layout() ? 0 : SSO_GAUGE_NEWLAYOUT);
+            }
+            if(wty == Z30W_MISCGAUGE)
+            {
+                o.d10 |= SSO_GAUGE_MISC;
+                o.w = 0;        // (its counter)
+            }
+            if(cooldown)
+            {
+                const int k = q30_new_cooldown_widget(0, -1, -1) + 1;
+                o.d10 |= wty == Z30W_ITMCOOLDOWNGAUGE ? SSO_GAUGE_COOLDOWN : SSO_TEXT_COOLDOWN;
+                o.d9 = k;
+                if(wty == Z30W_ITMCOOLDOWNGAUGE)
+                    o.w = 16;
+            }
 
             if(live)
             {

@@ -2024,6 +2024,12 @@ bool q30_cooldown_widget(int k, long *iclass, long *iid, int *btn)
     return true;
 }
 
+// A script made one (subscreenpage->CreateWidget): its number, -1 when there's no room.
+int q30_new_cooldown_widget(long iclass, long iid, int btn)
+{
+    return cooldown_widget_add(iclass, iid, btn);
+}
+
 // A script set one's item class, item or button (q30_scripts_subscr.h).
 void q30_set_cooldown_widget(int k, int iclass, int iid, int btn)
 {

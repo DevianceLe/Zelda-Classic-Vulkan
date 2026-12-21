@@ -563,6 +563,7 @@ dword q30_level_switches(int level);
 
 extern int Awpn, Bwpn, Xwpn, Ywpn;          // link.cpp: the items on the buttons
 void q30_set_cooldown_widget(int k, int iclass, int iid, int btn);    // q255_init.cpp
+int q30_new_cooldown_widget(long iclass, long iid, int btn);           // q255_init.cpp
 
 // An item cooldown gauge's or text's object (SSO_GAUGE_COOLDOWN, SSO_TEXT_COOLDOWN) takes the
 // item class, item and button a script set.
