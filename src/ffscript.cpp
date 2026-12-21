@@ -12475,6 +12475,25 @@ int run_script(const byte type, const word script, const byte i)
             break;
         }
 
+        // A function's `args...` parameter: its arguments as a new array (upstream's do_varg_makearray)
+        case Z30C_MAKEVARGARRAY:
+        {
+            zasm30_collect_if_due();    // (the arguments are still marked)
+            const long id = zasm30_new_array_or_collect((long)zasm30_frame().vargs.size());
+            std::vector<long> args;
+            args.swap(zasm30_frame().vargs);
+            ri->d[2] = id;
+
+            if(id)
+            {
+                zasm30_array_type(id, sarg1);
+
+                for(size_t n = 0; n < args.size(); ++n)
+                    ArrayH::setElement(zasm30_aptr(id), (long)n, args[n]);
+            }
+            break;
+        }
+
         case ZASM30_PRINTFVARG:
         {
             // scripts' debug log lines: for the console only. ZC_SCRIPT_PRINTF (test runs only)
