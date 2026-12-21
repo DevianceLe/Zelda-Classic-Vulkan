@@ -43,12 +43,13 @@ The final run was stopped before its last 11 quests. Their results are from the 
 
 - Quests made in ZC 1.00 and 1.50 can't be opened. None are in this collection.
 - 6 of 3.0's script values still read differently, none of them used by a quest in this collection: values that come from the machine's own settings or clock, a stack write past the stack's end, and one line 3.0's own test run prints only because it stops in the middle of a wipe.
-- What 3.0's five newest quest rules (prereleases 242 to 245) change when they're off: longer strings in script arrays that are too small, hops into and out of water with Newer Player Movement, how far enemies reach over a ledge in sideview, and Link's own script graphics. A quest made in those versions plays the way 3.0 did before them. Older quests have the rules on, so nothing changes for them.
-- 3.0's "Loopy Maze" and "Can Get Lost In Maze" screen options: those mazes work as plain ones.
 - Destructors of script classes (code a 3.0 script runs when one of its objects goes away) never run. The Rosemaster and Infinite Quest have some.
 
 **Built, but tried in only a few quests**
 
+- 3.0's "Loopy Maze": Cambria: Danger in the Darkworld has two. In both, wrong ways lead round in a circle and the exit leads out; the right path was walked in Shadow Palace. "Can Get Lost In Maze", a maze's wipe, and mazes in a scrolling region: tried with test scripts only, no quest in this collection uses them. They haven't been compared with 3.0's own player. ZQuest's Maze Path window sets all of them.
+- What 3.0's five newest quest rules (prereleases 242 to 245) change when they're off: script arrays that grow to fit longer text, hops into and out of water with New and Newer Player Movement, how far enemies reach over a ledge in sideview, and Link's own script graphics. Checked with test scripts, most of them 3.0's own. In this collection only Dreams Realm has one of them off (the script arrays).
+- How enemies stand on ledges in sideview, as each version of 2.55 and 3.0 has it: checked with 3.0's own test script. OOT1986, Tranquil Expression and Dreams Realm use the newest way; they haven't been played for it.
 - The Roc's Feather's extra jumps in mid-air (Flame of Revenge, Kirby's Castle Epic, Mirror Tower and Jack's Quest use them), its coyote time (Kirby's Castle Epic and Link's Journey North DX) and its settings for a held button; a Rope's own dash speed: tried with test scripts in one 3.0 quest, not yet in the quests that use them.
 - Quests saved in 3.0 prerelease 244 (December 14, 2026) or later open, play and can be edited. No quest in this collection is that new, so this has only been tried with test quests saved by ZC Vulkan's own ZQuest.
 - Z-heights (standing on raised combos): no quest in this collection uses them; tried with walk-on-top switch blocks in Colossal Tower and Cambria and in three small test quests, against 3.0 on the same input.
