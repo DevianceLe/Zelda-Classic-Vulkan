@@ -6106,7 +6106,10 @@ bool LinkClass::animate(int)
             }
             else fall += herograv;
         }
-        else if(q30_active() && q30_quest_rule(464) && (fall != 0 || hoverclk > 0))
+
+        // (upstream looks at the fall again here, with this frame's gravity in it: at full speed a
+        // frame counts twice)
+        if(q30_active() && q30_quest_rule(464) && z>0 && fall > herotermv && (fall != 0 || hoverclk > 0))
             jumping++;
     }
     
