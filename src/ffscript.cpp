@@ -12851,13 +12851,15 @@ struct Zasm30ScreenScript
     long initd[8];
 };
 
-static std::map<int, Zasm30ScreenScript> zasm30_screen_scripts;
+static std::map<int, Zasm30ScreenScript> zasm30_screen_scripts;     // the quest's, by map*MAPSCRS+screen
+static std::map<int, Zasm30ScreenScript> zasm30_loaded_scripts;     // the loaded screens' own (zasm30_screen_script)
 static std::set<int> zasm30_screen_preload;     // screens with "run script on screen init" (preloadscript)
 static int zasm30_screen_index = -1;
 
 void zasm30_clear_screen_scripts()
 {
     zasm30_screen_scripts.clear();
+    zasm30_loaded_scripts.clear();
     zasm30_screen_preload.clear();
     zasm30_screen_index = -1;
     zasm30_screen_done = true;
@@ -12872,30 +12874,71 @@ void zasm30_set_screen_script(int index, word script, const long *initd)
     zasm30_screen_scripts[index] = entry;
 }
 
+// The script and InitD of screen `index`: as the loaded screen has them, which is what runs, or as
+// the quest does (Game->LoadMapData). As upstream, a script changes one or the other: a loaded
+// screen gets a copy of its own with the first change, gone when the screen loads again. NULL: none.
+static const Zasm30ScreenScript *zasm30_screen_script(int index, bool loaded)
+{
+    std::map<int, Zasm30ScreenScript>::const_iterator it;
+
+    if(loaded && (it = zasm30_loaded_scripts.find(index)) != zasm30_loaded_scripts.end())
+        return &it->second;
+
+    it = zasm30_screen_scripts.find(index);
+    return it == zasm30_screen_scripts.end() ? NULL : &it->second;
+}
+
+static Zasm30ScreenScript &zasm30_screen_script_to_set(int index, bool loaded)
+{
+    // (a loaded screen keeps what it has while the quest's changes)
+    if(!loaded && index / MAPSCRS == currmap && q30_region_screen_index(index % MAPSCRS) >= 0)
+        zasm30_screen_script_to_set(index, true);
+
+    std::map<int, Zasm30ScreenScript> &to = loaded ? zasm30_loaded_scripts : zasm30_screen_scripts;
+    std::map<int, Zasm30ScreenScript>::iterator it = to.find(index);
+
+    if(it == to.end())
+    {
+        const Zasm30ScreenScript *s = zasm30_screen_script(index, loaded);
+        it = to.insert(std::make_pair(index, s ? *s : Zasm30ScreenScript())).first;
+    }
+
+    return it->second;
+}
+
+// loadscr: the screens' scripts are the quest's again, and the current screen's starts (upstream
+// clears every screen script's state there)
+void zasm30_screens_load()
+{
+    zasm30_loaded_scripts.clear();
+    zasm30_screen_index = -1;
+    zasm30_screen_waitdraw = false;
+}
+
 static void zasm30_run_screen_script()
 {
-    if(zasm30_screen_scripts.empty() || quest_header_zelda_version < 0x255)
+    if((zasm30_screen_scripts.empty() && zasm30_loaded_scripts.empty()) || quest_header_zelda_version < 0x255)
         return;
 
     const int index = currmap * MAPSCRS + currscr;
-    std::map<int, Zasm30ScreenScript>::const_iterator it = zasm30_screen_scripts.find(index);
+    const Zasm30ScreenScript *s = zasm30_screen_script(index, true);
 
     if(index != zasm30_screen_index)
     {
         zasm30_screen_index = index;
-        zasm30_screen_done = (it == zasm30_screen_scripts.end());
+        zasm30_screen_done = !s;
         zasm30_screen_waitdraw = false;
         zasm30_screen_ri.Clear();
         memset(zasm30_screen_stack, 0, sizeof(zasm30_screen_stack));
 
         if(!zasm30_screen_done)
-            memcpy(zasm30_screen_ri.d, it->second.initd, sizeof(it->second.initd));
+            memcpy(zasm30_screen_ri.d, s->initd, sizeof(s->initd));
     }
 
-    if(zasm30_screen_done || it == zasm30_screen_scripts.end() || !it->second.script || it->second.script >= 256 || !screenscripts[it->second.script])
+    if(zasm30_screen_done || !s || !s->script || s->script >= 256 || !screenscripts[s->script])
         return;     // (an entry with InitD and no script only answers Screen->InitD)
 
-    run_script(SCRIPT_SCREEN, it->second.script, 0);
+    run_script(SCRIPT_SCREEN, s->script, 0);
 }
 
 static void zasm30_apply_pending_warp();

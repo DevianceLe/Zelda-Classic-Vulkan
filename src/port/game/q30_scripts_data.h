@@ -2639,31 +2639,31 @@ static bool z30d_scr_more_reg(const long arg, long &ret, const long value, const
     {
         // (a layer's isn't run, and isn't kept)
         const int which = !screen && ref < 0 && z30_md_layer(ref) != 0 ? -1 : index;
-        std::map<int, Zasm30ScreenScript>::iterator it = which >= 0 ? zasm30_screen_scripts.find(which) : zasm30_screen_scripts.end();
+        const bool loaded = screen || ref < 0;
 
         if(!write)
         {
-            ret = it != zasm30_screen_scripts.end() ? it->second.script * 10000 : 0;
+            const Zasm30ScreenScript *s = which < 0 ? NULL : zasm30_screen_script(which, loaded);
+            ret = s ? s->script * 10000 : 0;
             return true;
         }
 
         if(which < 0)
             return true;
 
-        Zasm30ScreenScript &s = zasm30_screen_scripts[which];
+        Zasm30ScreenScript &s = zasm30_screen_script_to_set(which, loaded);
+        s.script = (word)z30d_bound(v, 0, 255);
 
-        if(it == zasm30_screen_scripts.end())
-            memset(s.initd, 0, sizeof(s.initd));
+        if(!loaded)     // (a screen of the quest's: when it next loads)
+            return true;
 
         if(q30_quest_rule(Z30D_QR_CLEARINITDONSCRIPTCHANGE))
             memset(s.initd, 0, sizeof(s.initd));
 
-        s.script = (word)z30d_bound(v, 0, 255);
-
         // that screen's script starts again (upstream's on_reassign_script_engine_data)
         if(which == currmap * MAPSCRS + currscr)
             zasm30_screen_index = -1;
-        else if(ref < 0)
+        else
             zasm30_restart_region_screen_script(z30_md_screen(ref));
         return true;
     }

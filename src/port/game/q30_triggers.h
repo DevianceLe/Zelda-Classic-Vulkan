@@ -732,6 +732,7 @@ void q30_throw_generic_event(int event);
 void q30_generic_time_exit(int state);      // ends or restarts the generic scripts set to on this
 void q30_screen_change_events(bool loaded); // loadscr: DMap, level and screen changes
 void q30_portals_loadscr();                 // loadscr: the portals of the screen (q30_scripts_sys.h)
+void zasm30_screens_load();                 // loadscr: the screens' scripts are the quest's again (ffscript.cpp)
 // Link's drowning ends in a 2.55/3.0 quest: PLAYER_DROWN, then the damage and invincibility it
 // costs; a pit's fall played as a drowning ends as upstream's pitfall does (*warped: the pit
 // warps, so Link isn't put back at the screen's entry). False for 2.53 quests.

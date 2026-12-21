@@ -126,8 +126,8 @@ void zasm30_screen_state_swap(void *state)
 // Whether region screen `index` (map * MAPSCRS + screen) has a screen script to run.
 bool zasm30_screen_has_script(int index)
 {
-    std::map<int, Zasm30ScreenScript>::const_iterator it = zasm30_screen_scripts.find(index);
-    return it != zasm30_screen_scripts.end() && it->second.script && it->second.script < 256 && screenscripts[it->second.script];
+    const Zasm30ScreenScript *s = zasm30_screen_script(index, true);
+    return s && s->script && s->script < 256 && screenscripts[s->script];
 }
 
 // A screen's script and InitD (ZC_REGION_LIST=2 lists them); false when it has neither.

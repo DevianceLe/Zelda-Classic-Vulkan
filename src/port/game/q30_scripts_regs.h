@@ -2453,9 +2453,9 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
         const int index = currmap * MAPSCRS + zasm30_script_screen();
         if(Z30_INDEX >= 0 && Z30_INDEX < 8)
         {
-            std::map<int, Zasm30ScreenScript>::const_iterator it = zasm30_screen_scripts.find(index);
-            if(it != zasm30_screen_scripts.end())
-                ret = it->second.initd[Z30_INDEX];
+            const Zasm30ScreenScript *s = zasm30_screen_script(index, true);
+            if(s)
+                ret = s->initd[Z30_INDEX];
         }
         return true;
     }
@@ -3057,9 +3057,9 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
         {
             const long ref = Z30_REF(MAPDATA);
             const int index = ref < 0 ? currmap * MAPSCRS + (z30_md_scroll(ref) ? currscr : z30_md_screen(ref)) : ref - 1;
-            std::map<int, Zasm30ScreenScript>::const_iterator it = zasm30_screen_scripts.find(index);
-            if(it != zasm30_screen_scripts.end())
-                ret = it->second.initd[n];
+            const Zasm30ScreenScript *s = zasm30_screen_script(index, ref < 0);
+            if(s)
+                ret = s->initd[n];
         }
         return true;
     }
@@ -3540,20 +3540,15 @@ static bool zasm30_set_register_inner(const long arg, const long value)
         // (upstream keeps a screen's InitD with the screen, script or not: an entry without a
         // script holds it here)
         int index = currmap * MAPSCRS + zasm30_script_screen();
+        const long ref = arg == Z30R_MAPDATAINITDARRAY ? Z30_REF(MAPDATA) : -1;
 
         if(arg == Z30R_MAPDATAINITDARRAY)
         {
-            const long ref = Z30_REF(MAPDATA);
             index = !z30_mapdata_now() ? -1 : ref < 0 ? currmap * MAPSCRS + (z30_md_scroll(ref) ? currscr : z30_md_screen(ref)) : ref - 1;
         }
 
         if(index >= 0 && Z30_INDEX >= 0 && Z30_INDEX < 8)
-        {
-            std::map<int, Zasm30ScreenScript>::iterator it = zasm30_screen_scripts.find(index);
-            if(it == zasm30_screen_scripts.end())
-                it = zasm30_screen_scripts.insert(std::make_pair(index, Zasm30ScreenScript())).first;
-            it->second.initd[Z30_INDEX] = value;
-        }
+            zasm30_screen_script_to_set(index, ref < 0).initd[Z30_INDEX] = value;
         return true;
     }
     case Z30R_SCREEN_DRAW_ORIGIN:
