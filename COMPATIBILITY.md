@@ -43,12 +43,14 @@ The final run was stopped before its last 11 quests. Their results are from the 
 
 - Quests made in ZC 1.00 and 1.50 can't be opened. None are in this collection.
 - 6 of 3.0's script values still read differently, none of them used by a quest in this collection: values that come from the machine's own settings or clock, a stack write past the stack's end, and one line 3.0's own test run prints only because it stops in the middle of a wipe.
-- Quests saved in 3.0 prerelease 244 (December 14, 2026) or later: 3.0 changed how it stores screens in that version, and they stop with a version error when they're opened.
+- What 3.0's five newest quest rules (prereleases 242 to 245) change when they're off: longer strings in script arrays that are too small, hops into and out of water with Newer Player Movement, how far enemies reach over a ledge in sideview, and Link's own script graphics. A quest made in those versions plays the way 3.0 did before them. Older quests have the rules on, so nothing changes for them.
+- 3.0's "Loopy Maze" and "Can Get Lost In Maze" screen options: those mazes work as plain ones.
 - The Roc's Feather's extra jumps in mid-air (Flame of Revenge, Kirby's Castle Epic, Mirror Tower and Jack's Quest use them) and its coyote time (Kirby's Castle Epic and Link's Journey North DX).
 - A Rope's own dash speed, which 2.55 and 3.0 quests can set: Ropes always dash at their normal speed plus one, as in 2.53.
 
 **Built, but tried in only a few quests**
 
+- Quests saved in 3.0 prerelease 244 (December 14, 2026) or later open, play and can be edited. No quest in this collection is that new, so this has only been tried with test quests saved by ZC Vulkan's own ZQuest.
 - Z-heights (standing on raised combos): no quest in this collection uses them; tried with walk-on-top switch blocks in Colossal Tower and Cambria and in three small test quests, against 3.0 on the same input.
 - Sideview swimming: tried in Cambria, Remembrance of Shadows, Link's Journey North and Destiny of the Oracles, against 3.0 on the same input.
 - Scrolling regions loading every screen's guys, items and enemies: nine scenes in Mystical Harps, Tranquil Expression and Cambria spawn on the same frames as 3.0.
@@ -61,7 +63,7 @@ The final run was stopped before its last 11 quests. Their results are from the 
 - Items numbered 256 and up: tried in Mystical Harps (pickups, drops, the special item rooms, the subscreen) and Tranquil Expression. Shops selling them, and messages that give them, haven't been seen in a quest.
 - 3.0 messages (scrolling text, portraits, shadows, icons, control codes) and the fonts 2.55 and 3.0 added: tried in Tranquil Expression and Mystical Harps.
 - Push blocks falling into pits: tried in Colossal Tower.
-- The Transform enemy defense: tried in The Rosemaster (its Gibdos match 3.0) and in upstream's own test scene. The Explode defenses (an enemy blowing up in a bomb or super bomb blast): seen on Infinite Quest's Ropes; The Rosemaster's Bomb-ombs and Link's Journey North's big Octorok use them too, and haven't been compared with 3.0 in play. 3.0 prerelease 241 fixed these blasts flying off at the speed of the enemy's own weapon, and their sound; that fix isn't here yet.
+- The Transform enemy defense: tried in The Rosemaster (its Gibdos match 3.0) and in upstream's own test scene. The Explode defenses (an enemy blowing up in a bomb or super bomb blast): seen on Infinite Quest's Ropes; The Rosemaster's Bomb-ombs and Link's Journey North's big Octorok use them too, and haven't been compared with 3.0 in play. The fixes 3.0 prerelease 241 made to these blasts (flying off at the speed of the enemy's own weapon, and their sound) are in.
 - 3.0's game over screen (CONTINUE / SAVE AND QUIT / QUIT WITHOUT SAVING): its frames match 3.0 in three quests, each choice played through. 3.0's save screen (save points, ShowSaveScreen) has 3.0's look but hasn't been compared with 3.0 on screen.
 - Held shields and weapons that imitate other weapons: a held buckler in Novel Ruins Gaiden matches 3.0, and upstream's own test of a scripted bomb blast opening a bomb door passes. Sword, wand and hammer imitators cutting combos match 3.0 in test scripts; OOT1986, Mitch's Fault II and The Rosemaster use them in scripts that haven't been played to that point.
 - 3.0's map charting (visited screens kept per DMap, the large map's room square, a scrolling region's rooms joined on the map): Tales of Zelsteria's large map matches 3.0, also after saving and reloading. The 3.0 minimap's visited-room colours match 3.0 on a HUD minimap and a subscreen map from the pack sweep.
