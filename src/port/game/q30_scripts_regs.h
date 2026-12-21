@@ -3313,7 +3313,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_NPCBEHAVIOUR:
         zasm30_store_set(arg, ri->guyref, Z30_INDEX, value);
         return true;
-    case Z30R_NPCWEAPSPRITE: zasm30_store_set(arg, ri->guyref, 0, value); return true;
+    case Z30R_NPCWEAPSPRITE: zasm30_store_set(arg, ri->guyref, 0, vbound(value / 10000, 0, MAXWPNS - 1) * 10000); return true;
 
     case Z30R_LWPNSCRIPT:
     {

@@ -62,7 +62,13 @@ static std::map<int, Q30ScriptRef> zasm30_item_sprite_scripts, zasm30_item_weapo
 
 static void zasm30_put_ref(std::map<int, Q30ScriptRef> &t, int key, word script, const long *initd)
 {
-    if(!script)
+    // (InitD without a script stays too: npcdata->InitD[] reads and sets it either way)
+    bool args = false;
+
+    for(int n = 0; initd && n < 8; ++n)
+        args = args || initd[n];
+
+    if(!script && !args)
     {
         t.erase(key);
         return;

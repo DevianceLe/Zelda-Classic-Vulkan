@@ -816,7 +816,7 @@ static bool z30d_npcdata_reg(const long arg, long &ret, const long value, const 
     {
     case Z30R_NPCDATATOUCHDAMAGE: if(write) g.dp = (short)z30d_bound(v, 0, 32767); else ret = g.dp * 10000; break;
     case Z30R_NPCDATACSET: if(write) g.cset = (short)z30d_bound(v, 0, 32767); else ret = g.cset * 10000; break;
-    case Z30R_NPCDATAETILE: if(write) g.e_tile = (tile_id)z30d_bound(v, 0, 214747); else ret = (long)g.e_tile * 10000; break;
+    case Z30R_NPCDATAETILE: if(write) g.e_tile = (tile_id)z30d_bound(v, 0, NEWMAXTILES - 1); else ret = (long)g.e_tile * 10000; break;
     default: if(write) g.homing = (short)z30d_bound(v, 0, 32767); else ret = g.homing * 10000; break;
     }
 
@@ -2952,7 +2952,9 @@ static bool z30d_npcdata_ex_reg(const long arg, long &ret, const long value, con
 
     if(l32)
     {
-        if(write) x.*l32 = z30d_bound(v, 0, 214747); else ret = x.*l32 * 10000;
+        const bool offs = arg == Z30R_NPCDATAHXOFS || arg == Z30R_NPCDATAHYOFS || arg == Z30R_NPCDATAXOFS
+                          || arg == Z30R_NPCDATAYOFS || arg == Z30R_NPCDATAZOFS;
+        if(write) x.*l32 = z30d_bound(v, offs ? -214747 : 0, arg == Z30R_NPCDATAFROZENTILE ? NEWMAXTILES - 1 : 214747); else ret = x.*l32 * 10000;
         return true;
     }
 
@@ -3038,7 +3040,7 @@ static bool z30d_npcdata_ex_reg(const long arg, long &ret, const long value, con
             return true;
         }
 
-        initd[n] = z30d_bound(value, 0, 214747);
+        initd[n] = value;
 
         if(wpn)
         {
@@ -3098,10 +3100,7 @@ static bool z30d_npcdata_ex_reg(const long arg, long &ret, const long value, con
 
     case Z30R_NPCDATAFLAGS1: case Z30R_NPCDATAFLAGS2:
         if(write)
-        {
-            g.flags = (dword)z30d_bound(v, 0, 32767);   // (upstream sets the whole of its flags from either)
-            g.flags2 = 0;
-        }
+            (arg == Z30R_NPCDATAFLAGS1 ? g.flags : g.flags2) = (dword)z30d_bound(v, 0, 32767);     // (the other half stays)
         else
             ret = (long)(int)(dword)((arg == Z30R_NPCDATAFLAGS1 ? g.flags : g.flags2) * 10000u);
         return true;
