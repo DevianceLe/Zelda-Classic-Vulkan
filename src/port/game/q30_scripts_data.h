@@ -1771,7 +1771,9 @@ static void z30d_apply_weapdata(const Q30WeaponData &d, long uid, bool lweapon)
     const bool melee = id == wSword || id == wHammer || id == wWand || id == wBomb || id == wSBomb || id == wWhistle || id == wCatching
                        || id == wHookshot || id == wHSHandle || id == wHSChain || id == wSSparkle || id == wFSparkle || id == wSmack
                        || id == wPhantom || id == wStomp;
-    const bool keep_step = id == wSword || id == wHammer || id == wWand || id == wHSHandle || id == wHSChain || id == wWhistle;
+    // (so do blasts: the step is for the weapon that is fired, upstream 462b08918)
+    const bool keep_step = id == wSword || id == wHammer || id == wWand || id == wHSHandle || id == wHSChain || id == wWhistle
+                           || (lweapon ? id == wBomb || id == wSBomb : id == ewBomb || id == ewSBomb);
     Zasm30SpriteState &st = zasm30_sprite_state(uid);
 
     if(!melee)
