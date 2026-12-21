@@ -24,6 +24,7 @@ bool q30_region_on();               // the current screen is in a scrolling regi
 // current one); during a scroll into another DMap currdmap is still the old one.
 void q30_region_screen_loaded(int destdmap = -1);
 void q30_region_forget();           // a quest was loaded or a game ended
+bool q30_region_handing_off();      // the screen loading is a hand-off inside the region (until the call above)
 
 int q30_region_origin();            // the region's top-left screen (currscr when not in one)
 int q30_region_id();                // its id (1-9; 0 when not in one)

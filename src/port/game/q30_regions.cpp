@@ -951,6 +951,8 @@ static void list_regions()
 
 static void viewport_back_to_hero(bool reset);
 
+bool q30_region_handing_off() { return g_handoff; }
+
 void q30_region_screen_loaded(int destdmap)
 {
     static const bool list = getenv("ZC_REGION_LIST") != NULL;

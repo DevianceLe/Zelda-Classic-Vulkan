@@ -639,22 +639,16 @@ void q30_portals_clear()        // ALLOFF: as upstream's portals.clear()
     zasm30_portals.clear();
 }
 
-// A screen has loaded: the saved portals of its region stand on it again (upstream's load_portals in
-// loadscr, e1bca7016). ALLOFF has cleared the ones of the screen before; a hand-off inside a region
-// keeps those that are there.
+// A screen has loaded (not a hand-off inside a region): the portals of the screen before go, also
+// after a warp that keeps the sprites, and the saved portals of its region stand on it again
+// (upstream's load_portals in loadscr, e1bca7016).
 void q30_portals_loadscr()
 {
+    zasm30_portals.clear();
+
     for(size_t i = 0; i < zasm30_user_portals.size(); ++i)
-    {
-        bool there = false;
-
-        for(int k = 0; k < zasm30_portals.Count() && !there; ++k)
-            there = ((Z30Portal *)zasm30_portals.spr(k))->saved_data == zasm30_user_portals[i].uid;
-
-        if(!there)
-            if(Z30Portal *p = z30_load_portal(zasm30_user_portals[i]))
-                zasm30_portals.add(p);
-    }
+        if(Z30Portal *p = z30_load_portal(zasm30_user_portals[i]))
+            zasm30_portals.add(p);
 }
 
 void q30_script_audio_restore();
