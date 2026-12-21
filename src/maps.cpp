@@ -1912,6 +1912,8 @@ void update_freeform_combos()
         update_ffc_movement(0);
 }
 
+void q30_ffc_timers(const mapscr *m, int i);    // q30_scripts_regs.h (2.55/3.0)
+
 // The current screen's FFCs move, meet changers, and wrap or go when they are 32 pixels past the
 // screen (in a 3.0 scrolling region, past the region: q30_region_bounds is the screen elsewhere).
 static void update_ffc_movement(int)
@@ -1933,6 +1935,10 @@ static void update_ffc_movement(int)
         // Changer?
         if(tmpscr->ffflags[i]&ffCHANGER)
             continue;
+            
+        // 2.55/3.0: its script timers run (unless it waits as below), stationary too
+        if(sprite::uid_lazy && !(Link.getHoldClk()>0 && (tmpscr->ffflags[i]&ffIGNOREHOLDUP)==0) && !q30_vp_ffc_beyond(i, false))
+            q30_ffc_timers(tmpscr, i);
             
         // Stationary?
         if(tmpscr->ffflags[i]&ffSTATIONARY)
@@ -2333,6 +2339,8 @@ static bool q30_script_made_layer(int type, int tempscreen)
     return (l.valid & mVALID) && !l.data.empty() && q30_active();
 }
 
+bool q30_ffc_look(const mapscr *m, int i, int *tx, int *ty, bool *trans);  // q30_scripts_regs.h (2.55/3.0)
+
 void do_scrolling_layer(BITMAP *bmp, int type, mapscr* layer, int x, int y, bool scrolling, int tempscreen)
 {
     static int mf;
@@ -2366,8 +2374,13 @@ void do_scrolling_layer(BITMAP *bmp, int type, mapscr* layer, int x, int y, bool
                         // (2.55/3.0: upstream's draw_ffc takes the rounded pixel)
                         int tx=q30_ffc_px(layer->ffx[i]);
                         int ty=q30_ffc_px(layer->ffy[i])+playing_field_offset;
+                        bool trans=(layer->ffflags[i]&ffTRANS)!=0;
                         
-                        if(layer->ffflags[i]&ffTRANS)
+                        // (2.55/3.0: and what a script set of it as a sprite)
+                        if(!q30_ffc_look(layer, i, &tx, &ty, &trans))
+                            continue;
+                        
+                        if(trans)
                         {
                             overcomboblocktranslucent(bmp, tx-x, ty-y, layer->ffdata[i], layer->ffcset[i], 1+(layer->ffwidth[i]>>6), 1+(layer->ffheight[i]>>6),128);
                         }

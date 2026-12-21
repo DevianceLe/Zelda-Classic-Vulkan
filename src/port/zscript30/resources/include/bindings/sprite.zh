@@ -95,14 +95,10 @@ class sprite {
 
 	// The visual offset, in pixels. Defaults to 0.
 	//
-	// [ffc]: currently not supported.
-	//
 	// @zasm_var SPRITE_X_OFFSET
 	internal int DrawXOffset;
 
 	// The visual offset, in pixels. Defaults to 0.
-	//
-	// [ffc]: currently not supported.
 	//
 	// @zasm_var SPRITE_Y_OFFSET
 	internal int DrawYOffset;
@@ -209,6 +205,8 @@ class sprite {
 	internal int Scale;
 
 	// The drawing style to use.
+	//
+	// [ffc]: Only `DS_PHANTOM` is used, which draws it as the `FFCF_TRANS` flag in [ffc::Flags] does.
 	//
 	// @value [enum DrawStyle]
 
@@ -351,6 +349,7 @@ class sprite {
 	// The sprite has no collision for this many frames.
 	// If < 0, does not run out.
 	//
+	// [ffc]: Counts down, but has no effect.
 	// [portal]: Not used.
 	//
 	// @versionadded 3.0

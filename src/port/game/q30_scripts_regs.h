@@ -95,6 +95,7 @@ struct Z30Sprite
     int kind;
     int ffc;
     int ffc_screen;     // the FFC's screen: -1 the current one, else another of a scrolling region
+    long ffc_uid;       // and its uid, which its script state goes by
 };
 
 // 3.0 scrolling regions: FFCs named across the region (q30_scripts_region.h)
@@ -113,6 +114,7 @@ static Z30Sprite z30_sprite(long uid)
     r.kind = Z30S_NONE;
     r.ffc = -1;
     r.ffc_screen = -1;
+    r.ffc_uid = 0;
 
     if(uid == 1 || uid == Link.getUID())
     {
@@ -131,7 +133,7 @@ static Z30Sprite z30_sprite(long uid)
     // an FFC (upstream's are sprites, numbered with the rest): its slot, and in a scrolling region
     // its screen (IDs go across the region there)
     if(zasm30_ffc_from_ref(uid, &r.ffc_screen, &r.ffc))
-        r.kind = Z30S_FFC;
+        r.kind = Z30S_FFC, r.ffc_uid = uid;
     else
         r.ffc = -1, r.ffc_screen = -1;
     return r;
@@ -178,10 +180,44 @@ static bool z30_npc_has_hero(enemy *e)
     return e->family == eeWALLM ? ((eWallM *)e)->haslink : e->family == eeWALK ? ((eStalfos *)e)->haslink : false;
 }
 
+// An FFC's script state, made as a script first sets something of it. One of an FFC that is gone
+// (its screen was left) isn't dropped there and then, so now and then the gone ones are here.
+static Zasm30SpriteState *z30_ffc_st(long uid)
+{
+    static size_t sweep_at = 256;
+
+    if(Zasm30SpriteState *st = zasm30_sprite_state_if(uid))
+        return st;
+
+    if(zasm30_sprite_states.size() >= sweep_at)
+    {
+        for(std::map<long, Zasm30SpriteState>::iterator it = zasm30_sprite_states.begin(); it != zasm30_sprite_states.end(); )
+        {
+            int scr, i;
+
+            if(it->second.is_ffc && !zasm30_ffc_from_ref(it->first, &scr, &i))
+                zasm30_sprite_states.erase(it++);
+            else
+                ++it;
+        }
+
+        sweep_at = zc_max((size_t)256, zasm30_sprite_states.size() * 2);
+    }
+
+    Zasm30SpriteState &st = zasm30_sprite_state(uid);
+    st.is_ffc = true;
+    st.scale = 0;
+    st.ffc_dir = down;
+    return &st;
+}
+
 // The script state of the sprite r names. An enemy's is filled in from its data first (its move
 // flags), so a sprite field written before anything else asked about it isn't lost.
 static Zasm30SpriteState *z30_sprite_st(const Z30Sprite &r)
 {
+    if(r.kind == Z30S_FFC)      // (NULL until a script sets something)
+        return zasm30_sprite_state_if(r.ffc_uid);
+
     if(!r.s)
         return NULL;
 
@@ -338,12 +374,12 @@ static bool zasm30_sprite_read(const long arg, long &ret, const Z30Sprite &r)
     case Z30R_SPRITE_FAKE_Z:
         ret = st ? ((r.kind == Z30S_LWPN || r.kind == Z30S_EWPN) ? z30_wpn_fakez_read(st->fakez) : st->fakez) : 0;
         return true;
-    case Z30R_SPRITE_X_OFFSET: ret = s ? long(int(s->xofs)) * 10000 : 0; return true;
-    case Z30R_SPRITE_Y_OFFSET: ret = s ? (int(s->yofs) - playing_field_offset) * 10000 : 0; return true;
+    case Z30R_SPRITE_X_OFFSET: ret = s ? long(int(s->xofs)) * 10000 : st ? st->ffc_xofs * 10000 : 0; return true;
+    case Z30R_SPRITE_Y_OFFSET: ret = s ? (int(s->yofs) - playing_field_offset) * 10000 : st ? st->ffc_yofs * 10000 : 0; return true;
     case Z30R_SPRITE_Z_OFFSET: ret = s ? long(int(s->zofs)) * 10000 : 0; return true;
     case Z30R_SPRITE_ROTATION: ret = st ? st->rotation * 10000 : 0; return true;
-    case Z30R_SPRITE_SCALE: ret = st ? st->scale * 100 : 10000; return true;
-    case Z30R_SPRITE_DIR: ret = s ? s->dir * 10000 : 0; return true;
+    case Z30R_SPRITE_SCALE: ret = st ? st->scale * 100 : isffc ? 0 : 10000; return true;
+    case Z30R_SPRITE_DIR: ret = (s ? s->dir : st ? st->ffc_dir : (long)down) * 10000; return true;
     case Z30R_SPRITE_INVIS_CLK: ret = st ? st->invis_clk * 10000 : 0; return true;
     case Z30R_SPRITE_TILE:
         if(isffc) ret = combobuf[tmpscr->ffdata[f]].tile * 10000;
@@ -363,7 +399,7 @@ static bool zasm30_sprite_read(const long arg, long &ret, const Z30Sprite &r)
         else if(r.kind == Z30S_ITEM) ret = (((item *)s)->o_cset & 0xF) * 10000;
         else ret = (s->cs & 0xF) * 10000;
         return true;
-    case Z30R_SPRITE_DRAW_STYLE: ret = s ? s->drawstyle * 10000 : 0; return true;
+    case Z30R_SPRITE_DRAW_STYLE: ret = s ? s->drawstyle * 10000 : st ? st->ffc_drawstyle * 10000 : 0; return true;
     case Z30R_SPRITE_JUMP:
         if(r.kind == Z30S_HERO) { ret = z30_fl(Link.getFall()) / -100; return true; }
         ret = s ? z30_fl(s->fall) / -100 : 0;
@@ -390,8 +426,8 @@ static bool zasm30_sprite_read(const long arg, long &ret, const Z30Sprite &r)
         else ret = s->hysz * 10000;
         return true;
     case Z30R_SPRITE_HIT_ZHEIGHT: ret = s ? s->hzsz * 10000 : 0; return true;
-    case Z30R_SPRITE_HIT_OFFSET_X: ret = s ? s->hxofs * 10000 : 0; return true;
-    case Z30R_SPRITE_HIT_OFFSET_Y: ret = s ? s->hyofs * 10000 : 0; return true;
+    case Z30R_SPRITE_HIT_OFFSET_X: ret = s ? s->hxofs * 10000 : st ? st->ffc_hxofs * 10000 : 0; return true;
+    case Z30R_SPRITE_HIT_OFFSET_Y: ret = s ? s->hyofs * 10000 : st ? st->ffc_hyofs * 10000 : 0; return true;
     case Z30R_SPRITE_FALL_CLK:
         if(r.kind == Z30S_NPC)  // (an enemy falling into a pit: guys.cpp's fall)
         {
@@ -493,7 +529,7 @@ static bool zasm30_sprite_write(const long arg, const long value, const Z30Sprit
     const bool isffc = r.kind == Z30S_FFC;
     const bool ishero = r.kind == Z30S_HERO;
     const int f = r.ffc;
-    Zasm30SpriteState *st = z30_sprite_st(r);
+    Zasm30SpriteState *st = isffc ? z30_ffc_st(r.ffc_uid) : z30_sprite_st(r);
 
     switch(arg)
     {
@@ -537,14 +573,15 @@ static bool zasm30_sprite_write(const long arg, const long value, const Z30Sprit
     case Z30R_SPRITE_FAKE_Z:
         if(st) st->fakez = (r.kind == Z30S_LWPN || r.kind == Z30S_EWPN) ? z30_wpn_fakez_write(value) : value;
         return true;
-    case Z30R_SPRITE_X_OFFSET: if(s) s->xofs = value / 10000; return true;
-    case Z30R_SPRITE_Y_OFFSET: if(s) s->yofs = value / 10000 + playing_field_offset; return true;
+    case Z30R_SPRITE_X_OFFSET: if(s) s->xofs = value / 10000; else st->ffc_xofs = value / 10000; return true;
+    case Z30R_SPRITE_Y_OFFSET: if(s) s->yofs = value / 10000 + playing_field_offset; else st->ffc_yofs = value / 10000; return true;
     case Z30R_SPRITE_Z_OFFSET: if(s) s->zofs = value / 10000; return true;
     case Z30R_SPRITE_ROTATION: if(st) st->rotation = value / 10000; return true;
     case Z30R_SPRITE_SCALE: if(st) st->scale = value / 100; return true;
     case Z30R_SPRITE_DIR:
         if(ishero) Link.setDir(value / 10000);
         else if(s) s->dir = value / 10000;
+        else st->ffc_dir = value / 10000;
         return true;
     case Z30R_SPRITE_INVIS_CLK: if(st) st->invis_clk = value / 10000; return true;
     case Z30R_SPRITE_TILE: if(s) s->tile = vbound(value / 10000, 0, NEWMAXTILES - 1); return true;
@@ -571,7 +608,7 @@ static bool zasm30_sprite_write(const long arg, const long value, const Z30Sprit
         }
         else if(s) s->cs = (value / 10000) & 0xF;
         return true;
-    case Z30R_SPRITE_DRAW_STYLE: if(s) s->drawstyle = value / 10000; return true;
+    case Z30R_SPRITE_DRAW_STYLE: if(s) s->drawstyle = value / 10000; else st->ffc_drawstyle = value / 10000; return true;
     case Z30R_SPRITE_JUMP:
         if(r.kind == Z30S_NPC && !canfall(s->id)) return true;
         if(ishero) Link.setFall(fix(-(value / 10000.0) * 100));
@@ -607,8 +644,8 @@ static bool zasm30_sprite_write(const long arg, const long value, const Z30Sprit
         else if(s) s->hysz = value / 10000;
         return true;
     case Z30R_SPRITE_HIT_ZHEIGHT: if(s) s->hzsz = value / 10000; return true;
-    case Z30R_SPRITE_HIT_OFFSET_X: if(s) s->hxofs = value / 10000; return true;
-    case Z30R_SPRITE_HIT_OFFSET_Y: if(s) s->hyofs = value / 10000; return true;
+    case Z30R_SPRITE_HIT_OFFSET_X: if(s) s->hxofs = value / 10000; else st->ffc_hxofs = value / 10000; return true;
+    case Z30R_SPRITE_HIT_OFFSET_Y: if(s) s->hyofs = value / 10000; else st->ffc_hyofs = value / 10000; return true;
     case Z30R_SPRITE_FALL_CLK: if(st) st->fall_clk = vbound(value / 10000, 0, 70); return true;
     case Z30R_SPRITE_DROWN_CLK: if(st) st->drown_clk = vbound(value / 10000, 0, 70); return true;
     case Z30R_SPRITE_FALL_CMB:
@@ -4490,6 +4527,34 @@ void q30_hero_script_tile(int *tile)
 {
     if(zasm30_ffscript_version && zasm30_hero_script_tile > 0)
         *tile = (int)zasm30_hero_script_tile;
+}
+
+// An FFC as a script set it to be drawn (upstream's draw_ffc): its DrawXOffset and DrawYOffset, and
+// DS_PHANTOM as its translucent flag. False while its InvisibleTimer hides it.
+bool q30_ffc_look(const mapscr *m, int i, int *tx, int *ty, bool *trans)
+{
+    const Zasm30SpriteState *st = zasm30_ffscript_version && m->ffuid[i] ? zasm30_sprite_state_if(m->ffuid[i]) : NULL;
+
+    if(!st)
+        return true;
+
+    *tx += (int)st->ffc_xofs;
+    *ty += (int)st->ffc_yofs;
+    *trans = *trans || st->ffc_drawstyle == 1;
+    return !st->invis_clk;
+}
+
+// An FFC's InvisibleTimer and NoCollisionTimer, each frame it may move, standing still or not
+// (upstream's sprite::tick_timers)
+void q30_ffc_timers(const mapscr *m, int i)
+{
+    Zasm30SpriteState *st = zasm30_ffscript_version && m->ffuid[i] ? zasm30_sprite_state_if(m->ffuid[i]) : NULL;
+
+    if(st && st->invis_clk > 0)
+        --st->invis_clk;
+
+    if(st && st->no_colldet > 0)
+        --st->no_colldet;
 }
 
 // sprite drawing extras for q30_triggers.cpp (engine area): { rotation, scale, whole ScriptFlip,

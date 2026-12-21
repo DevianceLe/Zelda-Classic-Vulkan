@@ -30,6 +30,9 @@ struct Zasm30SpriteState
     long sw_hooked;
     long weapon_flags, level, pstring, weap_timeout, unblockable, knockback_speed;
     bool engine_animate, script_started, auto_rotate, no_slide, no_script_kb;
+    // an FFC's (it is no sprite here): what a script reads and sets of upstream's sprite on it
+    bool is_ffc;
+    long ffc_xofs, ffc_yofs, ffc_drawstyle, ffc_dir, ffc_hxofs, ffc_hyofs;
 
     Zasm30SpriteState()
     {

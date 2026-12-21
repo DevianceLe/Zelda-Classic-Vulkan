@@ -798,6 +798,29 @@ void q30_script_lights(BITMAP *mask, int vx, int vy)
 
         Z30Sprite r = z30_sprite(it->first);
 
+        if(r.kind == Z30S_FFC)      // (upstream's emits its light as it is drawn, on layer 7 too)
+        {
+            const int scr = r.ffc_screen < 0 ? currscr : r.ffc_screen;
+            const mapscr *m = q30_region_ffc_table(scr);
+
+            if(!m || !m->ffdata[r.ffc] || (m->ffflags[r.ffc] & ffCHANGER) || !show_ffcs || screenscrolling)
+                continue;
+
+            int fx = m->ffx[r.ffc] / 10000 + (scr % 16 - currscr % 16) * 256 + ((m->ffwidth[r.ffc] & 0x3F) + 1) / 2 + st.ffc_hxofs;
+            int fy = m->ffy[r.ffc] / 10000 + (scr / 16 - currscr / 16) * 176 + ((m->ffheight[r.ffc] & 0x3F) + 1) / 2 + st.ffc_hyofs;
+
+            switch(st.ffc_dir)
+            {
+            case up: fy -= st.glow_ofs; break;
+            case down: fy += st.glow_ofs; break;
+            case left: fx -= st.glow_ofs; break;
+            case right: fx += st.glow_ofs; break;
+            }
+
+            z30_add_light(mask, st.glow_shape, fx - vx, fy - vy, st.glow_rad, st.ffc_dir & 7, -1, -1, -1, -1);
+            continue;
+        }
+
         if(!r.s || z30_glow_hidden(r.s))
             continue;
 
