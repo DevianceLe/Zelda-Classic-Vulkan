@@ -11450,6 +11450,8 @@ void LinkClass::q30_side_swim_tick()
 void LinkClass::q30_side_swim_float()
 {
     fall = hoverclk = jumping = 0;
+    q30_hover_rest = 0;
+    q30_hover_out = false;      // (upstream's hoverflags: his boots work again when he jumps out)
 
     if(DrunkUp() || DrunkDown() || DrunkLeft() || DrunkRight() || autostep)
         return;
