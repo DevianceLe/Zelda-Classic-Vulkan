@@ -2334,7 +2334,7 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     case Z30R_COMBODFLIP: ret = z30_cdata().flip * 10000; return true;
     case Z30R_COMBODWALK: ret = q30_script_combo_get(Z30_REF(COMBODATA), 2) * 10000; return true;
     case Z30R_COMBODTYPE: ret = q30_script_combo_get(Z30_REF(COMBODATA), 0) * 10000; return true;
-    case Z30R_COMBODCSET: ret = (z30_cdata().csets & 0x0F) * 10000; return true;
+    case Z30R_COMBODCSET: ret = (long)((z30_cdata().csets & 7) - (z30_cdata().csets & 8)) * 10000; return true;     // signed, -8 to 7
     case Z30R_COMBODFLAG: ret = q30_script_combo_get(Z30_REF(COMBODATA), 1) * 10000; return true;
     case Z30R_COMBODFRAMES: ret = z30_cdata().frames * 10000; return true;
     case Z30R_COMBODASPEED: ret = z30_cdata().speed * 10000; return true;
@@ -3372,7 +3372,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
         else if(!zasm30_bad_combo_type(value))
             q30_script_combo_set(Z30_REF(COMBODATA), 0, zc_min(value / 10000, 255));
         return true;
-    case Z30R_COMBODCSET: z30_cdata().csets = (z30_cdata().csets & 0xF0) | ((value / 10000) & 0x0F); return true;
+    case Z30R_COMBODCSET: z30_cdata().csets = (byte)((z30_cdata().csets & 0xF0) | (vbound(value / 10000, -8, 7) & 0x0F)); return true;
     case Z30R_COMBODFLAG: q30_script_combo_set(Z30_REF(COMBODATA), 1, value / 10000); return true;
     case Z30R_COMBODFRAMES: z30_cdata().frames = (byte)(value / 10000); return true;
     case Z30R_COMBODASPEED: z30_cdata().speed = (byte)(value / 10000); return true;
@@ -3433,7 +3433,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
         Q30ScriptRef ref = r ? *r : Q30ScriptRef();
 
         if(arg == Z30R_COMBODATASCRIPT)
-            ref.script = (word)vbound(value / 10000, 0, 65535);
+            ref.script = (word)vbound(value / 10000, 0, 511);   // NUMSCRIPTSCOMBODATA - 1
         else if(Z30_INDEX >= 0 && Z30_INDEX < 8)
             ref.initd[Z30_INDEX] = value;   // (kept while the combo has a script)
 

@@ -1977,9 +1977,9 @@ static bool z30d_combo_lift_reg(const long arg, long &ret, const long value, con
         case Z30R_COMBODLIFTUNDERCMB: ret = c.liftundercmb * 10000; break;
         case Z30R_COMBODLIFTUNDERCS: ret = c.liftundercs * 10000; break;
         case Z30R_COMBODLIFTWEAPONITEM: ret = c.lift_parent_item * 10000; break;
-        case Z30R_COMBODLIFTFLAGS:      // LiftFlags[8]: the flag's bit (x10000); LF_BREAKONSOLID is the weapon's
+        case Z30R_COMBODLIFTFLAGS:      // LiftFlags[8]; LF_BREAKONSOLID is the weapon's
             if(!z30d_index(Z30_INDEX, 8, false, n)) { ret = 0; break; }
-            ret = ((1L << n) == 0x40 ? (long)(c.lift_weap.wflags & 0x4) : (long)(c.liftflags & (1 << n))) * 10000;
+            ret = ((1L << n) == 0x40 ? (c.lift_weap.wflags & 0x4) : (c.liftflags & (1 << n))) ? 10000 : 0;
             break;
         default:                        // LargeComboDirs[4]
             if(!z30d_index(Z30_INDEX, 4, false, n)) { ret = 0; break; }
@@ -1999,9 +1999,9 @@ static bool z30d_combo_lift_reg(const long arg, long &ret, const long value, con
         return true;
     }
 
-    if(arg == Z30R_COMBODCSET2FLAGS)    // (upstream takes the raw value here)
+    if(arg == Z30R_COMBODCSET2FLAGS)
     {
-        combobuf[id].csets = (byte)((combobuf[id].csets & 0xF) | ((value & 0xF) << 4));
+        combobuf[id].csets = (byte)((combobuf[id].csets & 0xF) | ((v & 0xF) << 4));
         return true;
     }
 
