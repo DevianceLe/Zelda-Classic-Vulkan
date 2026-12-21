@@ -10592,6 +10592,7 @@ int run_script(const byte type, const word script, const byte i)
             {
                 ri->Clear();
                 *zasm30_cur_frame = Zasm30Frame();
+                tmpscr->initialized[i] = true;  // (as it starts, in the Waitdraw pass too, as upstream)
             }
 
             memcpy(ri->d, tmpscr->initd[i], 8 * sizeof(long));
@@ -12795,6 +12796,9 @@ zasm30_wait:
         {
         case SCRIPT_FFC:
             tmpscr->ffscript[i] = 0;
+
+            if(q30_active())    // (a script put in the slot later starts from the beginning)
+                tmpscr->initialized[i] = false;
             break;
 
         case SCRIPT_GLOBAL:
@@ -12916,7 +12920,9 @@ static void zasm30_run_ffc_scripts(int preload)
             continue;
 
         ZScriptVersion::RunScript(SCRIPT_FFC, tmpscr->ffscript[i], i);
-        tmpscr->initialized[i] = true;
+
+        if(!q30_active())   // (2.55/3.0: set as the script started; it may have cleared it since)
+            tmpscr->initialized[i] = true;
     }
 }
 
