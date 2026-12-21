@@ -5089,9 +5089,14 @@ void putscr(BITMAP* dest,int x,int y, mapscr* scrn)
         return;
     }
     
+    // Color 0 of its combos shows what is behind them when a background layer is (in a 2.55/3.0
+    // quest the DMap can flip which are), and always in the newer layer order: black there, not
+    // the CSet's own color 0.
+    const bool over = q30_layer_is_bg(scrn, 2) || q30_layer_is_bg(scrn, 3) || q30_new_layer_draw_order();
+
     for(int i=0; i<176; i++)
     {
-        if(scrn->flags7&fLAYER2BG||scrn->flags7&fLAYER3BG)
+        if(over)
         {
             overcombo(dest,((i&15)<<4)+x,(i&0xF0)+y,scrn->data[i],scrn->cset[i]);
         }
