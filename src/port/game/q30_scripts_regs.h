@@ -758,10 +758,11 @@ static long z30_combo_attr_get(int cid, long idx)
 
 static void z30_combo_attr_set(int cid, long idx, long value)
 {
-    if(const Q30Combo *c = q30_combo(cid))
+    // (a combo with no 3.0 data gets an entry, so the engine reads what the script wrote)
+    if(Q30Combo *c = (cid >= 0 && cid < MAXCOMBOS) ? q30_combo_for_write(cid) : NULL)
     {
         if(idx >= 0 && idx < 24)
-            const_cast<Q30Combo *>(c)->attributes[idx] = value;
+            c->attributes[idx] = value;
         return;
     }
     zasm30_store_set(Z30R_COMBODATTRIBUTES, cid, idx, value);
@@ -3371,12 +3372,13 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_COMBODAKIMANIMY: z30_cdata().skipanimy = (byte)(value / 10000); return true;
     case Z30R_COMBODANIMFLAGS: z30_cdata().animflags = (byte)(value / 10000); return true;
     case Z30R_COMBODATTRIBUTES: z30_combo_attr_set(Z30_REF(COMBODATA), Z30_INDEX, value); return true;
-    case Z30R_COMBODATTRIBYTES: z30_combo_attr_set(Z30_REF(COMBODATA), 8 + Z30_INDEX, (value / 10000) * 10000); return true;
+    case Z30R_COMBODATTRIBYTES: z30_combo_attr_set(Z30_REF(COMBODATA), 8 + Z30_INDEX, vbound(int(value / 10000), 0, 214747) * 10000L); return true;
     case Z30R_COMBODUSRFLAGARR:
     {
-        if(const Q30Combo *c = q30_combo(Z30_REF(COMBODATA)))
+        const long cid = Z30_REF(COMBODATA);
+
+        if(Q30Combo *cc = (cid >= 0 && cid < MAXCOMBOS && Z30_INDEX >= 0 && Z30_INDEX < 16) ? q30_combo_for_write((int)cid) : NULL)
         {
-            Q30Combo *cc = const_cast<Q30Combo *>(c);
             if(value) cc->usrflags |= (1 << Z30_INDEX);
             else cc->usrflags &= ~(1 << Z30_INDEX);
         }
@@ -3973,7 +3975,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
         q30_script_combo_set(Z30_REF(COMBODATA), 3, value / 10000);
         return true;
     }
-    case Z30R_COMBODATTRISHORTS: z30_combo_attr_set(Z30_REF(COMBODATA), 16 + Z30_INDEX, (value / 10000) * 10000); return true;
+    case Z30R_COMBODATTRISHORTS: z30_combo_attr_set(Z30_REF(COMBODATA), 16 + Z30_INDEX, vbound(int(value / 10000), -32768, 32767) * 10000L); return true;
     // mapdata->
     case Z30R_MAPDATACOMBOSD:
     case Z30R_MAPDATACOMBOED:
