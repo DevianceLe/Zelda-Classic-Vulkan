@@ -4860,8 +4860,11 @@ static bool zasm30_command(word cmd)
     case Z30C_LWPNMAKEDIRECTIONAL:
     case Z30C_EWPNMAKEDIRECTIONAL:
     {
+        // (EWPNMAKEDIRECTIONAL takes its eweapon from the lweapon reference, as upstream: the compilers
+        // before 3.0 prerelease 241 put a stray one after every eweapon->MakeAngular(), which must do nothing)
         const bool lw = cmd == Z30C_LWPNMAKEANGULAR || cmd == Z30C_LWPNMAKEDIRECTIONAL;
-        weapon *w = lw ? z30_lwpn_ref() : z30_ewpn_ref();
+        weapon *w = lw ? z30_lwpn_ref() : cmd == Z30C_EWPNMAKEANGULAR ? z30_ewpn_ref() :
+                    (weapon *)Ewpns.getByUID(ri->lwpn);
 
         if(!w)
             return true;
