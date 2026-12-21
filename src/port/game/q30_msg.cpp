@@ -724,6 +724,62 @@ const Parsed &parsed(int str)
     return g_parsed[str] = s.ascii ? parse_ascii(s.text) : parse_binary(s.text);
 }
 
+// ---- UTF-8 text (base/utf8.h) -----------------------------------------------------------------
+// A letter stored as UTF-8 is one character. A byte that isn't part of valid UTF-8 (a Latin-1 letter,
+// as older text stores it, or one of a font's own glyphs from 128 up) is a character of its own.
+
+// the bytes the character at pos has
+size_t utf8_seq_len(const std::string &s, size_t pos)
+{
+    const byte b = pos < s.size() ? (byte)s[pos] : 0;
+    const size_t len = b >= 0xC2 && b <= 0xDF ? 2 : (b & 0xF0) == 0xE0 ? 3 : b >= 0xF0 && b <= 0xF4 ? 4 : 1;
+
+    if(pos + len > s.size())
+        return 1;
+
+    for(size_t i = 1; i < len; ++i)
+        if(((byte)s[pos + i] & 0xC0) != 0x80)
+            return 1;
+
+    if(len > 2)     // overlong, surrogates, past U+10FFFF
+    {
+        const byte b2 = (byte)s[pos + 1];
+
+        if((b == 0xE0 && b2 < 0xA0) || (b == 0xED && b2 > 0x9F) || (b == 0xF0 && b2 < 0x90) || (b == 0xF4 && b2 > 0x8F))
+            return 1;
+    }
+
+    return len;
+}
+
+// the start of the character that ends at pos (over 0)
+size_t utf8_prev(const std::string &s, size_t pos)
+{
+    for(size_t len = 4; len > 1; --len)
+        if(pos >= len && utf8_seq_len(s, pos - len) == len)
+            return pos - len;
+
+    return pos - 1;
+}
+
+// the text as the fonts have it, a byte (0-255) for every character: '^', a font's missing
+// character, for one past Latin-1
+std::string utf8_glyphs(const std::string &s)
+{
+    std::string out;
+
+    for(size_t pos = 0; pos < s.size(); )
+    {
+        const size_t len = utf8_seq_len(s, pos);
+        const byte b = (byte)s[pos];
+
+        out += len == 1 ? (char)b : len == 2 && b <= 0xC3 ? (char)(((b & 3) << 6) | ((byte)s[pos + 1] & 0x3F)) : '^';
+        pos += len;
+    }
+
+    return out;
+}
+
 // ---- MsgStr::iterator (core/msgstr.cpp) -------------------------------------------------------
 
 struct Iterator
@@ -759,22 +815,37 @@ struct Iterator
 
     std::string peek(int n) const
     {
-        if(k + n < (int)word.length())
-            return word.substr(k + n, 1);
+        // the rest of the word
+        size_t pos = k;
 
-        const long i = (long)j + n - ((long)word.length() - k + 1);
+        for(; pos < word.length(); pos += utf8_seq_len(word, pos))
+            if(n-- == 0)
+                return word.substr(pos, utf8_seq_len(word, pos));
 
-        if(i >= 0 && i < (long)buffer.length())
-            return buffer.substr((size_t)i, 1);
+        // then the rest of the buffer, from the word's last character again (as upstream has it)
+        pos = j;
 
-        return "";
+        if(n == 0)
+        {
+            if(pos == 0)
+                return "";
+            pos = utf8_prev(buffer, pos);
+        }
+        else
+            for(n--; n > 0 && pos < buffer.length(); n--)
+                pos += utf8_seq_len(buffer, pos);
+
+        return pos < buffer.length() ? buffer.substr(pos, utf8_seq_len(buffer, pos)) : std::string();
     }
 
-    const char *remaining_word() const
+    // (k is just past the character)
+    const char *remaining_word() const { return word.c_str() + k - character.size(); }
+
+    static std::string take_char(const std::string &s, int &pos)
     {
-        if(k < 1)
-            return word.c_str();
-        return word.c_str() + k - 1;
+        const std::string c = s.substr(pos, utf8_seq_len(s, pos));
+        pos += (int)c.size();
+        return c;
     }
 
     bool next_segment()
@@ -844,7 +915,7 @@ struct Iterator
             }
         }
         else
-            word = buffer[j++];
+            word = take_char(buffer, j);    // (every character is a word of its own)
 
         return false;
     }
@@ -863,7 +934,7 @@ struct Iterator
         if(k < (int)word.size())
         {
             state = CHARACTER;
-            character = word[k++];
+            character = take_char(word, k);
             return false;
         }
 
@@ -2333,10 +2404,10 @@ bool putmsgchar(bool play_sfx)
     const Q30MsgStr &msgstring = get_str();
 
     // the rest of the word doesn't fit: a new line
-    const char *rem_word = cur_iterator->remaining_word();
-    const int tlength = text_length(msgfont, rem_word) + ((int)strlen(rem_word) * msgstring.hspace);
+    const std::string rem_word = utf8_glyphs(cur_iterator->remaining_word()), glyph = utf8_glyphs(cur_iterator->character);
+    const int tlength = text_length(msgfont, rem_word.c_str()) + ((int)rem_word.size() * msgstring.hspace);
 
-    if(layout_char_wrap_needed(msg_cur_x, tlength, width, margins[right_m], (msgstring.stringflags & STRINGFLAG_WRAP) != 0, strcmp(rem_word, " ") == 0))
+    if(layout_char_wrap_needed(msg_cur_x, tlength, width, margins[right_m], (msgstring.stringflags & STRINGFLAG_WRAP) != 0, rem_word == " "))
     {
         if(!next_line())
             return false;
@@ -2354,9 +2425,9 @@ bool putmsgchar(bool play_sfx)
         sfx(msgstring.sfx);
 
     if(cur_iterator->character != " ")
-        textout_styled_aligned_ex(txt_bmp_buf, msgfont, cur_iterator->character.c_str(), msg_cur_x, msg_cur_y, shadow_type, sstaLEFT, text_color, shadow_color, -1);
+        textout_styled_aligned_ex(txt_bmp_buf, msgfont, glyph.c_str(), msg_cur_x, msg_cur_y, shadow_type, sstaLEFT, text_color, shadow_color, -1);
 
-    msg_cur_x += text_length(msgfont, cur_iterator->character.c_str());
+    msg_cur_x += text_length(msgfont, glyph.c_str());
     if(cur_iterator->character != " ")
         msg_cur_x += msgstring.hspace;
 
