@@ -288,7 +288,7 @@ static void z30d_layer_info(int cmd)
 // texture bitmap): the arrays read now, as upstream reads them when it queues the command.
 static void z30d_bmp_poly3d(bool quad)
 {
-    const int npos = quad ? 12 : 8, nuv = quad ? 8 : 6, ncol = quad ? 4 : 3;
+    const int npos = quad ? 12 : 9, nuv = quad ? 8 : 6, ncol = quad ? 4 : 3;
     const int at_uv = quad ? 12 : 9, at_col = quad ? 20 : 15, at_size = quad ? 24 : 18;
     std::vector<long> v((size_t)(quad ? 26 : 20), 0);
     const int counts[4] = { npos, nuv, ncol, 2 }, offsets[4] = { 0, at_uv, at_col, at_size };

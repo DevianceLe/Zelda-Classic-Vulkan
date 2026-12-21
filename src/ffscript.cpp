@@ -9369,7 +9369,7 @@ void do_drawing_command(const int script_command)
         long* size = &v->at(18);
         
         set_drawing_command_args(j, 8);
-        ArrayH::getValues(zasm30_aptr(script_drawing_commands[j][2]), pos, 8);
+        ArrayH::getValues(zasm30_aptr(script_drawing_commands[j][2]), pos, q30_active() ? 9 : 8);    // (2.53 left out the last z)
         ArrayH::getValues(zasm30_aptr(script_drawing_commands[j][3]), uv, 6);
         ArrayH::getValues(zasm30_aptr(script_drawing_commands[j][4]), col, 3);
         ArrayH::getValues(zasm30_aptr(script_drawing_commands[j][5]), size, 2);
