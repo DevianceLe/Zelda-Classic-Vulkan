@@ -9162,6 +9162,15 @@ void do_loadnpc(const bool v)
     }
 }
 
+// What a script makes in a 3.0 scrolling region belongs to the screen its Screen-> means (upstream's
+// screen_spawned = ri->screenref()), not to the one Link is on. Nothing outside regions.
+static int zasm30_script_screen();
+
+static void q30_script_made(sprite *s)
+{
+    q30_region_sprite_set_screen(s->getUID(), zasm30_script_screen());
+}
+
 void do_createlweapon(const bool v)
 {
     const long ID = SH::get_arg(sarg1, v) / 10000;
@@ -9179,6 +9188,7 @@ void do_createlweapon(const bool v)
     else
     {
         ri->lwpn = Lwpns.spr(Lwpns.Count() - 1)->getUID();
+        q30_script_made(Lwpns.spr(Lwpns.Count() - 1));
         Z_eventlog("Script created lweapon %ld with UID = %ld\n", ID, ri->lwpn);
     }
 }
@@ -9200,6 +9210,7 @@ void do_createeweapon(const bool v)
     else
     {
         ri->ewpn = Ewpns.spr(Ewpns.Count() - 1)->getUID();
+        q30_script_made(Ewpns.spr(Ewpns.Count() - 1));
         Z_eventlog("Script created eweapon %ld with UID = %ld\n", ID, ri->ewpn);
     }
 }
@@ -9221,6 +9232,7 @@ void do_createitem(const bool v)
     else
     {
         ri->itemref = items.spr(items.Count() - 1)->getUID();
+        q30_script_made(items.spr(items.Count() - 1));
         Z_eventlog("Script created item \"%s\" with UID = %ld\n", q30_item_name(ID), ri->itemref);
     }
 }
@@ -9246,7 +9258,10 @@ void do_createnpc(const bool v)
         ri->guyref = guys.spr(index)->getUID();
         
         for(; index<guys.Count(); index++)
+        {
             ((enemy*)guys.spr(index))->script_spawned=true;
+            q30_script_made(guys.spr(index));
+        }
             
         Z_eventlog("Script created NPC \"%s\" with UID = %ld\n", guy_string[ID], ri->guyref);
     }
