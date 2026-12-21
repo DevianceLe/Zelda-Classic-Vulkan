@@ -23,7 +23,7 @@
 //   strings v13+: adv_sfx, menu_move_sfx, menu_close_sfx
 //   misc all: shops, infos and warp rings past this engine's 256, 256 and 9
 //   misc v8+: shop str[3], the item info strings
-//   misc v9+: questmisc[32], and 4096 bytes of retired string labels
+//   misc v9+: 4096 bytes of retired string labels (questmisc[32] is kept: q30_questmisc)
 //   misc v11+: zscript_last_compiled_version
 //   misc v12+: sprites[256], the misc sprites (16 bits each from v21): kept for
 //     q30_triggers.cpp (falling push blocks, the switch hook's poof)
@@ -75,6 +75,7 @@ extern byte extra_rules[EXTRARULES_SIZE];
 // bytes of quest rules from rules version 15 on
 static const size_t Q255_RULES_SIZE = 100;
 long q30_zscript_last_compiled = 0;     // misc v11+ (Game->ZScriptVersion, q30_scripts_live.h)
+long q30_questmisc[32];                 // misc v9+ (Game->Misc[], q30_scripts_regs.h)
 
 // Rule bits past the 2.53 ones, numbered as engine/src/core/qrs.h numbers them.
 static const int Q255_QR_SHORTDGNWALK = 193;
@@ -1686,8 +1687,21 @@ int q255_read_misc(Q255Section &s)
                     q30_set_shop_string(i, j, str);
             }
 
+    if(s.keep)
+        memset(q30_questmisc, 0, sizeof(q30_questmisc));
+
     if(s.version >= 9)
-        s.skip(32 * 4 + 32 * 128);          // quest misc, retired string labels
+    {
+        for(int i = 0; i < 32; ++i)         // quest misc (Game->Misc[])
+        {
+            const long v = s.igetl_s();
+
+            if(s.keep && !s.failed)
+                q30_questmisc[i] = v;
+        }
+
+        s.skip(32 * 128);                   // retired string labels
+    }
 
     q30_zscript_last_compiled = s.version >= 11 ? s.igetl_s() : 0;    // last compiled zscript version (Game->ZScriptVersion)
 

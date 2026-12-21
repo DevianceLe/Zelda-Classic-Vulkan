@@ -19,6 +19,7 @@
 
 extern byte quest_rules[QUESTRULES_SIZE];
 extern int q30_active_sub_yoff;     // Game->ActiveSubscreenY (zc_subscr.cpp)
+extern long q30_questmisc[32];      // Game->Misc[]: the quest's own numbers (q255_basic.cpp)
 
 // Fields 3.0 has and 2.53 hasn't, keyed by register + object + index, so scripts can store and
 // read them back. A write here is also how an unported field shows up in the log.
@@ -2589,7 +2590,12 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     }
 
     // Game, input, misc
-    case Z30R_GAMEMISC: ret = game->get_maxcounter(Z30_INDEX & 0x1F); return true;
+    case Z30R_GAMEMISC:     // (raw, or whole numbers under qr_OLDQUESTMISC)
+    {
+        long n;
+        ret = z30_array_index(Z30_INDEX, 32, n) ? q30_questmisc[n] * (q30_quest_rule(653) ? 10000 : 1) : 0;
+        return true;
+    }
     case Z30R_READKEY: ret = (Z30_INDEX >= 0 && Z30_INDEX < 127 && key[Z30_INDEX]) ? 10000 : 0; return true;
     case Z30R_KEYMODIFIERS: ret = key_shifts * 10000; return true;
     case Z30R_BUTTONPRESS:
@@ -3716,7 +3722,13 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     }
 
     // Game, input, misc
-    case Z30R_GAMEMISC: game->set_maxcounter((word)value, Z30_INDEX & 0x1F); return true;
+    case Z30R_GAMEMISC:
+    {
+        long n;
+        if(z30_array_index(Z30_INDEX, 32, n))
+            q30_questmisc[n] = value / (q30_quest_rule(653) ? 10000 : 1);
+        return true;
+    }
     case Z30R_READKEY: return true;
     case Z30R_KEYMODIFIERS: key_shifts = value / 10000; return true;
     case Z30R_BUTTONPRESS:
