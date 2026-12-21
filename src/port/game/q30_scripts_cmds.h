@@ -1022,6 +1022,7 @@ static void zasm30_mark_stacks(std::vector<long> &work)
 }
 
 void zasm30_mark_owned(std::vector<long> &work);
+static void z30_portals_mark(std::vector<long> &work);     // q30_scripts_sys.h
 
 // What else a 3.0 script can store a reference in, for the collector (zasm30_collect): sprites'
 // Misc[] and InitD[], generic scripts' Data[] and InitD[], and the 3.0 fields kept in zasm30_store.
@@ -1056,6 +1057,7 @@ static void zasm30_mark_engine(std::vector<long> &work)
     for(std::map<std::pair<std::pair<long,long>,long>, long>::iterator it = zasm30_store.begin(); it != zasm30_store.end(); ++it)
         zasm30_mark(it->second, work);
     zasm30_mark_owned(work);     // objects living sprites own (q30_scripts_live.h)
+    z30_portals_mark(work);
 }
 
 // The sprite OBJ_OWN_CLASS gives an object to (upstream's get_own_sprite): the script type

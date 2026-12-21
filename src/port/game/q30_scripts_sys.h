@@ -659,6 +659,19 @@ static Z30SavedPortal *z30_saved_portal(long uid, bool quiet = false)
 // q30_scripts_live.h: Game->NumSavedPortals and Game->SavedPortals[] (upstream's game->user_portals)
 static long zasm30_saved_portal_count() { return (long)zasm30_user_portals.size(); }
 static long zasm30_saved_portal_uid(long i) { return (i >= 0 && i < (long)zasm30_user_portals.size()) ? zasm30_user_portals[i].uid : 0; }
+// zasm30_mark_engine: what portals' Misc[] refer to (the first 16 slots; the others are in their script state)
+static void z30_portals_mark(std::vector<long> &work)
+{
+    for(int n = 0; n < 16; ++n)
+    {
+        for(int i = 0; i < zasm30_portals.Count(); ++i)
+            zasm30_mark(zasm30_portals.spr(i)->miscellaneous[n], work);
+
+        if(zasm30_mirror_portal)
+            zasm30_mark(zasm30_mirror_portal->miscellaneous[n], work);
+    }
+}
+
 // q30_scripts_regs.h: a portal as a sprite, and its SpawnScreen
 static sprite *z30_portal_sprite(long uid) { return uid > 0 ? z30_portal(uid, true) : NULL; }
 static int z30_portal_spawn_screen(const sprite *s) { return ((const Z30Portal *)s)->spawn_screen; }
