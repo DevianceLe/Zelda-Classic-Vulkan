@@ -4779,6 +4779,7 @@ void loadscr(int tmp,int destdmap, int scr,int ldir,bool overlay=false)
     {
         q30_trig_screen_load();
         q30_region_screen_loaded(destdmap); // 3.0 scrolling regions: which one this screen is in
+        q30_portals_loadscr();          // 2.55/3.0 scripts' saved portals (none in a 2.53 quest)
         q30_screen_change_events(true); // 2.55+ generic scripts: CHANGE_SCREEN
         // 2.55/3.0 (upstream's loadscr): the screen is charted as it loads, with the DMap it loads
         // into (2.53 charts it after a scroll)
