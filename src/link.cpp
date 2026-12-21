@@ -142,6 +142,57 @@ static int q30_deco_sprite(int cx, int cy, bool grass, bool any_water = false)
     return int(qc->attributes[8 + 6] / 10000);
 }
 
+// 2.55/3.0: the tall grass combo at Link's feet, 0 = none (upstream hero.cpp: qr_GRASS_SENSITIVE
+// asks four points inside his feet, qr_BUSHESONLAYERS1AND2 layers 1 and 2 too)
+static int q30_tall_grass(int x, int y)
+{
+    const int maxlyr = q30_quest_rule(Q30_QR_BUSHESONLAYERS1AND2) ? 2 : 0;
+    const bool sens = q30_quest_rule(Q30_QR_GRASS_SENSITIVE);
+    const int xa = sens ? x+4 : x, xb = sens ? x+11 : x+15, ym = sens ? y+12 : y+15;
+    bool g1 = false, g2 = false, g3 = !sens, g4 = !sens;
+
+    for(int q = maxlyr; q >= 0; --q)
+    {
+        g1 = g1 || isGrassType(combobuf[MAPCOMBO2(q-1, xa, y+15)].type);
+        g2 = g2 || isGrassType(combobuf[MAPCOMBO2(q-1, xb, y+15)].type);
+        g3 = g3 || isGrassType(combobuf[MAPCOMBO2(q-1, xa, y+9)].type);
+        g4 = g4 || isGrassType(combobuf[MAPCOMBO2(q-1, xb, y+9)].type);
+    }
+
+    if(!(g1 && g2 && g3 && g4))
+        return 0;
+
+    for(int q = maxlyr; q >= 0; --q)
+    {
+        const int cid = MAPCOMBO2(q-1, x+8, ym);
+
+        if(cid > 0 && isGrassType(combobuf[cid].type))
+            return cid;
+    }
+
+    return 0;
+}
+
+// decorations.cpp: whether the tall grass sprite ends, -1 for 2.53 quests (upstream's
+// dTallGrass::animate: layers 1 and 2 count too under qr_BUSHESONLAYERS1AND2)
+int q30_grass_gone()
+{
+    if(!q30_active())
+        return -1;
+
+    const int x = int(LinkX()), y = int(LinkY());
+    const bool lyr = q30_quest_rule(Q30_QR_BUSHESONLAYERS1AND2);
+    bool g1 = false, g2 = false;
+
+    for(int q = lyr ? 2 : 0; q >= 0; --q)
+    {
+        g1 = g1 || isGrassType(combobuf[MAPCOMBO2(q-1, x, y+15)].type);
+        g2 = g2 || isGrassType(combobuf[MAPCOMBO2(q-1, x+15, y+15)].type);
+    }
+
+    return (LinkZ() > 8 || !(g1 && g2)) ? 1 : 0;
+}
+
 // 2.55+ movement rules: no snap to the half-tile grid while walking.
 static inline bool q30_no_gridlock()
 {
@@ -5655,7 +5706,16 @@ bool LinkClass::animate(int)
         climb_cover_y=-1000;
     }
     
-    if(isGrassType(COMBOTYPE(x,y+15)) && isGrassType(COMBOTYPE(x+15,y+15))&& z<=8)
+    if(q30_active())
+    {
+        // 2.55/3.0: the grass as upstream finds it; the sprite comes from that grass combo
+        const int gc = z<=8 ? q30_tall_grass(int(x), int(y)) : 0;
+        const Q30Combo *gq = gc ? q30_combo(gc) : NULL;
+
+        if(gc && decorations.idCount(dTALLGRASS)==0)
+            decorations.add(new dTallGrass(x, y, dTALLGRASS, 0, gq ? int(gq->attributes[8 + 6] / 10000) : 0));
+    }
+    else if(isGrassType(COMBOTYPE(x,y+15)) && isGrassType(COMBOTYPE(x+15,y+15))&& z<=8)
     {
         if(decorations.idCount(dTALLGRASS)==0)
         {

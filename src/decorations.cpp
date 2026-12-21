@@ -501,6 +501,14 @@ dTallGrass::dTallGrass(fix X,fix Y,int Id,int Clk,int wpnSpr) : decoration(X,Y,I
 bool dTallGrass::animate(int index)
 {
     index=index;  //this is here to bypass compiler warnings about unused arguments
+    {
+        int q30_grass_gone();      // link.cpp: 2.55/3.0 quests, -1 otherwise
+        const int gone = q30_grass_gone();
+
+        if(gone >= 0)
+            return gone != 0;
+    }
+
     return (!isGrassType(COMBOTYPE(LinkX(),LinkY()+15)) || !isGrassType(COMBOTYPE(LinkX()+15,LinkY()+15)) || LinkZ()>8);
 }
 
