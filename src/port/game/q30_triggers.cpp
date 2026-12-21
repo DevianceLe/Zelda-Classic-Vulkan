@@ -145,11 +145,14 @@ static int q30_cs2_cset(int cset, int cofs)
     return get_bit(g_rules, 241) ? (cset + cofs + 16) % 16 : (cset + cofs + 14) % 14;
 }
 
+static void q30_set_version_rules();    // by what the quest was saved in (with q30_version_rule)
+
 void q30_set_quest_rules(const byte *rules, size_t bytes)
 {
     memset(g_rules, 0, sizeof(g_rules));
     memcpy(g_rules, rules, zc_min(bytes, sizeof(g_rules)));
     g_rules_known = true;
+    q30_set_version_rules();
     zc_cs2_cset = q30_cs2_cset;
     zc_tiles_rule = q30_quest_rule;
     zc_combo_delay = q30_combo_delay;
@@ -15184,32 +15187,37 @@ extern int q255_header_build;
 extern int q255_header_version[3];
 
 // Rules upstream's readrules turns on by what a quest was saved in: in a 3.0 quest by the compat rule
-// version, in a 2.55 one by the header's version (its branch can't raise the compat rule version).
-// 492-494 came with 3.0 prereleases 242-244; what they turn off isn't in this player, which plays
-// every quest as with them on. The other two went by the compat rule version alone before 242, so
-// 2.55.15 and later quests couldn't turn them off.
-bool q30_version_rule(int id)
+// version, in a 2.55 one by the header's version (its branch can't raise the compat rule version), or
+// by the compat rule version in both (patch 0). 595 and 599 went by the compat rule version alone
+// before prerelease 242, so 2.55.15 and later quests couldn't turn them off. The bits are set as the
+// quest loads, so a script reads them in Game->FFRules[] and can turn them off, as there.
+static void q30_set_version_rules()
 {
     static const struct { int id; dword compat; int patch; } since[] =
     {
         { 492, 123, 17 },       // qr_OLD_SCRIPTS_TRUNCATE_TO_ARRAY_SIZE
         { 493, 124, 20 },       // qr_BROKEN_NEWER_MOVEMENT_WATER_HOPS
         { 494, 125, 20 },       // qr_SLOW_SOLID_WATER_HOPS
+        { 495, 34, 0 },         // qr_OLD_250_ENEMY_SIDEVIEW_PLATFORM_HITBOX
+        { 496, 126, 0 },        // qr_OLD_HERO_SCRIPT_GRAPHICS
+        { 563, 65, 0 },         // qr_BROKEN_SIDEVIEW_SPRITE_JUMP
+        { 584, 111, 15 },       // qr_BROKEN_ENEMY_SIDEVIEW_PLATFORM_HITBOX
         { 595, 115, 15 },       // qr_CHESTS_SIGNS_LOCKBLOCKS_ABOVE_2
         { 599, 117, 15 }        // qr_BROKEN_LARGE_ARMOS_ANIM
     };
 
-    if(quest_header_zelda_version < 0x255 || q30_quest_rule(id))
-        return true;
-
     const int *v = q255_header_version;
 
     for(size_t i = 0; i < sizeof(since) / sizeof(since[0]); ++i)
-        if(since[i].id == id)
-            return v[0] >= 3 ? q255_compat_rule_version < since[i].compat
-                             : v[0] < 2 || (v[0] == 2 && (v[1] < 55 || (v[1] == 55 && v[2] < since[i].patch)));
+        if(v[0] >= 3 || !since[i].patch ? q255_compat_rule_version < since[i].compat
+                                        : v[0] < 2 || (v[0] == 2 && (v[1] < 55 || (v[1] == 55 && v[2] < since[i].patch))))
+            set_bit(g_rules, since[i].id, 1);
+}
 
-    return false;
+// One of those rules, for the engine: on in a 2.53 quest.
+bool q30_version_rule(int id)
+{
+    return quest_header_zelda_version < 0x255 || !g_rules_known || q30_quest_rule(id);
 }
 
 // Upstream's compat_qr_hide_bottom_pixels (core/qst.cpp): a quest saved before 2.55.9 that has a
