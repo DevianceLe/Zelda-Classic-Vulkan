@@ -671,6 +671,35 @@ static void z30_glow_centre(sprite *s, int ofs, int &x, int &y)
     }
 }
 
+// A sprite's light shines whether or not the sprite is drawn (upstream b73cb59ea), but for an item
+// that isn't and an enemy that is underground, submerged or phased out: upstream's draw functions
+// return for these before they come to the light.
+bool q30_item_force_grab(long uid);     // q30_scripts_sys.h
+
+static bool z30_glow_hidden(sprite *s)
+{
+    if(enemy *e = dynamic_cast<enemy *>(s))
+    {
+        if(dynamic_cast<eLeever *>(e))
+            return e->misc == 0 || e->misc == -1;
+
+        if(dynamic_cast<eZora *>(e))
+            return e->clk < 3;
+
+        if(dynamic_cast<eWizzrobe *>(e))
+            return e->dmisc1 && (e->misc == 1 || e->misc == 3) && (e->clk3 & 1) && e->hp > 0 && !watch && !e->stunclk;
+
+        return false;
+    }
+
+    if(item *i = dynamic_cast<item *>(s))   // (as item::draw)
+        return (i->pickup & ipNODRAW) || i->tile == 0 || q30_item_force_grab(i->getUID())
+               || ((i->pickup & ipFADE) && fadeclk >= 0 && !(fadeclk & 1))
+               || (i->clk2 <= 32 && (i->clk2 & 2) && itemsbuf[i->id].family != itype_fairy);
+
+    return false;
+}
+
 // Called by q30_draw_darkness before it draws the mask: every light a script drew this frame and
 // every sprite a script gave a light radius. The mask's top-left is the view's, (vx, vy) from the
 // current screen's top-left (a scrolling region's camera; 0, 0 otherwise).
@@ -741,7 +770,7 @@ void q30_script_lights(BITMAP *mask, int vx, int vy)
 
         Z30Sprite r = z30_sprite(it->first);
 
-        if(!r.s)
+        if(!r.s || z30_glow_hidden(r.s))
             continue;
 
         int x, y;
