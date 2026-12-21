@@ -1,4 +1,4 @@
-# ZC Vulkan X.14
+# ZC Vulkan X.15
 
 [![Build](https://github.com/DevianceLe/Zelda-Classic-Vulkan/actions/workflows/build.yml/badge.svg)](https://github.com/DevianceLe/Zelda-Classic-Vulkan/actions/workflows/build.yml)
 
@@ -75,6 +75,7 @@ What that means in practice:
 - On 2.55 and 3.0 Nightly quests, compared with 3.0 on the same input: Z-heights, sideview swimming, scrolling regions loading every screen's guys, items and enemies, 3.0's pit falls and respawn points, Once Per Weapon combo triggers, the lantern, ice, light beams, screen tints, bridges, mirrors and the shadows under falling items and thrown objects
 - On 2.55 and 3.0 Nightly quests, also compared with 3.0: every script command the collection's quests use, save menus, the quest's own hearts and damage, sideview ladders, diving, 3.0's enemy death animations, scrolling regions placing every enemy by its own screen, and 3.0's extended view in tall regions
 - On 2.55 and 3.0 Nightly quests, also compared with 3.0: 3.0's random numbers drawn in 3.0's order, floating enemies, combo trigger proximity and frozen generic scripts, sideview falling items, solid checks and spikes, and the lantern's light drawn the same with every compiler
+- On 2.55 and 3.0 Nightly quests, also compared with 3.0: loopy mazes and mazes to get lost in, script timing and the whistle's whirlwind while the screen scrolls, item cooldowns, 3.0's script objects with their destructors and in saved games, and quests from prereleases up to 246
 - A feature test suite (`tests/feature_suite`) that checks the ported 2.55 and 3.0 features against 3.0 on the same input
 - Title screen choices: Original, Zelda Classic, Zelda Classic 2.50, ZQuest Classic (3.0's title) and Random
 - ZQuest's File > New and Save As offer every ZC build: 1.90, 1.92, 2.10.x, the 2.11 betas, 2.50.x, 2.53.x, all twenty 2.55 releases and every 3.0 prerelease. A quest saves in the build it was made in or any newer one, never an older one, and New starts from each build's own new quest and tilesets
@@ -87,10 +88,11 @@ What that means in practice:
 
 - The hero's timed lifting and the bug net's backswing
 - Liquid that hurts or heals the hero, drowning or falling at the screen edge, and the magic mirror's portal in scrolling regions
+- The Roc's Feather's extra jumps, coyote time and power setting, and the enemies' own fire, bomb and summon sounds
 
 **Still to do**
 
-- 5 of 3.0's script values still read differently, none of them used by a quest in the collection: values that come from the machine's own settings or clock, a stack write past the stack's end, and one line 3.0's own test run prints only because it stops in the middle of a wipe
+- 6 of 3.0's script values still read differently, none of them used by a quest in the collection: values that come from the machine's own settings or clock, a stack write past the stack's end, and one line 3.0's own test run prints only because it stops in the middle of a wipe
 
 The [compatibility page](COMPATIBILITY.md#what-still-doesnt-work) has the full list of what still doesn't work, including known bugs.
 

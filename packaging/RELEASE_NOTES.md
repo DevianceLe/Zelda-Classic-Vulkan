@@ -1,3 +1,54 @@
+## What's new in X.15
+
+**Newer 3.0 quests**
+
+- Quests from 3.0's newest prereleases (240 to 246, up to December 2026) open, play and can be edited, and ZQuest's New and Save As offer those versions too. No quest in the collection is that new, so this was tried with test quests
+- 3.0's mazes: "Loopy Maze" (Cambria: Danger in the Darkworld has two), mazes Link can get lost in, and their wipes. ZQuest's Maze Path window sets them
+- Item cooldowns, with 3.0's cooldown gauge and cooldown text, and shields that need time to recover
+- The Roc's Feather's extra jumps in mid-air, its coyote time, its settings for a held button, "Jump is Power/100", and feathers that jump without being equipped
+- Enemies that explode when hit, enemies cloaked or invisible by their own settings, and ropes that dash at their own speed
+- "Fade CSet 1", 7, 8 and 9: dark rooms and palette changes fade those colours too
+
+**Playing 2.55 and 3.0 quests as in 3.0**
+
+- Scrolling regions: water, pits, damage combos, traps, light beams, mirrors, the Lens of Truth, the whistle's whirlwind, and weapons that cut or trigger combos now work across the borders between a region's screens
+- Screen scrolling keeps 3.0's timing, with the Hero, DMap and subscreen scripts running through it, and the whirlwind moves Link as in 3.0
+- Walking, corners, ladders and landing in sideview; hops into and out of water; swimming in sideview; and how enemies stand on ledges, each as the quest's own version has it
+- Chests, weapon hits, leevers, Gohma, moldorms, traps and Ganon's placing, enemy shadows and the triforce flash follow 3.0
+- Enemies make their own sounds when they shoot, throw bombs and boomerangs, or summon
+- The Magic Mirror's portal stays where it belongs when a screen loads, a warp happens or another quest starts
+- Accented letters in newer quests' strings show as one letter
+
+**Scripts in 2.55 and 3.0 quests**
+
+- 3.0's new script commands up to prerelease 246: making strings, copying a string's style, functions that take any number of arguments, portals and FFCs with the variables other sprites have
+- Script objects (3.0's classes) are cleared when nothing uses them any more, as in 3.0. Their destructors run, and objects kept in a saved game come back when it loads
+- Many script variables and commands corrected to work as in 3.0, among them weapon speeds, enemy and combo data, music, text formatting and drawing
+- Copying a whole array into a game array (such as ArrayCopy into Screen->D) works
+- Global script variables past 255 are kept in the save
+- A script that sets the current DMap's palette changes the colours at once
+
+**ZQuest**
+
+- Quests with weapon scripts, such as StellarSeas, can be saved as 3.0 builds from before prerelease 205
+- Chest and large Armos rules are no longer forced on for quests from 2.55.15 on
+- The screen's maze options and wipe can be set for 3.0 quests
+
+**Fixes**
+
+- Some NSF and VGM music files hung or froze the player
+- A 3.0 script that let go of a long list of objects could crash the game
+- On Windows, two copies of the game can run side by side when each is started with its own save file (`-savefile`)
+- On 64-bit Linux, negative numbers in script text came out wrong
+
+**Testing**
+
+- The deep sweep plays 984 spots of 900 frames in the 93 newer quests: 905 match 3.0 exactly (856 in X.14), 64 differ only where the scene is random (73), and 15 still differ (55)
+- The shorter sweep of 442 spots: 440 match 3.0 exactly
+- New: test scripts, many of them 3.0's own, played in both this version and 3.0's own player
+
+**Tested:** the 2.53 quests are unchanged on Windows and Linux (four re-saves byte for byte, and the recorded 1st Quest run, all 2,478 frames); the 93 newer quests open and re-save unchanged in ZQuest; their openings were compared with the version before after every change.
+
 ## What's new in X.14
 
 **Playing 2.55 and 3.0 quests as in 3.0**
@@ -348,18 +399,19 @@ The version is now named X.13: the "X" is the brand, and the quest format is unc
 
 - **2.53 quests are unchanged:** the 1st, 2nd and 5th Quests and Dream's Realm re-save byte for byte as before, and a recorded 1st Quest run plays exactly the same on all 2,478 frames.
 - All 93 2.55 and 3.0 Nightly quests in the PureZC collection load, and ZQuest re-saves each of them unchanged. ZQuest opens and saves every quest in the collection that loads (836) and reloads the same data.
-- 2.55 and 3.0 Nightly features are compared with ZC 3.0's own player on the same input: the openings of the 93 newer quests after every change, a sweep of 442 spots in those quests (440 match exactly, 2 still differ) and a deeper one of 984 spots (856 match exactly, 55 still differ, the rest only where the scene is random), Mystical Harps screen by screen, and the feature test suite in `tests/feature_suite` (all 31 of its features that aren't random exactly as 3.0, 7 more differing only where the scene is random; 933 of 939 3.0 script commands behaving as 3.0's).
+- 2.55 and 3.0 Nightly features are compared with ZC 3.0's own player on the same input: a sweep of 442 spots in those quests (440 match exactly, 2 still differ) and a deeper one of 984 spots (905 match exactly, 15 still differ, the rest only where the scene is random), Mystical Harps screen by screen, 3.0's mazes, screen scrolling and dark rooms frame by frame, and the feature test suite in `tests/feature_suite` (all 31 of its features that aren't random exactly as 3.0, 7 more differing only where the scene is random; 933 of 939 3.0 script commands behaving as 3.0's).
 - The whole PureZC collection (842 quests) was last toured screen by screen on 2026-11-25, before X.13: no crash and no hang.
 - These checks run on Windows and on Linux (CachyOS) machines, and both give the same results.
 - Running without Vulkan was tried on Windows (32-bit and 64-bit, player and ZQuest), with Vulkan hidden from the game: both came up on Direct3D 11 with their menus. Software drawing works too. Linux, macOS and Android haven't been tried without Vulkan.
 - Every platform has been run on real hardware: Windows (32-bit, 64-bit and ARM64), Linux (x86_64 and ARM64), macOS (Apple Silicon and Intel) and the Nintendo Switch.
-- This version's changes for identical results on ARM were checked by reading the generated code; they haven't been run on ARM hardware yet.
+- The changes for identical results on ARM (made in 2.53.444.12) were checked by reading the generated code; they haven't been run on ARM hardware yet.
+- Every test run is silent, so the enemies' own sounds that are new in X.15 haven't been listened to yet.
 
 ## Still not working
 
 - 6 of 3.0's script values (values from the machine's own settings or clock, a stack write past the stack's end, one line 3.0's own test run prints); no quest in the collection uses them
-- Copying a whole array into an engine array (such as ArrayCopy into Screen->D)
-- A save made before 2.53.444.10, for a 2.55 or 3.0 quest whose hearts aren't 16 HP, keeps its old life amount when that amount is itself a whole number of the quest's hearts (Kirby's Castle is one); a new save is right. The save list shows an older version's save with 16 HP hearts until it's saved again
+- A 3.0 script that copies the screen into a bitmap with BlitTo gets nothing
+- A save made before 2.53.444.10, for a 2.55 or 3.0 quest whose hearts aren't 16 HP, gets the quest's own life amount when it loads. If it was saved again by 2.53.444.10 to X.13 and its old amount is itself a whole number of the quest's hearts (Kirby's Castle is one), it keeps the old amount; a new save is right
 - Android hasn't been tried with 2.55 or 3.0 Nightly quests
 
 The full list is on the [compatibility page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/blob/main/COMPATIBILITY.md#what-still-doesnt-work).
