@@ -16297,6 +16297,70 @@ static DIALOG path_dlg[] =
     { NULL,                 0,    0,    0,    0,   0,       0,       0,       0,          0,             0,       NULL,                           NULL,  NULL }
 };
 
+// 3.0 quests: upstream's "Can Get Lost In Maze" and "Loopy Maze" screen flags and the maze's wipe,
+// asked for after the path (the interface's own Maze Path dialog stays as each build has it)
+int zq255_screen_maze_wipe(int index, int wipe);    // port/zqeditor/zqw_maps.cpp
+
+const char *mazewipelist(int index, int *list_size)
+{
+    static const char *wipestr[] = { "None", "Circle", "Oval", "Triangle", "SMAS", "Fade Black" };
+
+    if(index>=0)
+    {
+        if(index>5)
+            index=5;
+
+        return wipestr[index];
+    }
+
+    *list_size=6;
+    return NULL;
+}
+
+static ListData mazewipe_dlg_list(mazewipelist, &font);
+
+static DIALOG mazeopt_dlg[] =
+{
+    /* (dialog proc)     (x)   (y)   (w)   (h)   (fg)     (bg)    (key)    (flags)     (d1)           (d2)     (dp) */
+    { jwin_win_proc,      60,   70,   201,  112,  vc(14),  vc(1),  0,       D_EXIT,          0,             0, (void *) "3.0 Maze Options", NULL, NULL },
+    { d_timer_proc,         0,    0,     0,    0,    0,       0,       0,       0,          0,          0,         NULL, NULL, NULL },
+    { jwin_check_proc,      70,   95,   180,    9,    vc(14),  vc(1),  0,       0,          1,             0, (void *) "Can Get Lost In Maze", NULL, NULL },
+    { jwin_check_proc,      70,  108,   180,    9,    vc(14),  vc(1),  0,       0,          1,             0, (void *) "Loopy Maze", NULL, NULL },
+    { jwin_text_proc,       70,  127,    70,    8,    vc(14),  vc(1),  0,       0,          0,             0, (void *) "Wipe:", NULL, NULL },
+    { jwin_droplist_proc,  120,  123,   110,   16,   jwin_pal[jcTEXTFG], jwin_pal[jcTEXTBG],  0,       0,          0,             0, (void *) &mazewipe_dlg_list, NULL, NULL },
+    { jwin_button_proc,     90,  150,   61,   21,   vc(14),  vc(1),  13,      D_EXIT,     0,             0, (void *) "OK", NULL, NULL },
+    { jwin_button_proc,    170,  150,   61,   21,   vc(14),  vc(1),  27,      D_EXIT,     0,             0, (void *) "Cancel", NULL, NULL },
+    { NULL,                 0,    0,    0,    0,   0,       0,       0,       0,          0,             0,       NULL,                           NULL,  NULL }
+};
+
+static void onMazeOptions()
+{
+    const int index = Map.getCurrMap()*MAPSCRS+Map.getCurrScr();
+    const int wipe = zq255_quest_is_newer() ? zq255_screen_maze_wipe(index, -1) : -1;
+
+    if(wipe<0)
+        return;
+
+    mazeopt_dlg[0].dp2=lfont;
+    mazeopt_dlg[2].flags = (Map.CurrScr()->flags10&1) ? D_SELECTED : 0;
+    mazeopt_dlg[3].flags = (Map.CurrScr()->flags10&2) ? D_SELECTED : 0;
+    mazeopt_dlg[5].d1 = wipe;
+
+    if(is_large)
+        large_dialog(mazeopt_dlg);
+
+    if(zc_popup_dialog(mazeopt_dlg,2)!=6)
+        return;
+
+    const int bits = ((mazeopt_dlg[2].flags&D_SELECTED) ? 1 : 0) | ((mazeopt_dlg[3].flags&D_SELECTED) ? 2 : 0);
+    Map.CurrScr()->flags10 = (Map.CurrScr()->flags10&~3) | bits;
+
+    if(mazeopt_dlg[5].d1!=wipe)
+        zq255_screen_maze_wipe(index, mazeopt_dlg[5].d1);
+
+    saved=false;
+}
+
 int onPath()
 {
     restore_mouse();
@@ -16341,6 +16405,8 @@ int onPath()
         if(!(Map.CurrScr()->flags&fMAZE))
             if(jwin_alert("Screen Flag","Turn on the 'Use Maze Path' Screen Flag?","(Go to 'Screen Data' to turn it off.)",NULL,"Yes","No",'y','n',lfont)==1)
                 Map.CurrScr()->flags |= fMAZE;
+
+        onMazeOptions();
     }
     
     refresh(rMAP+rMENU);
@@ -24378,6 +24444,49 @@ int main(int argc,char **argv)
                       zq_save_own_format_ex(argv[lensedit_arg+2], true, false, why) : 9;
 
             al_trace("-qst-lens-edit-test result: %d %s\n", ret, why.c_str());
+            exit(ret == 0 ? 0 : 3);
+        }
+
+        // -qst-maze-edit-test in.qst out.qst index flags wipe exit p1 p2 p3 p4: the Maze Path dialogs'
+        // settings on one 3.0 screen (onPath, onMazeOptions; flags 1 lost, 2 loopy), then a save in its
+        // own version
+        int mazeedit_arg = used_switch(argc,argv,"-qst-maze-edit-test");
+
+        if(mazeedit_arg && argc>mazeedit_arg+10)
+        {
+            extern bool skip_quest_password;
+            extern bool zq_batch_load;
+            extern int zq_save_own_format_ex(const char *filename, bool encode, bool all_parts, std::string &why);
+            skip_quest_password = true;
+            zq_batch_load = true;
+            int ret = load_quest(argv[mazeedit_arg+1],true,true);
+            std::string why;
+
+            if(ret == qe_OK)
+            {
+                const int index = atoi(argv[mazeedit_arg+3]), wipe = atoi(argv[mazeedit_arg+5]);
+
+                if(index >= 0 && (size_t)index < TheMaps.size())
+                    TheMaps[index].valid |= mVALID;     // (drawn on, if it was an unused screen)
+
+                if(index < 0 || (size_t)index >= TheMaps.size() || zq255_screen_maze_wipe(index, wipe) != wipe ||
+                   zq255_screen_maze_wipe(index, -1) != wipe)
+                    ret = 9;
+                else
+                {
+                    mapscr &m = TheMaps[index];
+                    m.flags |= fMAZE;
+                    m.flags10 = (m.flags10&~3) | (atoi(argv[mazeedit_arg+4])&3);
+                    m.exitdir = atoi(argv[mazeedit_arg+6]);
+
+                    for(int i=0; i<4; ++i)
+                        m.path[i] = atoi(argv[mazeedit_arg+7+i]);
+
+                    ret = zq_save_own_format_ex(argv[mazeedit_arg+2], true, false, why);
+                }
+            }
+
+            al_trace("-qst-maze-edit-test result: %d %s\n", ret, why.c_str());
             exit(ret == 0 ? 0 : 3);
         }
 

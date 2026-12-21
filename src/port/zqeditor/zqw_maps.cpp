@@ -3579,6 +3579,85 @@ void zq255_screen_fields_sync(int index, bool music, bool lens)
         TheMaps[index].lens_layer = got.lens_layer;
 }
 
+// The Maze Path dialog's options for a 3.0 quest (zquest.cpp's onPath): the wipe between a maze's
+// screens, which the MAP section has from version 32 (0 none, 1 and up openscreen's shapes), as the
+// screen editor's "maze_wipe" field. wipe -1 only asks. Returns the screen's wipe now, or -1 when
+// the quest or the screen has no place for one.
+int zq255_screen_maze_wipe(int index, int wipe)
+{
+    std::vector<byte> rec;
+    word v = 0;
+
+    if(index < 0 || (size_t)index >= TheMaps.size() || !screen_raw((size_t)index, rec, v) || v < 32)
+        return -1;
+
+    Tape t, all;
+    TapeParser p(rec.empty() ? NULL : &rec[0], rec.size(), 0, &t);
+
+    if(!zq_tape_screen(p, v))
+        return -1;
+
+    if(!t.find("has"))      // it was unused when the quest was loaded
+    {
+        if(!(TheMaps[index].valid & mVALID))
+            return -1;
+
+        Out blank;          // (blank_screen's record)
+        blank.p8(mVALID);
+        blank.p32(0);
+        blank.p16(0);
+        blank.p32(0);
+        t = Tape();
+        TapeParser b(&blank.b[0], blank.b.size(), 0, &t);
+
+        if(!zq_tape_screen(b, v) || !t.find("has"))
+            return -1;
+    }
+
+    const TapeField *f = t.find("maze_wipe");
+    const int loaded = f ? (int)f->value : 0;
+
+    if(wipe >= 0)
+    {
+        // (the field from a walk with every group on: the screen may have no maze path yet)
+        Tape src = t;
+        src.find("has")->value = 0xEFFF;
+        TapeParser q(&src, &all);
+        zq_tape_screen(q, v);
+
+        if(!(f = all.find("maze_wipe")))
+            return -1;
+
+        if(wipe != loaded)
+        {
+            TapeField e = *f;
+            e.value = wipe;
+            zq255.screen_fields[index]["maze_wipe"] = e;
+        }
+        else if(zq255.screen_fields.count(index))
+        {
+            zq255.screen_fields[index].erase("maze_wipe");
+
+            if(zq255.screen_fields[index].empty())
+                zq255.screen_fields.erase(index);
+        }
+
+        return wipe;
+    }
+
+    std::map<int, std::map<std::string, TapeField> >::const_iterator it = zq255.screen_fields.find(index);
+
+    if(it != zq255.screen_fields.end())
+    {
+        std::map<std::string, TapeField>::const_iterator e = it->second.find("maze_wipe");
+
+        if(e != it->second.end())
+            return (int)e->second.value;
+    }
+
+    return loaded;
+}
+
 // Test runs (-qst-lens-edit-test): the 2.55/3.0 screen data editor's edit of a screen's Lens
 // "shows" layers (zq_record_editor.cpp), on one screen of a v28+ quest.
 bool zq255_test_lens_edit(int index, int show)
