@@ -17,6 +17,7 @@ void q30_set_item_slot(int itm, int slot, int force);  // link.cpp: Hero->SetIte
 long q30_item_cooldown(int itm);                       // link.cpp: an item's cooldown (Hero->ItemCooldown[])
 void q30_set_item_cooldown(int itm, long v);
 long q30_live_state(int what, bool write, long value);  // q30_triggers.cpp: the Hero state kept there (Z30LS_*)
+long q30_jump_state(int what, bool write, long value);  // link.cpp: 0 jumps made in the air, 1 coyote time
 int q30_guy_defense(int guy, int slot);                // q30_triggers.cpp: an enemy's defense as stored, 0 if none
 bool joybtn(int b);                                    // zc_sys.cpp
 extern bool button_hold[18];                           // zc_sys.cpp
@@ -1085,13 +1086,13 @@ static bool z30_live_hero(const long arg, bool write, long value, long &ret)
         if(write) clockclk = vbound(value / 10000, 0, 214748);
         else ret = clockclk * 10000;
         return true;
-    case Z30R_HEROCOYOTETIME:   // (no coyote time here: kept for the script)
+    case Z30R_HEROCOYOTETIME:
         if(write)
         {
             long v = value / 10000;
-            z30_lf_set(Z30LF_HERO, arg, 0, (v < 0 || v > 65535) ? 65535 : v);
+            q30_jump_state(1, true, (v < 0 || v > 65535) ? 65535 : v);
         }
-        else ret = z30_lf_get(Z30LF_HERO, arg, 0, 0) * 10000;
+        else ret = q30_jump_state(1, false, 0) * 10000;
         return true;
     case Z30R_HERODROWNCMB:
         if(write) z30_lf_set(Z30LF_HERO, arg, 0, vbound(value / 10000, 0, MAXCOMBOS - 1));
@@ -1142,9 +1143,9 @@ static bool z30_live_hero(const long arg, bool write, long value, long &ret)
         if(write) q30_live_state(Z30LS_SCRICECMB, true, vbound(value / 10000, -1, MAXCOMBOS));
         else ret = q30_live_state(Z30LS_SCRICECMB, false, 0) * 10000;
         return true;
-    case Z30R_HEROJUMPCOUNT:    // (no extra jumps here: kept for the script)
-        if(write) z30_lf_set(Z30LF_HERO, arg, 0, value / 10000);
-        else ret = z30_lf_get(Z30LF_HERO, arg, 0, 0) * 10000;
+    case Z30R_HEROJUMPCOUNT:
+        if(write) q30_jump_state(0, true, value / 10000);
+        else ret = q30_jump_state(0, false, 0) * 10000;
         return true;
     case Z30R_HEROLIFTHEIGHT:
         ret = q30_live_state(Z30LS_LIFTHEIGHT, write, value);

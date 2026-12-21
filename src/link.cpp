@@ -1063,6 +1063,85 @@ static bool q30_item_btn_held(int itm)
         || (q30_use_y_button() && itm == q30_btn_item_id(Ywpn) && cEx2btn());
 }
 
+// ---- 2.55/3.0: a Roc's Feather's extra jumps (attribute 1), coyote time (attribute 5), held gravity
+// and terminal velocity (flags 2-5, attributes 3 and 4) and decay on release (flag 6, attribute 6),
+// as upstream's HeroClass keeps them. None of it for 2.53 quests: the values below stay as they are.
+static int q30_jump_count = 0;          // extra_jump_count: jumps made in the air since he last stood
+static int q30_coyote = 0;              // coyotetime: frames since he last stood, 65535 once he jumps
+static int q30_rocs_held = -1;          // last_rocs_id: the feather whose button is held this frame
+static int q30_rocs_jumped = -1;        // current_rocs_jump_id: a flag 6 feather's jump, while he rises
+static bool q30_rocs_released = false;  // released_jump_button
+static int q30_hover_rest = 0;          // the hover time an air jump put off (upstream's negative hoverclk)
+static bool q30_hover_out = false;      // HOV_OUT: flag 1 hover boots used up until he lands
+
+static void q30_jump_state_clear()
+{
+    q30_jump_count = q30_coyote = q30_hover_rest = 0;
+    q30_rocs_held = q30_rocs_jumped = -1;
+    q30_rocs_released = q30_hover_out = false;
+}
+
+// Hero->JumpCount (0) and Hero->CoyoteTime (1): q30_scripts_live.h
+long q30_jump_state(int what, bool write, long value)
+{
+    int &v = what ? q30_coyote : q30_jump_count;
+
+    if(write)
+        v = (int)value;
+
+    return v;
+}
+
+// upstream's getRocsPressed: the best feather if one of its own buttons is held, else one on a held button
+static int q30_rocs_pressed()
+{
+    const int best = current_item_id(itype_rocs);
+
+    if(best > -1 && q30_int_btns_held(itemsbuf[best].misc2 & 0xFF))
+        return best;
+
+    const int on[4] = { DrunkcBbtn() ? q30_btn_item_id(Bwpn) : -1, DrunkcAbtn() ? q30_btn_item_id(Awpn) : -1,
+                        q30_use_x_button() && cEx1btn() ? q30_btn_item_id(Xwpn) : -1,
+                        q30_use_y_button() && cEx2btn() ? q30_btn_item_id(Ywpn) : -1 };
+
+    for(int i = 0; i < 4; ++i)
+        if(on[i] >= 0 && on[i] < Q30_MAXITEMS && itemsbuf[on[i]].family == itype_rocs)
+            return on[i];
+
+    return -1;
+}
+
+// upstream's HeroClass::get_gravity and get_terminalv, in 1/100 px a frame: a held feather's own, else
+// the screen's, the DMap's or the init data's
+static int q30_hero_gravity(double vfall)
+{
+    if(q30_rocs_held > -1)
+    {
+        const itemdata &itm = itemsbuf[q30_rocs_held];
+
+        if((itm.flags & ITEM_FLAG2) && (!(itm.flags & ITEM_FLAG3) || vfall < 0) && (!(itm.flags & ITEM_FLAG4) || vfall > 0))
+            return (int)itm.misc3;
+    }
+
+    return q30_link_gravity();
+}
+
+static int q30_hero_terminalv()
+{
+    if(q30_rocs_held > -1 && (itemsbuf[q30_rocs_held].flags & ITEM_FLAG5))
+        return (int)itemsbuf[q30_rocs_held].misc4;
+
+    return q30_link_terminalv();
+}
+
+// Hover boots with flag 1 ("Timer only resets on landing") go on with what was left of their time;
+// others start afresh.
+static bool q30_hover_land_only()
+{
+    const int id = q30_active() ? current_item_id(itype_hoverboots) : -1;
+    return id > -1 && (itemsbuf[id].flags & ITEM_FLAG1) != 0;
+}
+
 bool q30_using_active_shield(int itm)
 {
     if(!q30_active() || q30_shield_jinxed())
@@ -2071,6 +2150,7 @@ void LinkClass::init()
     skipstep=0;
     autostep=false;
     attackclk=holdclk=hoverclk=jumping=0;
+    q30_jump_state_clear();
     attack=wNone;
     attackid=-1;
     action=none;
@@ -3053,7 +3133,7 @@ attack:
             q30_water_nohero = false;
         }
 
-        int jumping2 = int(jumping*(q30_link_gravity()/16.0));
+        int jumping2 = int(jumping*(q30_hero_gravity(double(fall))/16.0));
         
         //if (jumping!=0) al_trace("%d %d %f %d\n",jumping,q30_link_gravity(),q30_link_gravity()/16.0,jumping2);
         int q30_liftclk = 0, q30_tliftclk = 0;
@@ -5765,7 +5845,15 @@ bool LinkClass::animate(int)
         
     q30_check_sv_ladder();      // 2.55/3.0: off a sideview ladder he can no longer hold
 
+    if(q30_active())
+        q30_jump_frame();       // ... and a Roc's Feather's air jumps, coyote time and held button
+
+    const int herograv = q30_hero_gravity(double(fall)), herotermv = q30_hero_terminalv();
+
     q30_handle_termv();
+
+    if(q30_rocs_held > -1 && (itemsbuf[q30_rocs_held].flags & ITEM_FLAG5) && fall > herotermv)
+        fall = herotermv;       // (a held feather's, under qr_OLD_TERMINAL_VELOCITY too)
 
     if(isSideview())  // Sideview gravity
     {
@@ -5864,12 +5952,13 @@ bool LinkClass::animate(int)
         else if((hoverclk || ladderx || laddery) && DrunkDown())
         {
             stop_item_sfx(itype_hoverboots);
+            q30_hover_rest = q30_hover_land_only() ? hoverclk : 0;
             hoverclk = 0;
             reset_ladder();
-            fall = q30_link_gravity();
+            fall = herograv;
         }
         // Continue falling.
-        else if(fall <= (int)q30_link_terminalv())
+        else if(fall <= herotermv)
         {
             if(fall != 0 || hoverclk)
                 jumping++;
@@ -5896,27 +5985,31 @@ bool LinkClass::animate(int)
                 if(hoverclk > 0)
                 {
                     hoverclk--;
+                    q30_hover_out = !hoverclk && q30_hover_land_only();
                 }
                 
                 if(!hoverclk && !ladderx && !laddery)
                 {
-                    fall += q30_link_gravity();
+                    fall += herograv;
                 }
             }
-            else if(fall+int(q30_link_gravity()) > 0 && fall<=0 && can_use_item(itype_hoverboots,i_hoverboots) && !ladderx && !laddery)
+            else if(fall+herograv > 0 && fall<=0 && can_use_item(itype_hoverboots,i_hoverboots) && !ladderx && !laddery && !q30_hover_out)
             {
                 fall = jumping = 0;
                 int itemid = current_item_id(itype_hoverboots);
-                hoverclk = itemsbuf[itemid].misc1 ? itemsbuf[itemid].misc1 : -1;
+                const int rest = q30_hover_rest;    // (2.55/3.0: what an air jump put off goes on, silently)
+                q30_hover_rest = 0;
+                hoverclk = rest ? rest : itemsbuf[itemid].misc1 ? itemsbuf[itemid].misc1 : -1;
                 
                 if(itemsbuf[itemid].wpn)
                     decorations.add(new dHover(x, y, dHOVER, 0));
                     
-                sfx(itemsbuf[itemid].usesound,pan(int(x)));
+                if(!rest)
+                    sfx(itemsbuf[itemid].usesound,pan(int(x)));
             }
             else if(!ladderx && !laddery && !q30_is_side_swim() && !q30_on_svladder)
             {
-                fall += q30_link_gravity();
+                fall += herograv;
             }
         }
     }
@@ -5974,7 +6067,7 @@ bool LinkClass::animate(int)
 
             z = fall = jumping = hoverclk = 0;
 }
-        else if(fall <= (int)q30_link_terminalv())
+        else if(fall <= herotermv)
         {
             if(fall != 0 || hoverclk)
                 jumping++;
@@ -5984,22 +6077,27 @@ bool LinkClass::animate(int)
                 if(hoverclk > 0)
                 {
                     hoverclk--;
+                    q30_hover_out = !hoverclk && q30_hover_land_only();
                 }
                 
                 if(!hoverclk)
                 {
-                    fall += q30_link_gravity();
+                    fall += herograv;
                 }
             }
-            else if(fall+(int)q30_link_gravity() > 0 && fall<=0 && can_use_item(itype_hoverboots,i_hoverboots))
+            else if(fall+herograv > 0 && fall<=0 && can_use_item(itype_hoverboots,i_hoverboots) && !q30_hover_out)
             {
                 fall = 0;
                 int itemid = current_item_id(itype_hoverboots);
-                hoverclk = itemsbuf[itemid].misc1 ? itemsbuf[itemid].misc1 : -1;
+                const int rest = q30_hover_rest;    // (as in sideview)
+                q30_hover_rest = 0;
+                hoverclk = rest ? rest : itemsbuf[itemid].misc1 ? itemsbuf[itemid].misc1 : -1;
                 decorations.add(new dHover(x, y, dHOVER, 0));
-                sfx(itemsbuf[current_item_id(itype_hoverboots)].usesound,pan(int(x)));
+
+                if(!rest)
+                    sfx(itemsbuf[current_item_id(itype_hoverboots)].usesound,pan(int(x)));
             }
-            else fall += q30_link_gravity();
+            else fall += herograv;
         }
     }
     
@@ -6308,7 +6406,7 @@ bool LinkClass::animate(int)
         action = hopping;
 
     q30_passive_buttons();      // 2.55/3.0: the lift glove's own button, before items take it
-    q30_passive_jump();         // ... and the Roc's Feather's
+    q30_do_jump(-1, true);      // ... and the Roc's Feather's
 
     // get user input or do other animation
     freeze_guys=false;                                        // reset this flag, set it again if holding
@@ -7013,39 +7111,107 @@ static int q30_roc_jump_fall(int itemid)
 // that frame
 static bool q30_did_passive_jump = false;
 
-// 2.55/3.0: upstream's do_jump(-1, true), from handle_passive_buttons before the item buttons: a
-// Roc's Feather with buttons in its attribute 2 jumps when one of them is pressed, whether it is
-// on a button or not. Upstream checks the cooldown before it knows the feather, so a passive jump
-// doesn't wait for it (it starts it); the item's script runs unless
-// qr_ACTIVE_SHIELD_PASSIVE_ROC_NO_SCRIPT. (Extra jumps and coyote time, attributes 1 and 5, aren't
-// here: it jumps from the ground, as the feather's button use does.)
-void LinkClass::q30_passive_jump()
+// 2.55/3.0, each frame before gravity (upstream's animate): on the ground his air jumps and coyote time
+// start over; then the feather whose button is held, and a flag 6 feather's jump once it is let go of
+void LinkClass::q30_jump_frame()
 {
-    q30_did_passive_jump = false;
+    if(fall == 0 && q30_is_standing())
+    {
+        q30_jump_count = q30_coyote = q30_hover_rest = 0;
+        q30_hover_out = false;
+    }
+    else if(q30_coyote < 65535)
+        ++q30_coyote;
 
-    if(!q30_active() || q30_drown_water(true))
+    q30_rocs_held = q30_rocs_pressed();
+
+    if(q30_rocs_jumped < 0)
         return;
 
-    const int jumpid = current_item_id(itype_rocs);
+    if(q30_rocs_jumped != q30_rocs_held)
+        q30_rocs_released = true;
 
-    if(jumpid < 0 || jumpid >= MAXITEMS || (charging && !q30_quest_rule(590))     // qr_ALLOW_JUMP_WHILE_CHARGING
-       || inlikelike || !q30_item_jinx_ok(jumpid, false) || !q30_is_standing())
+    if(!q30_rocs_released)
         return;
+
+    if(fall < 0 && (itemsbuf[q30_rocs_jumped].flags & Q30_ITEM_FLAG6))
+    {
+        const int loss = (int)(itemsbuf[q30_rocs_jumped].misc6 / 100);  // 0: all of it
+        fall = loss && fall + loss < 0 ? fall + loss : 0;
+    }
+
+    if(fall >= 0)
+    {
+        q30_rocs_jumped = -1;
+        q30_rocs_released = false;
+    }
+}
+
+// 2.55/3.0: upstream's do_jump, for a feather's button use and (passive, jumpid -1) from
+// handle_passive_buttons before the item buttons: a Roc's Feather with buttons in its attribute 2
+// jumps when one of them is pressed, whether it is on a button or not. He jumps from the ground, within
+// the feather's coyote time after leaving it, or in the air while it has extra jumps left. Upstream
+// checks the cooldown before it knows the feather, so a passive jump doesn't wait for it (it starts
+// it); the item's script runs unless qr_ACTIVE_SHIELD_PASSIVE_ROC_NO_SCRIPT.
+bool LinkClass::q30_do_jump(int jumpid, bool passive)
+{
+    if(passive)
+        q30_did_passive_jump = false;
+    else if(q30_did_passive_jump)
+        return false;
+
+    if(!q30_active() || q30_nomove_action() || q30_drown_water(true))
+        return false;
+
+    if(jumpid < 0)
+        jumpid = current_item_id(itype_rocs);
+
+    if(jumpid < 0 || (charging && !q30_quest_rule(590))     // qr_ALLOW_JUMP_WHILE_CHARGING
+       || inlikelike || !q30_item_jinx_ok(jumpid, false))
+        return false;
+
+    const bool standing = q30_is_standing();
+    const bool coyote = !standing && q30_coyote < zc_min(65535, (int)itemsbuf[jumpid].misc5);
+
+    if(!standing && !coyote && q30_jump_count >= itemsbuf[jumpid].misc1)
+        return false;
 
     if(!q30_bunny_allows(jumpid) || !checkmagiccost(jumpid))
     {
         q30_item_error();
-        return;
+        return false;
     }
 
     const byte intbtn = (byte)(itemsbuf[jumpid].misc2 & 0xFF);
 
-    if(!intbtn || !q30_btn_pressed(intbtn))
-        return;
+    if(passive && (!intbtn || !q30_btn_pressed(intbtn)))
+        return false;
 
     paymagiccost(jumpid);
     q30_start_cooldown(jumpid);
-    fall -= q30_roc_jump_fall(jumpid);
+
+    if(itemsbuf[jumpid].flags & Q30_ITEM_FLAG6)
+    {
+        q30_rocs_jumped = jumpid;
+        q30_rocs_released = false;
+    }
+
+    if(!standing)
+    {
+        if(!coyote)
+            ++q30_jump_count;
+
+        fall = 0;
+
+        if(hoverclk)
+        {
+            q30_hover_rest = q30_hover_land_only() ? hoverclk : 0;
+            hoverclk = 0;
+        }
+    }
+
+    setFall(fall - q30_roc_jump_fall(jumpid));
+    q30_coyote = 65535;     // jumped: no coyote time
     q30_set_sv_ladder(false);
 
     // Reset the ladder, unless on an unwalkable combo
@@ -7055,11 +7221,16 @@ void LinkClass::q30_passive_jump()
     if(itemsbuf[jumpid].usesound)
         sfx(itemsbuf[jumpid].usesound,pan(int(x)));
 
-    q30_did_passive_jump = true;
-    q30_btn_take(intbtn);
+    if(passive)
+    {
+        q30_did_passive_jump = true;
+        q30_btn_take(intbtn);
 
-    if(!q30_shield_roc_no_script())
-        q30_item_action_script(jumpid, true);
+        if(!q30_shield_roc_no_script())
+            q30_item_action_script(jumpid, true);
+    }
+
+    return true;
 }
 
 bool LinkClass::startwpn(int itemid)
@@ -7160,16 +7331,15 @@ bool LinkClass::startwpn(int itemid)
         
     case itype_rocs:
     {
-        if(!inlikelike && z==0 && charging==0 && !(isSideview() && !ON_SIDEPLATFORM && !ladderx && !laddery && !q30_on_svladder) && hoverclk==0
-                && !q30_did_passive_jump)   // (2.55/3.0: not after a passive jump this frame)
+        if(q30_active())    // 2.55/3.0: upstream's do_jump
+            q30_do_jump(itemid, false);
+        else if(!inlikelike && z==0 && charging==0 && !(isSideview() && !ON_SIDEPLATFORM && !ladderx && !laddery) && hoverclk==0)
         {
             if(!checkmagiccost(itemid))
                 return false;
                 
             paymagiccost(itemid);
-            q30_start_cooldown(itemid);     // 2.55/3.0: its cooldown (upstream)
-            fall -= q30_roc_jump_fall(itemid);      // (2.55/3.0: 'Jump is Power/100' too)
-            q30_set_sv_ladder(false);   // (2.55/3.0: a jump lets go of a sideview ladder)
+            fall -= FEATHERJUMP*(itemsbuf[itemid].power+2);
             
             // Reset the ladder, unless on an unwalkable combo
             if((ladderx || laddery) && !(_walkflag(ladderx,laddery,0)))
@@ -12049,14 +12219,20 @@ bool LinkClass::q30_is_standing()
     if(hoverclk)
         return false;
 
+    return !q30_nomove_action();
+}
+
+// upstream's nomove_action: an action that holds Link still
+bool LinkClass::q30_nomove_action()
+{
     switch(action)
     {
     case gothit: case drowning: case freeze: case scrolling: case casting: case landhold1: case landhold2:
     case waterhold1: case waterhold2: case hopping: case inwind:
-        return false;
+        return true;
 
     default:
-        return true;
+        return false;
     }
 }
 
@@ -12200,7 +12376,7 @@ void LinkClass::q30_handle_termv()
     if(!q30_active() || q30_quest_rule(463) || q255_compat_rule_version < 87)
         return;
 
-    const int termv = q30_link_terminalv();
+    const int termv = q30_hero_terminalv();
 
     if(fall > termv)
         fall = termv;

@@ -254,7 +254,8 @@ class LinkClass : public sprite
     bool q30_drown_fall();
     bool q30_check_prescroll();
     void q30_water_passive_damage(int waterid, int px, int py, int compat);
-    void q30_passive_jump();            // upstream's do_jump(-1, true): a Roc's Feather's own buttons
+    bool q30_do_jump(int jumpid, bool passive);     // upstream's do_jump: a Roc's Feather's jump
+    void q30_jump_frame();              // ... its air jumps, coyote time and held button, each frame
     void q30_stop_step(double d, bool horiz);
     bool q30_solid_coord(double tx, double ty, int sdir, int mdir, double earlyterm, double &out);
     void q30_free_walk(int push);
@@ -456,6 +457,7 @@ void reset_swordcharge();
     int  q30_script_action();           // Hero->Action for 2.55/3.0 scripts: upstream's numbers
     void q30_set_script_action(int a);
     bool q30_is_standing();             // Hero->Standing for 2.55/3.0 scripts (upstream's isStanding)
+    bool q30_nomove_action();           // upstream's nomove_action
     void q30_keep_diving();             // a "dive under" combo above him (q30_triggers.cpp)
     void q30_set_dive(int d);           // 2.55/3.0: upstream's set_dive (d > 0 diving, < 0 cool-down)
     void q30_tick_diving();             // 2.55/3.0: upstream's tick_diving (the flippers' button)
