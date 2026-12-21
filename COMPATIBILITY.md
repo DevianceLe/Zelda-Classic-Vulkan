@@ -81,6 +81,7 @@ The final run was stopped before its last 11 quests. Their results are from the 
 
 **Written, but not yet seen working in real play**
 
+- 3.0's fixes to its script variables and commands, up to prerelease 246 (weapon speeds, enemy, combo and combo trigger data, SetItemSlot, printf, DMap music, saved portals, screen and FFC scripts in scrolling regions): 39 of 3.0's 43 test scripts for them pass here. Copying the screen into a bitmap with BlitTo still copies nothing. A few of the fixes were only checked against 3.0's code.
 - Push blocks on layers, scripts running through screen scrolls, passive item scripts, and secret-screen rules
 - Most of the script commands added in 2.53.444.10 (drawing, data objects, live objects, save menus, portals, subscreen widgets): each group matches 3.0 in test scripts, but most haven't been seen in a quest's own play yet
 - 2.55 and 3.0 quests' global script variables past 255 are kept in the save, as 3.0 keeps them. No quest in this collection uses them.
