@@ -3541,7 +3541,7 @@ static bool z30_subwidg_more(const long arg, long &ret, const long value, const 
             return true;
         }
         if(!write) ret = t.ctrs[idx] * 10000;
-        else if(ty != Z30W_COUNTERPERCBAR) t.ctrs[idx] = (int)vbound(v, (long)Z30_SSC_MIN + 1, (long)Z30_MAX_COUNTERS_UP - 1);
+        else t.ctrs[idx] = (int)vbound(v, (long)Z30_SSC_MIN + 1, (long)Z30_MAX_COUNTERS_UP - 1);
         if(write && og && ty == Z30W_MISCGAUGE) o->w = (word)(short)t.ctrs[0];
         return true;
     }
@@ -3670,8 +3670,7 @@ static bool z30_subwidg_more(const long arg, long &ret, const long value, const 
         case Z30R_SUBWIDGREQ_DMAP_FLOOR: set = &rq.floors; size = 256; break;
         case Z30R_SUBWIDGREQ_DMAP_LEVEL: set = &rq.levels; size = Z30_MAX_LEVELS_UP; break;
         case Z30R_SUBWIDGREQ_DMAP: set = &rq.dmaps; size = 512; break;
-        // upstream has these two the other way round: SCREEN is req_maps, MAP req_screens
-        case Z30R_SUBWIDGREQ_SCREEN: set = &rq.maps; size = 255; break;
+        case Z30R_SUBWIDGREQ_MAP: set = &rq.maps; size = 256; break;    // (by map number, from 1)
         default: set = &rq.screens; size = 128; break;
         }
         long idx = 0;

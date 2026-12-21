@@ -1703,8 +1703,7 @@ static bool z30_sub_sys_command(word cmd)
         return true;
     }
 
-    // Game->SwapSubscreens(type, a, b): upstream takes the two indexes from the stack as they are
-    // (not divided by 10000), so only 0 names a subscreen there.
+    // Game->SwapSubscreens(type, a, b)
     case Z30C_SWAPSUBSCREENV:
     {
         const long ty = sarg1 / 10000;
@@ -1716,7 +1715,7 @@ static bool z30_sub_sys_command(word cmd)
         }
 
         std::vector<Z30Subscreen> &v = zasm30_subs[ty];
-        const long p1 = SH::read_stack(SPR + 1), p2 = SH::read_stack(SPR);
+        const long p1 = SH::read_stack(SPR + 1) / 10000, p2 = SH::read_stack(SPR) / 10000;
 
         if(unsigned(p1) >= v.size())
             Z_scripterrlog("Invalid susbcr index '%ld'\n", p1);
@@ -2087,8 +2086,8 @@ static bool z30_subwidg_reg(const long arg, long &ret, const long value, const b
         if(write) w->pg_tr.sfx = (int)vbound(v, 0L, (long)Q30_MAX_SFX);
         else ret = w->pg_tr.sfx * 10000;
         break;
-    case Z30R_SUBWIDGTRANSPGARGS:   // (upstream bounds the raw value to a byte before scaling it)
-        if(write) w->pg_tr.arg[idx] = vbound(value, 0L, 255L) / z30_tr_arg_scale(w->pg_tr.type, idx);
+    case Z30R_SUBWIDGTRANSPGARGS:
+        if(write) w->pg_tr.arg[idx] = value / z30_tr_arg_scale(w->pg_tr.type, idx);
         else ret = w->pg_tr.arg[idx] * z30_tr_arg_scale(w->pg_tr.type, idx);
         break;
     case Z30R_SUBWIDGTRANSPGFLAGS:
