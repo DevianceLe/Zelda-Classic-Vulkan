@@ -2660,9 +2660,13 @@ static bool z30d_scr_more_reg(const long arg, long &ret, const long value, const
         if(q30_quest_rule(Z30D_QR_CLEARINITDONSCRIPTCHANGE))
             memset(s.initd, 0, sizeof(s.initd));
 
-        // that screen's script starts again (upstream's on_reassign_script_engine_data)
+        // that screen's script starts again (upstream's on_reassign_script_engine_data), unless one
+        // has ended there: then none runs until the screen loads again (its doscript stays off)
         if(which == currmap * MAPSCRS + currscr)
-            zasm30_screen_index = -1;
+        {
+            if(!zasm30_screen_done)
+                zasm30_screen_index = -1;
+        }
         else
             zasm30_restart_region_screen_script(z30_md_screen(ref));
         return true;

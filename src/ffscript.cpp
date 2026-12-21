@@ -2130,12 +2130,13 @@ static long zasm30_selected_ffc_id();
 static int zasm30_script_screen();
 static bool zasm30_own_ffc_script();        // do_set: a running script's own ffc->Script,
 static bool zasm30_own_screen_script();     // or its own screen's Script
+static void zasm30_screen_script_ended();   // Screen->Script reads 0 then
 long zasm30_ffscript_version = 0; // the quest's script format version (0 for a 2.53 quest)
 extern long zasm30_zscript_version;   // q255_scripts.cpp: upstream's ZScriptVersion (gc, FFC refs, arrays as objects)
 static bool zasm30_generic_get(long index, long &ret);    // Game->Generic[] (q30_scripts_light.h)
 static bool zasm30_generic_set(long index, long value);
 static refInfo zasm30_screen_ri;
-static bool zasm30_screen_done = true;
+static bool zasm30_screen_done = true;         // it ended: nothing runs on this screen until it loads again
 static bool zasm30_screen_waitdraw = false;    // the screen script stopped at Waitdraw (upstream's waitdraw(ScriptType::Screen))
 static long zasm30_screen_stack[ZSCRIPT_STACK_ALLOC];
 // Class objects (ZCLASS_CONSTRUCT). A script holds an object by its id: from ZScript version 28
@@ -12815,6 +12816,7 @@ zasm30_wait:
 
         case SCRIPT_SCREEN:
             zasm30_screen_done = true;
+            zasm30_screen_script_ended();
             break;
 
         default:
@@ -12906,6 +12908,11 @@ static Zasm30ScreenScript &zasm30_screen_script_to_set(int index, bool loaded)
     return it->second;
 }
 
+static void zasm30_screen_script_ended()
+{
+    zasm30_screen_script_to_set(currmap * MAPSCRS + currscr, true).script = 0;
+}
+
 // loadscr: the screens' scripts are the quest's again, and the current screen's starts (upstream
 // clears every screen script's state there)
 void zasm30_screens_load()
@@ -12926,12 +12933,12 @@ static void zasm30_run_screen_script()
     if(index != zasm30_screen_index)
     {
         zasm30_screen_index = index;
-        zasm30_screen_done = !s;
+        zasm30_screen_done = false;
         zasm30_screen_waitdraw = false;
         zasm30_screen_ri.Clear();
         memset(zasm30_screen_stack, 0, sizeof(zasm30_screen_stack));
 
-        if(!zasm30_screen_done)
+        if(s)
             memcpy(zasm30_screen_ri.d, s->initd, sizeof(s->initd));
     }
 

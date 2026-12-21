@@ -458,10 +458,13 @@ static bool zasm30_region_ffc_set(const long arg, long value)
     return true;
 }
 
-// Another screen of the region had its screen script changed: it starts from the beginning.
+// Another screen of the region had its screen script changed: it starts from the beginning, unless
+// one has ended there.
 static void zasm30_restart_region_screen_script(int scr)
 {
-    if(Zasm30ScreenState *s = (Zasm30ScreenState *)q30_region_screen_scripts(scr))
+    Zasm30ScreenState *s = (Zasm30ScreenState *)q30_region_screen_scripts(scr);
+
+    if(s && !s->screen_done)
         s->screen_index = -1;
 }
 
