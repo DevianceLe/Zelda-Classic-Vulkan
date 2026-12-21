@@ -1673,7 +1673,7 @@ fix  LinkClass::getModifiedX()
 {
     fix tempx=x;
     
-    if(screenscrolling&&(dir==left))
+    if(screenscrolling&&(dir==left)&&!q30_active())   // (2.55/3.0: upstream looks at Link's own x)
     {
         tempx=tempx+256;
     }
@@ -1685,7 +1685,7 @@ fix  LinkClass::getModifiedY()
 {
     fix tempy=y;
     
-    if(screenscrolling&&(dir==up))
+    if(screenscrolling&&(dir==up)&&!q30_active())     // (2.55/3.0: upstream looks at Link's own y)
     {
         tempy=tempy+176;
     }
