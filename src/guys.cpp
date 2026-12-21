@@ -7909,7 +7909,20 @@ eStalfos::eStalfos(fix X,fix Y,int Id,int Clk) : enemy(X,Y,Id,Clk)
     {
         step=(dmisc10)/100.0;
         
-        if(anim==aARMOS4) o_tile+=20;
+        if(anim==aARMOS4)
+        {
+            // 2.55/3.0: a large one's second set of tiles comes after its whole first one (upstream's
+            // qr_BROKEN_LARGE_ARMOS_ANIM off)
+            if(q30_active() && (txsz>1 || tysz>1) && !q30_version_rule(599))
+            {
+                const int start_row = o_tile/TILES_PER_ROW, w = zc_max(1, txsz), h = zc_max(1, tysz);
+                int tmp = o_tile + 16*w;
+                tmp += (h-1)*TILES_PER_ROW*(tmp/TILES_PER_ROW - start_row);
+                o_tile += TILES_PER_ROW*(tmp/TILES_PER_ROW - start_row + h);
+            }
+            else
+                o_tile+=20;
+        }
     }
     
     if(flags & guy_fadeflicker)

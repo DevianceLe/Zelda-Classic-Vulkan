@@ -9124,7 +9124,7 @@ static void check_chest(int type, int d, int x, int y)
     if(found < 0)
     {
         bool done[2] = { false, false };
-        int maxlayer = rule(qr30_CHESTS_SIGNS_LOCKBLOCKS_ABOVE_2) ? 6 : 2;
+        int maxlayer = q30_version_rule(qr30_CHESTS_SIGNS_LOCKBLOCKS_ABOVE_2) ? 6 : 2;
 
         for(int i = maxlayer - 1; i >= 0 && found < 0; --i)
         {
@@ -15221,6 +15221,35 @@ bool q30_compat_rule(int id)
 
 extern int q255_header_build;
 extern int q255_header_version[3];
+
+// Rules upstream's readrules turns on by what a quest was saved in: in a 3.0 quest by the compat rule
+// version, in a 2.55 one by the header's version (its branch can't raise the compat rule version).
+// 492-494 came with 3.0 prereleases 242-244; what they turn off isn't in this player, which plays
+// every quest as with them on. The other two went by the compat rule version alone before 242, so
+// 2.55.15 and later quests couldn't turn them off.
+bool q30_version_rule(int id)
+{
+    static const struct { int id; dword compat; int patch; } since[] =
+    {
+        { 492, 123, 17 },       // qr_OLD_SCRIPTS_TRUNCATE_TO_ARRAY_SIZE
+        { 493, 124, 20 },       // qr_BROKEN_NEWER_MOVEMENT_WATER_HOPS
+        { 494, 125, 20 },       // qr_SLOW_SOLID_WATER_HOPS
+        { 595, 115, 15 },       // qr_CHESTS_SIGNS_LOCKBLOCKS_ABOVE_2
+        { 599, 117, 15 }        // qr_BROKEN_LARGE_ARMOS_ANIM
+    };
+
+    if(quest_header_zelda_version < 0x255 || q30_quest_rule(id))
+        return true;
+
+    const int *v = q255_header_version;
+
+    for(size_t i = 0; i < sizeof(since) / sizeof(since[0]); ++i)
+        if(since[i].id == id)
+            return v[0] >= 3 ? q255_compat_rule_version < since[i].compat
+                             : v[0] < 2 || (v[0] == 2 && (v[1] < 55 || (v[1] == 55 && v[2] < since[i].patch)));
+
+    return false;
+}
 
 // Upstream's compat_qr_hide_bottom_pixels (core/qst.cpp): a quest saved before 2.55.9 that has a
 // scripted active subscreen, or a script setting one of the values that mean "the old bottom of
