@@ -930,6 +930,31 @@ static int z30_flashing_cset(enemy *e)
 
 static mapscr *z30_mapdata_now() { return z30_mapdata(Z30_REF(MAPDATA)); }
 
+// upstream's set_screen_ocean_sfx: only the sound of the screen Link is on is heard
+static void z30_set_ocean_sfx(mapscr *m, long sfx)
+{
+    const byte v = (byte)vbound(sfx, 0L, 255L);
+    const bool heard = m == q30_region_hero_scr() && m->oceansfx != v;
+
+    if(heard)
+        stop_sfx(m->oceansfx);
+
+    m->oceansfx = v;
+
+    if(heard)
+        cont_sfx(v);
+}
+
+// The screen Screen-> means (zasm30_script_screen): the current one, or the region's top-left.
+static mapscr *z30_script_mapscr()
+{
+    const int scr = zasm30_script_screen();
+    int pos;
+    bool current;
+    mapscr *m = scr == currscr ? NULL : q30_region_rpos_screen(q30_region_screen_index(scr) * 176, 0, &pos, &current);
+    return m ? m : tmpscr;
+}
+
 // a mapdata's FFC slots, as upstream's (a stored screen without FFCs past 32 reads 0 there)
 static const int Z30_FFC_COUNT = Q30_MAXFFCS;
 
@@ -2748,7 +2773,7 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     case Z30R_SCREENDATAENTRYY:
         ret = zasm30_store_get(arg, currmap * MAPSCRS + currscr, 0) * 10000;
         return true;
-    case Z30R_SCREENDATAOCEANSFX: ret = tmpscr->oceansfx * 10000; return true;
+    case Z30R_SCREENDATAOCEANSFX: ret = z30_script_mapscr()->oceansfx * 10000; return true;
 
     // mapdata->LayerMap[], ->LayerScreen[] (1-based from script format 11), ->D[]
     case Z30R_MAPDATALAYERMAP:
@@ -3898,17 +3923,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
             Link.setEntryPoints(is_x ? v : Link.getEntryX(), is_x ? Link.getEntryY() : v);
         return true;
     }
-    case Z30R_SCREENDATAOCEANSFX:
-    {
-        const int v = vbound(value / 10000, 0, 255);
-        if(tmpscr->oceansfx != v)
-        {
-            stop_sfx(tmpscr->oceansfx);
-            tmpscr->oceansfx = (byte)v;
-            cont_sfx(tmpscr->oceansfx);
-        }
-        return true;
-    }
+    case Z30R_SCREENDATAOCEANSFX: z30_set_ocean_sfx(z30_script_mapscr(), value / 10000); return true;
 
     case Z30R_MAPDATALAYERMAP:
     case Z30R_MAPDATALAYERSCREEN:
@@ -4126,7 +4141,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_MAPDATAOCEANSFX:
     {
         mapscr *m = z30_mapdata_now();
-        if(m) m->oceansfx = (byte)vbound(value / 10000, 0, 255);
+        if(m) z30_set_ocean_sfx(m, value / 10000);
         return true;
     }
     case Z30R_MAPDATACATCHALL: { mapscr *m = z30_mapdata_now(); if(m) m->catchall = (word)(value / 10000); return true; }
