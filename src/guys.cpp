@@ -271,6 +271,9 @@ int q30_summon_layered_enemies(enemy *e, int count, int limit, bool random_count
 }
 bool q30_active();
 extern dword q255_compat_rule_version;      // q255_core.cpp
+extern int q30_game_frame_base;             // zelda.cpp (upstream's global_frame = frame - this during the frame)
+// a flashing enemy's cset: 2.55/3.0 from upstream's global frame counter
+static int q30_flash_frame() { return q30_active() ? frame - q30_game_frame_base : frame; }
 const Q30GuyData *q30_guy_data(int guy);     // q30_scripts_data.h: what the 2.55/3.0 reader kept, or NULL
 extern int q255_guys_version;                // q255_guys.cpp: the GUY section's version
 
@@ -5430,7 +5433,7 @@ waves2:
 //  if(d->flags2 & guy_flashing)
     if(flags2 & guy_flashing)
     {
-        cs = (frame&3) + 6;
+        cs = (q30_flash_frame()&3) + 6;
     }
     
     if(flags2&guy_transparent)
@@ -10634,7 +10637,7 @@ void eGanon::draw_flash(BITMAP *dest)
 {
 
     int c = clk-(clk>>2);
-    cs = (frame&3)+6;
+    cs = (q30_flash_frame()&3)+6;
     // (through a 3.0 scrolling region's camera, as sprite::draw; 0 otherwise)
     const int x = int(this->x) - q30_draw_cam_x, pfo = playing_field_offset - q30_draw_cam_y;
     overtile16(dest,194,x+8,y+8-clk+pfo,cs,0);
@@ -14528,8 +14531,9 @@ void q31_enemy_trace_frame()
     for(int i = 0; i < guys.Count(); i++)
     {
         enemy *e = (enemy*)guys.spr(i);
-        fprintf(f, "  %d id %d fam %d x %d y %d clk %d sspr %d sclk %d sfrm %d fad %d dir %d hx %d\n", i, e->id & 0xFFF, e->family,
-                int(e->x), int(e->y), e->clk, e->q30_spawn_spr, e->q30_spawn_clk, e->q30_spawn_frm, e->fading, e->dir, int(e->hxofs));
+        fprintf(f, "  %d id %d fam %d x %d y %d clk %d sspr %d sclk %d sfrm %d fad %d dir %d hx %d tile %d cs %d anim %d\n", i, e->id & 0xFFF, e->family,
+                int(e->x), int(e->y), e->clk, e->q30_spawn_spr, e->q30_spawn_clk, e->q30_spawn_frm, e->fading, e->dir, int(e->hxofs),
+                e->tile, e->cs, e->anim);
     }
 
     fflush(f);

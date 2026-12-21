@@ -139,6 +139,10 @@ int q30_weapon_fall_draw(weapon *w);
 // its sideways tile (upstream's _handle_loadsprite: o_tile = tile after each update_weapon_frame)
 static bool q30_horiz_base() { return q30_active() && !q30_quest_rule(236); }
 
+// a flashing weapon's cset and the beam shards' flicker: 2.55/3.0 from upstream's global frame counter
+extern int q30_game_frame_base;     // zelda.cpp (upstream's global_frame = frame - this during the frame)
+static int q30_flash_frame() { return q30_active() ? frame - q30_game_frame_base : frame; }
+
 //light up the screen if there is at least one "lit" weapon
 //otherwise darken the screen
 // perm (2.55/3.0 quests only, upstream's checkLightSources(true)): the room stays lit until the
@@ -4162,7 +4166,7 @@ void weapon::draw(BITMAP *dest)
         if(!BSZ)
         {
             cs = (id==wBeam || id==wRefBeam) ? 6 : o_cset&15;
-            cs += frame&3;
+            cs += q30_flash_frame()&3;
         }
         else
         {
@@ -4236,7 +4240,7 @@ void weapon::draw(BITMAP *dest)
         
         // draw the beam shards
         int ofs=23-dead;
-        int f = frame&3;
+        int f = q30_flash_frame()&3;
         int type2 = o_type;
         // 2.55/3.0: the shards come from the sprite's own tile (upstream's ref_o_tile: a sideways
         // beam's o_tile already moved on to its horizontal frames), type 3 always shows the
