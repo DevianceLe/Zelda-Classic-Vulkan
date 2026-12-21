@@ -931,6 +931,8 @@ void q30_portals_frame()
 
         if(r == 1)
             z30_portals_prox();
+        else if(saved == Z30_MIRROR_SAVED_UID)
+            q30_mirror_portal_remove();     // (a script gave it the Magic Mirror's saved portal)
         else if(saved)
         {
             // used up (game->clear_portal)
