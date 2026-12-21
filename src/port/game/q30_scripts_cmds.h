@@ -1987,7 +1987,7 @@ static std::string z30_format(const std::string &format, const std::vector<long>
         {
         case 'd': case 'f': case 'i': case 'p':
         {
-            sprintf(buf, min_digits ? spec : "%ld", arg / 10000);
+            sprintf(buf, min_digits ? spec : "%ld", (intptr_t)(arg / 10000));   // (long is an int on 64-bit Linux: zcport/lp64.h)
 
             if(arg < 0 && buf[0] != '-')
                 out += '-';
@@ -1996,8 +1996,8 @@ static std::string z30_format(const std::string &format, const std::vector<long>
 
             if(f == 'f' || (f == 'd' && (arg % 10000)))
             {
-                unsigned long fraction = (arg < 0 ? (0ul - (unsigned long)arg) : (unsigned long)arg) % 10000;
-                sprintf(buf, ".%04lu", fraction);
+                unsigned long fraction = (arg < 0 ? ((unsigned long)0 - (unsigned long)arg) : (unsigned long)arg) % 10000;
+                sprintf(buf, ".%04lu", (uintptr_t)fraction);
                 size_t end = strlen(buf);
 
                 while(end > 2 && buf[end - 1] == '0')
@@ -2008,7 +2008,7 @@ static std::string z30_format(const std::string &format, const std::vector<long>
             break;
         }
         case 'l':
-            sprintf(buf, min_digits ? spec : "%ld", arg);
+            sprintf(buf, min_digits ? spec : "%ld", (intptr_t)arg);
             out += buf;
             break;
         case 's':
@@ -2073,7 +2073,7 @@ static std::string z30_format(const std::string &format, const std::vector<long>
             break;
         }
         case 'x': case 'X':
-            sprintf(buf, min_digits ? spec : (f == 'x' ? "%lx" : "%lX"), arg / 10000);
+            sprintf(buf, min_digits ? spec : (f == 'x' ? "%lx" : "%lX"), (uintptr_t)(unsigned long)(arg / 10000));
             out += "0x";
             out += buf;
             break;
@@ -3606,7 +3606,7 @@ static bool zasm30_command(word cmd)
         string a;
         ArrayH::getString(ptr, a);
         char digits[32];
-        sprintf(digits, "%ld", get_register(sarg2) / 10000);
+        sprintf(digits, "%ld", (intptr_t)(get_register(sarg2) / 10000));
         bool over = ArrayH::setArray(ptr, a + digits) == SH::_Overflow;
         set_register(sarg1, over ? 0 : get_register(sarg1));
         return true;

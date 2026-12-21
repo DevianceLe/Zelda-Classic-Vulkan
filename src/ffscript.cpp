@@ -11899,7 +11899,7 @@ int run_script(const byte type, const word script, const byte i)
         case ZASM255_ITOA:
         {
             char itoa_buf[16];
-            sprintf(itoa_buf, "%ld", get_register(sarg2) / 10000);
+            sprintf(itoa_buf, "%ld", (intptr_t)(get_register(sarg2) / 10000));
 
             if(ArrayH::setArray(zasm30_aptr(get_register(sarg1)), string(itoa_buf)) == SH::_Overflow)
                 set_register(sarg1, -1);
