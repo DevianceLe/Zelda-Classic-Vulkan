@@ -3921,6 +3921,13 @@ static bool zasm30_command(word cmd)
         // millions of lines and run five times slower.
         set_register(sarg1, ArrayH::isValid(zasm30_aptr(get_register(sarg1))) ? 10000 : 0);
         return true;
+    case Z30C_ISVALIDOBJECT:    // IsValidObject(): a class object that still exists (what nothing holds any more goes first)
+    {
+        zasm30_free_dead();
+        const Zasm30Object *o = zasm30_object(get_register(sarg1));
+        set_register(sarg1, o ? 10000 : 0);
+        return true;
+    }
     case Z30C_OWNARRAYR:
     {
         // OwnArray(): the array now belongs to the script that asked, so it goes when that
@@ -5147,8 +5154,7 @@ static bool zasm30_command(word cmd)
         return true;
 
     // -- misc no-effect commands: these only tell the engine about objects it doesn't keep ------
-    case Z30C_ZCLASS_FREE:
-        zasm30_log_once("command", cmd);
+    case Z30C_ZCLASS_FREE:      // (delete does nothing in upstream either: an object goes when nothing refers to it)
         ri->d[2] = 0;
         return true;
 

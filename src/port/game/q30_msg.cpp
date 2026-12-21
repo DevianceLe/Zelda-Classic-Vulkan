@@ -3054,6 +3054,33 @@ void q30_msg_set_text(int str, const std::string &text, bool ascii)
     g_parsed.erase(str);
 }
 
+// Game->CreateMessage: a string as upstream's init_msgstr leaves it (its box is smaller with old frames).
+void q30_msg_new_string(int str)
+{
+    Q30MsgStr s;
+
+    if(qr(QR_STRING_FRAME_OLD_WIDTH_HEIGHT))
+    {
+        s.w = 24 * 8;
+        s.h = 3 * 8;
+    }
+
+    q30_msg_set_string(str, s);
+}
+
+// messagedata->CopyStyle (upstream's MsgStr::copyStyle): everything but the text and the next string.
+void q30_msg_copy_style(int to, int from)
+{
+    if(to < 0 || from < 0 || (size_t)to >= g_strings.size())
+        return;
+
+    Q30MsgStr s = (size_t)from < g_strings.size() ? g_strings[from] : Q30MsgStr();
+    s.text = g_strings[to].text;
+    s.ascii = g_strings[to].ascii;
+    s.nextstring = g_strings[to].nextstring;
+    q30_msg_set_string(to, s);
+}
+
 void q30_msg_do_new(int str)
 {
     if(!allocate_bmps())

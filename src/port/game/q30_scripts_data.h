@@ -842,7 +842,7 @@ static bool z30d_msg_reg(const long arg, long &ret, const long value, const bool
     case Z30R_MESSAGEDATA_ICON_SCROLLDOWN_ANCHOR: case Z30R_MESSAGEDATA_ICON_SCROLLDOWN_X: case Z30R_MESSAGEDATA_ICON_SCROLLDOWN_Y:
     case Z30R_MESSAGEDATA_SCROLL_SPEED_ACTIVE: case Z30R_MESSAGEDATA_SCROLL_SPEED_PASSIVE: case Z30R_MESSAGEDATA_ADVSFX:
     case Z30R_MESSAGEDATA_MENUMOVE_SFX: case Z30R_MESSAGEDATA_MENUCLOSE_SFX: case Z30R_MESSAGEDATAMARGINS:
-    case Z30R_MESSAGEDATAFLAGSARR: case Z30R_MESSAGEDATATEXTWID:
+    case Z30R_MESSAGEDATAFLAGSARR: case Z30R_MESSAGEDATATEXTWID: case Z30R_MESSAGEDATA_ID:
         break;
     default:
         return false;
@@ -952,6 +952,7 @@ static bool z30d_msg_reg(const long arg, long &ret, const long value, const bool
         case Z30R_MESSAGEDATA_SCROLL_SPEED_PASSIVE: r = s.passive_scroll_speed; break;
         case Z30R_MESSAGEDATA_ADVSFX: r = s.adv_sfx; break;
         case Z30R_MESSAGEDATA_MENUMOVE_SFX: r = s.menu_move_sfx; break;
+        case Z30R_MESSAGEDATA_ID: r = id; break;
         default: r = s.menu_close_sfx; break;
         }
 
@@ -980,7 +981,7 @@ static bool z30d_msg_reg(const long arg, long &ret, const long value, const bool
         s.sfx = (word)z30d_bound(v, 0, Q30_MAX_SFX);
         m.sfx = (byte)(s.sfx < 256 ? s.sfx : 0);
         break;
-    case Z30R_MESSAGEDATATEXTHEI: case Z30R_MESSAGEDATATEXTWID: break;
+    case Z30R_MESSAGEDATATEXTHEI: case Z30R_MESSAGEDATATEXTWID: case Z30R_MESSAGEDATA_ID: break;
     case Z30R_MESSAGEDATATILE: s.tile = z30d_bound(v, 0, NEWMAXTILES - 1); m.tile = (tile_id)s.tile; break;
     case Z30R_MESSAGEDATATRANS: m.trans = s.trans = value != 0; break;
     case Z30R_MESSAGEDATAVSPACE: m.vspace = s.vspace = (byte)z30d_bound(v, 0, 255); break;
@@ -3848,6 +3849,9 @@ static bool zasm30_data_reg(const long arg, long &ret, const long value, const b
            || z30d_item30_reg(arg, ret, value, write);
 }
 
+void init_msgstr(MsgStr *str);                 // qst.cpp
+void init_msgstrings(int start, int end);
+
 static bool zasm30_data_command(word cmd)
 {
     if(z30d_dmap_command(cmd) || z30d_weapdata_command(cmd))
@@ -3951,6 +3955,53 @@ static bool zasm30_data_command(word cmd)
             Z_scripterrlog("Invalid Message ID passed to Game->LoadMessageData: %ld\n", id);
 
         Z30_REF(MSGDATA) = (id < 1 || id > msg_count - 1) ? -1 : id;
+        return true;
+    }
+    // Game->CreateMessage (upstream do_createmessagedata, 3.0 prerelease 243): a string after the last one,
+    // as init_msgstr makes it. Upstream holds 8192, or 65535 in a quest that has more.
+    case Z30C_GAME_CREATE_MESSAGE:
+    {
+        const int limit = msg_count > 8192 ? MAXMSGS : 8192;
+        Z30_REF(MSGDATA) = 0;
+
+        if(msg_count >= limit)
+        {
+            Z_scripterrlog("Cannot create a message: the quest already has the most it can hold (%d)\n", limit - 1);
+            return true;
+        }
+
+        if(msg_count >= msg_strings_size)
+        {
+            MsgStr *grown = (MsgStr *)_al_sane_realloc(MsgStrings, sizeof(MsgStr) * MAXMSGS);
+
+            if(!grown)
+                return true;
+
+            MsgStrings = grown;
+            msg_strings_size = MAXMSGS;
+            init_msgstrings(msg_count, msg_strings_size);
+        }
+
+        const int id = msg_count++;
+        init_msgstr(&MsgStrings[id]);
+        MsgStrings[id].listpos = id;
+        q30_msg_new_string(id);
+        Z30_REF(MSGDATA) = id;
+        return true;
+    }
+    // messagedata->CopyStyle (upstream do_messagedata_copystyle): all but the text, Next and ListPosition
+    case Z30C_MESSAGEDATA_COPY_STYLE:
+    {
+        const long to = Z30_REF(MSGDATA), from = get_register(sarg1);
+        const bool to_ok = to > 0 && to < msg_strings_size, from_ok = from > 0 && from < msg_strings_size;
+
+        if(!to_ok || !from_ok)
+            Z_scripterrlog("Invalid messagedata using UID = %ld\n", to_ok ? from : to);
+        else if(to != from)
+        {
+            MsgStrings[to].copyStyle(MsgStrings[from]);
+            q30_msg_copy_style((int)to, (int)from);
+        }
         return true;
     }
     default:
