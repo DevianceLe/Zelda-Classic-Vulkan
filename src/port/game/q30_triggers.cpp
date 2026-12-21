@@ -2494,6 +2494,19 @@ void q30_set_dmap_item_disabled(int dmap, int item)
         g_dmap_hi_disabled.insert((long)dmap * Q30_MAX_ITEMS + item);
 }
 
+// A script's dmapdata->DisabledItems[] past 255: set -1 asks, 0 clears, 1 sets.
+bool q30_dmap_hi_item_disabled(int dmap, int item, int set)
+{
+    const long k = (long)dmap * Q30_MAX_ITEMS + item;
+
+    if(set > 0)
+        g_dmap_hi_disabled.insert(k);
+    else if(set == 0)
+        g_dmap_hi_disabled.erase(k);
+
+    return g_dmap_hi_disabled.count(k) != 0;
+}
+
 bool q30_high_item_disabled(int item)
 {
     return q30_active() && item >= MAXITEMS && item < Q30_MAX_ITEMS &&

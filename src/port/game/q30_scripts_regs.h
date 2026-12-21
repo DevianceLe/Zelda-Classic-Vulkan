@@ -2973,7 +2973,8 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     {
         mapscr *m = z30_mapdata_now();
         const long n = Z30_INDEX;
-        ret = (m && n >= 0 && n < 10) ? (&m->flags)[n] * 10000 : -10000;
+        // (upstream's flags11, the 11th, is what was enemyflags)
+        ret = (m && n >= 0 && n < 10) ? (&m->flags)[n] * 10000 : (m && n == 10) ? m->enemyflags * 10000 : -10000;
         return true;
     }
     case Z30R_MAPDATALAYEROPACITY:
@@ -3063,7 +3064,8 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     case Z30R_DMAPDATADISABLEDITEMS:
     {
         const long id = Z30_REF(DMAPDATA), n = Z30_INDEX;
-        ret = (unsigned(id) < MAXDMAPS && n >= 0 && n < iMax) ? (DMaps[id].disableditems[n] ? 10000 : 0) : -10000;
+        ret = (unsigned(id) < MAXDMAPS && n >= 0 && n < iMax) ? (DMaps[id].disableditems[n] ? 10000 : 0) :
+              (unsigned(id) < MAXDMAPS && n >= iMax && n < Q30_MAX_ITEMS) ? (q30_dmap_hi_item_disabled(id, n, -1) ? 10000 : 0) : -10000;
         return true;
     }
     case Z30R_DMAPDATAMAPINITD:     // (the same for the map script's)
@@ -4127,6 +4129,8 @@ static bool zasm30_set_register_inner(const long arg, const long value)
         const long n = Z30_INDEX;
         if(m && n >= 0 && n < 10)
             (&m->flags)[n] = (byte)(value / 10000);
+        else if(m && n == 10)
+            m->enemyflags = (byte)(value / 10000);
         return true;
     }
     case Z30R_MAPDATAGUY:
@@ -4174,6 +4178,8 @@ static bool zasm30_set_register_inner(const long arg, const long value)
         const long id = Z30_REF(DMAPDATA), n = Z30_INDEX;
         if(unsigned(id) < MAXDMAPS && n >= 0 && n < iMax)
             DMaps[id].disableditems[n] = value ? 1 : 0;
+        else if(unsigned(id) < MAXDMAPS && n >= iMax && n < Q30_MAX_ITEMS)    // (past 255: kept beside)
+            q30_dmap_hi_item_disabled(id, n, value ? 1 : 0);
         return true;
     }
 

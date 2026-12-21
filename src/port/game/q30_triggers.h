@@ -359,6 +359,7 @@ int q30_weapon_imitates(weapon *w);
 // current DMap disables such an item (item_disabled).
 void q30_set_dmap_item_disabled(int dmap, int item);
 bool q30_high_item_disabled(int item);
+bool q30_dmap_hi_item_disabled(int dmap, int item, int set);    // set -1 asks, 0 clears, 1 sets
 
 // upstream's rule numbers (qrs.h) the game code reads
 enum Q30QuestRuleId
