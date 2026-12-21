@@ -89,6 +89,16 @@ bool (*q30_cset_from_level_hook)(int cset) = NULL;
 // instead (q30_triggers.cpp). Unset or false for 2.53.
 bool (*q30_new_darkroom_hook)() = NULL;
 
+// 2.55+ quests may fade CSets 1, 7, 8 and 9 too (upstream's qr_FADECS1, 7, 8 and 9): pos as
+// fade_interpolate has it, -1: back as they are lit. Unset for 2.53.
+void (*q30_fade_csets_hook)(int pos) = NULL;
+
+static void fade_more_csets(int pos)
+{
+    if(q30_fade_csets_hook)
+        q30_fade_csets_hook(pos);
+}
+
 static bool cset_from_level(int cset)
 {
     return q30_cset_from_level_hook && q30_cset_from_level_hook(cset);
@@ -228,6 +238,7 @@ void interpolatedfade()
     }
     
     fade_interpolate(RAMpal,black_palette,RAMpal,dpos,CSET(3),last);
+    fade_more_csets(dpos);
     refreshpal=true;
 }
 
@@ -260,6 +271,7 @@ void fade(int level,bool blackall,bool fromblack)
             }
             
             fade_interpolate(RAMpal,black_palette,RAMpal,dpos,CSET(3),last);
+            fade_more_csets(dpos);
             refreshpal=true;
         }
         else
@@ -386,6 +398,8 @@ int level = (Link.getSpecialCave()>0) ? (Link.getSpecialCave()>=GUYCAVE) ? 10 : 
             
             if(get_bit(quest_rules,qr_FADECS5) && !cset_from_level(5))
                 loadpalset(5,5);
+                
+            fade_more_csets(-1);
         }
         else // Old room lit, new room dark
         {
@@ -410,6 +424,7 @@ int level = (Link.getSpecialCave()>0) ? (Link.getSpecialCave()>=GUYCAVE) ? 10 : 
                 }
                 
                 fade_interpolate(RAMpal,black_palette,RAMpal,64,CSET(3),last);
+                fade_more_csets(64);
             }
             else // No interpolated fading
                 loadfadepal(level*pdLEVEL+poFADE3);

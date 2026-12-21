@@ -12525,6 +12525,7 @@ byte *q255_level_cset(int level, int k);
 extern void (*q30_level_csets_hook)(int level);
 extern bool (*q30_cset_from_level_hook)(int cset);
 extern bool (*q30_new_darkroom_hook)();
+extern void (*q30_fade_csets_hook)(int pos);
 
 static const int g_level_csets[4] = { 1, 5, 7, 8 };
 
@@ -12551,6 +12552,31 @@ static bool cset_from_level(int cset)
     return false;
 }
 
+// pal.cpp's fades: "Fade CSet 1", 7, 8 and 9 (upstream's qr_FADECS1 on). CSet 9 always comes with the
+// level palette.
+static void fade_csets(int pos)
+{
+    enum { QR_FADECS1 = 307 };  // then CSet 7's, 8's and 9's rules
+    static const int csets[4] = { 1, 7, 8, 9 };
+
+    if(!q30_active())
+        return;
+
+    for(int k = 0; k < 4; ++k)
+    {
+        if(!q30_quest_rule(QR_FADECS1 + k))
+            continue;
+
+        const int cs = csets[k];
+
+        if(cs != 9 && !cset_from_level(cs))
+            loadpalset(cs, cs);
+
+        if(pos >= 0)
+            fade_interpolate(RAMpal, black_palette, RAMpal, pos, CSET(cs), CSET(cs) + 15);
+    }
+}
+
 // pal.cpp's lighting: the new dark rooms never fade the palette (upstream's lighting sets its
 // new state to lit with qr_NEW_DARKROOM)
 static bool new_darkroom()
@@ -12569,6 +12595,7 @@ struct InstallPaletteHooks
         q30_level_csets_hook = level_csets;
         q30_cset_from_level_hook = cset_from_level;
         q30_new_darkroom_hook = new_darkroom;
+        q30_fade_csets_hook = fade_csets;
     }
 } install_palette_hooks;
 }
@@ -12585,6 +12612,8 @@ static void new_darkroom_palette()
 
         if(get_bit(quest_rules, qr_FADECS5) && !cset_from_level(5))
             loadpalset(5, 5);
+
+        fade_csets(-1);
     }
 }
 
