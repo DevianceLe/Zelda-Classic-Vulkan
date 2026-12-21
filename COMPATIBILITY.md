@@ -45,11 +45,10 @@ The final run was stopped before its last 11 quests. Their results are from the 
 - 6 of 3.0's script values still read differently, none of them used by a quest in this collection: values that come from the machine's own settings or clock, a stack write past the stack's end, and one line 3.0's own test run prints only because it stops in the middle of a wipe.
 - What 3.0's five newest quest rules (prereleases 242 to 245) change when they're off: longer strings in script arrays that are too small, hops into and out of water with Newer Player Movement, how far enemies reach over a ledge in sideview, and Link's own script graphics. A quest made in those versions plays the way 3.0 did before them. Older quests have the rules on, so nothing changes for them.
 - 3.0's "Loopy Maze" and "Can Get Lost In Maze" screen options: those mazes work as plain ones.
-- The Roc's Feather's extra jumps in mid-air (Flame of Revenge, Kirby's Castle Epic, Mirror Tower and Jack's Quest use them) and its coyote time (Kirby's Castle Epic and Link's Journey North DX).
-- A Rope's own dash speed, which 2.55 and 3.0 quests can set: Ropes always dash at their normal speed plus one, as in 2.53.
 
 **Built, but tried in only a few quests**
 
+- The Roc's Feather's extra jumps in mid-air (Flame of Revenge, Kirby's Castle Epic, Mirror Tower and Jack's Quest use them), its coyote time (Kirby's Castle Epic and Link's Journey North DX) and its settings for a held button; a Rope's own dash speed: tried with test scripts in one 3.0 quest, not yet in the quests that use them.
 - Quests saved in 3.0 prerelease 244 (December 14, 2026) or later open, play and can be edited. No quest in this collection is that new, so this has only been tried with test quests saved by ZC Vulkan's own ZQuest.
 - Z-heights (standing on raised combos): no quest in this collection uses them; tried with walk-on-top switch blocks in Colossal Tower and Cambria and in three small test quests, against 3.0 on the same input.
 - Sideview swimming: tried in Cambria, Remembrance of Shadows, Link's Journey North and Destiny of the Oracles, against 3.0 on the same input.
