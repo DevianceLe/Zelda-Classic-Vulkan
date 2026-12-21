@@ -482,7 +482,10 @@ static void guy_data_fixes(int v, const guydata &g, Q30GuyData &x)
     {
         if(g.flags & 0x40)          // guy_burning_sprites -> WFLAG_UPDATE_IGNITE_SPRITE
             d.wflags |= 0x0200;
-        d.flags |= 0x02;            // wdata_set_step
+        // (only the enemy's own weapon uses this speed, and before v52 it isn't stored: a weapon a script
+        // gives the enemy goes at its own usual speed. Upstream 1704f4fa1, be276b143)
+        if(v >= 52 && g.weapon != wNone)
+            d.flags |= 0x02;        // wdata_set_step
         if(g.weapon == ewRock)
             d.wflags |= 0x0004;     // WFLAG_BREAK_ON_SOLID
     }

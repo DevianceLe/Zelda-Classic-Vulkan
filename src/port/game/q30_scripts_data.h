@@ -3531,8 +3531,12 @@ void q30_weapon_load_item_data(weapon *w)
                        || id == wHookshot || id == wHSHandle || id == wHSChain || id == wSSparkle || id == wFSparkle || id == wSmack
                        || id == wPhantom || id == wStomp;
 
+    // (wand magic takes the book's data, but falls as the wand's own flags say: a book's are for the fire
+    // it makes. Upstream 048d618a8)
+    const Q30ItemRec *wand = id == wMagic && w->parentitem >= 0 ? q30_item_rec(w->parentitem) : NULL;
+
     if(!melee)
-        st.move_flags = (long)d.moveflags;
+        st.move_flags = (long)(wand ? wand->weap.moveflags : d.moveflags);
 
     if(d.flags & Z30D_WD_GLOW_RAD)
     {
