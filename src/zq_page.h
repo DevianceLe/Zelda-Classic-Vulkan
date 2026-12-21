@@ -26,7 +26,7 @@ struct ZqPageScope
 
 // The program name in the window title.
 #ifdef ZC_PORT
-#define ZQ_WINDOW_NAME "ZQuest Vulkan X.15"
+#define ZQ_WINDOW_NAME "ZQuest Vulkan X.16-PRE"
 #else
 #define ZQ_WINDOW_NAME "ZQuest"
 #endif
