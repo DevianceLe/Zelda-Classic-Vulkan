@@ -588,6 +588,7 @@ class eMoldorm : public enemy
 public:
     int segcnt;
     int segid;
+    byte q30_stickclk;      // (2.55/3.0: upstream's stickclk, frames low on the screen)
     // tell it the segment count through the clk param
     eMoldorm(fix X,fix Y,int Id,int Clk);                   // : enemy(X,Y,Id,Clk)
     virtual bool animate(int index);

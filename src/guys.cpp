@@ -10724,6 +10724,7 @@ eMoldorm::eMoldorm(fix X,fix Y,int Id,int Clk) : enemy(X,Y,Id,Clk)
     id=guys.Count();
     yofs=playing_field_offset;
     tile=o_tile;
+    q30_stickclk=0;
     /*
       if (get_bit(quest_rules,qr_NEWENEMYTILES))
       {
@@ -10738,6 +10739,22 @@ eMoldorm::eMoldorm(fix X,fix Y,int Id,int Clk) : enemy(X,Y,Id,Clk)
 
 bool eMoldorm::animate(int index)
 {
+    // 2.55/3.0 (upstream): a Moldorm kept low on the screen (the region's bottom) for 45 frames
+    // turns, so it doesn't pace the bottom row or leave by the bottom edge
+    if(q30_active())
+    {
+        int rl, rt, rr, rb;
+        q30_region_bounds(&rl, &rt, &rr, &rb);
+
+        if(y > rb - (isdungeon() ? 76 : 48))
+            ++q30_stickclk;
+
+        if(q30_stickclk > 45)
+        {
+            q30_stickclk = 0;
+            newdir_8(rate,homing,spw_floater);
+        }
+    }
 
     if(clk==0)
     {
