@@ -6242,6 +6242,7 @@ bool LinkClass::animate(int)
         action = hopping;
 
     q30_passive_buttons();      // 2.55/3.0: the lift glove's own button, before items take it
+    q30_passive_jump();         // ... and the Roc's Feather's
 
     // get user input or do other animation
     freeze_guys=false;                                        // reset this flag, set it again if holding
@@ -6942,6 +6943,59 @@ static int q30_roc_jump_fall(int itemid)
     return FEATHERJUMP*(power+2);
 }
 
+// upstream's did_passive_jump: after a passive jump the feather's button use doesn't jump again
+// that frame
+static bool q30_did_passive_jump = false;
+
+// 2.55/3.0: upstream's do_jump(-1, true), from handle_passive_buttons before the item buttons: a
+// Roc's Feather with buttons in its attribute 2 jumps when one of them is pressed, whether it is
+// on a button or not. Upstream checks the cooldown before it knows the feather, so a passive jump
+// doesn't wait for it (it starts it); the item's script runs unless
+// qr_ACTIVE_SHIELD_PASSIVE_ROC_NO_SCRIPT. (Extra jumps and coyote time, attributes 1 and 5, aren't
+// here: it jumps from the ground, as the feather's button use does.)
+void LinkClass::q30_passive_jump()
+{
+    q30_did_passive_jump = false;
+
+    if(!q30_active() || q30_drown_water(true))
+        return;
+
+    const int jumpid = current_item_id(itype_rocs);
+
+    if(jumpid < 0 || jumpid >= MAXITEMS || (charging && !q30_quest_rule(590))     // qr_ALLOW_JUMP_WHILE_CHARGING
+       || inlikelike || !q30_item_jinx_ok(jumpid, false) || !q30_is_standing())
+        return;
+
+    if(!q30_bunny_allows(jumpid) || !checkmagiccost(jumpid))
+    {
+        q30_item_error();
+        return;
+    }
+
+    const byte intbtn = (byte)(itemsbuf[jumpid].misc2 & 0xFF);
+
+    if(!intbtn || !q30_btn_pressed(intbtn))
+        return;
+
+    paymagiccost(jumpid);
+    q30_start_cooldown(jumpid);
+    fall -= q30_roc_jump_fall(jumpid);
+    q30_set_sv_ladder(false);
+
+    // Reset the ladder, unless on an unwalkable combo
+    if((ladderx || laddery) && !(_walkflag(ladderx,laddery,0)))
+        reset_ladder();
+
+    if(itemsbuf[jumpid].usesound)
+        sfx(itemsbuf[jumpid].usesound,pan(int(x)));
+
+    q30_did_passive_jump = true;
+    q30_btn_take(intbtn);
+
+    if(!q30_shield_roc_no_script())
+        q30_item_action_script(jumpid, true);
+}
+
 bool LinkClass::startwpn(int itemid)
 {
     if(itemid < 0) return false;
@@ -7040,7 +7094,8 @@ bool LinkClass::startwpn(int itemid)
         
     case itype_rocs:
     {
-        if(!inlikelike && z==0 && charging==0 && !(isSideview() && !ON_SIDEPLATFORM && !ladderx && !laddery && !q30_on_svladder) && hoverclk==0)
+        if(!inlikelike && z==0 && charging==0 && !(isSideview() && !ON_SIDEPLATFORM && !ladderx && !laddery && !q30_on_svladder) && hoverclk==0
+                && !q30_did_passive_jump)   // (2.55/3.0: not after a passive jump this frame)
         {
             if(!checkmagiccost(itemid))
                 return false;
