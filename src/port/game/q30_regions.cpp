@@ -819,6 +819,67 @@ static void list_region_ffcs(int map, int ox, int oy, int w, int h)
                              x + y * 16, raft, water, edge_water, bridge, height, shooter, (int)m.room);
             }
 
+            // (6: test scenes across borders: cells on an edge toward another screen of the region
+            // (screen and layers 1, 2) with pits, damage, push blocks, slashables or flags; the
+            // screen's light-beam combos and traps; 7: where the edge cells are)
+            if(atoi(list) >= 6)
+            {
+                int pit = 0, dmg = 0, push = 0, slash = 0, flag = 0, light = 0, trap = 0;
+
+                for(int i = 0; i < 10; ++i)
+                    trap += m.enemy[i] && guysbuf[m.enemy[i] & 0xFFF].family == eeTRAP;
+
+                for(int l = 0; l < 3; ++l)
+                {
+                    const mapscr *s = &m;
+
+                    if(l > 0)
+                    {
+                        const size_t li = (size_t)(m.layermap[l - 1] - 1) * MAPSCRS + m.layerscreen[l - 1];
+
+                        if(m.layermap[l - 1] <= 0 || li >= TheMaps.size())
+                            continue;
+
+                        s = &TheMaps[li];
+                    }
+
+                    for(int pos = 0; pos < 176 && pos < (int)s->data.size(); ++pos)
+                    {
+                        const int c = s->data[pos], t = q30_combo_type(c);
+                        light += t == cMIRROR || t == cMIRRORSLASH || t == cMIRRORBACKSLASH || t == cMAGICPRISM || t == cMAGICPRISM4
+                                 || t == Q30C_MIRRORNEW || t == Q30C_SPOTLIGHT || t == Q30C_LIGHTTARGET;
+
+                        if(!(((pos & 15) == 0 && x > ox) || ((pos & 15) == 15 && x < ox + w - 1) || (pos < 16 && y > oy) || (pos >= 160 && y < oy + h - 1)))
+                            continue;
+
+                        const int f = s->sflag[pos], cf = combobuf[c].flag;
+                        const char *what = t == Q30C_PITFALL ? "pit" : (t < cMAX && combo_class_buf[t].modify_hp_amount < 0) ? "damage"
+                                           : (t == cPUSH_WAIT || t == cPUSH_HEAVY || t == cPUSH_HW || t == cPUSH_HEAVY2 || t == cPUSH_HW2
+                                              || (f >= mfPUSHUD && f <= mfPUSH4) || (cf >= mfPUSHUD && cf <= mfPUSH4)) ? "push"
+                                           : (t == cSLASH || t == cSLASHITEM || t == cBUSH || t == cFLOWERS || t == cTALLGRASS
+                                              || t == cSLASHNEXT || t == cBUSHNEXT || t == cTALLGRASSNEXT) ? "slash"
+                                           : (f || cf) ? "flag" : NULL;
+
+                        if(!what)
+                            continue;
+
+                        pit += what[0] == 'p' && what[1] == 'i';
+                        dmg += what[0] == 'd';
+                        push += what[0] == 'p' && what[1] == 'u';
+                        slash += what[0] == 's';
+                        flag += what[0] == 'f';
+
+                        if(atoi(list) >= 7)
+                            al_trace("q30 regions:     screen 0x%02X: edge %s cell %d,%d (layer %d) combo %d flags %d %d\n", x + y * 16, what,
+                                     (pos & 15) * 16, (pos >> 4) * 16, l, c, f, cf);
+                    }
+                }
+
+                if(pit || dmg || push || slash || flag || light || trap)
+                    al_trace("q30 regions:     screen 0x%02X: edges: pit %d damage %d push %d slash %d flag %d; light combos %d, traps %d\n",
+                             x + y * 16, pit, dmg, push, slash, flag, light, trap);
+            }
+
             for(int i = 0; i < m.ffc_count(); ++i)
             {
                 if(!m.ffscript[i] && !m.ffdata[i])
