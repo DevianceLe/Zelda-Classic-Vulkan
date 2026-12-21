@@ -2282,7 +2282,7 @@ static bool z30_misc_reg(const long arg, long &ret, const long value, const bool
     {
         const long ref = Z30_REF(SPRITEDATA);
         ret = 0;
-        if(unsigned(ref) >= (unsigned)MAXWPNS || !z30_array_index(Z30_INDEX, 4, n))
+        if(unsigned(ref) >= (unsigned)MAXWPNS || !z30_array_index(Z30_INDEX, 5, n))     // WF_AUTOFLASH to WF_BEHIND
             return true;
         if(write) wpnsbuf[ref].misc = value ? (wpnsbuf[ref].misc | (1 << n)) : (wpnsbuf[ref].misc & ~(1 << n));
         else ret = ((wpnsbuf[ref].misc >> n) & 1) ? 10000 : 0;

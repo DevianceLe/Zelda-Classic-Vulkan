@@ -2077,7 +2077,7 @@ static bool zasm30_plain_reg(const long arg, long &ret, const long value, const 
         const long ref = Z30_REF(SHOPDATA);
 
         if(!write)
-            ret = (ref > 511 || ref < 0) ? 0 : (ref <= 256 ? 10000 : 20000);
+            ret = (ref > 511 || ref < 0) ? 0 : (ref < 256 ? 10000 : 20000);
         return true;
     }
 

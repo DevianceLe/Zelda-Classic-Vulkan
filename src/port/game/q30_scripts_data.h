@@ -175,8 +175,7 @@ static bool z30d_bottle_reg(const long arg, long &ret, const long value, const b
 
         switch(arg)
         {
-        // (upstream binds a shop's combo to the counter numbers, -1 becoming 65535 in the word)
-        case Z30R_BSHOPCOMBO: if(write) s->comb[n] = (word)z30d_bound(v, -1, Q30_MAX_COUNTERS - 1); else ret = s->comb[n] * 10000; break;
+        case Z30R_BSHOPCOMBO: if(write) s->comb[n] = (word)z30d_bound(v, 0, MAXCOMBOS - 1); else ret = s->comb[n] * 10000; break;
         case Z30R_BSHOPCSET: if(write) s->cset[n] = (byte)z30d_bound(v, 0, 11); else ret = s->cset[n] * 10000; break;
         case Z30R_BSHOPFILL: if(write) s->fill[n] = (byte)z30d_bound(v, 0, 64); else ret = s->fill[n] * 10000; break;
         case Z30R_BSHOPPRICE: if(write) s->price[n] = (word)z30d_bound(v, 0, 65535); else ret = s->price[n] * 10000; break;
@@ -971,7 +970,7 @@ static bool z30d_msg_reg(const long arg, long &ret, const long value, const bool
     case Z30R_MESSAGEDATANEXT: m.nextstring = s.nextstring = (word)z30d_bound(v, 0, last); break;
     case Z30R_MESSAGEDATAPORTCSET: s.portrait_cset = (byte)z30d_bound(v, 0, 15); break;
     case Z30R_MESSAGEDATAPORTHEI: s.portrait_th = (byte)z30d_bound(v, 0, 14); break;
-    case Z30R_MESSAGEDATAPORTTILE: s.portrait_tile = z30d_bound(v, 0, NEWMAXTILES); break;
+    case Z30R_MESSAGEDATAPORTTILE: s.portrait_tile = z30d_bound(v, 0, NEWMAXTILES - 1); break;
     case Z30R_MESSAGEDATAPORTWID: s.portrait_tw = (byte)z30d_bound(v, 0, 16); break;
     case Z30R_MESSAGEDATAPORTX: s.portrait_x = (byte)z30d_bound(v, 0, 255); break;
     case Z30R_MESSAGEDATAPORTY: s.portrait_y = (byte)z30d_bound(v, 0, 255); break;
@@ -980,7 +979,7 @@ static bool z30d_msg_reg(const long arg, long &ret, const long value, const bool
         m.sfx = (byte)(s.sfx < 256 ? s.sfx : 0);
         break;
     case Z30R_MESSAGEDATATEXTHEI: case Z30R_MESSAGEDATATEXTWID: break;
-    case Z30R_MESSAGEDATATILE: s.tile = z30d_bound(v, 0, NEWMAXTILES); m.tile = (tile_id)(s.tile < NEWMAXTILES ? s.tile : 0); break;
+    case Z30R_MESSAGEDATATILE: s.tile = z30d_bound(v, 0, NEWMAXTILES - 1); m.tile = (tile_id)s.tile; break;
     case Z30R_MESSAGEDATATRANS: m.trans = s.trans = value != 0; break;
     case Z30R_MESSAGEDATAVSPACE: m.vspace = s.vspace = (byte)z30d_bound(v, 0, 255); break;
     case Z30R_MESSAGEDATAW: s.w = (word)z30d_bound(v, 0, 65535); break;
@@ -3362,7 +3361,7 @@ static bool z30d_item30_reg(const long arg, long &ret, const long value, const b
         else
         {
             long *initd = z30d_item_sprite_initd(id);
-            q30_set_item_sprite_script((int)id, (word)z30d_bound(v, 0, 256), initd);   // NUMSCRIPTSITEMSPRITE
+            q30_set_item_sprite_script((int)id, (word)z30d_bound(v, 0, 255), initd);   // NUMSCRIPTSITEMSPRITE - 1
         }
         break;
     }
