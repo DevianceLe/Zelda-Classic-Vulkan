@@ -364,6 +364,11 @@ bool tooclose(int x,int y,int d)
 // Returns true iff a combo type or flag precludes enemy movement.
 bool groundblocked(int dx, int dy)
 {
+    int q30_r;  // (a 3.0 scrolling region: past the screen's edge, the region's screen there)
+
+    if(q30_region_look(dx, dy, [](int x, int y, void *) -> int { return groundblocked(x, y); }, NULL, &q30_r))
+        return q30_r != 0;
+
     return COMBOTYPE(dx,dy)==cPIT || COMBOTYPE(dx,dy)==cPITB || COMBOTYPE(dx,dy)==cPITC ||
            COMBOTYPE(dx,dy)==cPITD || COMBOTYPE(dx,dy)==cPITR ||
            // Block enemies type and block enemies flags
@@ -379,6 +384,11 @@ bool groundblocked(int dx, int dy)
 // Returns true iff enemy is floating and blocked by a combo type or flag.
 bool flyerblocked(int dx, int dy, int special)
 {
+    int q30_r;  // (a 3.0 scrolling region: past the screen's edge, the region's screen there)
+
+    if(q30_region_look(dx, dy, [](int x, int y, void *s) -> int { return flyerblocked(x, y, *(int *)s); }, &special, &q30_r))
+        return q30_r != 0;
+
     return ((special==spw_floater)&&
             ((COMBOTYPE(dx,dy)==cNOFLYZONE)||
              (combo_class_buf[COMBOTYPE(dx,dy)].block_enemies&4)||
@@ -434,7 +444,11 @@ bool m_walkflag(int dx,int dy,int special, int x=-1000, int y=-1000)
     dy&=(special==spw_halfstep || q30_sideview_gravity(tmpscr))?(~7):(~15);
     
     if(special==spw_water)
-        return (water_walkflag(dx,dy+8,1) || water_walkflag(dx+8,dy+8,1));
+    {
+        // (a 3.0 scrolling region: past the screen's edge, the region's screen there)
+        auto q30_ww = [](int wx, int wy, void *) -> int { return water_walkflag(wx, wy, 1); };
+        return (q30_region_at(dx,dy+8,q30_ww) || q30_region_at(dx+8,dy+8,q30_ww));
+    }
         
     return _walkflag(dx,dy+8,1) || _walkflag(dx+8,dy+8,1) ||
            groundblocked(dx,dy+8) || groundblocked(dx+8,dy+8);
