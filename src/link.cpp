@@ -73,6 +73,7 @@ extern std::map<long, byte> g_q30_door_none;  // q255_maps.cpp: doors a 2.55/3.0
 // 2.55/3.0 with the newer respawn points: the DMap and screen of the respawn point (entry_x,
 // entry_y), upstream's respawn_dmap / respawn_scr. A scroll onto unsafe ground keeps the point
 // on the screen Link came from, and a drowning or a fall warps him back to it (go_respawn_point).
+static long q30_active_wind = 0;        // upstream's active_wind: the whirlwind that has Link (its UID)
 static int q30_respawn_dmap = -1, q30_respawn_scr = -1;
 static void q30_respawn_here()
 {
@@ -5246,16 +5247,39 @@ killweapon:
 
         if(hclk==0 && s->id==wWind && s->hit(x+7,y+7,z,2,2,1) && !fairyclk)
         {
+            if(q30_active())    // (upstream: scripts see it as a hit without damage)
+            {
+                const long wind = s->getUID();
+                int q30_hdir = s->dir, q30_iframes = 0;
+                const int seen = q30_hit_events(0, false, q30_hdir, q30_iframes, 1, wind);
+
+                if(seen == 0)
+                    return;
+
+                if(seen > 0)
+                {
+                    i = q30_sprite_index(Lwpns, i, wind);   // (a script may have moved or removed it)
+                    s = i >= 0 ? Lwpns.spr(i) : NULL;
+                }
+
+                q30_active_wind = wind;
+                dir = q30_hdir;
+
+                if(s)
+                    s->dir = q30_hdir;
+            }
+            else
+                dir = s->dir;
+
             reset_hookshot();
             xofs=1000;
             action=inwind;
-            dir=s->dir;
             spins = charging = attackclk = 0;
             
             // In case Link used two whistles in a row, summoning two whirlwinds,
             // check which whistle's whirlwind picked him up so the correct
             // warp ring will be used
-            int whistle=((weapon*)s)->parentitem;
+            int whistle=s ? ((weapon*)s)->parentitem : -1;
             
             if(whistle>-1 && itemsbuf[whistle].family==itype_whistle)
                 whistleitem=whistle;
@@ -6416,6 +6440,9 @@ bool LinkClass::animate(int)
     if(q30_active())
         q30_shield_jinx_tick();
         
+    if(action!=inwind)
+        q30_active_wind = 0;
+
     // 2.55/3.0: signs and button triggers (upstream's checksigns), before Link moves or his
     // sword can take the press
     if(action!=inwind && action!=drowning)
@@ -6578,19 +6605,26 @@ bool LinkClass::animate(int)
     case inwind:
     {
         int i=Lwpns.idFirst(wWind);
+
+        if(q30_active() && !q30_quest_rule(Q30_QR_BUGGY_MULTIPLE_WIND))    // (upstream: the one that picked him up)
+            i = q30_active_wind ? q30_sprite_index(Lwpns, i, q30_active_wind) : -1;
         
         if(i<0)
         {
             bool exit=false;
+            int vl = 0, vt = 0, vr = 256, vb = 176;
+
+            if(q30_region_on())     // (a 3.0 scrolling region: the camera's edges)
+                q30_region_view_bounds(&vl, &vt, &vr, &vb);
             
             if(whirlwind==255)
             {
                 exit=true;
             }
-            else if(y<=0 && dir==up) y=-1;
-            else if(y>=160 && dir==down) y=161;
-            else if(x<=0 && dir==left) x=-1;
-            else if(x>=240 && dir==right) x=241;
+            else if(y<=vt && dir==up) y=vt-1;
+            else if(y>=vb-16 && dir==down) y=vb-15;
+            else if(x<=vl && dir==left) x=vl-1;
+            else if(x>=vr-16 && dir==right) x=vr-15;
             else exit=true;
             
             if(exit)
@@ -16972,10 +17006,12 @@ bool LinkClass::dowarp(int type, int index)
 
             vr = vl + 256;
             vb = vt + q30_view_h();
+            q30_region_look_at(vl, vt);     // (the camera stays there while the wind brings him, as upstream)
         }
 
         Lwpns.add(new weapon((fix)(index==left?vr-16:index==right?vl:wrx),(fix)(index==down?vt:index==up?vb-16:wry),
                              (fix)0,wWind,1,0,index,whistleitem,getUID()));
+        q30_active_wind = Lwpns.spr(Lwpns.Count()-1)->getUID();
         whirlwind=255;
         whistleitem=-1;
     }
@@ -18649,6 +18685,52 @@ void LinkClass::checkscroll()
     if(!q30_check_prescroll())  // (2.55/3.0: he drowns or falls at the edge instead)
         return;
 
+    // 2.55/3.0: the whistle's wind takes him away at the edge of the view, also inside a scrolling region
+    if(q30_active() && action==inwind && whirlwind==0)
+    {
+        int vl, vt, vr, vb, out = -1;
+        q30_region_view_bounds(&vl, &vt, &vr, &vb);
+
+        if(x>vr-16)
+        {
+            x=vr-16;
+            out=right;
+        }
+        else if(x<vl)
+        {
+            x=vl;
+            out=left;
+        }
+        else if(y>vb-16)
+        {
+            y=vb-16;
+            out=down;
+        }
+        else if(y<vt)
+        {
+            y=vt;
+            out=up;
+        }
+
+        if(out<0)
+            return;
+
+        if(currscr>=128)
+        {
+            if(specialcave >= GUYCAVE)
+                exitcave();
+            else stepout();
+        }
+        else if(DMaps[currdmap].flags&dmfWHIRLWINDRET)
+        {
+            action=none;
+            restart_level();
+        }
+        else dowarp(2,out);
+
+        return;
+    }
+
     if(q30_active() && q30_maze_check())    // (2.55/3.0: a maze with options)
         return;
     // 3.0 scrolling region: once Link's centre is past a border inside it, he goes on to that
@@ -19105,9 +19187,135 @@ int LinkClass::lookaheadflag(int d2)
 // the other scripts' Waitdraw halves each frame of it)
 static bool q30_scroll_waitdraw_pass = false;
 
+// 2.55/3.0: a stage of the generic scripts around a scroll's frames. They see Link scrolling and,
+// once the scroll moves, his place counted from the view's top-left (upstream's USE_COMPAT_HERO_POS);
+// what they do to it then doesn't last.
+void LinkClass::q30_scroll_stage(int timing, bool waiting)
+{
+    const fix storex = x, storey = y;
+    const actiontype last = action;
+    action = scrolling;
+
+    if(!waiting)
+    {
+        int ox, oy;
+        q30_scroll_offset(&ox, &oy);
+        x -= ox + q30_region_origin_x();    // (Link->X adds the current screen's place in its region)
+        y -= oy + q30_region_origin_y();
+    }
+
+    q30_scroll_generic(timing);
+    action = last;
+
+    if(!waiting)
+    {
+        x = storex;
+        y = storey;
+    }
+}
+
+// 2.55/3.0: upstream's run_scrolling_script. The generic stage before the scripts sees Link where
+// q30_scroll_stage has him, the scripts see him where he will come in on the new region, in its pixels:
+// just outside its edge, and (without "Broken Hero Position Exposed To Scripts When Scrolling") no
+// further out than the view shows.
+void LinkClass::q30_run_scrolling_script(int scrolldir, int cx, int sx, int sy, bool end_frames, bool waitdraw, bool waiting)
+{
+    enum { QR_BROKEN_SCRIPTS_SCROLLING_HERO_POSITION = 481 };
+    const fix storex = x, storey = y;
+    const actiontype last = action;
+
+    q30_scroll_stage(waitdraw ? Z30T_WAITDRAW : Z30T_POST_POLL_INPUT, waiting);
+
+    const bool broken = q30_quest_rule(QR_BROKEN_SCRIPTS_SCROLLING_HERO_POSITION);
+    int w, h, nx, ny, vh, ox = 0, oy = 0;
+    q30_scroll_target(&w, &h, &nx, &ny, &vh);
+
+    if(!waiting)
+    {
+        q30_scroll_offset(&ox, &oy);
+
+        int vx, vy;     // (upstream's sx and sy count from the old region's top-left)
+        q30_scroll_view_start(&vx, &vy);
+        sx += vx;
+        sy += vy;
+    }
+
+    // where upstream has him now: from the view's top-left, or in the region's pixels before the
+    // scroll moves
+    const fix px = waiting ? x + q30_region_origin_x() : x - ox, py = waiting ? y + q30_region_origin_y() : y - oy;
+    fix tx = nx + x, ty = ny + y;
+
+    switch(scrolldir)
+    {
+    case up:
+        if(broken ? py < h - 16 : py <= h - 16) ty = h;
+        else if(broken && cx > 0 && !end_frames) ty = sy + h - 20;
+        else ty = h - 16;
+        
+        break;
+        
+    case down:
+        if(broken ? py > 0 : py >= 0) ty = -16;
+        else if(broken && cx > 0 && !end_frames) ty = sy - 172;
+        else ty = 0;
+        
+        break;
+        
+    case left:
+        if(broken ? px < w - 16 : px <= w - 16) tx = w;
+        else if(broken && cx > 0) tx = sx + w - 20;
+        else tx = w - 16;
+        
+        break;
+        
+    case right:
+        if(broken ? px > 0 : px >= 0) tx = -16;
+        else if(broken && cx > 0) tx = sx - 252;
+        else tx = 0;
+        
+        break;
+    }
+
+    q30_scroll_script_view(true);
+
+    if(!broken)
+    {
+        int vx, vy;
+        q30_region_viewport(&vx, &vy);
+
+        if(scrolldir == left || scrolldir == right)
+        {
+            if(tx > vx + 256 - 16) tx = vx + 256 - 16;
+
+            if(tx < vx) tx = vx;
+        }
+        else
+        {
+            if(ty > vy + vh - 16) ty = vy + vh - 16;
+
+            if(ty < vy) ty = vy;
+        }
+    }
+
+    x = tx - q30_region_origin_x();
+    y = ty - q30_region_origin_y();
+    action = scrolling;
+    q30_scroll_script_frame(waitdraw);
+    q30_scroll_script_view(false);
+    x = storex;
+    y = storey;
+    action = last;
+}
+
 //Bit of a messy kludge to give the correct Link->X/Link->Y in the script
 void LinkClass::run_scrolling_script(int scrolldir, int cx, int sx, int sy, bool end_frames)
 {
+    if(q30_active())
+    {
+        q30_run_scrolling_script(scrolldir, cx, sx, sy, end_frames, q30_scroll_waitdraw_pass, false);
+        return;
+    }
+
     fix storex = x, storey = y;
     
     switch(scrolldir)
@@ -19141,23 +19349,8 @@ void LinkClass::run_scrolling_script(int scrolldir, int cx, int sx, int sy, bool
         break;
     }
     
-    const bool waitdraw_pass = global_wait || q30_scroll_waitdraw_pass;     // this function is also the global script's Waitdraw
-
-    // 2.55/3.0: generic scripts keep running through a scroll, at their stages around the global
-    // script (upstream's run_scrolling_script); nothing for older quests
-    if(!waitdraw_pass)
-        q30_scroll_generic(Z30T_POST_FFCS);
-
-    if(g_doscript && (global_wait || !q30_scroll_waitdraw_pass))
+    if(g_doscript)
         ZScriptVersion::RunScript(SCRIPT_GLOBAL, GLOBAL_SCRIPT_GAME);
-
-    if(!waitdraw_pass)
-        q30_scroll_generic(Z30T_POST_GLOBAL_ACTIVE);
-
-    q30_scroll_scripts(waitdraw_pass);  // 2.55/3.0: the hero, DMap and passive subscreen scripts too
-
-    if(!waitdraw_pass)
-        q30_item_scripts_tick(false);
 
     x = storex, y = storey;
 }
@@ -19273,6 +19466,8 @@ int LinkClass::get_scroll_delay(int scrolldir)
 
 void LinkClass::scrollscr(int scrolldir, int destscr, int destdmap)
 {
+    enum { QR_FIXSCRIPTSDURINGSCROLLING = 164 };
+
     if(action==freeze)
     {
         return;
@@ -19352,6 +19547,7 @@ void LinkClass::scrollscr(int scrolldir, int destscr, int destdmap)
 
     if(q30_active())
     {
+        q30_scroll_wind_out(action == inwind && whirlwind == 0);
         action = scrolling;
         q30_scroll_generic(Z30T_WAITDRAW);  // (2.55/3.0: the generic scripts' stage before it, as upstream)
         action = lastaction;
@@ -19365,26 +19561,81 @@ void LinkClass::scrollscr(int scrolldir, int destscr, int destdmap)
 
     q30_scroll_start_waitdraw();    // 2.55/3.0: the other scripts' Waitdraw halves still pending
 
+    // 2.55/3.0: the generic scripts keep running through these frames, and every other script a scroll
+    // runs does with "Fix Scripts Running During Scrolling" (upstream's scrollscr)
+    // (upstream switches that rule off for 2.55 quests older than build 44, as it reads them)
+    const bool q30_scroll_run = q30_active();
+    const bool q30_scroll_fix = q30_quest_rule(QR_FIXSCRIPTSDURINGSCROLLING)
+                                && !(quest_header_zelda_version == 0x255 && quest_header_zelda_build < 44);
+
     do
     {
+        if(q30_scroll_run && cx != scx)
+        {
+            if(q30_scroll_fix)
+            {
+                q30_scroll_clear_draws();
+                q30_scroll_wait_draws();
+            }
+
+            q30_scroll_stage(Z30T_START_FRAME, true);
+
+            if(q30_scroll_fix)
+            {
+                q30_run_scrolling_script(scrolldir, cx, 0, 0, false, false, true);
+                q30_run_scrolling_script(scrolldir, cx, 0, 0, false, true, true);
+            }
+        }
+
+        // (these two stages are the drawing's own: he isn't scrolling to them, as upstream)
+        if(q30_scroll_run)
+            q30_scroll_generic(Z30T_PRE_DRAW);
+
         draw_screen(tmpscr);
         
+        if(q30_scroll_run)
+            q30_scroll_generic(Z30T_POST_DRAW);
+
         if(cx == scx)
             rehydratelake(false);
             
+        if(q30_scroll_run)
+            q30_scroll_stage(Z30T_END_FRAME, true);
+
         advanceframe(true);
         
         if(Quit)
         {
+            if(q30_scroll_run)
+                q30_scroll_reset();
+
             screenscrolling = false;
             return;
         }
         
+        // (Game->Scrolling says where it goes from here on)
+        if(q30_scroll_run && cx == scx)
+        {
+            int scr = currscr;
+
+            if(destscr != -1)
+                scr = destscr;
+            else if(checkmaze(oldscr, false) && !edge_of_dmap(scrolldir))
+                scr += scrolldir == up ? -16 : scrolldir == down ? 16 : scrolldir == left ? -1 : 1;
+
+            q30_scroll_wait_begin(scrolldir, destdmap >= 0 ? destdmap : currdmap, scr);
+        }
+
         ++cx;
     }
     while(cx < 32);
 
-    if(!waitdraw_old250)
+    if(q30_scroll_run)
+    {
+        q30_scroll_clear_draws();
+        q30_scroll_stage(Z30T_START_FRAME, true);
+    }
+    else if(!waitdraw_old250)
         script_drawing_commands.Clear();
 
     // 2.55/3.0: Game->Scrolling and the region camera follow this scroll (nothing for 2.53)
@@ -19592,7 +19843,8 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
             return;
         }
         
-        script_drawing_commands.Clear();
+        if(!q30_scroll_run)     // (2.55/3.0: after the frame before was shown, below)
+            script_drawing_commands.Clear();
         
         // For rafting (and possibly other esoteric things)
         // Link's action should remain unchanged while scrolling,
@@ -19678,7 +19930,16 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
             //(2.55/3.0 up/down with a tall view: to the view, upstream's clamp)
             int q30lo, q30hi;
 
-            if(q30_scroll_link_bounds(&q30lo, &q30hi))
+            if(q30_scroll_run && (scrolldir == left || scrolldir == right))
+            {
+                // (2.55/3.0: only along the scroll, and to the view)
+                q30_scroll_offset(&q30lo, &q30hi);
+
+                if(x > q30lo + 240) x = q30lo + 240;
+
+                if(x < q30lo) x = q30lo;
+            }
+            else if(q30_scroll_link_bounds(&q30lo, &q30hi))
             {
                 if(y > q30hi) y = q30hi;
 
@@ -19691,9 +19952,12 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
                 if(y < 0)   y = 0;
             }
             
-            if(x > 240) x = 240;
-            
-            if(x < 0)   x = 0;
+            if(!q30_scroll_run)
+            {
+                if(x > 240) x = 240;
+
+                if(x < 0)   x = 0;
+            }
             
             if(ladderx > 0 || laddery > 0)
             {
@@ -19706,13 +19970,8 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
             }
         }
         
-        // 2.55/3.0: Game->Scrolling's view-relative entries and Viewport->X/Y for this frame,
-        // then the generic scripts' Waitdraw stage (upstream runs them through the scroll)
+        // 2.55/3.0: Game->Scrolling's view-relative entries and Viewport->X/Y for this frame
         q30_scroll_view(sx, sy);
-        lastaction = action;
-        action = scrolling;
-        q30_scroll_generic(Z30T_WAITDRAW);
-        action = lastaction;
 
         if(global_wait || q30_active())
         {
@@ -19728,7 +19987,8 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
                 global_wait=false;
         }
 
-        q30_item_scripts_tick(true);
+        if(q30_scroll_run)
+            q30_scroll_stage(Z30T_PRE_DRAW, false);
 
         //Drawing
         tx = sx;
@@ -19762,6 +20022,12 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
         ty += q30oy;
         tx2 += q30ox;
         ty2 += q30oy;
+
+        // (the whistle's wind in a region: the new screen where the camera will be)
+        int q30mx, q30my;
+        q30_scroll_new_moved(&q30mx, &q30my);
+        tx -= q30mx;
+        ty -= q30my;
 
         clear_bitmap(scrollbuf);
         clear_bitmap(framebuf);
@@ -19849,16 +20115,22 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
         if(q30_active())
         {
             // (2.55/3.0: a layer of every screen, then that layer's script drawing, as upstream)
+            q30_scroll_clip(framebuf, 1, sx, sy);
             do_layer(framebuf, 0, oldscr, tx2, ty2, 3);
             q30_scroll_layer(framebuf, 0, false, tx2, ty2, false);
+            q30_scroll_clip(framebuf, 2, sx, sy);
             do_layer(framebuf, 0, newscr, tx, ty, 2);
             q30_scroll_layer(framebuf, 0, true, tx, ty, false);
+            q30_scroll_clip(framebuf, 0, sx, sy);
             q30_layer_draws(framebuf, 0, newscr);
             
+            q30_scroll_clip(framebuf, 1, sx, sy);
             if(!(oldscr->flags7&fLAYER2BG)) do_layer(framebuf,1, oldscr, tx2, ty2, 3);
             q30_scroll_layer(framebuf, 1, false, tx2, ty2, false);
+            q30_scroll_clip(framebuf, 2, sx, sy);
             if(!(newscr->flags7&fLAYER2BG)) do_layer(framebuf,1, newscr, tx, ty, 2);
             q30_scroll_layer(framebuf, 1, true, tx, ty, false);
+            q30_scroll_clip(framebuf, 0, sx, sy);
             if(!(newscr->flags7&fLAYER2BG) && !(oldscr->flags7&fLAYER2BG)) q30_layer_draws(framebuf, 1, newscr);
         }
         else
@@ -19876,8 +20148,11 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
         q30_scroll_layer(framebuf, 1, true, tx, ty, false);
         }
         
+        q30_scroll_clip(framebuf, 1, sx, sy);
         do_layer(framebuf, -2, oldscr, tx2, ty2, 3); //push blocks
+        q30_scroll_clip(framebuf, 2, sx, sy);
         do_layer(framebuf, -2, newscr, tx, ty, 2);
+        q30_scroll_clip(framebuf, 0, sx, sy);
         
         do_walkflags(framebuf, oldscr, tx2, ty2,3); //show walkflags if the cheat is on
         do_walkflags(framebuf, newscr, tx, ty,2);
@@ -19890,8 +20165,11 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
             q30_scroll_layer(framebuf, -3, true, tx, ty, true);
         }
         
+        q30_scroll_clip(framebuf, 1, sx, sy);
         putscrdoors(framebuf, 0-tx2, 0-ty2+playing_field_offset, oldscr);
+        q30_scroll_clip(framebuf, 2, sx, sy);
         putscrdoors(framebuf, 0-tx,  0-ty+playing_field_offset, newscr);
+        q30_scroll_clip(framebuf, 0, sx, sy);
         // (3.0: no step on the frame the scroll ends while the view still lines up, as upstream's
         // "if(!align_counter || scroll_counter) herostep()")
         if(!q30_scroll_aligning() || cx != 0)
@@ -19919,10 +20197,13 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
         if(q30_active())
         {
             // (2.55/3.0: as below, each layer of both screens before its script drawing)
+            q30_scroll_clip(framebuf, 1, sx, sy);
             if(!(oldscr->flags7&fLAYER3BG)) do_layer(framebuf,2, oldscr, tx2, ty2, 3);
             q30_scroll_layer(framebuf, 2, false, tx2, ty2, false);
+            q30_scroll_clip(framebuf, 2, sx, sy);
             if(!(newscr->flags7&fLAYER3BG)) do_layer(framebuf,2, newscr, tx, ty, 2);
             q30_scroll_layer(framebuf, 2, true, tx, ty, false);
+            q30_scroll_clip(framebuf, 0, sx, sy);
             if(!(newscr->flags7&fLAYER3BG) && !(oldscr->flags7&fLAYER3BG)) q30_layer_draws(framebuf, 2, newscr);
             
             const int q30_upper[5] = { 3, -1, 4, -4, 5 };
@@ -19930,10 +20211,13 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
             for(int k = 0; k < 5; ++k)
             {
                 const int t = q30_upper[k];
+                q30_scroll_clip(framebuf, 1, sx, sy);
                 do_layer(framebuf, t, oldscr, tx2, ty2, 3, t == -4);
                 q30_scroll_layer(framebuf, t, false, tx2, ty2, t == -4);
+                q30_scroll_clip(framebuf, 2, sx, sy);
                 do_layer(framebuf, t, newscr, tx, ty, 2, t == -4);
                 q30_scroll_layer(framebuf, t, true, tx, ty, t == -4);
+                q30_scroll_clip(framebuf, 0, sx, sy);
                 
                 if(t >= 0)
                     q30_layer_draws(framebuf, t, newscr);
@@ -19985,11 +20269,20 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
         q30_draw_scroll_darkness(framebuf, sx, sy, true);
         
         //end drawing
-        lastaction = action;
-        action = scrolling;
-        q30_scroll_generic(Z30T_END_FRAME);     // 2.55/3.0: the rest of the frame's generic stages
-        action = lastaction;
+        if(q30_scroll_run)
+            q30_scroll_stage(Z30T_END_FRAME, false);    // 2.55/3.0: the rest of the frame's generic stages
+
         advanceframe(true);
+
+        // 2.55/3.0: the next frame starts here (upstream). The last frame's drawing stays for the
+        // steps into a dungeon room, unless "Fix Scripts Running During Scrolling" is on.
+        if(q30_scroll_run && !Quit)
+        {
+            if(cx > 0 || q30_scroll_fix)
+                q30_scroll_clear_draws();
+
+            q30_scroll_stage(Z30T_START_FRAME, false);
+        }
     }//end main scrolling loop (2 spaces tab width makes me sad =( )
     
     if(q30_scroll_new_dmap)
@@ -19999,6 +20292,8 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
     // step short after the field offset changed first)
     if(q30_scroll_link_edge(scrolldir))
         y = scrolldir == down ? 0 : 160;
+    else if(q30_scroll_wind())
+        x = scrolldir == right ? 0 : 240;
 
     q30_scroll_end();   // 2.55/3.0: Game->Scrolling[DIR] is -1 again
 
@@ -20159,6 +20454,11 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
     loadside = scrolldir^1;
     eventlog_mapflags();
     decorations.animate(); //continue to animate tall grass during scrolling
+
+    // 2.55/3.0: the scripts run once more after the scroll with "Fix Scripts Running During
+    // Scrolling", unless it changed the DMap (upstream)
+    if(q30_scroll_fix && (destdmap < 0 || destdmap == q30_scroll_old_dmap))
+        q30_run_scrolling_script(scrolldir, cx, sx, sy, end_frames, false, true);
 
     // 2.55/3.0: upstream's scrollscr ends with GAMEFLAG_RESET_GAME_LOOP unless
     // qr_SCROLLWARP_NO_RESET_FRAME (on before compat rules 44): the game loop starts the next frame

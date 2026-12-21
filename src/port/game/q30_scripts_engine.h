@@ -1648,10 +1648,19 @@ void q30_gen_frame_end()
 // The scrolling loop (LinkClass::scrollscr) runs no game_loop, but upstream keeps the generic
 // scripts going through it (run_generic_scrolling, run_scrolling_script): each frame they run
 // every stage up to this one.
+static void z30_scroll_scripts(bool waitdraw, bool start);     // below
+
 void q30_scroll_generic(int timing)
 {
     if(zasm30_ffscript_version)
         zasm30_generic_passive(timing);
+}
+
+// The script drawing so far (and the lights with it) goes, before a scroll's frame draws its own.
+void q30_scroll_clear_draws()
+{
+    script_drawing_commands.Clear();
+    z30_clear_script_lights();
 }
 
 // Upstream's run_scrolling_script_int, after the global script: through a scroll a 2.55 or newer
@@ -1659,6 +1668,20 @@ void q30_scroll_generic(int timing)
 // Waitdraw pass, their Waitdraw halves), each followed by its generic stage: a DMap script
 // that draws shallow water over both scrolling screens keeps drawing it.
 void q30_scroll_scripts(bool waitdraw)
+{
+    z30_scroll_scripts(waitdraw, false);
+}
+
+// (start: a scroll's first frame, where upstream's generic stages see Link scrolling and the other scripts don't yet)
+static void z30_scroll_scripts_stage(int timing, bool start)
+{
+    if(start)
+        Link.q30_scroll_stage(timing, true);
+    else
+        zasm30_generic_passive(timing);
+}
+
+static void z30_scroll_scripts(bool waitdraw, bool start)
 {
     if(!zasm30_ffscript_version)
         return;
@@ -1668,16 +1691,16 @@ void q30_scroll_scripts(bool waitdraw)
 
     if(waitdraw)
     {
-        zasm30_generic_passive(Z30T_POST_GLOBAL_WAITDRAW);
+        z30_scroll_scripts_stage(Z30T_POST_GLOBAL_WAITDRAW, start);
         if(q30_hero_scripts[2] && q30_hero_scripts[2][0].command != 0xFFFF)
             zasm30_run_waitdraw_half(SCRIPT_LINK, 2, 2);
-        zasm30_generic_passive(Z30T_POST_PLAYER_WAITDRAW);
+        z30_scroll_scripts_stage(Z30T_POST_PLAYER_WAITDRAW, start);
         if(dmap)
             zasm30_run_waitdraw_half(SCRIPT_DMAP, dmap->script, 0);
-        zasm30_generic_passive(Z30T_POST_DMAPDATA_ACTIVE_WAITDRAW);
+        z30_scroll_scripts_stage(Z30T_POST_DMAPDATA_ACTIVE_WAITDRAW, start);
         if(passive)
             zasm30_run_waitdraw_half(SCRIPT_PASSIVESUB, passive->script, 0);
-        zasm30_generic_passive(Z30T_POST_DMAPDATA_PASSIVESUBSCREEN_WAITDRAW);
+        z30_scroll_scripts_stage(Z30T_POST_DMAPDATA_PASSIVESUBSCREEN_WAITDRAW, start);
         return;
     }
 
@@ -1687,6 +1710,50 @@ void q30_scroll_scripts(bool waitdraw)
     zasm30_generic_passive(Z30T_POST_DMAPDATA_ACTIVE);
     q30_run_passive_subscreen();
     zasm30_generic_passive(Z30T_POST_DMAPDATA_PASSIVESUBSCREEN);
+}
+
+static void zasm30_run_screen_preload(int);     // ffscript.cpp
+
+// Upstream's run_scrolling_script_int: what runs in each half of a scroll's frame, with its generic
+// stages. First the scripts of screens that run theirs at the screen's load, the global script, the
+// hero's, DMap's and passive subscreen's and the items'; then all their Waitdraw halves.
+void q30_scroll_script_frame(bool waitdraw)
+{
+    if(waitdraw)
+    {
+        if(global_wait && g_doscript)
+            ZScriptVersion::RunScript(SCRIPT_GLOBAL, GLOBAL_SCRIPT_GAME);
+
+        global_wait = false;
+        q30_scroll_scripts(true);
+        q30_run_screen_waitdraw();
+        zasm30_generic_passive(Z30T_POST_SCREEN_WAITDRAW);
+        q30_item_scripts_tick(true);
+        zasm30_generic_passive(Z30T_POST_ITEM_WAITDRAW);
+        return;
+    }
+
+    if(!zasm30_screen_preload.empty() && !q30_region_each_screen(Q30_EACH_SCREEN_SCRIPT, zasm30_run_screen_preload, 0))
+        zasm30_run_screen_preload(0);
+
+    zasm30_generic_passive(Z30T_POST_FFCS);
+
+    if(g_doscript)
+        ZScriptVersion::RunScript(SCRIPT_GLOBAL, GLOBAL_SCRIPT_GAME);
+
+    zasm30_generic_passive(Z30T_POST_GLOBAL_ACTIVE);
+    q30_scroll_scripts(false);
+
+    // (the items' before their stage in quests made before that timing changed, as q30_gen_timing)
+    const bool old_timing = q255_compat_rule_version < 4 || q30_quest_rule(Z30_QR_OLD_ITEMDATA_SCRIPT_TIMING);
+
+    if(old_timing)
+        q30_item_scripts_tick(false);
+
+    zasm30_generic_passive(Z30T_POST_OLD_ITEMDATA_SCRIPT);
+
+    if(!old_timing)
+        q30_item_scripts_tick(false);
 }
 
 // Before a scroll's first frame upstream's scrollscr runs the Waitdraw halves still pending from
@@ -1699,17 +1766,17 @@ void q30_scroll_start_waitdraw()
     if(!zasm30_ffscript_version)
         return;
 
-    q30_scroll_scripts(true);     // (from the generic stage after the global script's)
+    z30_scroll_scripts(true, true);     // (from the generic stage after the global script's)
     q30_run_screen_waitdraw();
-    zasm30_generic_passive(Z30T_POST_SCREEN_WAITDRAW);
+    z30_scroll_scripts_stage(Z30T_POST_SCREEN_WAITDRAW, true);
     q30_run_ffc_waitdraw();
-    zasm30_generic_passive(Z30T_POST_COMBO_WAITDRAW);
+    z30_scroll_scripts_stage(Z30T_POST_COMBO_WAITDRAW, true);
     zasm30_item_engine(true);
-    zasm30_generic_passive(Z30T_POST_NPC_WAITDRAW);
+    z30_scroll_scripts_stage(Z30T_POST_NPC_WAITDRAW, true);
     q30_run_eweapon_scripts(true);
-    zasm30_generic_passive(Z30T_POST_EWPN_WAITDRAW);
+    z30_scroll_scripts_stage(Z30T_POST_EWPN_WAITDRAW, true);
     q30_run_itemsprite_scripts(true);
-    zasm30_generic_passive(Z30T_POST_ITEMSPRITE_WAITDRAW);
+    z30_scroll_scripts_stage(Z30T_POST_ITEMSPRITE_WAITDRAW, true);
 }
 
 static void z30_reset_script_objects();

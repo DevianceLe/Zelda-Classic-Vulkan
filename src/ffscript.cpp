@@ -9189,6 +9189,7 @@ void do_createlweapon(const bool v)
     {
         ri->lwpn = Lwpns.spr(Lwpns.Count() - 1)->getUID();
         q30_script_made(Lwpns.spr(Lwpns.Count() - 1));
+        ((weapon*)Lwpns.spr(Lwpns.Count() - 1))->q30_wind_ends = true;     // (upstream: a script's whirlwind ends at the arrival point)
         Z_eventlog("Script created lweapon %ld with UID = %ld\n", ID, ri->lwpn);
     }
 }

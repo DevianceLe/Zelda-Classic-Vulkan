@@ -300,6 +300,7 @@ weapon::weapon(weapon const & other):
     sprite(other),
     q30_dying_frame(other.q30_dying_frame),
     q30_ref_o_tile(other.q30_ref_o_tile),
+    q30_wind_ends(other.q30_wind_ends),
     power(other.power),
     type(other.type),
     dead(other.dead),
@@ -454,10 +455,13 @@ static int q30_ewpn_sprite(int id, int parentid)
     return (spr > 0 && spr < MAXWPNS) ? spr : -1;
 }
 
+bool q30_enemy_sprite_anims();      // guys.cpp: 2.55/3.0 without qr_HARDCODED_ENEMY_ANIMS
+
 weapon::weapon(fix X,fix Y,fix Z,int Id,int Type,int pow,int Dir, int Parentitem, int prntid, bool isDummy) : sprite(), parentid(prntid)
 {
     q30_dying_frame = false;
     q30_ref_o_tile = 0;
+    q30_wind_ends = Type==1;
     x=X;
     y=Y;
     z=Z;
@@ -616,6 +620,12 @@ weapon::weapon(fix X,fix Y,fix Z,int Id,int Type,int pow,int Dir, int Parentitem
             
         clk=-14;
         step=2;
+
+        // 2.55/3.0 without qr_HARDCODED_ENEMY_ANIMS: upstream's sprite::draw plays the spawn sprite once
+        // through for anything whose clock is below 0, and holds the clock meanwhile
+        if(q30_enemy_sprite_anims())
+            q30_spawn_spr = iwSpawn;
+
         break;
     }
     
@@ -2193,8 +2203,11 @@ bool weapon::animate_body(int)
         int vl, vt, vr, vb;     // (a 3.0 scrolling region: the camera's edges; the screen's elsewhere)
         q30_region_view_bounds(&vl, &vt, &vr, &vb);
 
-        if(type==1 && dead==-1 && x==(int)wrx && y==(int)wry)
+        if((q30_active() ? q30_wind_ends : type==1) && dead==-1 && x==(int)wrx && y==(int)wry)
         {
+            if(q30_active())
+                stop_sfx(WAV_ZN1WHIRLWIND);
+
             dead=2;
         }
         else if(LinkAction() !=inwind && ((dir==right && x>=vr-16) || (dir==down && y>=vb-16) || (dir==left && x<=vl) || (dir==up && y<=vt)))
@@ -2202,7 +2215,7 @@ bool weapon::animate_body(int)
             stop_sfx(WAV_ZN1WHIRLWIND);
             dead=1;
         }
-        else if(get_bit(quest_rules,qr_MORESOUNDS))
+        else if(get_bit(quest_rules,qr_MORESOUNDS) && !(q30_active() && dead>=1))
             sfx(WAV_ZN1WHIRLWIND,pan(int(x)),true,false);
             
         // 2.55/3.0: by the whistle's flag 3 (the rule for wind with no item behind it)

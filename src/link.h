@@ -329,6 +329,9 @@ class LinkClass : public sprite
     int get_scroll_delay(int scrolldir);
 public:
     void run_scrolling_script(int scrolldir, int cx, int sx, int sy, bool end_frames);
+    // 2.55/3.0: the same as upstream has it (waiting: the scroll hasn't moved yet, or is over)
+    void q30_run_scrolling_script(int scrolldir, int cx, int sx, int sy, bool end_frames, bool waitdraw, bool waiting);
+    void q30_scroll_stage(int timing, bool waiting);
 private:
     void scrollscr(int dir,int destscr = -1, int destdmap = -1);
     void walkdown(bool opening);

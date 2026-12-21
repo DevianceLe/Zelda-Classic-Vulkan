@@ -3346,6 +3346,7 @@ static bool zasm30_sys_reg(const long arg, long &ret, const long value, const bo
         {
             Lwpns.add(new weapon((fix)0, (fix)0, (fix)0, (int)id, 0, 0, 0, -1, Link.getUID()));
             ri->lwpn = Lwpns.spr(Lwpns.Count() - 1)->getUID();
+            ((weapon*)Lwpns.spr(Lwpns.Count() - 1))->q30_wind_ends = true;
         }
         else
         {

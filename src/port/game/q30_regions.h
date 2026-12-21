@@ -186,6 +186,7 @@ void q30_region_keep_current();     // before the hand-off: keep the screen Link
 // 0, 0, 256, 176 outside regions).
 void q30_region_bounds(int *l, int *t, int *r, int *b);
 void q30_region_view_bounds(int *l, int *t, int *r, int *b);
+void q30_region_look_at(int cx, int cy);    // the camera's top-left there (relative to the current screen), until it follows Link again
 
 // The screen each enemy, item and enemy weapon came from (upstream's screen_spawned), so a
 // screen's "enemies killed" logic counts only its own: sprites not yet tagged take the current
@@ -383,6 +384,20 @@ void q30_scroll_reset();            // no scroll: a new or continued game, or a 
 // All of these do nothing for 2.53 quests.
 void q30_scroll_begin(int dir);     // after the frames before the scroll, before the new screen loads
 void q30_scroll_loaded(bool moves); // the new screen is loaded (moves: the scroll is animated)
+
+// 2.55/3.0: the frames a scroll waits before it moves still show the old screen, but after the first
+// of them Game->Scrolling says where it goes (upstream's scrollscr): screen scr of that DMap's map.
+void q30_scroll_wait_begin(int dir, int dmap, int scr);
+void q30_scroll_wait_draws();       // scripts draw in the new region's pixels from here on (as upstream)
+
+// What upstream's run_scrolling_script tells scripts: the viewport is in the new region's pixels
+// while they run (on), in the old one's for the generic scripts around them.
+void q30_scroll_script_view(bool on);
+
+// The region a scroll goes to (kept after the scroll): its size in pixels, the new screen's place in
+// it, and the height of the view that scrolls. And where that view began, in the old region's pixels.
+void q30_scroll_target(int *w, int *h, int *nx, int *ny, int *view_h);
+void q30_scroll_view_start(int *vx, int *vy);
 bool q30_scroll_on();               // a 3.0 quest's scroll is running
 // Each frame of the scroll loop: aligning first (the scroll waits); the alignment step, which says
 // bit 1: the scroll waits a frame, bit 2: aligning after the scroll (nothing moves); and
@@ -409,6 +424,13 @@ void q30_scroll_view(int sx, int sy);
 // the screens beside the old and the new one; returns false when 2.53's blit does it. And one
 // do_layer of those screens, at the offsets the old (tempscreen 3) or new (2) screen is drawn at.
 bool q30_scroll_blit_lower(BITMAP *scrollbuf, BITMAP *framebuf, int sx, int sy);
+// The whistle's wind taking Link away (q30_scroll_wind_out before its scroll, off by itself after it): the
+// view goes from where the camera is straight to where it will be. How far the new screen's picture is
+// from scrollscr's place for it, and the part of the view the old (1) or new (2) screens draw on (0: all).
+void q30_scroll_wind_out(bool on);
+bool q30_scroll_wind();
+void q30_scroll_new_moved(int *x, int *y);
+void q30_scroll_clip(BITMAP *bmp, int which, int sx, int sy);
 void q30_scroll_layer(BITMAP *bmp, int type, bool new_screen, int x, int y, bool scrolling);
 // What a scroll's view shows at (sx, sy), for dark rooms: the old screen (tmpscr[1], tmpscr3), the
 // new one (tmpscr, tmpscr2) and the screens beside them the view leans over, each with its

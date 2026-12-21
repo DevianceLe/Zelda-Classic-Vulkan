@@ -3668,7 +3668,7 @@ void game_loop()
                 break;
         }
 
-        if(!q30_hero_held)
+        if(!q30_hero_held && Link.getAction() != inwind)    // (upstream: the camera waits while the wind has him)
             q30_region_tick_camera();   // 2.55/3.0: a scrolling region's camera follows Link (nothing for 2.53)
 
         if(q30_reset_game_frame)    // (2.55/3.0: a scroll ended; the caller starts the next frame at once)

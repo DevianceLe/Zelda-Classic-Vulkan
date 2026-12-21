@@ -15195,12 +15195,14 @@ static void q30_set_version_rules()
 {
     static const struct { int id; dword compat; int patch; } since[] =
     {
+        { 481, 74, 9 },         // qr_BROKEN_SCRIPTS_SCROLLING_HERO_POSITION
         { 492, 123, 17 },       // qr_OLD_SCRIPTS_TRUNCATE_TO_ARRAY_SIZE
         { 493, 124, 20 },       // qr_BROKEN_NEWER_MOVEMENT_WATER_HOPS
         { 494, 125, 20 },       // qr_SLOW_SOLID_WATER_HOPS
         { 495, 34, 0 },         // qr_OLD_250_ENEMY_SIDEVIEW_PLATFORM_HITBOX
         { 496, 126, 0 },        // qr_OLD_HERO_SCRIPT_GRAPHICS
         { 563, 65, 0 },         // qr_BROKEN_SIDEVIEW_SPRITE_JUMP
+        { 565, 98, 13 },        // qr_BUGGY_MULTIPLE_WIND
         { 584, 111, 15 },       // qr_BROKEN_ENEMY_SIDEVIEW_PLATFORM_HITBOX
         { 595, 115, 15 },       // qr_CHESTS_SIGNS_LOCKBLOCKS_ABOVE_2
         { 599, 117, 15 }        // qr_BROKEN_LARGE_ARMOS_ANIM

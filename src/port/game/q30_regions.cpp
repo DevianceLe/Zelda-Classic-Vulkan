@@ -165,6 +165,7 @@ int g_vp_mode = 0;
 long g_vp_target = 1;
 int g_vp_w = 256, g_vp_h = 176;
 bool g_handoff = false;     // the screen loading is a hand-off inside the region
+bool g_wind_out = false;    // a scroll in which the whistle's wind takes Link away (upstream's HeroInOutgoingWhistleWarp)
 int g_cam_vx = 0, g_cam_vy = 0;
 int g_vp_frame = -1;        // the frame the viewport was last placed in
 int g_tick_vx = 0, g_tick_vy = 0, g_tick_frame = -1;    // as the follow logic last left it
@@ -308,7 +309,10 @@ void camera_look()
 
     if(g_vp_frame != frame)
     {
-        place_viewport();
+        // (while the whistle's wind has Link the camera stays where it was, as upstream)
+        if(g_vp_frame < 0 || (Link.getAction() != inwind && !g_wind_out))
+            place_viewport();
+
         g_vp_frame = frame;
     }
 }
@@ -745,6 +749,7 @@ void q30_region_forget()
     q30_scroll_reset();
     g_fs_reset = true;
     g_handoff = false;
+    g_wind_out = false;
     g_vp_frame = -1;
     g_vp_mode = 0;
     g_vp_target = 1;
@@ -1023,7 +1028,8 @@ void q30_region_screen_loaded(int destdmap)
     if(!handoff)
         viewport_back_to_hero(false);
 
-    g_vp_frame = -1;
+    if(!handoff || Link.getAction() != inwind)  // (the wind takes Link across inside the region: the camera stays)
+        g_vp_frame = -1;
 
     if(!q30_active() || currscr >= 128 || !map_valid(currmap) || !region_id(currmap, currscr))
     {
@@ -1083,10 +1089,15 @@ extern word quest_header_zelda_version;
 // upstream's is_extended_height_mode (maps.cpp): in a region more than one screen tall on a DMap
 // with "Extended Viewport" (dmfEXTENDEDVIEWPORT) the view is 232 rows tall and the playing field
 // starts at the picture's top (playing_field_offset 0), the passive subscreen drawn over it
+static bool extended_height_mode(const Region &r, int dmap)
+{
+    return r.on && r.h > 1 && quest_header_zelda_version >= 0x255 && unsigned(dmap) < MAXDMAPS
+           && (DMaps[dmap].flags & 0x400000);
+}
+
 bool q30_extended_height_mode()
 {
-    return g_reg.on && g_reg.h > 1 && quest_header_zelda_version >= 0x255 && unsigned(currdmap) < MAXDMAPS
-           && (DMaps[currdmap].flags & 0x400000);
+    return extended_height_mode(g_reg, currdmap);
 }
 
 // the camera's height: upstream's viewport.h
@@ -1403,19 +1414,45 @@ void q30_region_tick_camera()
 
 static bool g_scroll_view_on = false;      // a scroll is running: Viewport->X / Y follow its view
 static int g_scroll_view_x = 0, g_scroll_view_y = 0;
+static bool g_scroll_script_view = false;  // q30_scroll_script_view
+static bool g_scroll_wait_draws = false;   // q30_scroll_wait_draws
+
+// where the scroll goes, from the frames it waits until the next one (q30_scroll_target): the new
+// region's top-left in the old one's pixels, its size, the new screen in it, the view's height and start
+static struct { int off_x, off_y, w, h, nx, ny, view_h, vx, vy; } g_scroll_to = { 0, 0, 256, 176, 0, 0, 176, 0, 0 };
 
 void q30_region_viewport(int *vx, int *vy)
 {
     if(g_scroll_view_on)
     {
-        *vx = g_scroll_view_x;
-        *vy = g_scroll_view_y;
+        *vx = g_scroll_view_x + (g_scroll_script_view ? 0 : g_scroll_to.off_x);
+        *vy = g_scroll_view_y + (g_scroll_script_view ? 0 : g_scroll_to.off_y);
         return;
     }
 
     camera_look();
-    *vx = g_cam_vx;
-    *vy = g_cam_vy;
+    *vx = g_cam_vx - (g_scroll_script_view ? g_scroll_to.off_x : 0);
+    *vy = g_cam_vy - (g_scroll_script_view ? g_scroll_to.off_y : 0);
+}
+
+void q30_scroll_script_view(bool on)
+{
+    g_scroll_script_view = on;
+}
+
+void q30_scroll_target(int *w, int *h, int *nx, int *ny, int *view_h)
+{
+    *w = g_scroll_to.w;
+    *h = g_scroll_to.h;
+    *nx = g_scroll_to.nx;
+    *ny = g_scroll_to.ny;
+    *view_h = g_scroll_to.view_h;
+}
+
+void q30_scroll_view_start(int *vx, int *vy)
+{
+    *vx = g_scroll_to.vx;
+    *vy = g_scroll_to.vy;
 }
 
 int q30_viewport_mode() { return g_vp_mode; }
@@ -1883,6 +1920,14 @@ bool q30_draw_origin_offset(int origin, int target_uid, int xoff, int yoff, int 
         // region pixels comes off, as upstream's xoff - viewport.x
         dx = -cx - q30_region_origin_x();
         dy = -cy - q30_region_origin_y();
+
+        // (a scroll that hasn't moved yet: drawn in the new region's pixels, upstream's
+        // scrolling_using_new_region_coords)
+        if(g_scroll_wait_draws)
+        {
+            dx += g_scroll_to.off_x;
+            dy += g_scroll_to.off_y;
+        }
         break;
 
     case 1:     // PLAYING_FIELD
@@ -2050,6 +2095,16 @@ void q30_region_bounds(int *l, int *t, int *r, int *b)
     *t = -g_reg.dy * 176;
     *r = (g_reg.w - g_reg.dx) * 256;
     *b = (g_reg.h - g_reg.dy) * 176;
+}
+
+void q30_region_look_at(int cx, int cy)
+{
+    if(!g_reg.on || g_vp_mode == 2)
+        return;
+
+    g_cam_vx = cx + q30_region_offset_x();
+    g_cam_vy = cy + q30_region_offset_y();
+    g_vp_frame = frame;
 }
 
 void q30_region_view_bounds(int *l, int *t, int *r, int *b)
@@ -3184,6 +3239,8 @@ struct Scroll
     int lx, ly;                 // Link when the scroll began (local to the old screen)
     int obx, oby, nbx, nby;     // the old and the new screen's top-left in scrollscr's picture
     int new_off_x, new_off_y;   // the new region's top-left in the old region's pixels
+    int old_ox, old_oy;         // the old region's top-left screen on the map
+    int delta_x, delta_y;       // the two regions' distance on the map in pixels (upstream's new_region_offset before the scroll)
     int s_from, s_to, s;        // the view's offset on the other axis, relative to both screens
     int align_mode;             // 0: line up before the scroll, 1: after it
     int align_left;             // pixels still to line up
@@ -3200,6 +3257,17 @@ struct Scroll
     int new_far;                // and the new region's beyond the new one (screen number, -1: none)
     RegionScreen *old_corner[2];    // up/down: the screens beside those two on the other axis (the
     int new_corner[2];              // diagonal corners the view leans over: before, after)
+    // The whistle's wind takes Link out of or into a region: the view goes from where the camera is to
+    // where it will be, side by side, wherever they are in their regions (upstream's is_whistle_warp_scroll).
+    // The screens each of the two shows besides the old and the new one, from those in screens:
+    bool wind;
+    int h0;                     // left/right: the old camera's left relative to the old screen's left
+    int moved_x, moved_y;       // the new screen's place in the picture, less where scrollbuf has it
+    int new_vx, new_vy, new_vh; // the new region's camera, in its pixels
+    enum { VIEW = 6 };          // (2 across and 3 down at most)
+    int old_n, new_n;
+    int old_dx[VIEW], old_dy[VIEW], new_dx[VIEW], new_dy[VIEW], new_scr[VIEW];
+    RegionScreen *old_rs[VIEW];
 };
 
 Scroll g_scroll;
@@ -3220,6 +3288,16 @@ void scroll_free_old()
         delete g_scroll.old_corner[k];
         g_scroll.old_corner[k] = NULL;
     }
+
+    for(int k = 0; k < Scroll::VIEW; ++k)
+    {
+        delete g_scroll.old_rs[k];
+        g_scroll.old_rs[k] = NULL;
+    }
+
+    g_scroll.old_n = g_scroll.new_n = 0;
+    g_scroll.wind = false;
+    g_scroll.h0 = g_scroll.moved_x = g_scroll.moved_y = 0;
 }
 
 // up/down: the screen beyond the old (new_screen false) or the new one on the scroll's axis, and
@@ -3284,10 +3362,151 @@ bool scroll_tall()
 // the scroll's picture needs the canvas: it is offset or shows a neighbour
 bool scroll_canvas()
 {
-    return g_scroll.on && (g_scroll.s || scroll_pfo_shift() || scroll_shows(0) || scroll_shows(1) || scroll_tall());
+    return g_scroll.on && (g_scroll.wind || g_scroll.s || scroll_pfo_shift() || scroll_shows(0) || scroll_shows(1) || scroll_tall());
+}
+
+// the wind's scroll: the k-th screen besides the old (new_screen false) or the new one that its view
+// shows, and its place from that screen in pixels; NULL after the last
+RegionScreen *scroll_wind_screen(bool new_screen, int k, int *dx, int *dy)
+{
+    const Scroll &s = g_scroll;
+
+    if(!s.wind || k >= (new_screen ? s.new_n : s.old_n))
+        return NULL;
+
+    *dx = (new_screen ? s.new_dx : s.old_dx)[k] * 256;
+    *dy = (new_screen ? s.new_dy : s.old_dy)[k] * 176;
+    return new_screen ? region_screen(s.new_scr[k]) : s.old_rs[k];
+}
+
+// the screens of the region loaded that a camera there shows besides the current one
+int scroll_wind_list(int vx, int vy, int vh, int *dx, int *dy, int *scr)
+{
+    int n = 0;
+
+    if(!g_reg.on)
+        return 0;
+
+    for(int y = vy / 176; y <= (vy + vh - 1) / 176; ++y)
+        for(int x = vx / 256; x <= (vx + 255) / 256; ++x)
+        {
+            const int sdx = x - g_reg.dx, sdy = y - g_reg.dy;
+
+            if((!sdx && !sdy) || n >= Scroll::VIEW || !in_region(sdx, sdy, &scr[n]))
+                continue;
+
+            dx[n] = sdx;
+            dy[n] = sdy;
+            ++n;
+        }
+
+    return n;
+}
+
+// where upstream lets the old and the new region's screens draw in the wind's scroll, on the view (all
+// four edges drawn): the old camera's rectangle, and the new screens' beyond it
+void scroll_wind_rect(bool new_screen, int sx, int sy, int *l, int *t, int *r, int *b)
+{
+    const Scroll &s = g_scroll;
+    int ox, oy;
+    q30_scroll_offset(&ox, &oy);
+    const int vx = s.old_sx + sx + ox - s.obx, vy = s.old_sy + sy + oy - s.oby;     // (the view, in the old region's pixels)
+    *l = s.old_vx;
+    *t = s.old_vy;
+    *r = s.old_vx + 256;
+    *b = s.old_vy + s.old_vh;
+
+    if(new_screen)
+    {
+        const int ol = *l, ot = *t, orr = *r, ob = *b;
+        const int nx = s.old_sx + s.nbx - s.obx, ny = s.old_sy + s.nby - s.oby;
+        *l = nx;
+        *t = ny;
+        *r = nx + 256;
+        *b = ny + 176;
+
+        for(int k = 0; k < s.new_n; ++k)
+        {
+            const int x = nx + s.new_dx[k] * 256, y = ny + s.new_dy[k] * 176;
+
+            if(x < *l) *l = x;
+            if(y < *t) *t = y;
+            if(x + 256 > *r) *r = x + 256;
+            if(y + 176 > *b) *b = y + 176;
+        }
+
+        if(*l < orr && *r > ol && *t < ob && *b > ot)
+        {
+            if(s.dir == right && *l < orr) *l = orr + 1;
+            else if(s.dir == left && *r > ol) *r = ol - 1;
+            else if(s.dir == up && *b > ot) *b = ot - 1;
+            else if(s.dir == down && *t < ob) *t = ob + 1;
+        }
+    }
+
+    *l -= vx;
+    *r -= vx;
+    *t += playing_field_offset - vy;
+    *b += playing_field_offset - vy;
 }
 
 } // namespace
+
+void q30_scroll_wind_out(bool on)
+{
+    g_wind_out = on && q30_active();
+}
+
+bool q30_scroll_wind()
+{
+    return g_scroll.on && g_scroll.wind;
+}
+
+void q30_scroll_new_moved(int *x, int *y)
+{
+    *x = q30_scroll_wind() ? g_scroll.moved_x : 0;
+    *y = q30_scroll_wind() ? g_scroll.moved_y : 0;
+}
+
+void q30_scroll_clip(BITMAP *bmp, int which, int sx, int sy)
+{
+    // (the tiles draw past a bitmap's clip: what is outside the part is kept and put back)
+    static BITMAP *kept = NULL;
+    static bool in = false;
+    static int l, t, r, b;
+
+    if(in)
+    {
+        in = false;
+        blit(kept, bmp, 0, 0, 0, 0, bmp->w, t);
+        blit(kept, bmp, 0, b + 1, 0, b + 1, bmp->w, bmp->h - (b + 1));
+        blit(kept, bmp, 0, t, 0, t, l, b + 1 - t);
+        blit(kept, bmp, r + 1, t, r + 1, t, bmp->w - (r + 1), b + 1 - t);
+    }
+
+    if(!which || !q30_scroll_wind())
+        return;
+
+    if(kept && (kept->w != bmp->w || kept->h != bmp->h))
+    {
+        destroy_bitmap(kept);
+        kept = NULL;
+    }
+
+    if(!kept)
+        kept = create_bitmap_ex(8, bmp->w, bmp->h);
+
+    if(!kept)
+        return;
+
+    scroll_wind_rect(which == 2, sx, sy, &l, &t, &r, &b);
+    l = vbound(l, 0, bmp->w);
+    t = vbound(t, 0, bmp->h);
+    r = vbound(r, l - 1, bmp->w - 1);       // (l - 1, t - 1: nothing of it is on the view)
+    b = vbound(b, t - 1, bmp->h - 1);
+    blit(bmp, kept, 0, 0, 0, 0, bmp->w, bmp->h);
+    in = true;
+}
 
 int q30_scroll_data(int index)
 {
@@ -3299,6 +3518,8 @@ void q30_scroll_reset()
     memset(g_scroll_data, 0, sizeof(g_scroll_data));
     g_scroll_data[Q30_SCROLL_DIR] = -1;
     g_scroll_view_on = false;
+    g_scroll_script_view = false;
+    g_scroll_wait_draws = false;
     scroll_free_old();
     g_scroll.on = false;
     g_scroll.s = 0;
@@ -3339,6 +3560,8 @@ void q30_scroll_begin(int dir)
     s.old_vy = s.old_sy;
     s.old_pfo = s.new_pfo = original_playing_field_offset;
     s.old_vh = q30_view_h();
+    s.old_ox = g_reg.on ? g_reg.ox : currscr % 16;
+    s.old_oy = g_reg.on ? g_reg.oy : currscr / 16;
 
     if(g_reg.on)
     {
@@ -3347,9 +3570,26 @@ void q30_scroll_begin(int dir)
         s.old_vy = g_cam_vy;
     }
 
+    s.wind = g_wind_out;
+
+    if(s.wind)
+    {
+        s.h0 = s.horiz ? s.old_vx - s.old_sx : 0;
+        int scr[Scroll::VIEW];
+        const int n = scroll_wind_list(s.old_vx, s.old_vy, s.old_vh, s.old_dx, s.old_dy, scr);
+
+        for(int k = 0; k < n; ++k)
+            if(RegionScreen *rs = region_screen(scr[k]))
+            {
+                s.old_dx[s.old_n] = s.old_dx[k];
+                s.old_dy[s.old_n] = s.old_dy[k];
+                s.old_rs[s.old_n++] = new RegionScreen(*rs);
+            }
+    }
+
     // the old region's screens beside the old one on the other axis, kept for the scroll (the new
     // screen's load forgets the old region)
-    for(int k = 0; k < 2; ++k)
+    for(int k = 0; k < 2 && !s.wind; ++k)
     {
         int scr;
         const int step = k ? 1 : -1;
@@ -3364,7 +3604,7 @@ void q30_scroll_begin(int dir)
     }
 
     // up/down: the old region's screen beyond the old one (the old camera may show some of it)
-    if(!s.horiz)
+    if(!s.horiz && !s.wind)
     {
         int scr;
 
@@ -3395,6 +3635,84 @@ void q30_scroll_begin(int dir)
     s.nby = dir == down ? 176 : 0;
 }
 
+// how far the region scrolled to (nr, or the plain screen scr) is from the old one on the map
+static void scroll_delta(Scroll &s, const Region &nr, int scr)
+{
+    s.delta_x = ((nr.on ? nr.ox : scr % 16) - s.old_ox) * 256;
+    s.delta_y = ((nr.on ? nr.oy : scr / 16) - s.old_oy) * 176;
+}
+
+// upstream's ScrollingData at the start; nr is the region scrolled to
+static void scroll_fill_data(const Scroll &s, const Region &nr, int nlx, int nly, int new_vx, int new_vy)
+{
+    const int ndx = nr.on ? nr.dx : 0, ndy = nr.on ? nr.dy : 0;
+    g_scroll_to.off_x = s.new_off_x;
+    g_scroll_to.off_y = s.new_off_y;
+    g_scroll_to.w = (nr.on ? nr.w : 1) * 256;
+    g_scroll_to.h = (nr.on ? nr.h : 1) * 176;
+    g_scroll_to.nx = ndx * 256;
+    g_scroll_to.ny = ndy * 176;
+    g_scroll_to.view_h = s.old_vh;
+    g_scroll_to.vx = s.old_vx;
+    g_scroll_to.vy = s.old_vy;
+
+    int *d = g_scroll_data;
+    d[Q30_SCROLL_DIR] = s.dir;
+    d[Q30_SCROLL_NEW_REGION_DELTA_X] = s.delta_x;
+    d[Q30_SCROLL_NEW_REGION_DELTA_Y] = s.delta_y;
+    d[Q30_SCROLL_NEW_SCREEN_X] = ndx * 256;
+    d[Q30_SCROLL_NEW_SCREEN_Y] = ndy * 176;
+    d[Q30_SCROLL_OLD_SCREEN_X] = s.old_sx;
+    d[Q30_SCROLL_OLD_SCREEN_Y] = s.old_sy;
+    d[Q30_SCROLL_NEW_HERO_X] = ndx * 256 + nlx;
+    d[Q30_SCROLL_NEW_HERO_Y] = ndy * 176 + nly;
+    d[Q30_SCROLL_OLD_HERO_X] = s.old_sx + s.lx;
+    d[Q30_SCROLL_OLD_HERO_Y] = s.old_sy + s.ly;
+    d[Q30_SCROLL_NEW_REGION_SCREEN_WIDTH] = nr.on ? nr.w : 1;
+    d[Q30_SCROLL_NEW_REGION_SCREEN_HEIGHT] = nr.on ? nr.h : 1;
+    d[Q30_SCROLL_OLD_REGION_SCREEN_WIDTH] = s.old_reg.on ? s.old_reg.w : 1;
+    d[Q30_SCROLL_OLD_REGION_SCREEN_HEIGHT] = s.old_reg.on ? s.old_reg.h : 1;
+    d[Q30_SCROLL_NEW_VIEWPORT_WIDTH] = d[Q30_SCROLL_OLD_VIEWPORT_WIDTH] = 256;
+    d[Q30_SCROLL_NEW_VIEWPORT_HEIGHT] = d[Q30_SCROLL_OLD_VIEWPORT_HEIGHT] = 176;
+    d[Q30_SCROLL_NEW_VIEWPORT_X] = new_vx;
+    d[Q30_SCROLL_NEW_VIEWPORT_Y] = new_vy;
+    d[Q30_SCROLL_OLD_VIEWPORT_X] = s.old_vx;
+    d[Q30_SCROLL_OLD_VIEWPORT_Y] = s.old_vy;
+
+    // (until the scroll's first step upstream has the new screen beside the view, wherever that is on
+    // the other axis)
+    d[Q30_SCROLL_NX] = s.dir == right ? 256 : s.dir == left ? -256 : 0;
+    d[Q30_SCROLL_NY] = s.dir == down ? s.old_vh : s.dir == up ? -s.old_vh : 0;
+    d[Q30_SCROLL_OX] = s.old_sx - s.old_vx;
+    d[Q30_SCROLL_OY] = s.old_sy - s.old_vy;
+    d[Q30_SCROLL_NRX] = s.delta_x - s.old_vx;
+    d[Q30_SCROLL_NRY] = s.delta_y - s.old_vy;
+    d[Q30_SCROLL_ORX] = -s.old_vx;
+    d[Q30_SCROLL_ORY] = -s.old_vy;
+}
+
+// the new region's camera when Link arrives, aimed where the follow logic will take over after the
+// scroll: his centre plus the lookahead it carries through (upstream's calc_new_viewport_and_pos)
+static void scroll_new_view(const Region &nr, int view_h, int nlx, int nly, int *vx, int *vy)
+{
+    const Follow f = follow_settings();
+    const int64_t ax = (int64_t)(nr.dx * 256 + nlx + 8) * Z + bound_lookahead(g_fs.lx, f.deadzone_w, 120);
+    const int64_t ay = (int64_t)(nr.dy * 176 + nly + 8) * Z + bound_lookahead(g_fs.ly, f.deadzone_h, 80);
+    *vx = vbound(z_int(ax) - 128, 0, nr.w * 256 - 256);
+    *vy = vbound(z_int(ay) - view_h / 2, 0, nr.h * 176 - view_h);
+}
+
+// the wind's: around where it will put him down (map and scr: the screen it goes to)
+static void scroll_wind_view(const Region &nr, int view_h, int map, int scr, int *vx, int *vy)
+{
+    const mapscr &m = TheMaps[map * MAPSCRS + scr];
+    const bool old_point = get_bit(quest_rules, qr_NOARRIVALPOINT) != 0;
+    const int x = nr.dx * 256 + (old_point ? m.warpreturnx[0] : m.warparrivalx) + 8;
+    const int y = nr.dy * 176 + (old_point ? m.warpreturny[0] : m.warparrivaly) + 8;
+    *vx = vbound(x - 128, 0, nr.w * 256 - 256);
+    *vy = vbound(y - view_h / 2, 0, nr.h * 176 - view_h);
+}
+
 void q30_scroll_loaded(bool moves)
 {
     if(!g_scroll.on)
@@ -3410,15 +3728,28 @@ void q30_scroll_loaded(bool moves)
 
     if(g_reg.on)
     {
-        // aimed where the follow logic will take over after the scroll: Link's centre plus the
-        // lookahead it carries through (upstream's calc_new_viewport_and_pos)
-        const Follow f = follow_settings();
-        const int64_t ax = (int64_t)(ndx * 256 + nlx + 8) * Z + bound_lookahead(g_fs.lx, f.deadzone_w, 120);
-        const int64_t ay = (int64_t)(ndy * 176 + nly + 8) * Z + bound_lookahead(g_fs.ly, f.deadzone_h, 80);
-        new_vx = vbound(z_int(ax) - 128, 0, g_reg.w * 256 - 256);
-        new_vy = vbound(z_int(ay) - q30_view_h() / 2, 0, g_reg.h * 176 - q30_view_h());
+        if(s.wind)
+            scroll_wind_view(g_reg, q30_view_h(), currmap, currscr, &new_vx, &new_vy);
+        else
+            scroll_new_view(g_reg, q30_view_h(), nlx, nly, &new_vx, &new_vy);
+
         g_cam_vx = new_vx;
         g_cam_vy = new_vy;
+    }
+
+    s.new_vx = new_vx;
+    s.new_vy = new_vy;
+    s.new_vh = q30_view_h();
+
+    if(s.wind)      // (the new camera's view straight beside the old one's)
+    {
+        const int nx = s.old_vx - new_vx + (s.dir == left ? -256 : s.dir == right ? 256 : 0) + ndx * 256;
+        const int ny = (s.dir == up ? s.old_vy - (new_vy + s.new_vh) : s.old_vy - new_vy + (s.dir == down ? s.old_vh : 0)) + ndy * 176;
+        s.moved_x = nx - (s.old_sx + s.nbx - s.obx);
+        s.moved_y = ny - (s.old_sy + s.nby - s.oby);
+        s.nbx += s.moved_x;
+        s.nby += s.moved_y;
+        s.new_n = scroll_wind_list(new_vx, new_vy, s.new_vh, s.new_dx, s.new_dy, s.new_scr);
     }
 
     const int nx = s.old_sx + s.nbx - s.obx, ny = s.old_sy + s.nby - s.oby;
@@ -3457,7 +3788,7 @@ void q30_scroll_loaded(bool moves)
 
     // the other axis in screen rows, with both field offsets (upstream's
     // secondary_axis_alignment_amount: Link's place on the new view minus on the old one)
-    s.amount = s.s_from - s.s_to + (s.horiz ? dpfo : 0);
+    s.amount = s.wind ? 0 : s.s_from - s.s_to + (s.horiz ? dpfo : 0);
 
     // line up first when the old region can show the view lined up (upstream's align_mode: the
     // old view moved by the alignment and, when that changes first, the field offset, its height
@@ -3470,16 +3801,16 @@ void q30_scroll_loaded(bool moves)
     }
 
     s.align_left = moves ? abs(s.amount) : 0;
-    s.s = moves ? s.s_from : s.s_to;
+    s.s = moves || s.wind ? s.s_from : s.s_to;
 
-    for(int k = 0; k < 2; ++k)
+    for(int k = 0; k < 2 && !s.wind; ++k)
     {
         int scr;
         const int step = k ? 1 : -1;
         s.new_nb[k] = in_region(s.horiz ? 0 : step, s.horiz ? step : 0, &scr) ? scr : -1;
     }
 
-    if(!s.horiz)
+    if(!s.horiz && !s.wind)
     {
         int scr;
         s.new_far = in_region(0, s.dir == down ? 1 : -1, &scr) ? scr : -1;
@@ -3488,38 +3819,82 @@ void q30_scroll_loaded(bool moves)
             s.new_corner[k] = in_region(k ? 1 : -1, s.dir == down ? 1 : -1, &scr) ? scr : -1;
     }
 
-    // upstream's ScrollingData at the start (the region delta is the new region's top-left in
-    // the old region's pixels, which for a scroll to the next screen is the origin screens'
-    // difference upstream uses)
-    int *d = g_scroll_data;
-    d[Q30_SCROLL_DIR] = s.dir;
-    d[Q30_SCROLL_NEW_REGION_DELTA_X] = s.new_off_x;
-    d[Q30_SCROLL_NEW_REGION_DELTA_Y] = s.new_off_y;
-    d[Q30_SCROLL_NEW_SCREEN_X] = ndx * 256;
-    d[Q30_SCROLL_NEW_SCREEN_Y] = ndy * 176;
-    d[Q30_SCROLL_OLD_SCREEN_X] = s.old_sx;
-    d[Q30_SCROLL_OLD_SCREEN_Y] = s.old_sy;
-    d[Q30_SCROLL_NEW_HERO_X] = ndx * 256 + nlx;
-    d[Q30_SCROLL_NEW_HERO_Y] = ndy * 176 + nly;
-    d[Q30_SCROLL_OLD_HERO_X] = s.old_sx + s.lx;
-    d[Q30_SCROLL_OLD_HERO_Y] = s.old_sy + s.ly;
-    d[Q30_SCROLL_NEW_REGION_SCREEN_WIDTH] = g_reg.on ? g_reg.w : 1;
-    d[Q30_SCROLL_NEW_REGION_SCREEN_HEIGHT] = g_reg.on ? g_reg.h : 1;
-    d[Q30_SCROLL_OLD_REGION_SCREEN_WIDTH] = s.old_reg.on ? s.old_reg.w : 1;
-    d[Q30_SCROLL_OLD_REGION_SCREEN_HEIGHT] = s.old_reg.on ? s.old_reg.h : 1;
-    d[Q30_SCROLL_NEW_VIEWPORT_WIDTH] = d[Q30_SCROLL_OLD_VIEWPORT_WIDTH] = 256;
-    d[Q30_SCROLL_NEW_VIEWPORT_HEIGHT] = d[Q30_SCROLL_OLD_VIEWPORT_HEIGHT] = 176;
-    d[Q30_SCROLL_NEW_VIEWPORT_X] = new_vx;
-    d[Q30_SCROLL_NEW_VIEWPORT_Y] = new_vy;
-    d[Q30_SCROLL_OLD_VIEWPORT_X] = s.old_vx;
-    d[Q30_SCROLL_OLD_VIEWPORT_Y] = s.old_vy;
-
     // the view where the scroll starts (scrollscr's picture: the old screen in full)
     q30_scroll_view(s.obx, s.oby);
+    scroll_delta(s, g_reg, currscr);
+    scroll_fill_data(s, g_reg, nlx, nly, new_vx, new_vy);
 
     if(getenv("ZC_EVENTLOG"))
         al_trace("q30 scroll: dir %d, other axis %d -> %d (%s), new region at %d,%d\n", s.dir, s.s_from, s.s_to,
                  s.align_mode ? "after" : "first", s.new_off_x, s.new_off_y);
+}
+
+// The frames before a scroll moves: where it goes, worked out from the quest's data (the new screen isn't
+// loaded yet). Nothing else of the scroll is on: the old region still draws itself.
+void q30_scroll_wait_begin(int dir, int dmap, int scr)
+{
+    q30_scroll_reset();
+
+    if(!q30_active() || dir < up || dir > right || unsigned(dmap) >= MAXDMAPS)
+        return;
+
+    Scroll s = Scroll();
+    s.dir = dir;
+    s.horiz = dir == left || dir == right;
+    s.old_reg = g_reg;
+    s.lx = int(Link.getX());
+    s.ly = int(Link.getY());
+    s.old_sx = g_reg.on ? g_reg.dx * 256 : 0;
+    s.old_sy = g_reg.on ? g_reg.dy * 176 : 0;
+    s.old_vx = s.old_sx;
+    s.old_vy = s.old_sy;
+    s.old_vh = q30_view_h();
+
+    if(g_reg.on)
+    {
+        camera_look();
+        s.old_vx = g_cam_vx;
+        s.old_vy = g_cam_vy;
+    }
+
+    Region nr = { false, -1, 0, 0, 0, 1, 1, 0, 0 };
+    const int map = DMaps[dmap].map;
+
+    if(scr >= 0 && scr < 128 && map_valid(map) && region_id(map, scr))
+    {
+        region_rect(map, scr, &nr.ox, &nr.oy, &nr.w, &nr.h);
+        nr.dx = scr % 16 - nr.ox;
+        nr.dy = scr / 16 - nr.oy;
+        nr.on = nr.w * nr.h > 1 && nr.dx >= 0 && nr.dy >= 0 && nr.dx < nr.w && nr.dy < nr.h;
+    }
+
+    if(!nr.on)
+    {
+        nr.w = nr.h = 1;
+        nr.dx = nr.dy = 0;
+    }
+
+    const int nlx = dir == right ? 0 : dir == left ? 240 : s.lx;
+    const int nly = dir == down ? 0 : dir == up ? 160 : s.ly;
+    int new_vx = 0, new_vy = 0;
+
+    if(nr.on && g_wind_out)
+        scroll_wind_view(nr, extended_height_mode(nr, dmap) ? 232 : 176, map, scr, &new_vx, &new_vy);
+    else if(nr.on)
+        scroll_new_view(nr, extended_height_mode(nr, dmap) ? 232 : 176, nlx, nly, &new_vx, &new_vy);
+
+    // (upstream works from the regions' places on the map until the new screen is in)
+    s.old_ox = g_reg.on ? g_reg.ox : currscr % 16;
+    s.old_oy = g_reg.on ? g_reg.oy : currscr / 16;
+    scroll_delta(s, nr, scr);
+    s.new_off_x = s.delta_x;
+    s.new_off_y = s.delta_y;
+    scroll_fill_data(s, nr, nlx, nly, new_vx, new_vy);
+}
+
+void q30_scroll_wait_draws()
+{
+    g_scroll_wait_draws = true;
 }
 
 bool q30_scroll_align_first()
@@ -3624,7 +3999,10 @@ void q30_scroll_offset(int *ox, int *oy)
         return;
 
     if(g_scroll.horiz)
+    {
+        *ox = g_scroll.h0;      // (the wind's: from the old camera)
         *oy = g_scroll.s;
+    }
     else
     {
         *ox = g_scroll.s;
@@ -3664,6 +4042,57 @@ void q30_scroll_view(int sx, int sy)
     g_scroll_view_y = vy - s.new_off_y;
 }
 
+// the wind's scroll: the old and the new view's screens, each where it may draw
+static void scroll_wind_blit(BITMAP *scrollbuf, BITMAP *framebuf, int sx, int sy)
+{
+    const Scroll &s = g_scroll;
+    const int pfo = playing_field_offset;
+    int ox, oy;
+    q30_scroll_offset(&ox, &oy);
+
+    for(int n = 0; n < 2; ++n)
+    {
+        // (the view's top-left is at 256, 176 on the canvas)
+        const int bx = 256 + (n ? s.nbx : s.obx) - sx - ox, by = 176 + (n ? s.nby : s.oby) - sy - oy;
+        clear_bitmap(g_canvas);
+        blit(scrollbuf, g_canvas, n ? s.nbx - s.moved_x : s.obx, n ? s.nby - s.moved_y : s.oby, bx, by, 256, 176);
+        int dx, dy;
+
+        for(int k = 0; RegionScreen *rs = scroll_wind_screen(n != 0, k, &dx, &dy); ++k)
+        {
+            const int cx = bx + dx, cy = by + dy;
+            mapscr *m = &rs->base;
+
+            if(cx <= 0 || cx >= 512 || cy <= 0 || cy >= 176 + 232)     // (off the view)
+                continue;
+
+            LayersIn in(rs);
+
+            if(m->flags7 & fLAYER2BG) do_layer(g_canvas, 1, m, -cx, pfo - cy, 3);
+            if(m->flags7 & fLAYER3BG) do_layer(g_canvas, 2, m, -cx, pfo - cy, 3);
+
+            putscr(g_canvas, cx, cy, m);
+        }
+
+        q30_scroll_clip(framebuf, n + 1, sx, sy);
+
+        // (the two overlap by a row or a column: colour 0 of the new one lets the old one show there, as
+        // upstream's putscr without the old layer order)
+        if(n && q30_new_layer_draw_order())
+        {
+            for(int y = pfo; y < zc_view_h; ++y)
+                for(int x = 0; x < 256; ++x)
+                    if(const byte c = g_canvas->line[176 + y - pfo][256 + x])
+                        if(c & 15)      // (colour 0 of any CSet)
+                            framebuf->line[y][x] = c;
+        }
+        else
+            blit(g_canvas, framebuf, 256, 176, 0, pfo, 256, zc_view_h - pfo);
+
+        q30_scroll_clip(framebuf, 0, sx, sy);
+    }
+}
+
 bool q30_scroll_blit_lower(BITMAP *scrollbuf, BITMAP *framebuf, int sx, int sy)
 {
     if(!scroll_canvas())
@@ -3674,6 +4103,12 @@ bool q30_scroll_blit_lower(BITMAP *scrollbuf, BITMAP *framebuf, int sx, int sy)
 
     if(!g_canvas)
         return false;
+
+    if(g_scroll.wind)
+    {
+        scroll_wind_blit(scrollbuf, framebuf, sx, sy);
+        return true;
+    }
 
     // scrollbuf holds 2.53's picture (the two screens, no playing field offset); put it in the
     // middle of the canvas and the screens beside them around it
@@ -3782,6 +4217,21 @@ int q30_scroll_view_screens(Q30ViewScreen *out, int sx, int sy, int *vx, int *vy
             ++n;
         }
 
+    for(int isnew = 0; isnew < 2; ++isnew)      // (the wind's)
+    {
+        int dx, dy;
+
+        for(int k = 0; RegionScreen *rs = scroll_wind_screen(isnew != 0, k, &dx, &dy); ++k)
+        {
+            out[n].ox = (isnew ? nbx : obx) + dx;
+            out[n].oy = (isnew ? nby : oby) + dy;
+            out[n].base = &rs->base;
+            out[n].layers = rs->layers;
+            out[n].old_scroll = !isnew;
+            ++n;
+        }
+    }
+
     *vx = -nbx;
     *vy = -nby;
     *lx = int(Link.getX()) - ox;    // (scrollscr draws Link at his x, y through the view's offset)
@@ -3805,6 +4255,17 @@ void q30_scroll_layer(BITMAP *bmp, int type, bool new_screen, int x, int y, bool
         const int step = k ? 1 : -1;
         LayersIn in(rs);
         do_layer(bmp, type, &rs->base, x - (g_scroll.horiz ? 0 : step * 256), y - (g_scroll.horiz ? step * 176 : 0), 3, scrolling);
+    }
+
+    int wdx, wdy;
+
+    for(int k = 0; RegionScreen *rs = scroll_wind_screen(new_screen, k, &wdx, &wdy); ++k)
+    {
+        if((type == 1 && (rs->base.flags7 & fLAYER2BG)) || (type == 2 && (rs->base.flags7 & fLAYER3BG)))
+            continue;
+
+        LayersIn in(rs);
+        do_layer(bmp, type, &rs->base, x - wdx, y - wdy, 3, scrolling);
     }
 
     int fdy;
@@ -3832,9 +4293,11 @@ void q30_scroll_end()
 
     // the follow logic goes on from where the scroll left Link, with the lookahead the scroll
     // aimed with (upstream's reset_viewport_follow(true) at the end of scrollscr)
-    reset_follow(true);
+    // (not after the wind, whose camera waits for it to set him down)
+    reset_follow(!g_wind_out);
     g_fs_reset = false;
-    g_vp_frame = -1;
+    g_vp_frame = g_wind_out ? frame : -1;
+    g_wind_out = false;
     q30_scroll_reset();
 }
 
