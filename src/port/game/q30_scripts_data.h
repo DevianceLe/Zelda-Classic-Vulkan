@@ -1032,12 +1032,13 @@ static long z30d_ffc_slot(const mapscr *m, long index, bool array)
 {
     if(array && index < 0 && !q30_compat_rule(Z30_QR_OLD_ARRAY_INDEX))
     {
-        const long size = z30d_last_ffc(m);
-        index += size;
+        // counted from 1: -1 is the last FFC, -size the first
+        const long size = z30d_last_ffc(m), from = index;
+        index += size + 1;
 
-        if(index < 0)
+        if(index < 1)
         {
-            Z_scripterrlog("Invalid array index %ld for internal array of size %ld\n", index, size);
+            Z_scripterrlog("Invalid array index %ld for 1-indexed internal array of size %ld\n", from, size);
             return -1;
         }
     }
@@ -3752,9 +3753,11 @@ static bool z30d_r18_reg(const long arg, long &ret, const long value, const bool
 
         if(arg == Z30R_MAPDATAFFCPOSSTATE)
         {
-            if(n < 1)
+            const mapscr *m = z30_mapdata_now();
+            const long slot = m ? z30d_ffc_slot(m, n, true) : -1;
+            if(slot < 0)
                 mi = -1;
-            key = 1000 + (int)((n - 1) % Q30_MAXFFCS);
+            key = 1000 + (int)slot;
         }
         else
         {
@@ -3776,13 +3779,15 @@ static bool z30d_r18_reg(const long arg, long &ret, const long value, const bool
     {
         const long ref = Z30_REF(MAPDATA);
         const bool here = arg == Z30R_SCREENDATAFFINITIALISED || z30_md_here(ref);
-        const long i = arg == Z30R_MAPDATAFFINITIALISED ? n - 1 : n;
-        const bool ok = here && i >= 0 && i < 32;
+        // (or the FFCs of another screen of the scrolling region)
+        mapscr *m = here ? tmpscr : (z30_md_one(ref) && z30_md_layer(ref) == 0 && q30_region_on()) ? q30_region_ffc_table(z30_md_screen(ref)) : NULL;
+        const long i = arg == Z30R_SCREENDATAFFINITIALISED ? n : m ? z30d_ffc_slot(m, n, true) : -1;
+        const bool ok = m && i >= 0 && i < m->ffc_count();
 
         if(!write)
-            ret = (ok && tmpscr->initialized[i]) ? 10000 : 0;
+            ret = (ok && m->initialized[i]) ? 10000 : 0;
         else if(ok)
-            tmpscr->initialized[i] = value != 0;
+            m->initialized[i] = value != 0;
         return true;
     }
     // messagedata->Segments[] (read only)
