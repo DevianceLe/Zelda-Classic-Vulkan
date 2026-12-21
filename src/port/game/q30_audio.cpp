@@ -1659,8 +1659,9 @@ void q30_set_dmap_midi_script(int dmap, long old_id)
     if(!g_dmap_new_format.count(dmap) || !q30_music_exists(music))
         return;
 
+    // (no restart, unlike musicdata->MIDI: it is heard when the level's music next starts)
     const long obj = old_id == -3 ? 0 : old_id == -2 ? -5 : old_id == -1 ? -1 : old_id == 0 ? -4 : old_id > 0 ? old_id : 0;
-    q30_musicdata_set(music, q30md_MIDI, obj * 10000L);
+    g_music[(size_t)music - 1].midi = (short)obj;
 
     for(std::map<int, int>::const_iterator it = g_dmap_music.begin(); it != g_dmap_music.end(); ++it)
         if(it->second == music && it->first >= 0 && it->first < MAXDMAPS)
