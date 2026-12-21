@@ -278,6 +278,7 @@ void q30_run_onwin();
 void q30_run_onsave();
 void q30_run_onlaunch();
 void q30_run_continue();
+void q30_hero_sprite_reset(bool init);
 void q30_generic_event(int event);
 void q30_generic_exit_state(int state);
 void q30_generic_reload_state(int state);

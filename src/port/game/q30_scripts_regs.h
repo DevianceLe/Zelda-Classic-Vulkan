@@ -82,10 +82,47 @@ enum
 
 enum { Z30S_NONE, Z30S_HERO, Z30S_NPC, Z30S_LWPN, Z30S_EWPN, Z30S_ITEM, Z30S_FFC, Z30S_PORTAL };
 
-// Hero->ScriptTile and friends. Hero->ScriptTile is 0 when unset; the others are -1. A sprite
-// reference to the Hero reads and sets the same ScriptTile and ScriptFlip (upstream's
-// script_hero_sprite and script_hero_flip).
+// Hero->ScriptTile and friends. A sprite reference to the Hero reads and sets the same ScriptTile
+// and ScriptFlip. While qr_OLD_HERO_SCRIPT_GRAPHICS (496) is on they are these two (upstream's
+// old_script_tile, 0 when unset, and old_script_flip, -1 when unset), written over Link's own tile
+// and flip; otherwise they are his sprite's, as every other sprite has them (-1 when unset).
 static long zasm30_hero_script_tile = 0, zasm30_hero_script_flip = -1, zasm30_hero_script_cset = -1;
+
+static long z30_get_hero_script_tile()
+{
+    if(q30_version_rule(496))
+        return zasm30_hero_script_tile;
+
+    const Zasm30SpriteState *st = zasm30_sprite_state_if(Link.getUID());
+    return st ? st->script_tile : -1;
+}
+
+static void z30_set_hero_script_tile(long tile)
+{
+    tile = vbound(tile, -1, NEWMAXTILES - 1);
+
+    if(q30_version_rule(496))
+        zasm30_hero_script_tile = tile;
+    else
+        zasm30_sprite_state(Link.getUID()).script_tile = tile;
+}
+
+static long z30_get_hero_script_flip()
+{
+    if(q30_version_rule(496))
+        return zasm30_hero_script_flip;
+
+    const Zasm30SpriteState *st = zasm30_sprite_state_if(Link.getUID());
+    return st ? st->script_flip : -1;
+}
+
+static void z30_set_hero_script_flip(long flip)
+{
+    if(q30_version_rule(496))
+        zasm30_hero_script_flip = vbound(flip, -1, 256);
+    else
+        zasm30_sprite_state(Link.getUID()).script_flip = vbound(flip, -1, 127);
+}
 
 #define Z30_FFC_BASE 0x7FF00000L
 
@@ -385,7 +422,7 @@ static bool zasm30_sprite_read(const long arg, long &ret, const Z30Sprite &r)
         if(isffc) ret = combobuf[tmpscr->ffdata[f]].tile * 10000;
         else ret = s->tile * 10000;
         return true;
-    case Z30R_SPRITE_SCRIPT_TILE: ret = (r.kind == Z30S_HERO ? zasm30_hero_script_tile : st ? st->script_tile : -1) * 10000; return true;
+    case Z30R_SPRITE_SCRIPT_TILE: ret = (r.kind == Z30S_HERO ? z30_get_hero_script_tile() : st ? st->script_tile : -1) * 10000; return true;
     case Z30R_SPRITE_TILE_W:
         if(isffc) ret = z30_ffc_tile_w(f) * 10000;
         else ret = s->txsz * 10000;
@@ -414,7 +451,7 @@ static bool zasm30_sprite_read(const long arg, long &ret, const Z30Sprite &r)
     case Z30R_SPRITE_CUSTOM_GRAVITY_STRENGTH: ret = st ? st->gravity_strength : 0; return true;
     case Z30R_SPRITE_CUSTOM_TERMINAL_VELOCITY: ret = st ? st->terminal_v : 0; return true;
     case Z30R_SPRITE_FLIP: ret = s ? s->flip * 10000 : 0; return true;
-    case Z30R_SPRITE_SCRIPT_FLIP: ret = (r.kind == Z30S_HERO ? zasm30_hero_script_flip : st ? st->script_flip : -1) * 10000; return true;
+    case Z30R_SPRITE_SCRIPT_FLIP: ret = (r.kind == Z30S_HERO ? z30_get_hero_script_flip() : st ? st->script_flip : -1) * 10000; return true;
     case Z30R_SPRITE_ENGINE_ANIMATE: ret = st ? (st->engine_animate ? 10000 : 0) : 10000; return true;
     case Z30R_SPRITE_EXTEND: ret = s ? s->extend * 10000 : 0; return true;
     case Z30R_SPRITE_HIT_WIDTH:
@@ -586,7 +623,7 @@ static bool zasm30_sprite_write(const long arg, const long value, const Z30Sprit
     case Z30R_SPRITE_INVIS_CLK: if(st) st->invis_clk = value / 10000; return true;
     case Z30R_SPRITE_TILE: if(s) s->tile = vbound(value / 10000, 0, NEWMAXTILES - 1); return true;
     case Z30R_SPRITE_SCRIPT_TILE:
-        if(r.kind == Z30S_HERO) zasm30_hero_script_tile = vbound(value / 10000, -1, NEWMAXTILES - 1);
+        if(r.kind == Z30S_HERO) z30_set_hero_script_tile(value / 10000);
         else if(st) st->script_tile = value / 10000;
         return true;
     // (an FFC's tile size is 1-4, upstream's vbound; it's kept in the top 2 bits of ffwidth/ffheight)
@@ -629,7 +666,7 @@ static bool zasm30_sprite_write(const long arg, const long value, const Z30Sprit
     case Z30R_SPRITE_CUSTOM_TERMINAL_VELOCITY: if(st) st->terminal_v = value; return true;
     case Z30R_SPRITE_FLIP: if(s) s->flip = value / 10000; return true;
     case Z30R_SPRITE_SCRIPT_FLIP:
-        if(r.kind == Z30S_HERO) zasm30_hero_script_flip = vbound(value / 10000, -1, 256);
+        if(r.kind == Z30S_HERO) z30_set_hero_script_flip(value / 10000);
         else if(st) st->script_flip = vbound(value / 10000, -1, 127);
         return true;
     case Z30R_SPRITE_ENGINE_ANIMATE: if(st) st->engine_animate = value != 0; return true;
@@ -2875,8 +2912,8 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     case Z30R_ACTIVESSSPEED: ret = q30_subscr_speed * 10000; return true;   // the subscreen's slide speed
     case Z30R_HEROIMMORTAL: ret = zasm30_hero_immortal * 10000; return true;
     case Z30R_LINKHURTSFX: ret = (zasm30_hero_hurt_sfx > 0 ? zasm30_hero_hurt_sfx : WAV_OUCH) * 10000; return true;
-    case Z30R_LINKSCRIPTTILE: ret = zasm30_hero_script_tile * 10000; return true;
-    case Z30R_LINKSCRIPFLIP: ret = zasm30_hero_script_flip * 10000; return true;
+    case Z30R_LINKSCRIPTTILE: ret = z30_get_hero_script_tile() * 10000; return true;
+    case Z30R_LINKSCRIPFLIP: ret = z30_get_hero_script_flip() * 10000; return true;
     case Z30R_HEROSCRIPTCSET: ret = zasm30_hero_script_cset * 10000; return true;
     case Z30R_HEROMOVEFLAGS: ret = z30_flag_get(zasm30_hero_move_flags, Z30_INDEX, 11) ? 10000 : 0; return true;
     case Z30R_HEROFAKEZ:
@@ -4003,8 +4040,8 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_LINKGRABBED: Link.setInWallm(value != 0); return true;
     case Z30R_HEROIMMORTAL: zasm30_hero_immortal = value / 10000; return true;
     case Z30R_LINKHURTSFX: zasm30_hero_hurt_sfx = vbound(value / 10000, 0, 255); return true;
-    case Z30R_LINKSCRIPTTILE: zasm30_hero_script_tile = vbound(value / 10000, -1, NEWMAXTILES - 1); return true;
-    case Z30R_LINKSCRIPFLIP: zasm30_hero_script_flip = vbound(value / 10000, -1, 256); return true;
+    case Z30R_LINKSCRIPTTILE: z30_set_hero_script_tile(value / 10000); return true;
+    case Z30R_LINKSCRIPFLIP: z30_set_hero_script_flip(value / 10000); return true;
     case Z30R_HEROSCRIPTCSET: zasm30_hero_script_cset = vbound(value / 10000, -1, 15); return true;
     case Z30R_HEROMOVEFLAGS: z30_flag_set(zasm30_hero_move_flags, Z30_INDEX, 11, value != 0); return true;
     case Z30R_HEROFAKEZ:    // (upstream's setFakeZ takes whole pixels without qr_SPRITEXY_IS_FLOAT)
@@ -4489,11 +4526,9 @@ void q30_sprite_appearance(sprite *s, int *tile, int *flip, fix *yofs)
     const int old_tile = *tile, old_flip = *flip;
     const long old_yofs = long(*yofs);
 
-    if(s == (sprite *)&Link)
+    if(s == (sprite *)&Link && q30_version_rule(496))
     {
-        if(zasm30_hero_script_tile > 0)
-            *tile = zasm30_hero_script_tile;
-
+        // (LinkClass::draw has put Hero->ScriptTile in his tile already: q30_hero_script_look)
         if(zasm30_hero_script_flip > -1)
             *flip = zasm30_hero_script_flip & 3;
 
@@ -4521,12 +4556,57 @@ void q30_sprite_appearance(sprite *s, int *tile, int *flip, fix *yofs)
     }
 }
 
-// Link's tile as upstream's herotile sets it: Hero->ScriptTile, when a script set one, is the tile
-// itself (Hero->Tile reads it), with no tile modifier or animation frame added.
-void q30_hero_script_tile(int *tile)
+// With qr_OLD_HERO_SCRIPT_GRAPHICS (496), what upstream's apply_old_script_graphics does: a script's
+// Hero->ScriptTile and ScriptFlip go over Link's tile and flip (so Hero->Tile and Flip read them).
+bool q30_old_hero_script_graphics(int *tile, int *flip)
 {
-    if(zasm30_ffscript_version && zasm30_hero_script_tile > 0)
-        *tile = (int)zasm30_hero_script_tile;
+    if(!zasm30_ffscript_version || !q30_version_rule(496))
+        return false;
+
+    if(zasm30_hero_script_flip > -1)
+        *flip = (int)zasm30_hero_script_flip;
+
+    if(zasm30_hero_script_tile <= 0)
+        return false;
+
+    *tile = (int)zasm30_hero_script_tile;
+    return true;
+}
+
+// Link's look once the engine has set his tile, flip and extend (upstream's set_state_tile and
+// engine_animates_tile). start: the three before that; base: the tile of the state he is in, without
+// an animation frame or tile modifier; step: what an attack adds to it all the same. A script tile
+// gets no frame or modifier and leaves Extend to the script; with Hero->Animation false (not with
+// 496) all three stay the script's.
+void q30_hero_script_look(int *tile, int *flip, int *extend, const int *start, int base, int step)
+{
+    if(!zasm30_ffscript_version)
+        return;
+
+    if(q30_version_rule(496))
+    {
+        if(q30_old_hero_script_graphics(tile, flip))
+        {
+            *tile += step;
+            *extend = start[2];
+        }
+
+        return;
+    }
+
+    const Zasm30SpriteState *st = zasm30_sprite_state_if(Link.getUID());
+
+    if(st && !st->engine_animate)
+    {
+        *tile = start[0];
+        *flip = start[1];
+        *extend = start[2];
+    }
+    else if(st && st->script_tile > -1)
+    {
+        *tile = base + step;
+        *extend = start[2];
+    }
 }
 
 // An FFC as a script set it to be drawn (upstream's draw_ffc): its DrawXOffset and DrawYOffset, and
@@ -4565,7 +4645,7 @@ void q30_sprite_values(sprite *s, int *v)
         return;
 
     if(s == (sprite *)&Link)
-        v[2] = (int)zasm30_hero_script_flip;
+        v[2] = (int)z30_get_hero_script_flip();
 
     if(Zasm30SpriteState *st = zasm30_sprite_state_if(s->getUID()))
     {
@@ -4579,6 +4659,31 @@ void q30_sprite_values(sprite *s, int *v)
         v[3] = (int)st->shadow_spr;
         v[4] = (int)st->shadow_xofs;
         v[5] = (int)st->shadow_yofs;
+    }
+}
+
+// What a script set on Link's sprite, on a continue: first (init) his script tile, flip and CSet, as
+// upstream's init_game_vars; once he is back, and as a level restarts, the rest, as HeroClass::init.
+void q30_hero_sprite_reset(bool init)
+{
+    if(!zasm30_ffscript_version)
+        return;
+
+    Zasm30SpriteState *st = zasm30_sprite_state_if(Link.getUID());
+
+    if(init)
+    {
+        zasm30_hero_script_tile = 0;
+        zasm30_hero_script_flip = zasm30_hero_script_cset = -1;
+
+        if(st)
+            st->script_tile = st->script_flip = -1;
+    }
+    else if(st)
+    {
+        st->engine_animate = true;
+        st->rotation = 0;
+        st->scale = 100;
     }
 }
 

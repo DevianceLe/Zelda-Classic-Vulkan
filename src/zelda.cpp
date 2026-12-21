@@ -2650,6 +2650,7 @@ int cont_game()
         Playing=true;           // (and sets Playing: the continue's fade counts in the play time)
     q30_light_wave_clk=0;
     q30_clear_game_suspend();   // (upstream's FFCore.init(true))
+    q30_hero_sprite_reset(true);
     q30_run_continue();
     q30_bunny_reset();      // 2.55/3.0: as upstream's HeroClass::init on a continue
 
@@ -2717,6 +2718,7 @@ int cont_game()
     loadlvlpal(DMaps[currdmap].color);
     lighting(false,true);
     Link.init();
+    q30_hero_sprite_reset(false);
     {
         void q30_continue_buttons();    // link.cpp: 2.55/3.0, a script's forced button item is off after a continue
         q30_continue_buttons();
@@ -2840,6 +2842,7 @@ void restart_level()
     loadlvlpal(DMaps[currdmap].color);
     lighting(false,true);
     Link.init();
+    q30_hero_sprite_reset(false);
     currcset=DMaps[currdmap].color;
     openscreen();
     map_bkgsfx(true);
@@ -2994,6 +2997,8 @@ void do_magic_casting()
         return;
     }
     
+    const int q30_start[3] = { Link.tile, Link.flip, Link.extend };     // (for q30_hero_script_look)
+
     switch(itemsbuf[magicitem].family)
     {
     case itype_dinsfire:
@@ -3072,6 +3077,7 @@ void do_magic_casting()
         if(magiccastclk==0)
         {
             linktile(&ltile, &lflip, ls_stab, down, zinit.linkanimationstyle);
+            q30_old_hero_script_graphics(&ltile, &lflip);     // 2.55/3.0
             
             if(get_bit(quest_rules,qr_EXPANDEDLTM))
             {
@@ -3273,6 +3279,8 @@ void do_magic_casting()
         magiccastclk=0;
         break;
     }
+
+    q30_hero_script_look(&Link.tile, &Link.flip, &Link.extend, q30_start, Link.tile, 0);      // 2.55/3.0
 }
 
 void update_hookshot()

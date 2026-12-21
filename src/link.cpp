@@ -2594,6 +2594,9 @@ struct Q30LinkDrawLayers
     ~Q30LinkDrawLayers() { q30_draw_script_layer(dest, Q30_SPLAYER_PLAYER_DRAW); }
 };
 
+// The tile of the state draw() last gave Link, before any animation frame (for q30_hero_script_look)
+static int q30_state_tile = 0;
+
 // 2.55/3.0 quests: upstream's newer hero sprite sets (herotile's ls_drown, ls_lavadrown,
 // ls_falling, ls_lifting, ls_liftwalk and ls_revslash), as the quest's hero sprites hold them.
 static void q255_herotile(int *tile, int *flip, int *extend, int set, int dir)
@@ -2606,6 +2609,8 @@ static void q255_herotile(int *tile, int *flip, int *extend, int set, int dir)
         *flip = s[spr_flip];
         *extend = s[spr_extend];
     }
+
+    q30_state_tile = *tile;
 }
 
 // Drowning: upstream draws the drowning sprites (or the lava ones) where 2.53 draws diving.
@@ -2617,6 +2622,8 @@ static void q255_drowntile(int *tile, int *flip, int *extend, int drownclk, int 
         linktile(tile, flip, extend, (drownclk > 60) ? ls_float : ls_dive, dir, zinit.linkanimationstyle);
     else
         q255_herotile(tile, flip, extend, q30_lava_drowning() ? Q255HS_LAVADROWN : Q255HS_DROWN, dir);
+
+    q30_state_tile = *tile;
 }
 
 // Walking: carrying a lifted object, upstream draws the lift-walk sprites (unless qr_NO_LIFT_SPRITE).
@@ -2628,6 +2635,8 @@ static void q255_walktile(int *tile, int *flip, int *extend, int dir)
         q255_herotile(tile, flip, extend, Q255HS_LIFTWALK, dir);
     else
         linktile(tile, flip, extend, ls_walk, dir, zinit.linkanimationstyle);
+
+    q30_state_tile = *tile;
 }
 
 // 2.55/3.0 sideview swimming: while Link swims that way, draw() takes his stab, slash, pound,
@@ -2654,6 +2663,8 @@ static void q30_ss_linktile(int *tile, int *flip, int *extend, int state, int di
         q255_herotile(tile, flip, extend, set, d);
     else
         linktile(tile, flip, extend, state, dir, style);
+
+    q30_state_tile = *tile;
 }
 
 // ---- 2.55/3.0: the hit flicker (init data: speed, colour, transparency passes) -------------------
@@ -2745,6 +2756,8 @@ void LinkClass::draw(BITMAP* dest)
 
     q30_ss_draw = q30_is_side_swim();
 
+    const int q30_start[3] = { tile, flip, extend };    // (for q30_hero_script_look)
+    q30_state_tile = tile;
 /*{
     	char buf[36];
     	//sprintf(buf,"%d %d %d %d %d %d %d",dir, action, attack, attackclk, charging, spins, tapping);
@@ -2926,6 +2939,7 @@ attack:
                     linktile(&tile, &flip, &extend, ls_pound, dir, zinit.linkanimationstyle);
                 }
                 
+                const int q30_step = tile - q30_state_tile;     // (the fixed Z3 swing's frame)
                 if(useltm)
                 {
                     tile+=item_tile_mod(shieldModify);
@@ -2933,7 +2947,7 @@ attack:
 
                 tile+=dmap_tile_mod();
                 tile+=q30_bunny_tile_mod();   // 2.55/3.0: Link as a bunny
-                q30_hero_script_tile(&tile);  // 2.55/3.0: Hero->ScriptTile is Link's tile itself
+                q30_hero_script_look(&tile, &flip, &extend, q30_start, q30_state_tile, q30_step);  // 2.55/3.0: Hero->ScriptTile, Animation
                 
                 // Stone of Agony
                 if(agony)
@@ -3485,7 +3499,7 @@ attack:
 
     tile+=dmap_tile_mod();
     tile+=q30_bunny_tile_mod();   // 2.55/3.0: Link as a bunny
-    q30_hero_script_tile(&tile);  // 2.55/3.0: Hero->ScriptTile is Link's tile itself (upstream's herotile)
+    q30_hero_script_look(&tile, &flip, &extend, q30_start, q30_state_tile, 0);  // 2.55/3.0: Hero->ScriptTile, Animation
 
     // Stone of Agony
     if(agony)
