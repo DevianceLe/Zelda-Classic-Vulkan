@@ -187,6 +187,7 @@ protected:
     void newdir_8(int rate,int homing, int special);
     // makes the enemy slide backwards when hit
     // sclk: first byte is clk, second byte is dir
+    void q30_slide_step(int px, bool edges);
     bool slide();
     bool can_slide();
     bool fslide();

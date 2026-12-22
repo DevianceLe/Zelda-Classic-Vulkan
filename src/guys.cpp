@@ -261,6 +261,7 @@ int q30_summon_layered_enemies(enemy *e, int count, int limit, bool random_count
     return ret;
 }
 bool q30_active();
+int q30_npc_knockback(sprite *e, bool *no_slide);   // q30_scripts_engine.h: 2.55/3.0, as a script left it
 extern dword q255_compat_rule_version;      // q255_core.cpp
 extern int q30_game_frame_base;             // zelda.cpp (upstream's global_frame = frame - this during the frame)
 // a flashing enemy's cset: 2.55/3.0 from upstream's global frame counter
@@ -444,6 +445,10 @@ bool m_walkflag(int dx,int dy,int special, int x=-1000, int y=-1000)
         return (q30_region_at(dx,dy+8,q30_ww) || q30_region_at(dx+8,dy+8,q30_ww));
     }
         
+    // 2.55/3.0: the top half counts too, unless the rule says not (qr_ENEMY_BROKEN_TOP_HALF_SOLIDITY)
+    if(!q30_version_rule(177) && (_walkflag(dx,dy,1) || _walkflag(dx+8,dy,1) || groundblocked(dx,dy) || groundblocked(dx+8,dy)))
+        return true;
+
     return _walkflag(dx,dy+8,1) || _walkflag(dx+8,dy+8,1) ||
            groundblocked(dx,dy+8) || groundblocked(dx+8,dy+8);
 }
@@ -1028,6 +1033,36 @@ static int q30_enemy_fall_hook(sprite_list *list, int index, int phase)
     return 1;
 }
 
+// Where the item an enemy carries goes: at its feet's tile, or in a 2.55/3.0 quest the middle of a big
+// one or of its hit box (qr_BROKEN_ITEM_CARRYING 322, qr_ENEMY_DROPS_USE_HITOFFSETS 321).
+static void q30_place_carried(enemy *e, sprite *it)
+{
+    if(q30_version_rule(322))
+    {
+        it->x = e->x;
+        it->y = e->y - 2;
+        return;
+    }
+
+    if(q30_quest_rule(321))
+    {
+        it->x = e->x+e->hxofs+(e->hxsz/2)-8;
+        it->y = e->y+e->hyofs+(e->hysz/2)-10;
+    }
+    else if(e->extend >= 3)
+    {
+        it->x = e->x+(e->txsz-1)*8;
+        it->y = e->y-2+(e->tysz-1)*8;
+    }
+    else
+    {
+        it->x = e->x;
+        it->y = e->y - 2;
+    }
+
+    it->z = e->z;
+}
+
 // upstream's try_death(true): an item the enemy carries is put where it fell, the enemy is dying
 // and no longer counts for its screen
 void enemy::q30_fall_death()
@@ -1038,8 +1073,7 @@ void enemy::q30_fall_death()
         {
             if(((item*)items.spr(i))->pickup&ipENEMY)
             {
-                items.spr(i)->x = x;
-                items.spr(i)->y = y - 2;
+                q30_place_carried(this, items.spr(i));
             }
         }
     }
@@ -1174,8 +1208,7 @@ bool enemy::animate(int index)
             {
                 if(((item*)items.spr(i))->pickup&ipENEMY)
                 {
-                    items.spr(i)->x = x;
-                    items.spr(i)->y = y - 2;
+                    q30_place_carried(this, items.spr(i));
                 }
             }
         }
@@ -1333,7 +1366,9 @@ void enemy::leave_item()
 
     if(drop_item>=0&&((itemsbuf[drop_item].family!=itype_fairy)||!m_walkflag(x,y,0)))
     {
-        item *drop = (extend >= 3) ? new item(x+(txsz-1)*8,y+(tysz-1)*8,(fix)0,drop_item,ipBIGRANGE+ipTIMER,0)
+        item *drop = q30_quest_rule(321) ?     // qr_ENEMY_DROPS_USE_HITOFFSETS
+                     new item(x+hxofs+(hxsz/2)-8,y+hyofs+(hysz/2)-8,(fix)0,drop_item,ipBIGRANGE+ipTIMER,0)
+                   : (extend >= 3) ? new item(x+(txsz-1)*8,y+(tysz-1)*8,(fix)0,drop_item,ipBIGRANGE+ipTIMER,0)
                                    : new item(x,y,(fix)0,drop_item,ipBIGRANGE+ipTIMER,0);
         const long drop_uid = drop->getUID();
         items.add(drop);
@@ -1831,6 +1866,19 @@ int enemy::q30_transform(int *power)
     return 1;
 }
 
+// 2.55/3.0's rules against stunning a stunned enemy again: ignored (qr_NO_STUNLOCK_IGNORE, 458) or
+// blocked with a clink (qr_NO_STUNLOCK_BLOCK, 209)
+static bool q30_no_stunlock(enemy *e)
+{
+    if(!e->stunclk || !(q30_quest_rule(458) || q30_quest_rule(209)))
+        return false;
+
+    if(!q30_quest_rule(458))
+        sfx(WAV_CHINK,pan(int(e->x)));
+
+    return true;
+}
+
 // Do we do damage?
 // 0: takehit returns 0
 // 1: takehit returns 1
@@ -1895,14 +1943,23 @@ int enemy::defend(int wpnId, int *power, int edef)
             sfx(WAV_CHINK,pan(int(x)));
             return 1;
         }
+
+        if(q30_no_stunlock(this))   // (2.55/3.0: a stunned enemy isn't stunned again)
+            return q30_quest_rule(458) ? 0 : 1;
         
     case edSTUNORIGNORE:
         if(*power <= 0)
             return 0;
+
+        if(q30_no_stunlock(this))
+            return q30_quest_rule(458) ? 0 : 1;
             
     case edSTUNONLY:
         if((wpnId==wFire || wpnId==wBomb || wpnId==wSBomb || wpnId==wHookshot || wpnId==wSword) && stunclk>=159)
             return 1;
+
+        if(q30_no_stunlock(this))
+            return q30_quest_rule(458) ? 0 : 1;
             
         stunclk=160;
         sfx(WAV_EHIT,pan(int(x)));
@@ -2222,7 +2279,17 @@ int enemy::takehit(weapon *w)
             // Bombs
         case wSBomb:
         case wBomb:
-            goto hitclock;
+            // 2.55/3.0: qr_TRUEFIXEDBOMBSHIELD (234), and qr_BOMBSPIERCESHIELD (235)
+            if(!q30_quest_rule(234))
+                goto hitclock;
+
+            if(!q30_quest_rule(235))
+            {
+                sfx(WAV_CHINK,pan(int(x)));
+                return 0;
+            }
+
+            break;
             
             // Weapons which ignore shields
         case wWhistle:
@@ -3260,6 +3327,51 @@ bool enemy::canmove(int ndir)
     return canmove(ndir,(fix)1,spw_none,0,-8,15,15);
 }
 
+// The bait an enemy goes for. 2.55/3.0's has a range (its item's attribute 2, 0 for none), and with
+// qr_FIND_CLOSEST_BAIT (294) the closest one counts, else only the first.
+static int q30_bait(enemy *e)
+{
+    const int first = Lwpns.idFirst(wBait);
+
+    if(first < 0 || !q30_active())
+        return first;
+
+    int best = -1;
+    double range = 0;
+
+    for(int i = first; i < Lwpns.Count(); ++i)
+    {
+        weapon *w = (weapon *)Lwpns.spr(i);
+
+        if(w->id != wBait)
+            continue;
+
+        const double d = distance(e->x, e->y, w->x, w->y);
+        const long reach = w->parentitem > -1 ? itemsbuf[w->parentitem].misc2 : 0;
+
+        // (upstream looks past a first bait out of its range only never: nothing is closer than -1)
+        if((d < reach || !reach) && (best < 0 || d < range))
+        {
+            best = i;
+            range = d;
+        }
+        else if(i == first)
+            return -1;
+
+        if(!q30_quest_rule(294))
+            break;
+    }
+
+    return best;
+}
+
+// 2.55/3.0: does this enemy run from the bait? (a negative appetite, or the bait's flag 1)
+static bool q30_bait_repels(int grumble, int w)
+{
+    const int item = ((weapon *)Lwpns.spr(w))->parentitem;
+    return q30_active() && (grumble < 0 || (item > -1 && (itemsbuf[item].flags & ITEM_FLAG1)));
+}
+
 // 8-directional
 void enemy::newdir_8(int newrate,int newhoming,int special,int dx1,int dy1,int dx2,int dy2)
 {
@@ -3268,9 +3380,9 @@ void enemy::newdir_8(int newrate,int newhoming,int special,int dx1,int dy1,int d
     // can move straight, check if it wants to turn
     if(canmove(dir,step,special,dx1,dy1,dx2,dy2))
     {
-        if(grumble && (zc_game_rand()&4)<grumble) //Homing
+        if(grumble && (zc_game_rand()&4)<(q30_active() ? abs(grumble) : grumble)) //Homing
         {
-            int w = Lwpns.idFirst(wBait);
+            int w = q30_bait(this);
             
             if(w>=0)
             {
@@ -3292,6 +3404,9 @@ void enemy::newdir_8(int newrate,int newhoming,int special,int dx1,int dy1,int d
                     }
                 }
                 
+                if(q30_bait_repels(grumble, w))
+                    ndir = oppositeDir[ndir];
+
                 if(canmove(ndir,special))
                 {
                     dir=ndir;
@@ -3301,9 +3416,12 @@ void enemy::newdir_8(int newrate,int newhoming,int special,int dx1,int dy1,int d
         }
         
         // Homing added.
-        if(newhoming && (zc_game_rand()&255)<newhoming)
+        if(newhoming && (zc_game_rand()&255)<(q30_active() ? abs(newhoming) : newhoming))
         {
             ndir = lined_up(8,true);
+
+            if(q30_active() && newhoming < 0 && ndir >= 0)    // (a negative homing factor flees)
+                ndir = oppositeDir[ndir];
             
             if(ndir>=0 && canmove(ndir,special))
             {
@@ -3369,6 +3487,61 @@ void enemy::newdir_8(int newrate,int newhoming,int special)
     newdir_8(newrate,newhoming,special,0,-8,15,15);
 }
 
+// one step of a slide, stopping on the grid at whatever is in the way (upstream keeps it on the
+// screen's top and left edges where the new knockback collision lets it get there)
+void enemy::q30_slide_step(int px, bool edges)
+{
+    switch(sclk>>8)
+    {
+    case up:
+        y-=px;
+        break;
+        
+    case down:
+        y+=px;
+        break;
+        
+    case left:
+        x-=px;
+        break;
+        
+    case right:
+        x+=px;
+        break;
+    }
+    
+    if(!canmove(sclk>>8,(fix)0,0))
+    {
+        switch(sclk>>8)
+        {
+        case up:
+        case down:
+            if(edges && y < 0)
+                y=0;
+            else if((int(y)&15) > 7)
+                y=q30_tile16(int(y))+16;
+            else
+                y=q30_tile16(int(y));
+                
+            break;
+            
+        case left:
+        case right:
+            if(edges && x < 0)
+                x=0;
+            else if((int(x)&15) > 7)
+                x=q30_tile16(int(x))+16;
+            else
+                x=q30_tile16(int(x));
+                
+            break;
+        }
+        
+        sclk=0;
+        clk3=0;
+    }
+}
+
 // makes the enemy slide backwards when hit
 // sclk: first byte is clk, second byte is dir
 bool enemy::slide()
@@ -3377,8 +3550,27 @@ bool enemy::slide()
         return false;
 
     Q30KnockbackMove q30_kb;    // (2.55/3.0: onto a pit, if it can fall)
+    bool no_slide = false;
+    const int kbspeed = q30_active() ? q30_npc_knockback(this, &no_slide) : 4;
 
-    if((sclk&255)==16 && !canmove(sclk>>8,(fix) (dmisc2==e2tSPLITHIT ? 1 : 12),0))
+    if(no_slide)
+    {
+        sclk=0;
+
+        if(!q30_offgrid())
+        {
+            x = (int(x)+8)&~15;
+            y = (int(y)+8)&~15;
+        }
+
+        return false;
+    }
+
+    // 2.55/3.0: qr_OLD_ENEMY_KNOCKBACK_COLLISION (186) off looks only as far as the enemy will go
+    const bool newkb = !q30_version_rule(186);
+
+    if((sclk&255)==16 && (newkb && kbspeed == 4 ? !canmove(sclk>>8,(fix) (dmisc2==e2tSPLITHIT ? 1 : 4),0,0,0,15,15)
+                                                : !canmove(sclk>>8,(fix) (dmisc2==e2tSPLITHIT ? 1 : 12),0)))
     {
         sclk=0;
         return false;
@@ -3390,7 +3582,7 @@ bool enemy::slide()
     {
 	    case up:
 	    {
-		if(y<=(dmisc2==e2tSPLITHIT ? 0 : 16)) //vires
+		if(y<=(dmisc2==e2tSPLITHIT || newkb ? 0 : 16)) //vires
 		{
 		    sclk=0;
 		    return false;
@@ -3412,7 +3604,7 @@ bool enemy::slide()
 	    }
 	    case left:
 	    {
-		if(x<=(dmisc2==e2tSPLITHIT ? 0 : 16))
+		if(x<=(dmisc2==e2tSPLITHIT || newkb ? 0 : 16))
 		{
 		    sclk=0;
 		    return false;
@@ -3433,52 +3625,15 @@ bool enemy::slide()
 	    }
     }
     
-    switch(sclk>>8)
+    if(q30_active() && kbspeed != 4)
     {
-    case up:
-        y-=4;
-        break;
-        
-    case down:
-        y+=4;
-        break;
-        
-    case left:
-        x-=4;
-        break;
-        
-    case right:
-        x+=4;
-        break;
+        // a script's npc->KnockbackSpeed: at most 8 pixels between two looks at what is in the way
+        for(int left_px = kbspeed; left_px > 0 && sclk; left_px -= 8)
+            q30_slide_step(zc_min(8, left_px), newkb);
     }
-    
-    if(!canmove(sclk>>8,(fix)0,0))
-    {
-        switch(sclk>>8)
-        {
-        case up:
-        case down:
-            if((int(y)&15) > 7)
-                y=q30_tile16(int(y))+16;
-            else
-                y=q30_tile16(int(y));
-                
-            break;
-            
-        case left:
-        case right:
-            if((int(x)&15) > 7)
-                x=q30_tile16(int(x))+16;
-            else
-                x=q30_tile16(int(x));
-                
-            break;
-        }
-        
-        sclk=0;
-        clk3=0;
-    }
-    
+    else
+        q30_slide_step(4, newkb);
+
     if((sclk&255)==0)
         sclk=0;
         
@@ -3489,8 +3644,11 @@ bool enemy::can_slide()
 {
     if(sclk==0 || hp<=0)
         return false;
+
+    bool no_slide = false;
+    const int kbspeed = q30_active() ? q30_npc_knockback(this, &no_slide) : 4;
         
-    if((sclk&255)==16 && !canmove(sclk>>8,(fix)12,0))
+    if((sclk&255)==16 && !canmove(sclk>>8,(fix)(!q30_version_rule(186) && kbspeed == 4 ? 4 : 12),0))
     {
         return false;
     }
@@ -3610,9 +3768,9 @@ void enemy::newdir(int newrate,int newhoming,int special)
 {
     int ndir=-1;
     
-    if(grumble && (zc_game_rand()&3)<grumble)
+    if(grumble && (zc_game_rand()&3)<(q30_active() ? abs(grumble) : grumble))
     {
-        int w = Lwpns.idFirst(wBait);
+        int w = q30_bait(this);
         
         if(w>=0)
         {
@@ -3622,6 +3780,9 @@ void enemy::newdir(int newrate,int newhoming,int special)
             if(abs(int(y)-by)>14)
             {
                 ndir = (by<y) ? up : down;
+
+                if(q30_bait_repels(grumble, w))
+                    ndir = oppositeDir[ndir];
                 
                 if(canmove(ndir,special))
                 {
@@ -3631,6 +3792,9 @@ void enemy::newdir(int newrate,int newhoming,int special)
             }
             
             ndir = (bx<x) ? left : right;
+
+            if(q30_bait_repels(grumble, w))
+                ndir = oppositeDir[ndir];
             
             if(canmove(ndir,special))
             {
@@ -3640,9 +3804,12 @@ void enemy::newdir(int newrate,int newhoming,int special)
         }
     }
     
-    if((zc_game_rand()&255)<newhoming)
+    if((zc_game_rand()&255)<(q30_active() ? abs(newhoming) : newhoming))
     {
         ndir = lined_up(8,false);
+
+        if(q30_active() && newhoming < 0 && ndir >= 0)
+            ndir = oppositeDir[ndir];
         
         if(ndir>=0 && canmove(ndir,special))
         {
@@ -4564,6 +4731,16 @@ void enemy::update_enemy_frame()
     int f4=clk/(newfrate/4); // casts clk to [0,1,2,3]
     int f2=clk/(newfrate/2); // casts clk to [0,1]
     int fx = get_bit(quest_rules, qr_NEWENEMYTILES) ? f4 : f2;
+
+    // 2.55/3.0's qr_ANONE_NOANIM: one without an animation keeps the tile a script gave it
+    if(anim == aNONE && family != eeGUY && q30_quest_rule(256))
+    {
+        if(tile == 0 || q30_version_rule(315))     // (qr_OLD_TILE_INITIALIZATION)
+            tile = o_tile;
+
+        return;
+    }
+
     tile = o_tile;
     int tilerows = 1; // How many rows of tiles? The Extend code needs to know.
     bool big_anim = false;  // the 'big' styles (upstream's ignore_extend)
@@ -8707,6 +8884,15 @@ void eStalfos::drawshadow(BITMAP *dest, bool translucent)
         yofs+=shadowdistance;
         yofs+=8;
     }
+
+    // 2.55/3.0: a jumping Pols Voice or Vire has a shadow with the Z axis too (qr_POLVIRE_NO_SHADOW off)
+    if((dmisc9 == e9tPOLSVOICE || dmisc9==e9tVIRE) && !q30_version_rule(338))
+    {
+        flip = 0;
+        const int fdiv = frate/4;
+        const int efrate = fdiv == 0 ? 0 : clk/fdiv;
+        shadowtile = q30_shadow_tile(iwShadow) + (get_bit(quest_rules,qr_NEWENEMYTILES) ? efrate : clk>=(frate>>1) ? 1 : 0);
+    }
     
     enemy::drawshadow(dest, translucent);
     yofs=tempy;
@@ -9047,7 +9233,10 @@ bool eKeese::animate(int index)
     {
         z=int(step/(dstep/100.0));
         // Some variance in keese flight heights when away from Link
-        z+=int(step*zc_max(0,(distance(x,y,LinkX(),LinkY())-128)/10));
+        if(q30_version_rule(337))   // qr_OLD_KEESE_Z_AXIS
+            z+=int(step*zc_max(0,(distance(x,y,LinkX(),LinkY())-128)/10));
+        else
+            z+=int(step*zc_max(0,(distance(x,y,LinkX(),LinkY())-40)/4));
     }
     
     return enemy::animate(index);
@@ -9128,7 +9317,7 @@ bool eWizzrobe::animate(int index)
     }
     else // Teleporting
     {
-        if(watch)
+        if(watch || (stunclk && !q30_version_rule(326)))   // (2.55/3.0: stunning one stops it, qr_WIZZROBES_DONT_OBEY_STUN off)
         {
             fading=0;
             hxofs=0;
@@ -11648,6 +11837,16 @@ int eManhandla::takehit(weapon *w)
     
     if(dying)
         return 0;
+
+    // 2.55/3.0: its body ignores melee weapons and explosions, and makes the hit sound only with the
+    // old rule (qr_MANHANDLA_BLOCK_SFX)
+    if(q30_active() && (wpnId==wBomb || wpnId==wSBomb || wpnId==wSword || wpnId==wHammer || wpnId==wWand))
+    {
+        if(q30_version_rule(328))
+            sfx(WAV_EHIT,pan(int(x)));
+
+        return 0;
+    }
         
     switch(wpnId)
     {
@@ -11668,7 +11867,7 @@ int eManhandla::takehit(weapon *w)
         break;
         
     default:
-        sfx(WAV_EHIT,pan(int(x)));
+        sfx(q30_version_rule(328) ? WAV_EHIT : WAV_CHINK,pan(int(x)));
         
     }
     
@@ -14721,6 +14920,27 @@ void q31_enemy_trace_frame()
     fflush(f);
 }
 
+// 2.55/3.0: do all a screen's enemies come back once it has been left long enough, though some were
+// left alive (qr_NO_LEAVE_ONE_ENEMY_ALIVE_TRICK, 312) or only ones that can't be beaten were
+// (qr_UNBEATABLES_DONT_KEEP_DEAD, 311)?
+static bool q30_all_enemies_return(bool beenhere, int count)
+{
+    if(beenhere || !q30_active())
+        return false;
+
+    if(q30_quest_rule(312))
+        return true;
+
+    if(!q30_quest_rule(311))
+        return false;
+
+    for(int i=0; i<count && i<10 && tmpscr->enemy[i]>0; i++)
+        if(!(guysbuf[tmpscr->enemy[i]].flags & guy_doesntcount))
+            return false;
+
+    return true;
+}
+
 void side_load_enemies()
 {
     if(sle_clk==0)
@@ -14754,7 +14974,7 @@ void side_load_enemies()
         {
             sle_cnt = game->guys[s];
             
-            if(sle_cnt==0)
+            if(sle_cnt==0 || q30_all_enemies_return(beenhere, sle_cnt))
             {
                 while(sle_cnt<10 && tmpscr->enemy[sle_cnt]!=0)
                     ++sle_cnt;
@@ -15012,7 +15232,7 @@ void loadenemies()
     {
         loadcnt = game->guys[s];
         
-        if(loadcnt==0)
+        if(loadcnt==0 || q30_all_enemies_return(beenhere, loadcnt))
             loadcnt = 10;
     }
     
@@ -15161,6 +15381,20 @@ placed_enemy:
             if(i==0 && tmpscr->enemyflags&efLEADER)
             {
                 int index = guys.idFirst(tmpscr->enemy[i],0xFFF);
+
+                // 2.55/3.0: a Lanmola's second segment leads (it dies last), unless qr_NO_LANMOLA_RINGLEADER
+                if(index!=-1 && !q30_version_rule(287) && ((enemy*)guys.spr(index))->family == eeLANM)
+                {
+                    int n = 2;
+                    index = -1;
+
+                    for(int g=0; g<guys.Count(); g++)
+                        if((guys.spr(g)->id&0xFFF)==(tmpscr->enemy[i]&0xFFF) && !--n)
+                        {
+                            index = g;
+                            break;
+                        }
+                }
                 
                 if(index!=-1)
                 {
@@ -16552,8 +16786,7 @@ void roaming_item()
             }
             else if(guycarryingitem>=0 && guycarryingitem<guys.Count())
             {
-                items.spr(i)->x = guys.spr(guycarryingitem)->x;
-                items.spr(i)->y = guys.spr(guycarryingitem)->y - 2;
+                q30_place_carried((enemy*)guys.spr(guycarryingitem), items.spr(i));
             }
         }
     }

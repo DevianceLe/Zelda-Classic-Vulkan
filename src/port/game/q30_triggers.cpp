@@ -15338,6 +15338,13 @@ static void q30_set_version_rules()
     static const struct { int id; dword compat; int patch; } since[] =
     {
         { 343, 29, 0 },         // qr_OLD_LOCKBLOCK_COLLISION
+        { 287, 5, 0 },          // qr_NO_LANMOLA_RINGLEADER
+        { 315, 16, 0 },         // qr_OLD_TILE_INITIALIZATION
+        { 322, 19, 0 },         // qr_BROKEN_ITEM_CARRYING
+        { 326, 21, 0 },         // qr_WIZZROBES_DONT_OBEY_STUN
+        { 328, 21, 0 },         // qr_MANHANDLA_BLOCK_SFX
+        { 337, 26, 0 },         // qr_OLD_KEESE_Z_AXIS
+        { 338, 26, 0 },         // qr_POLVIRE_NO_SHADOW
         { 481, 74, 9 },         // qr_BROKEN_SCRIPTS_SCROLLING_HERO_POSITION
         { 492, 123, 17 },       // qr_OLD_SCRIPTS_TRUNCATE_TO_ARRAY_SIZE
         { 493, 124, 20 },       // qr_BROKEN_NEWER_MOVEMENT_WATER_HOPS
@@ -15357,6 +15364,20 @@ static void q30_set_version_rules()
         if(v[0] >= 3 || !since[i].patch ? q255_compat_rule_version < since[i].compat
                                         : v[0] < 2 || (v[0] == 2 && (v[1] < 55 || (v[1] == 55 && v[2] < since[i].patch))))
             set_bit(g_rules, since[i].id, 1);
+
+    // and by the header's build alone, before the compat rule version was there
+    static const struct { int id, build; } builds[] =
+    {
+        { 177, 47 },            // qr_ENEMY_BROKEN_TOP_HALF_SOLIDITY
+        { 185, 47 },            // qr_0AFRAME_ITEMS_IGNORE_AFRAME_CHANGES
+        { 186, 47 },            // qr_OLD_ENEMY_KNOCKBACK_COLLISION
+        { 203, 49 },            // qr_NO_OVERWRITING_HOPPING
+        { 663, 47 }             // qr_DISALLOW_SETTING_RAFTING
+    };
+
+    for(size_t i = 0; i < sizeof(builds) / sizeof(builds[0]); ++i)
+        if(quest_header_zelda_version == 0x255 && q255_header_build < builds[i].build)
+            set_bit(g_rules, builds[i].id, 1);
 }
 
 // One of those rules, for the engine: on in a 2.53 quest.

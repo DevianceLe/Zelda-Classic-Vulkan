@@ -1334,6 +1334,8 @@ void StunGuy(int j,int stun)
         ((enemy*)guys.spr(j))->stunclk=zc_min(360,stun*4);
         ((enemy*)guys.spr(j))->fall=-zc_min(FEATHERJUMP,(stun*8)+zc_game_rand()%5);
     }
+    else if(((enemy*)guys.spr(j))->z==0 && ((enemy*)guys.spr(j))->family == eeLEV && q30_quest_rule(324))    // qr_QUAKE_STUNS_LEEVERS
+        ((enemy*)guys.spr(j))->stunclk=zc_min(360,stun*4);
 }
 
 fix LinkModifiedX()

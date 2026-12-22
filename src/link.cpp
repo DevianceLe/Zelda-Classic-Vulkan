@@ -3866,7 +3866,7 @@ void LinkClass::checkstab()
                 spins=0;
             }
             
-            if(h && hclk==0 && inlikelike != 1)
+            if(h && hclk==0 && inlikelike != 1 && !q30_quest_rule(300))     // (qr_DYING_ENEMIES_IGNORE_STUN)
             {
                 if(GuyHit(i,x+7,y+7,z,2,2,hzsz)!=-1)
                 {

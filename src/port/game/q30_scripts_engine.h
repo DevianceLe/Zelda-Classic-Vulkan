@@ -43,6 +43,7 @@ struct Zasm30SpriteState
         shadow_spr = -1;    // (none set: the sprite's own, see z30_shadow_spr)
         scale = 100;
         engine_animate = true;
+        knockback_speed = 4;
     }
 };
 
@@ -964,6 +965,14 @@ static Zasm30SpriteState *zasm30_item_state(item *spr)
     }
 
     return &st;
+}
+
+// how an enemy slides when hit, as a script left it (npc->KnockbackSpeed and NoSlide): pixels a frame
+int q30_npc_knockback(sprite *e, bool *no_slide)
+{
+    const Zasm30SpriteState *st = zasm30_sprite_state_if(e->getUID());
+    *no_slide = st && st->no_slide;
+    return st ? (int)st->knockback_speed : 4;
 }
 
 // a live item's move flags and FakeZ (its conveyor move: zc_sprite.cpp)
