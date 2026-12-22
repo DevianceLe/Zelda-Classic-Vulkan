@@ -2520,18 +2520,42 @@ static void z30_queue_screen_blit(BITMAP *src, int layer, int sx, int sy, int sw
 // bitmap->Blit and BlitTo between two script bitmaps: upstream's own drawing when it is turned,
 // pivoted, flipped or translucent, through a sub-bitmap as big as the one read from (as upstream's
 // bmp_do_drawbitmapexr and bmp_do_blittor make it).
+//
+// The stretch blits read the whole source rectangle, so one that reaches past the bitmap it reads
+// from (a piece of the screen near its edge, with the draw origin's offset) would read past its
+// memory. Such a rectangle is first copied into a blank one of its own size, where the part outside
+// stays empty (as upstream's clip_blit_source_rect); one too large to copy is not drawn.
 static void z30_bitmap_blit(BITMAP *src, BITMAP *dst, int sx, int sy, int sw, int sh, int dx, int dy, int dw, int dh, int rot,
                             int cx, int cy, int mode, int lit, bool masked)
 {
-    if(!src || !dst)
+    if(!src || !dst || sw <= 0 || sh <= 0)
         return;
 
+    const int subw = src->w, subh = src->h;
+    BITMAP *inside = NULL;
+
+    if(sx < 0 || sy < 0 || (int64_t)sx + sw > src->w || (int64_t)sy + sh > src->h)
+    {
+        inside = sw <= 4096 && sh <= 4096 ? create_bitmap_ex(8, sw, sh) : NULL;
+
+        if(!inside)
+            return;
+
+        clear_bitmap(inside);
+        blit(src, inside, sx, sy, 0, 0, sw, sh);    // (blit clips what it reads)
+        src = inside;
+        sx = sy = 0;
+    }
+
     if(rot || mode)
-        z30b_blit_rotated(dst, src, sx, sy, sw, sh, dx, dy, dw, dh, (float)rot, cx, cy, mode, lit, masked, src->w, src->h);
+        z30b_blit_rotated(dst, src, sx, sy, sw, sh, dx, dy, dw, dh, (float)rot, cx, cy, mode, lit, masked, subw, subh);
     else if(masked)
         masked_stretch_blit(src, dst, sx, sy, sw, sh, dx, dy, dw, dh);
     else
         stretch_blit(src, dst, sx, sy, sw, sh, dx, dy, dw, dh);
+
+    if(inside)
+        destroy_bitmap(inside);
 }
 
 // bitmap->BlitTo(layer, RT_SCREEN, ...): queued with the screen's drawing on that layer.
