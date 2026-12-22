@@ -1012,6 +1012,9 @@ static bool z30d_free_weapdata(long id);    // q30_scripts_data.h
 // Something counted that is no class object or array goes: its count reached 0 (zasm30_erase).
 static bool zasm30_free_handle(long id)
 {
+    if(zasm30_internal_free(id))        // an engine array
+        return true;
+
     std::map<long, int>::const_iterator f = zasm30_file_ids.find(id);
 
     if(f != zasm30_file_ids.end())
@@ -2512,6 +2515,68 @@ static void z30_queue_screen_blit(BITMAP *src, int layer, int sx, int sy, int sw
         }
 
     script_drawing_commands[j].SetVector(v);
+}
+
+// bitmap->Blit and BlitTo between two script bitmaps: upstream's own drawing when it is turned,
+// pivoted, flipped or translucent, through a sub-bitmap as big as the one read from (as upstream's
+// bmp_do_drawbitmapexr and bmp_do_blittor make it).
+static void z30_bitmap_blit(BITMAP *src, BITMAP *dst, int sx, int sy, int sw, int sh, int dx, int dy, int dw, int dh, int rot,
+                            int cx, int cy, int mode, int lit, bool masked)
+{
+    if(!src || !dst)
+        return;
+
+    if(rot || mode)
+        z30b_blit_rotated(dst, src, sx, sy, sw, sh, dx, dy, dw, dh, (float)rot, cx, cy, mode, lit, masked, src->w, src->h);
+    else if(masked)
+        masked_stretch_blit(src, dst, sx, sy, sw, sh, dx, dy, dw, dh);
+    else
+        stretch_blit(src, dst, sx, sy, sw, sh, dx, dy, dw, dh);
+}
+
+// bitmap->BlitTo(layer, RT_SCREEN, ...): queued with the screen's drawing on that layer.
+static void z30_queue_screen_grab(long dst_ref, int layer, int sx, int sy, int sw, int sh, int dx, int dy, int dw, int dh, int rot,
+                                  int cx, int cy, int mode, int lit, bool masked)
+{
+    if(sw <= 0 || sh <= 0 || q30_skip_script_draws)
+        return;
+
+    const int j = script_drawing_commands.GetNext();
+
+    if(j == -1)
+    {
+        Z_scripterrlog("Max draw primitive limit reached\n");
+        return;
+    }
+
+    int *c = &script_drawing_commands[j][0];
+    c[0] = ZASM30_DRAW_SCREEN_GRAB;
+    c[1] = layer * 10000;
+    c[2] = (int)dst_ref;
+    c[3] = sx;
+    c[4] = sy;
+    c[5] = sw;
+    c[6] = sh;
+    c[7] = dx;
+    c[8] = dy;
+    c[9] = dw;
+    c[10] = dh;
+    c[11] = rot;
+    c[12] = cx;
+    c[13] = cy;
+    c[14] = mode;
+    c[15] = lit;
+    c[16] = masked ? 1 : 0;
+    c[18] = -1;     // (it reads the screen, whatever the current render target)
+    zasm30_capture_draw_origin(j);
+}
+
+// script_drawing.cpp's do_primitives, for a queued BlitTo from the screen: the offsets are the draw
+// origin's, on the screen's side (upstream's secondary draw origin).
+void zasm30_do_screen_grab(BITMAP *bmp, int *c, int xoffset, int yoffset)
+{
+    z30_bitmap_blit(bmp, z30_bitmap(c[2]), c[3] + xoffset, c[4] + yoffset, c[5], c[6], c[7], c[8], c[9], c[10], c[11], c[12], c[13],
+                    c[14], c[15], c[16] != 0);
 }
 
 // script_drawing.cpp's do_primitives, for a queued screen blit (see z30_queue_screen_blit).
@@ -4215,15 +4280,9 @@ static bool zasm30_command(word cmd)
             return true;
         }
 
-        BITMAP *src = z30_bitmap(src_ref), *dst = z30_bitmap(dst_ref);
-
-        if(src && dst)
-        {
-            if(masked)
-                masked_stretch_blit(src, dst, sx, sy, sw, sh, dx, dy, dw, dh);
-            else
-                stretch_blit(src, dst, sx, sy, sw, sh, dx, dy, dw, dh);
-        }
+        z30_bitmap_blit(z30_bitmap(src_ref), z30_bitmap(dst_ref), sx, sy, sw, sh, dx, dy, dw, dh, SH::read_stack(SPR + 5) / 10000,
+                        SH::read_stack(SPR + 4) / 10000, SH::read_stack(SPR + 3) / 10000, SH::read_stack(SPR + 2) / 10000,
+                        SH::read_stack(SPR + 1) / 10000, masked);
         return true;
     }
     case Z30C_BMPBLITTO:
@@ -4235,15 +4294,23 @@ static bool zasm30_command(word cmd)
         int dx = SH::read_stack(SPR + 9) / 10000, dy = SH::read_stack(SPR + 8) / 10000;
         int dw = SH::read_stack(SPR + 7) / 10000, dh = SH::read_stack(SPR + 6) / 10000;
         bool masked = SH::read_stack(SPR) != 0;
-        BITMAP *src = z30_bitmap(src_ref), *dst = z30_bitmap(dst_ref);
 
-        if(src && dst)
+        // from RT_SCREEN (-1), or RT_CURRENT (-2) with no render target set (numbers as in Blit): the
+        // screen as it is when this layer is drawn, so it waits with the screen's drawing
+        const long src_rt = src_ref <= -10000 ? src_ref / 10000
+                            : (zasm30_ffscript_version >= 23 && (src_ref == 8 || src_ref == 9)) ? src_ref - 10 : src_ref;
+
+        if(src_rt == -1 || (src_rt == -2 && zscriptDrawingRenderTarget->GetCurrentRenderTarget() < 0))
         {
-            if(masked)
-                masked_stretch_blit(src, dst, sx, sy, sw, sh, dx, dy, dw, dh);
-            else
-                stretch_blit(src, dst, sx, sy, sw, sh, dx, dy, dw, dh);
+            z30_queue_screen_grab(dst_ref, SH::read_stack(SPR + 15) / 10000, sx, sy, sw, sh, dx, dy, dw, dh,
+                                  SH::read_stack(SPR + 5) / 10000, SH::read_stack(SPR + 4) / 10000, SH::read_stack(SPR + 3) / 10000,
+                                  SH::read_stack(SPR + 2) / 10000, SH::read_stack(SPR + 1) / 10000, masked);
+            return true;
         }
+
+        z30_bitmap_blit(z30_bitmap(src_ref), z30_bitmap(dst_ref), sx, sy, sw, sh, dx, dy, dw, dh, SH::read_stack(SPR + 5) / 10000,
+                        SH::read_stack(SPR + 4) / 10000, SH::read_stack(SPR + 3) / 10000, SH::read_stack(SPR + 2) / 10000,
+                        SH::read_stack(SPR + 1) / 10000, masked);
         return true;
     }
     case Z30C_GRAPHICSGETPIXEL:

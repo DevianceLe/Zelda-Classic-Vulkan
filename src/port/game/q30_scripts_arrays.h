@@ -971,7 +971,7 @@ void zasm30_arrays_load_globals(long count)
 // from the table below for the registers 2.53 already had.
 void set_register(const long arg, const long value);
 
-struct Zasm30Internal { long var, refreg, ref; };
+struct Zasm30Internal { long var, refreg, ref; bool expired; };    // expired: its sprite is gone
 
 // ---- objects in the engine's own arrays (upstream's engine_object_slot_set, and what its internal
 // arrays' untyped elements keep) ----
@@ -1202,6 +1202,8 @@ static long zasm30_iarr_access(const Zasm30Internal &ia, long index, bool write,
     return ret;
 }
 
+static long zasm30_plain_size(long var);
+
 static long zasm30_iarr_size(const Zasm30Internal &ia)
 {
     zasm30_size_probe = true;
@@ -1212,7 +1214,13 @@ static long zasm30_iarr_size(const Zasm30Internal &ia)
     if(zasm30_probed_size >= 0)
         return zasm30_probed_size;
 
-    switch(ia.var)
+    return zasm30_plain_size(ia.var);
+}
+
+// The size of an engine array whose register doesn't give it, 0 for any other register.
+static long zasm30_plain_size(long var)
+{
+    switch(var)
     {
     case NPCMISCD: case LWPNMISCD: case EWPNMISCD: case ITEMMISCD: case LINKMISCD: case NPCDD:
         return 32;
@@ -1220,7 +1228,9 @@ static long zasm30_iarr_size(const Zasm30Internal &ia)
         return 16;
     case FFINITDD: case Z30R_NPCINITD: case SDD:
         return 8;
-    case COMBODD: case COMBODDM:
+    case COMBODD:
+        return q30_region_on() ? q30_region_num_rpos() : 176;
+    case COMBODDM:
         return 176;
     // (the other arrays whose registers don't give their size: upstream's sizes, as its
     // ArrayRegistrars have them; an element past what this engine keeps reads 0 or -1)
@@ -1306,13 +1316,22 @@ static long zasm30_iarr_size(const Zasm30Internal &ia)
     return 0;
 }
 
+// get_register and set_register, index (D0) negative: the array's size when the register is one of
+// those arrays, the index reaches back into it and the quest's rules let it count from the end
+// (upstream's resolveIndex); else 0.
+static long zasm30_neg_index_size(long var)
+{
+    const long size = zasm30_plain_size(var), index = ri->d[0] / 10000;
+    return size > 0 && index < 0 && size + index >= 0 && !q30_compat_rule(487) ? size : 0;
+}
+
 static const Zasm30Internal *zasm30_internal(long id)
 {
     if(zasm30_internals.empty())
         return NULL;
 
     std::map<long, Zasm30Internal>::const_iterator it = zasm30_internals.find(id);
-    return it == zasm30_internals.end() ? NULL : &it->second;
+    return it == zasm30_internals.end() || it->second.expired ? NULL : &it->second;
 }
 
 // The proxy slot ArrayH takes for an internal array's id (see zasm30_aptr).
@@ -1464,7 +1483,7 @@ static void zasm30_load_internal_array(bool with_ref, const ffscript *cmd)
 
     for(std::map<long, Zasm30Internal>::const_iterator it = zasm30_internals.begin(); it != zasm30_internals.end(); ++it)
     {
-        if(it->second.var == sarg2 && it->second.ref == ref && it->second.refreg == refreg)
+        if(!it->second.expired && it->second.var == sarg2 && it->second.ref == ref && it->second.refreg == refreg)
         {
             set_register(sarg1, it->first);
             return;
@@ -1479,11 +1498,55 @@ static void zasm30_load_internal_array(bool with_ref, const ffscript *cmd)
         ia.var = sarg2;
         ia.refreg = refreg;
         ia.ref = ref;
+        ia.expired = false;
         zasm30_internals[id] = ia;
-        zasm30_obj_refs[id] = 1;        // (the engine's own reference: it stays)
+        zasm30_obj_refs[id] = 1;        // (the engine's own reference: until its sprite is gone)
     }
 
     set_register(sarg1, id);
+}
+
+// A sprite is gone: the arrays scripts hold of it (its Misc[], its InitD[]) are valid no more, and
+// their ids go with the last reference (upstream's expire_internal_script_arrays; a weapon keeps
+// the ones of both kinds until then).
+static void zasm30_internals_expire(long uid)
+{
+    std::vector<long> gone;
+
+    for(std::map<long, Zasm30Internal>::iterator it = zasm30_internals.begin(); it != zasm30_internals.end(); ++it)
+    {
+        Zasm30Internal &ia = it->second;
+
+        if(ia.expired || ia.ref != uid)
+            continue;
+
+        if(ia.refreg == REFNPC || ia.refreg == REFLWPN || ia.refreg == REFEWPN || ia.refreg == REFITEM || ia.refreg == Z30R_REFSPRITE)
+        {
+            ia.expired = true;
+            gone.push_back(it->first);
+        }
+    }
+
+    for(size_t n = 0; n < gone.size(); ++n)
+        zasm30_ref_dec(gone[n]);
+}
+
+// The last reference to an id went: true if it was such an array's. (One whose sprite lives keeps
+// the engine's reference, so it isn't let go here.)
+static bool zasm30_internal_free(long id)
+{
+    std::map<long, Zasm30Internal>::iterator it = zasm30_internals.find(id);
+
+    if(it == zasm30_internals.end())
+        return false;
+
+    if(it->second.expired)
+    {
+        zasm30_internals.erase(it);
+        zasm30_object_id_free(id);
+    }
+
+    return true;
 }
 
 static void zasm30_internals_forget()

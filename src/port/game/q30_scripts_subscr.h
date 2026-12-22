@@ -969,6 +969,32 @@ static struct Z30PageAnim
     int from_pg, from_pos, to_pg;
 } g_pg_anim = { false, 0, { 0, 0, 0, { 0, 0, 0, 0 } }, NULL, NULL, NULL, NULL, NULL, NULL, 0, 0, 0 };
 
+// Game->NumActiveSubscreens and the others = value: new ones are blank, with no page yet; the last
+// ones go (upstream's resize_subscreen_list). A page change under way in one that goes ends.
+static void z30_sub_set_count(int list, long value)
+{
+    if(value < 0)
+        return;
+
+    std::vector<Z30Subscreen> &v = zasm30_subs[list];
+    const size_t size = (size_t)vbound(value / 10000, 0, 256);
+    const long anim = g_pg_anim.sub && !v.empty() && g_pg_anim.sub >= &v[0] && g_pg_anim.sub < &v[0] + v.size()
+                      ? (long)(g_pg_anim.sub - &v[0]) : -1;
+
+    while(v.size() < size)
+        q30_sub_begin(list, -1, "");
+
+    if(v.size() > size)
+        v.erase(v.begin() + size, v.end());
+
+    if(anim >= 0)
+    {
+        g_pg_anim.sub = anim < (long)v.size() ? &v[anim] : NULL;
+        if(!g_pg_anim.sub)
+            g_pg_anim.on = false;
+    }
+}
+
 static void z30_anim_selectors(BITMAP *dest, const Z30Subscreen &s, int pg, int pos);
 
 enum { Z30_SUB_W = 256, Z30_SUB_H = 176 };

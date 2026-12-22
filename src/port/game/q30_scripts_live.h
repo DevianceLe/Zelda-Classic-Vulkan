@@ -1294,9 +1294,15 @@ static bool z30_live_game(const long arg, bool write, long value, long &ret)
     case Z30R_GAMEMAXMAPS: if(!write) ret = map_count * 10000; return true;
     case Z30R_GAMENUMMESSAGES: if(!write) ret = (msg_count - 1) * 10000; return true;
     case Z30R_GAMENUMASUB: case Z30R_GAMENUMPSUB: case Z30R_GAMENUMOSUB: case Z30R_GAMENUMMSUB:
-        if(!write)
-            ret = (long)zasm30_subs[arg == Z30R_GAMENUMASUB ? 0 : arg == Z30R_GAMENUMPSUB ? 1 : arg == Z30R_GAMENUMOSUB ? 2 : 3].size() * 10000;
+    {
+        const int list = arg == Z30R_GAMENUMASUB ? 0 : arg == Z30R_GAMENUMPSUB ? 1 : arg == Z30R_GAMENUMOSUB ? 2 : 3;
+
+        if(write)
+            z30_sub_set_count(list, value);
+        else
+            ret = (long)zasm30_subs[list].size() * 10000;
         return true;
+    }
     case Z30R_GAMEASUBOPEN: case Z30R_GAMEMSUBOPEN:     // (scripts don't run here while a subscreen is open)
         return true;
     case Z30R_GAMEMAXCHEAT:

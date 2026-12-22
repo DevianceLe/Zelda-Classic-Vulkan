@@ -2410,6 +2410,7 @@ void do_drawscreenr(BITMAP *bmp, int *sdci, int xoffset, int yoffset, bool isOff
 
 void zasm30_do_polygon(BITMAP *bmp, int i, int *sdci, int xoffset, int yoffset);   // q30_scripts_cmds.h
 void zasm30_do_screen_blit(BITMAP *bmp, int i, int *sdci, int xoffset, int yoffset);   // q30_scripts_cmds.h
+void zasm30_do_screen_grab(BITMAP *bmp, int *sdci, int xoffset, int yoffset);   // q30_scripts_cmds.h
 bool zasm30_draw_origin_offset(int origin, int target, int xoff, int yoff, int &x, int &y);    // q30_scripts_cmds.h
 bool zasm30_draw_cmd(BITMAP *bmp, int *sdci, std::vector<long> *v, int xoffset, int yoffset, bool offscreen);   // q30_draws.h
 int q30_screen_hidden_layers(int index, bool script);   // q30_scripts_data.h
@@ -2465,7 +2466,7 @@ void do_primitives(BITMAP *targetBitmap, int type, mapscr *, int xoff, int yoff)
         if(sdci[1] != type_mul_10000)
             continue;
 
-        if(q30_only_pending_offscreen && (script_drawing_commands[i].q30_ran || sdci[18] < 0 || sdci[18] > 6))
+        if(q30_only_pending_offscreen && (script_drawing_commands[i].q30_ran || ((sdci[18] < 0 || sdci[18] > 6) && sdci[0] != ZASM30_DRAW_SCREEN_GRAB)))
             continue;
 
         script_drawing_commands[i].q30_ran = 1;
@@ -2644,6 +2645,12 @@ void do_primitives(BITMAP *targetBitmap, int type, mapscr *, int xoff, int yoff)
             zasm30_do_screen_blit(bmp, i, sdci, xoffset, yoffset);
         }
         break;
+
+        case ZASM30_DRAW_SCREEN_GRAB:   // a 3.0 script's bitmap->BlitTo from the screen
+        {
+            zasm30_do_screen_grab(bmp, sdci, xoffset, yoffset);
+        }
+        break;
         
         case BITMAPR:
         {
@@ -2716,7 +2723,7 @@ void q30_clear_script_draws()
         {
             const int target = script_drawing_commands[i][18];
 
-            if(target >= 0 && target <= 6 && !script_drawing_commands[i].q30_ran && script_drawing_commands[i][1] % 10000 == 0)
+            if(((target >= 0 && target <= 6) || script_drawing_commands[i][0] == ZASM30_DRAW_SCREEN_GRAB) && !script_drawing_commands[i].q30_ran && script_drawing_commands[i][1] % 10000 == 0)
                 layers.insert(script_drawing_commands[i][1] / 10000);
         }
 

@@ -1123,6 +1123,12 @@ enum { Z30_QR_WRITE_ENTRYPOINTS_AFFECTS_HEROCLASS = 685 };
 static std::map<int, std::string> zasm30_item_display_names;
 static std::map<int, int> zasm30_item_override_flags, zasm30_guy_wpnsprite;
 
+// The last weapon sprite upstream's quests can have (MAXSPRITES - 1). This engine keeps 256
+// (MAXWPNS), and no quest in the test pack has more; npc->WeaponSprite and npcdata->WeaponSprite
+// still take any number up to this one, as upstream's, and an enemy whose sprite is past the
+// quest's own fires its weapon's usual one (q30_ewpn_sprite, weapons.cpp).
+enum { Z30_LAST_SPRITE = 8191 };
+
 void q30_clear_item_extras() { zasm30_item_display_names.clear(); zasm30_item_override_flags.clear(); }
 void q30_clear_guy_extras() { zasm30_guy_wpnsprite.clear(); }
 
@@ -3431,7 +3437,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_NPCBEHAVIOUR:
         zasm30_store_set(arg, ri->guyref, Z30_INDEX, value);
         return true;
-    case Z30R_NPCWEAPSPRITE: zasm30_store_set(arg, ri->guyref, 0, vbound(value / 10000, 0, MAXWPNS - 1) * 10000); return true;
+    case Z30R_NPCWEAPSPRITE: zasm30_store_set(arg, ri->guyref, 0, vbound(value / 10000, 0, Z30_LAST_SPRITE) * 10000); return true;
 
     case Z30R_LWPNSCRIPT:
     {
@@ -4001,7 +4007,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_IDATAOVERRIDEFL: q30_set_item_override_flags(ri->idata, value / 10000); return true;
     case Z30R_NPCDATAWPNSPRITE:
         if(unsigned(Z30_REF(NPCDATA)) < MAXGUYS)
-            q30_set_guy_wpnsprite(Z30_REF(NPCDATA), vbound(value / 10000, 0, 255));
+            q30_set_guy_wpnsprite(Z30_REF(NPCDATA), vbound(value / 10000, 0, Z30_LAST_SPRITE));
         return true;
     case Z30R_NPCISCORE:
         if(z30_npc_ref())

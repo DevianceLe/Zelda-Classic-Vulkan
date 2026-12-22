@@ -3334,6 +3334,13 @@ public:
         return localRAM[ptr].Size() != 0 || zasm30_empty_array[ptr];
     }
 
+    // What getArray gave is no array. The comparison is by contents, so an empty array looks like
+    // one too, as it always did; from ZScript version 28 on an array can be empty and valid.
+    static bool invalidArray(const ZScriptArray &a)
+    {
+        return zasm30_gc_arrays() ? &a == &INVALIDARRAY : a == INVALIDARRAY;
+    }
+
     //Returns a reference to the correct array based on pointer passed
     static ZScriptArray& getArray(const long ptr)
     {
@@ -3377,7 +3384,7 @@ public:
 
         ZScriptArray& a = getArray(ptr);
         
-        if(a == INVALIDARRAY)
+        if(invalidArray(a))
             return size_t(-1);
             
         return a.Size();
@@ -3388,7 +3395,7 @@ public:
     {
         ZScriptArray& a = getArray(ptr);
         
-        if(a == INVALIDARRAY)
+        if(invalidArray(a))
             return -1;
             
         word count;
@@ -3403,7 +3410,7 @@ public:
     {
         ZScriptArray& a = getArray(ptr);
         
-        if(a == INVALIDARRAY)
+        if(invalidArray(a))
         {
             str.clear();
             return;
@@ -3423,7 +3430,7 @@ public:
     {
         ZScriptArray& a = getArray(ptr);
         
-        if(a == INVALIDARRAY)
+        if(invalidArray(a))
             return;
             
         for(word i = 0; BC::checkUserArrayIndex(i, a.Size()) == _NoError && num_values != 0; i++)
@@ -3441,7 +3448,7 @@ public:
 
         ZScriptArray& a = getArray(ptr);
         
-        if(a == INVALIDARRAY)
+        if(invalidArray(a))
             return -10000;
             
         if(BC::checkUserArrayIndex(offset, a.Size()) == _NoError)
@@ -3461,7 +3468,7 @@ public:
 
         ZScriptArray& a = getArray(ptr);
         
-        if(a == INVALIDARRAY)
+        if(invalidArray(a))
             return;
             
         if(BC::checkUserArrayIndex(offset, a.Size()) == _NoError)
@@ -3486,7 +3493,7 @@ public:
     {
         ZScriptArray& a = getArray(ptr);
         
-        if(a == INVALIDARRAY)
+        if(invalidArray(a))
             return _InvalidPointer;
             
         word j = 0, k = userStride;
@@ -3538,7 +3545,7 @@ public:
 
         ZScriptArray &a = getArray(ptr);
         
-        if(a == INVALIDARRAY)
+        if(invalidArray(a))
             return _InvalidPointer;
             
         word i;
@@ -3580,7 +3587,7 @@ public:
     {
         ZScriptArray& a = getArray(ptr);
         
-        if(a == INVALIDARRAY)
+        if(invalidArray(a))
             return _InvalidPointer;
             
         word j = 0, k = userStride;
@@ -3919,6 +3926,20 @@ static bool q30_mouse_xy(int index, long &ret)
 long get_register(const long arg)
 {
     long ret = 0;
+
+    // 3.0: a negative index into an engine array counts from its end (q30_scripts_arrays.h),
+    // before anything else reads the index
+    if(ri->d[0] < 0 && zasm30_ffscript_version >= 23)
+    {
+        if(const long size = zasm30_neg_index_size(arg))
+        {
+            const long index = ri->d[0];
+            ri->d[0] += size * 10000;
+            ret = get_register(arg);
+            ri->d[0] = index;
+            return ret;
+        }
+    }
 
     // 3.0 scrolling regions: an FFC's X and Y are region pixels and its screen may be another of
     // the region (q30_scripts_region.h); not for 2.53 quests
@@ -5978,6 +5999,19 @@ static bool zasm30_bad_combo_type(const long value)
 
 void set_register(const long arg, const long value)
 {
+    // 3.0: a negative index into an engine array (as in get_register)
+    if(ri->d[0] < 0 && zasm30_ffscript_version >= 23)
+    {
+        if(const long size = zasm30_neg_index_size(arg))
+        {
+            const long index = ri->d[0];
+            ri->d[0] += size * 10000;
+            set_register(arg, value);
+            ri->d[0] = index;
+            return;
+        }
+    }
+
     // 3.0: an object goes into an engine array, or one is overwritten there (q30_scripts_arrays.h)
     if((zasm30_store_type || zasm30_engine_regs) && zasm30_engine_reg_set(arg, value))
         return;
@@ -12647,6 +12681,13 @@ int run_script(const byte type, const word script, const byte i)
         case ZASM30_RESIZEARRAYR:
         {
             const long ptr = zasm30_aptr(get_register(sarg1)), size = vbound(get_register(sarg2) / 10000, 0, 65535);
+
+            if(zasm30_is_iarr_proxy(ptr))       // an engine array keeps its size
+            {
+                Z_scripterrlog("Special internal array not valid for operation 'ResizeArray()'\n");
+                break;
+            }
+
             zasm30_elems_cut(ptr, size);
             ZScriptArray &a = ArrayH::getArray(ptr);
 

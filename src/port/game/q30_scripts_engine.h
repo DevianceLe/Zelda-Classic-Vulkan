@@ -677,6 +677,7 @@ void q30_sprite_destroyed(long uid)
         zasm30_drop_instance(kinds[i], uid);
 
     zasm30_sprite_released(uid);    // the objects it owned (sprite->OwnObject)
+    zasm30_internals_expire(uid);   // the arrays of it that scripts hold
     zasm30_live_sprite_released(uid);   // and its other owned objects, its knockback (q30_scripts_live.h)
 }
 

@@ -826,6 +826,9 @@ struct triangle3Dstruct
 // A 3.0 script's bitmap->Blit(layer, RT_SCREEN, ...): the source rectangle as it was at the call,
 // drawn onto the layer with the others; zasm30_do_screen_blit (q30_scripts_cmds.h).
 #define ZASM30_DRAW_SCREEN_BLIT 0x7F11
+// A 3.0 script's bitmap->BlitTo(layer, RT_SCREEN, ...): the bitmap takes a piece of the screen as it
+// is when the layer's drawing comes to it; zasm30_do_screen_grab (q30_scripts_cmds.h).
+#define ZASM30_DRAW_SCREEN_GRAB 0x7F12
 // 2.55/3.0 drawing commands 2.53 has none of: their 3.0 number plus this; q30_draws.h draws them.
 #define ZASM30_DRAW_BASE 0x8000
 
