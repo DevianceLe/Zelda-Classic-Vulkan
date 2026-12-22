@@ -5844,6 +5844,18 @@ void update_position(const H &h, void *)
         if(c && c->sfx_appear)
             sfx(c->sfx_appear);
 
+        if((c && c->spr_appear) || timer.spr_onchange)
+        {
+            int ax, ay;
+            h_xy(h, ax, ay);
+
+            if(c && c->spr_appear)
+                q30_combo_sprite_at(ax, ay, c->spr_appear);
+
+            if(timer.spr_onchange)
+                q30_combo_sprite_at(ax, ay, timer.spr_onchange);
+        }
+
         if(timer.sfx_onchange)
             sfx(timer.sfx_onchange);
 
@@ -9212,7 +9224,7 @@ bool q30_open_old_lockblock(int cid, int first, bool boss)
     return true;
 }
 
-// Upstream's newer lock block collision (qr_OLD_LOCKBLOCK_COLLISION off).
+// The same for lock blocks (qr_OLD_LOCKBLOCK_COLLISION off).
 bool q30_new_lockblocks()
 {
     return !q30_version_rule(343);
@@ -14251,6 +14263,15 @@ long q30_live_state(int what, bool write, long v)
 
 // A wpnsbuf sprite played once at a spot: the switch poof (upstream's comboSprite), or a
 // push block dropping into a pit (hold_last: the last frame stays until the end).
+enum { Q30_DECO_WALK = 0x3057 };    // the walking sprite's id among the decorations
+
+// upstream's sfx_no_repeat: not while the sound still plays
+void q30_sfx_no_repeat(int id, int x)
+{
+    if(id > 0 && !sfx_allocated(id))
+        sfx(id, pan(x), false, false);
+}
+
 class q30_sprite_deco : public decoration
 {
     int spr, dur;
@@ -14279,6 +14300,116 @@ public:
         decoration::draw(dest);
     }
 };
+
+// Upstream's customWalkSprite: the sprite of the combo Link walks or stands on, at his feet for as long as
+// he is on it.
+class q30_walk_deco : public decoration
+{
+    int spr;
+    bool on, drawn;
+public:
+    q30_walk_deco(int X, int Y) : decoration((fix)X, (fix)Y, Q30_DECO_WALK, 0), spr(-1), on(false), drawn(false)
+    {
+        yofs = playing_field_offset - (q30_compat_rule(344) ? 2 : 0);
+    }
+    void run(int s)
+    {
+        on = true;
+
+        if(s != spr)
+        {
+            clk = 0;
+            drawn = false;
+            spr = s;
+        }
+    }
+    virtual bool animate(int)
+    {
+        if(!on)
+            return true;
+
+        on = false;
+
+        if(drawn && spr >= 0 && spr < MAXWPNS)
+            clk = (clk + 1) % (zc_max(1, (int)wpnsbuf[spr].frames) * zc_max(1, (int)wpnsbuf[spr].speed));
+
+        return false;
+    }
+    virtual void draw(BITMAP *dest)
+    {
+        if(spr < 0 || spr >= MAXWPNS)
+            return;
+
+        drawn = true;
+        const wpndata &w = wpnsbuf[spr];
+        tile = w.tile + (clk / zc_max(1, (int)w.speed)) % zc_max(1, (int)w.frames);
+        cs = w.csets & 15;
+        flip = 0;
+        x = Link.getX();
+        y = Link.getY() + 2;
+        decoration::draw(dest);
+    }
+};
+
+static void q30_stand_effect(const H &h, bool walking)
+{
+    const Q30Combo *c = h_scr(h) ? h_combo(h) : NULL;
+
+    if(!c)
+        return;
+
+    q30_sfx_no_repeat(walking ? c->sfx_walking : c->sfx_standing, int(Link.getX()));
+    const int spr = walking ? c->spr_walking : c->spr_standing;
+
+    if(!spr)
+        return;
+
+    int i = decorations.idFirst(Q30_DECO_WALK);
+
+    if(i < 0)
+    {
+        decorations.add(new q30_walk_deco(int(Link.getX()), int(Link.getY())));
+        i = decorations.idFirst(Q30_DECO_WALK);
+    }
+
+    if(i >= 0)
+        ((q30_walk_deco *)decorations.spr(i))->run(spr);
+}
+
+// Upstream's for_each_rpos_stood_on: the combo under Link's feet on every layer down to a bridge; in
+// sideview the one below him, or the one he is in where it says so (general flag 5).
+void q30_stand_effects(bool walking, bool sideview)
+{
+    const int x = int(Link.getX()) + 8, y = int(Link.getY()) + (sideview ? 16 : 12), y2 = int(Link.getY()) + 12;
+    bool below = x >= 0 && x < 256 && y >= 0 && y < 176, in = sideview && x >= 0 && x < 256 && y2 >= 0 && y2 < 176;
+
+    for(int lyr = 6; lyr >= 0 && (below || in); --lyr)
+    {
+        if(below)
+        {
+            const H h(lyr, (y & 0xF0) + (x >> 4));
+            const Q30Combo *c = h_scr(h) ? h_combo(h) : NULL;
+
+            if(!sideview || !(c && (c->genflags & 0x10)))
+                q30_stand_effect(h, walking);
+
+            if(q30_has_bridge_at(x, y, lyr))
+                below = false;
+        }
+
+        if(in)
+        {
+            const H h(lyr, (y2 & 0xF0) + (x >> 4));
+            const Q30Combo *c = h_scr(h) ? h_combo(h) : NULL;
+
+            if(c && (c->genflags & 0x10))
+                q30_stand_effect(h, walking);
+
+            if(q30_has_bridge_at(x, y2, lyr))
+                in = false;
+        }
+    }
+}
 
 void q30_add_sprite_deco(int x, int y, int spr, int duration, bool hold_last)
 {
@@ -15337,7 +15468,8 @@ static void q30_set_version_rules()
 {
     static const struct { int id; dword compat; int patch; } since[] =
     {
-        { 343, 29, 0 },         // qr_OLD_LOCKBLOCK_COLLISION
+        { 253, 10, 0 },         // qr_CANDLES_SHARED_LIMIT
+        { 266, 22, 0 },         // qr_BROKEN_KEEPOLD_FLAG
         { 287, 5, 0 },          // qr_NO_LANMOLA_RINGLEADER
         { 315, 16, 0 },         // qr_OLD_TILE_INITIALIZATION
         { 322, 19, 0 },         // qr_BROKEN_ITEM_CARRYING
@@ -15345,6 +15477,12 @@ static void q30_set_version_rules()
         { 328, 21, 0 },         // qr_MANHANDLA_BLOCK_SFX
         { 337, 26, 0 },         // qr_OLD_KEESE_Z_AXIS
         { 338, 26, 0 },         // qr_POLVIRE_NO_SHADOW
+        { 343, 29, 0 },         // qr_OLD_LOCKBLOCK_COLLISION
+        { 401, 36, 0 },         // qr_OLD_SHALLOW_SFX
+        { 413, 46, 0 },         // qr_BROKEN_RAFT_SCROLL
+        { 418, 49, 0 },         // qr_FAIRY_FLAG_COMPAT
+        { 426, 54, 0 },         // qr_WALKTHROUGHWALL_NO_DOORSTATE
+        { 432, 60, 0 },         // qr_SEPARATE_BOMBABLE_TAPPING_SFX
         { 481, 74, 9 },         // qr_BROKEN_SCRIPTS_SCROLLING_HERO_POSITION
         { 492, 123, 17 },       // qr_OLD_SCRIPTS_TRUNCATE_TO_ARRAY_SIZE
         { 493, 124, 20 },       // qr_BROKEN_NEWER_MOVEMENT_WATER_HOPS

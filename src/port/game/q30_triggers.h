@@ -287,6 +287,8 @@ void q30_set_item_passive_script(int id, bool on);  // for the quest reader
 void q30_combo_store(int id, Q30Combo *data);
 // The quest's whole rule bitfield (q255_read_rules should call this).
 void q30_set_quest_rules(const byte *rules, size_t bytes);
+void q30_sfx_no_repeat(int id, int x);       // a sound that waits for its last playing to end
+void q30_stand_effects(bool walking, bool sideview);     // the sounds and sprites of the combos under Link's feet
 bool q30_version_rule(int id);      // a rule upstream turns on by the version a quest was saved in
 bool q30_script_rule_get(long id);      // Game->FFRules[]: every rule upstream has
 void q30_script_rule_set(long id, bool on);

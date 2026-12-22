@@ -1843,12 +1843,19 @@ int  LinkClass::getAction() // Used by ZScript
     return action;
 }
 
+bool isRaftFlag(int flag);
+
 void LinkClass::setAction(actiontype new_action) // Used by ZScript
 {
     if(new_action==dying || new_action==won || new_action==scrolling ||
-       new_action==inwind || new_action==rafting || new_action==ischarging ||
+       new_action==inwind || new_action==ischarging ||
        new_action==hopping)
         return; // Can't use these actions.
+
+    // (2.55/3.0: rafting where there is a raft path ahead, unless qr_DISALLOW_SETTING_RAFTING)
+    if(new_action==rafting && (q30_version_rule(663)
+                               || !(isRaftFlag(nextflag(x+8,y+8,dir,false))||isRaftFlag(nextflag(x+8,y+8,dir,true)))))
+        return;
     
     if(magicitem>-1 && itemsbuf[magicitem].family==itype_faroreswind)
     {
@@ -1895,6 +1902,12 @@ void LinkClass::setAction(actiontype new_action) // Used by ZScript
         }
     }
     
+    if(action==hopping && !q30_version_rule(203))   // (2.55/3.0, qr_NO_OVERWRITING_HOPPING off)
+    {
+        hopclk=0;
+        hopdir=-1;
+    }
+
     if(new_action != attacking)
     {
         attackclk=0;
@@ -5852,6 +5865,9 @@ bool LinkClass::animate(int)
 
         if(gc && decorations.idCount(dTALLGRASS)==0)
             decorations.add(new dTallGrass(x, y, dTALLGRASS, 0, gq ? int(gq->attributes[8 + 6] / 10000) : 0));
+
+        if(gq && action==walking)
+            q30_sfx_no_repeat(int(gq->attributes[11] / 10000), int(x));
     }
     else if(isGrassType(COMBOTYPE(x,y+15)) && isGrassType(COMBOTYPE(x+15,y+15))&& z<=8)
     {
@@ -5878,6 +5894,9 @@ bool LinkClass::animate(int)
 
             if(waterid)
                 q30_water_passive_damage(waterid, int(x)+7, int(y)+12, 1);
+
+            if(wc && action==walking)     // (shallow water's wading sound with qr_OLD_SHALLOW_SFX is another attribute)
+                q30_sfx_no_repeat(int(wc->attributes[wc->type == cSHALLOWWATER && q30_version_rule(401) ? 8 : 13] / 10000), int(x));
         }
     }
     // (2.55/3.0: a whirlwind carries Link above it, upstream's 558779cf9)
@@ -5894,9 +5913,17 @@ bool LinkClass::animate(int)
             const int tx = vbound(int(wx < 0 ? ceil(wx - 0.5) : floor(wx + 0.5)), 0, 255);
             const int ty = vbound(int(double(y) < 0 ? ceil(double(y) - 0.5) : floor(double(y) + 0.5)) + 15, 0, 175);
             const int ffc = q30_ffc_index_at(tx, ty);
-            q30_water_passive_damage(ffc >= 0 ? int(tmpscr->ffdata[ffc]) : MAPCOMBO(tx, ty), tx, ty, 2);
+            const int wid = ffc >= 0 ? int(tmpscr->ffdata[ffc]) : MAPCOMBO(tx, ty);
+            q30_water_passive_damage(wid, tx, ty, 2);
+
+            if(const Q30Combo *wc = action==walking ? q30_combo(wid) : NULL)
+                q30_sfx_no_repeat(int(wc->attributes[8] / 10000), int(x));
         }
     }
+
+    // 2.55/3.0: the sounds and sprites of the combos he walks or stands on
+    if(q30_active() && z==0)
+        q30_stand_effects(action==walking, isSideview() && !toogam);
     
     if(stomping)
         stomping = false;
@@ -6972,6 +6999,16 @@ bool LinkClass::animate(int)
         if(dtype==dWALK)
         {
             sfx(tmpscr->secretsfx);
+
+            // 2.55/3.0: a wall he walks through counts as an open door, on both sides (qr_WALKTHROUGHWALL_NO_DOORSTATE off)
+            if(!q30_version_rule(426))
+            {
+                setmapflag(mDOOR_UP << (dir&3));
+                const int di = nextscr(dir);
+
+                if(di >= 0 && (di&0xFF) < 128)
+                    setmapflag(di, mDOOR_UP << oppositeDir[dir&3]);
+            }
         }
         
         action=none;
@@ -7789,12 +7826,20 @@ bool LinkClass::startwpn(int itemid)
     
     case itype_candle:
     {
-        if(itemsbuf[itemid].flags&ITEM_FLAG1 && didstuff&did_candle)
+        // 2.55/3.0: its uses a screen (attribute 3) are each candle's own, unless qr_CANDLES_SHARED_LIMIT,
+        // and attribute 2 is how many fires there may be at once
+        static std::map<int, int> q30_uses;
+        const int q30_key = q30_version_rule(253) ? -1 : itemid;
+
+        if(!(didstuff&did_candle))
+            q30_uses.clear();
+
+        if(itemsbuf[itemid].flags&ITEM_FLAG1 && (q30_active() ? q30_uses[q30_key] >= zc_max(1, itemsbuf[itemid].misc3) : (didstuff&did_candle) != 0))
         {
             return false;
         }
         
-        if(Lwpns.idCount(wFire)>=2)
+        if(Lwpns.idCount(wFire) >= (q30_active() && itemsbuf[itemid].misc2 >= 1 ? itemsbuf[itemid].misc2 : 2))
         {
             return false;
         }
@@ -7807,7 +7852,11 @@ bool LinkClass::startwpn(int itemid)
         paymagiccost(itemid);
         q30_start_cooldown(itemid);     // 2.55/3.0: its cooldown (upstream)
         
-        if(itemsbuf[itemid].flags&ITEM_FLAG1) didstuff|=did_candle;
+        if(itemsbuf[itemid].flags&ITEM_FLAG1)
+        {
+            didstuff|=did_candle;
+            ++q30_uses[q30_key];
+        }
         
         Lwpns.add(new weapon((fix)wx,(fix)wy,(fix)wz,wFire,
                              (itemsbuf[itemid].fam_type > 1), //To do with combo flags
@@ -14867,7 +14916,19 @@ void LinkClass::checkswordtap()
                     break;
                 }
                 
-        sfx(hollow ? WAV_ZN1TAP2 : WAV_ZN1TAP,pan(int(x)));
+        int tap = 0;
+
+        // 2.55/3.0: a combo's own tapping sound, the top layer's first
+        for(int i=6; q30_active() && i>=0 && !tap; i--)
+        {
+            const Q30Combo *c = q30_combo(i ? MAPCOMBO2(i-1,bx,by) : MAPCOMBO(bx,by));
+            tap = c ? c->sfx_tap : 0;
+        }
+
+        if(tap)
+            sfx(tap,pan(int(x)));
+        else    // (qr_SEPARATE_BOMBABLE_TAPPING_SFX off: nothing sounds hollow)
+            sfx(hollow && q30_version_rule(432) ? WAV_ZN1TAP2 : WAV_ZN1TAP,pan(int(x)));
     }
     
 }
@@ -15617,6 +15678,8 @@ void LinkClass::checkspecial2(int *ls)
     
     if(types[0]==types[1]&&types[2]==types[3]&&types[1]==types[2])
         flag2 = types[0];
+    else if(!q30_version_rule(418) && int(y)%16==8 && types[0]==types[2] && (types[0]==mfFAIRY || types[0]==mfMAGICFAIRY || types[0]==mfALLFAIRY))
+        flag2 = types[0];     // (2.55/3.0: these flags half a tile off too)
         
     types[0] = MAPFFCOMBOFLAG(x1,y1);
     types[1] = MAPFFCOMBOFLAG(x1,y2);
@@ -15625,6 +15688,8 @@ void LinkClass::checkspecial2(int *ls)
     
     if(types[0]==types[1]&&types[2]==types[3]&&types[1]==types[2])
         flag3 = types[0];
+    else if(!q30_version_rule(418) && int(y)%16==8 && types[0]==types[2] && (types[0]==mfFAIRY || types[0]==mfMAGICFAIRY || types[0]==mfALLFAIRY))
+        flag3 = types[0];     // (2.55/3.0: these flags half a tile off too)
         
     //
     // Now, let's check for warp combos...
@@ -20434,7 +20499,8 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
     putscrdoors(scrollbuf,0,0,newscr);
     
     // Check for raft flags
-    if(action!=rafting && hopclk==0 && !toogam)
+    if((q30_version_rule(413) || lastaction==rafting)   // (2.55/3.0: only when he came rafting, qr_BROKEN_RAFT_SCROLL off)
+       && action!=rafting && hopclk==0 && !toogam)
     {
         if(MAPFLAG(x,y)==mfRAFT||MAPCOMBOFLAG(x,y)==mfRAFT)
         {
@@ -22526,12 +22592,17 @@ void getitem(int id, bool nosound)
                 cont_sfx(itemsbuf[id].usesound);
             }
             
-            game->set_item(id,true);
-            q30_passive_item_script(id, run_passive);
+            // (2.55/3.0's qr_KEEPOLD_APPLIES_RETROACTIVELY: not under a better one that doesn't keep the old ones)
+            if(!q30_quest_rule(267) || itemid<0 || itemsbuf[itemid].fam_type<=itemsbuf[id].fam_type || (itemsbuf[itemid].flags & ITEM_KEEPOLD))
+            {
+                game->set_item(id,true);
+                q30_passive_item_script(id, run_passive);
+            }
 
             if(!(itemsbuf[id].flags & ITEM_KEEPOLD))
             {
-                if(current_item(itemsbuf[id].family)<itemsbuf[id].fam_type)
+                // (2.55/3.0: lower ones always go, unless qr_BROKEN_KEEPOLD_FLAG)
+                if(!q30_version_rule(266) || current_item(itemsbuf[id].family)<itemsbuf[id].fam_type)
                 {
                     removeLowerLevelItemsOfFamily(game,itemsbuf,itemsbuf[id].family, itemsbuf[id].fam_type);
                 }
@@ -22851,7 +22922,8 @@ void LinkClass::checkitems(int index)
     if(get_bit(quest_rules,qr_HEARTSREQUIREDFIX) && !canget(id2))
         return;
         
-    if((itemsbuf[id2].flags & ITEM_COMBINE) && current_item(itemsbuf[id2].family)==itemsbuf[id2].fam_type)
+    // (2.55/3.0: with qr_ITEMCOMBINE_CONTINUOUS up to the first one he hasn't got)
+    for(bool again = true; again && (itemsbuf[id2].flags & ITEM_COMBINE) && (q30_active() ? game->get_item(id2) : current_item(itemsbuf[id2].family)==itemsbuf[id2].fam_type); )
         // Item upgrade routine.
     {
         int nextitem = -1;
@@ -22866,6 +22938,8 @@ void LinkClass::checkitems(int index)
             }
         }
         
+        again = nextitem>-1 && q30_quest_rule(260);
+
         if(nextitem>-1)
             id2 = nextitem;
     }
@@ -23025,7 +23099,8 @@ void LinkClass::checkitems(int index)
         
         clear_bitmap(pricesdisplaybuf);
         
-        if(get_bit(quest_rules, qr_OLDPICKUP) || ((q30_item_scr->room==rSP_ITEM || q30_item_scr->room==rRP_HC || q30_item_scr->room==rTAKEONE) && (pickup&ipONETIME2)))
+        if(get_bit(quest_rules, qr_OLDPICKUP) || ((q30_item_scr->room==rSP_ITEM || q30_item_scr->room==rRP_HC || q30_item_scr->room==rTAKEONE) && (pickup&ipONETIME2))
+           || (q30_quest_rule(301) && (q30_item_scr->room==rSHOP || (pickup&ipCHECK && q30_bottle_buy)) && (pickup&ipCHECK)))    // (qr_SHOP_ITEMS_VANISH)
         {
             fadeclk=66;
         }
