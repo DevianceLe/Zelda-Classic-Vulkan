@@ -49,6 +49,7 @@ extern int lens_hint_weapon[MAXWPNS][5];
 extern byte q255_msg_advance_delay;         // q255_init.cpp: zinit.msg_advance_delay
 extern int q255_initdata_version;           // q255_init.cpp: the INIT section's version
 bool q30_active();
+dword q30_screen_states(int mi);        // q30_triggers.cpp
 bool q30_quest_rule(int id);
 FONT *get_zc_font(int index);               // script_drawing.cpp
 void q30_trig_copycat(byte copyid);         // q30_triggers.cpp
@@ -146,9 +147,7 @@ enum { MAX_SCC_ARG_COUNT = 10, MAX_SCC_INT = 214748, MIN_SCC_INT = -214748 };
 
 // upstream's mapscr.h: the screen states (game->maps keeps 16 of them) and mSPECIALITEM (mBELOW)
 enum { mMAXIND = 17, mSPECIALITEM = 32 };
-// The screen states this engine can store: game->maps entries are 16-bit words, so upstream's
-// state 16 (mNO_ENEMIES_RETURN, 0x10000) has no bit here and setting it is refused.
-enum { Q30_MSG_STORED_STATES = 16 };
+// (state 16, mNO_ENEMIES_RETURN, is kept with the 3.0 states: setmapflag and getmapflag know it)
 
 struct SccDefn
 {
@@ -1909,7 +1908,7 @@ bool parsemsgcode(const Command &command_in)
         if(!qr(QR_BROKEN_SCC_MAP_ARGS))
             --map;      // 0-index
 
-        if(((game->maps[mapind(map, screen)] & (1 << flag)) != 0) == value)
+        if(((q30_screen_states(mapind(map, screen)) & (1 << flag)) != 0) == value)
         {
             last_arg = 4;
             goto switched;
@@ -2272,11 +2271,6 @@ bool parsemsgcode(const Command &command_in)
             msg_error("SCC 133: State %d is invalid\n", flag);
             return true;
         }
-        if(flag >= Q30_MSG_STORED_STATES)
-        {
-            msg_error("SCC 133: State %d can't be stored by this player\n", flag);
-            return true;
-        }
         if(command.args[1] != 0)
             setmapflag(1 << flag);
         else
@@ -2302,11 +2296,6 @@ bool parsemsgcode(const Command &command_in)
         if(flag < 0 || flag >= mMAXIND)
         {
             msg_error("SCC 134: State %d is invalid\n", flag);
-            return true;
-        }
-        if(flag >= Q30_MSG_STORED_STATES)
-        {
-            msg_error("SCC 134: State %d can't be stored by this player\n", flag);
             return true;
         }
         if(!qr(QR_BROKEN_SCC_MAP_ARGS))

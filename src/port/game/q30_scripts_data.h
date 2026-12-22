@@ -1232,6 +1232,9 @@ static int z30d_nextscr_mi(int mi, int dir)
 // upstream setmapflag_mi / unsetmapflag_mi: the screen's state, carried over along its carryover
 // chain as the screen Link is on says (its nocarry and no-item-reset flags); 2.53's own
 // setmapflag carries only some states and unsetmapflag clears the current screen's.
+dword q30_screen_states(int mi);                // q30_triggers.cpp: with mNO_ENEMIES_RETURN
+void q30_no_enemies_return(int mi, bool on);    // below
+
 static void z30d_mapflag(int mi, word flag, bool on)
 {
     if(on)
@@ -1358,7 +1361,9 @@ static bool z30d_mapdata_reg(const long arg, long &ret, const long value, const 
         const int mi = z30_mapdata_mi(ref);
 
         if(!write)
-            ret = (mi >= 0 && n < 16 && ((game->maps[mi] >> n) & 1)) ? 10000 : 0;
+            ret = (mi >= 0 && n < 17 && ((q30_screen_states(mi) >> n) & 1)) ? 10000 : 0;
+        else if(mi >= 0 && n == 16)
+            q30_no_enemies_return(mi, value != 0);
         else if(mi >= 0 && n < 16)
             z30d_mapflag(mi, (word)(1 << n), value != 0);
         return true;
@@ -2077,6 +2082,43 @@ void q30_set_screen_carry(int index, dword noreset, dword nocarry, dword exreset
 
     Z30dCarry c = { noreset >> 16, nocarry >> 16, exreset, excarry };
     zasm30_screen_carry[index] = c;
+}
+
+void q30_no_enemies_store(int mi, bool on);     // q30_triggers.cpp
+
+// upstream's setmapflag_mi / unsetmapflag_mi with mNO_ENEMIES_RETURN: carried over along the screen's
+// carryover chain unless the screen Link is on says not to (as every quest's screens do by default)
+void q30_no_enemies_return(int mi, bool on)
+{
+    q30_no_enemies_store(mi, on);
+    const std::map<int, Z30dCarry>::const_iterator c = zasm30_screen_carry.find(currmap * MAPSCRS + currscr);
+
+    if(mi < 0 || c == zasm30_screen_carry.end() || (c->second.nocarry_hi & 1))
+        return;
+
+    int map = mi >> 7, scr = mi & 127;
+    std::vector<int> done;
+
+    while(map * MAPSCRS + scr < (int)TheMaps.size())
+    {
+        const int nmap = TheMaps[map * MAPSCRS + scr].nextmap, nscr = TheMaps[map * MAPSCRS + scr].nextscr;
+        const int next = ((nmap - 1) << 7) + nscr;
+
+        if(nmap == 0 || nmap > map_count || nscr >= 128 || next == mi || std::find(done.begin(), done.end(), next) != done.end())
+            break;
+
+        q30_no_enemies_store(next, on);
+        done.push_back(next);
+        map = nmap - 1;
+        scr = nscr;
+    }
+}
+
+// does the screen Link is on keep mNO_ENEMIES_RETURN when a reset combo resets it?
+bool q30_no_enemies_noreset()
+{
+    const std::map<int, Z30dCarry>::const_iterator c = zasm30_screen_carry.find(currmap * MAPSCRS + currscr);
+    return c != zasm30_screen_carry.end() && (c->second.noreset_hi & 1);
 }
 
 // the map screen index (map*MAPSCRS+screen) of a mapdata ref or of the current screen; -1 for

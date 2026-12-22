@@ -15254,6 +15254,7 @@ int LinkClass::nextflag(int cx, int cy, int cdir, bool comboflag)
 }
 
 bool did_secret;
+bool q30_no_enemies_noreset();       // q30_scripts_data.h
 
 void LinkClass::checkspecial(bool q30_other)
 {
@@ -15271,7 +15272,13 @@ void LinkClass::checkspecial(bool q30_other)
         // after beating enemies
         q30_trig_enemies_killed();
 
+        // 2.55/3.0's "Chain 'Enemies->' Triggers" (fENEMY_WAVES): what they set off may have brought new enemies
+        if(q30_active() && (tmpscr->flags9 & 0x40))
+            hasmainguy = hasMainGuy();
+    }
 
+    if(loaded_enemies && !hasmainguy)
+    {
         // if room has traps, guys don't come back
         for(int i=0; i<eMAXGUYS; i++)
         {
@@ -15315,6 +15322,10 @@ void LinkClass::checkspecial(bool q30_other)
             sfx(tmpscr->secretsfx);
             did_secret=true;
         }
+
+        // 2.55/3.0's "Enemies->Stay Dead" (fENEMIES_STAY_DEAD)
+        if(q30_active() && (tmpscr->flags9 & 0x80) && !getmapflag(0x10000))
+            setmapflag(0x10000);
     }
 
     if(q30_other)
@@ -16323,6 +16334,17 @@ void LinkClass::checkspecial2(int *ls)
             if(!(tmpscr->noreset&mDOOR_DOWN)) unsetmapflag(mDOOR_DOWN);
             
             if(!(tmpscr->noreset&mDOOR_UP)) unsetmapflag(mDOOR_UP);
+        }
+
+        if(q30_active())    // (upstream's list has these too)
+        {
+            if(!(tmpscr->noreset&mTMPNORET)) unsetmapflag(mTMPNORET);
+
+            if(!(tmpscr->noreset&mVISITED)) unsetmapflag(mVISITED);
+
+            if(!(tmpscr->noreset&0x8000)) unsetmapflag(0x8000);     // mLIGHTBEAM
+
+            if(!q30_no_enemies_noreset()) unsetmapflag(0x10000);    // mNO_ENEMIES_RETURN
         }
         
         didpit=true;

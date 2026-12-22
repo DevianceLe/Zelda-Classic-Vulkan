@@ -1819,6 +1819,9 @@ static int g_saved_slot[4];
 // 3.0's map chart (upstream's game->bmaps: MAXDMAPS * 128, dmap << 7 | screen, overworlds too), kind 10:
 // key = that index, value = the mark (128 charted, 1/2/4/8 the sides); 2.53's 8 x 8 layout has no room
 static std::vector<byte> g_charts;
+// upstream's 17th screen state, mNO_ENEMIES_RETURN (0x10000: no enemies ever spawn there again), kind 11: key = the
+// screen's index in game->maps, whose words have no bit left for it
+static std::vector<byte> g_no_enemies;
 bool g_states_dirty = false;
 long g_state_id = 0;
 long g_state_serial = 0;
@@ -1941,6 +1944,14 @@ void states_flush()
             out.push_back(g_charts[i]);
         }
 
+    for(size_t i = 0; i < g_no_enemies.size(); ++i)
+        if(g_no_enemies[i])
+        {
+            out.push_back(11);
+            out.push_back((long)i);
+            out.push_back(1);
+        }
+
     ZScriptArray *a = state_array();
 
     if(!a)
@@ -1987,6 +1998,7 @@ void states_sync()
     memset(g_saved_slot, 0, sizeof(g_saved_slot));
     g_portal = Q30_NO_PORTAL;
     g_charts.assign(MAXDMAPS * MAPSCRSNORMAL, 0);
+    g_no_enemies.clear();
     bool charted = false;
     g_state_id = id;
     g_states_dirty = false;
@@ -2059,6 +2071,14 @@ void states_sync()
 
         case 10:
             if(key >= 0 && (size_t)key < g_charts.size()) g_charts[key] = (byte)val, charted = true;
+            break;
+
+        case 11:
+            if(key >= 0 && key < MAXMAPS2 * MAPSCRSNORMAL)
+            {
+                g_no_enemies.resize(MAXMAPS2 * MAPSCRSNORMAL, 0);
+                g_no_enemies[key] = 1;
+            }
             break;
         }
     }
@@ -2175,6 +2195,41 @@ byte q30_chart_get(int di)
 
     states_sync();
     return (size_t)di < g_charts.size() ? g_charts[di] : 0;
+}
+
+// The screen's states as upstream keeps them, 17 of them: game->maps' 16 and mNO_ENEMIES_RETURN.
+dword q30_screen_states(int mi)
+{
+    if(!game || mi < 0 || mi >= MAXMAPS2 * MAPSCRSNORMAL)
+        return 0;
+
+    dword s = game->maps[mi];
+
+    if(q30_active())
+    {
+        states_sync();
+
+        if((size_t)mi < g_no_enemies.size() && g_no_enemies[mi])
+            s |= 0x10000;
+    }
+
+    return s;
+}
+
+// Sets or clears mNO_ENEMIES_RETURN for this screen alone (q30_no_enemies_return carries it over).
+void q30_no_enemies_store(int mi, bool on)
+{
+    if(!q30_active() || !game || mi < 0 || mi >= MAXMAPS2 * MAPSCRSNORMAL)
+        return;
+
+    states_sync();
+
+    if(((size_t)mi < g_no_enemies.size() && g_no_enemies[mi]) == on)
+        return;
+
+    g_no_enemies.resize(MAXMAPS2 * MAPSCRSNORMAL, 0);
+    g_no_enemies[mi] = on;
+    states_mark();
 }
 
 void q30_chart_set(int di, byte v)
@@ -3242,9 +3297,11 @@ bool conditions(const H &h, size_t idx, bool &hasitem, bool side_effects)
 
     if(!t.req_screen_state.empty() || !t.unreq_screen_state.empty())
     {
-        for(int q = 0; q < 16; ++q)
+        const dword states = q30_screen_states(mi);
+
+        for(int q = 0; q < 17; ++q)     // (mMAXIND)
         {
-            bool has = (game->maps[mi] & (1 << q)) != 0;
+            bool has = (states & (1 << q)) != 0;
 
             if(t.req_screen_state.get(q) && !has)
                 return false;

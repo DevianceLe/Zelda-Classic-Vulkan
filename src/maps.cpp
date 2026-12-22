@@ -403,9 +403,18 @@ void eventlog_mapflags()
     Z_eventlog("%s\n",g2 != 0 ? "]":"");
 }
 
+dword q30_screen_states(int mi);                // q30_triggers.cpp: with upstream's 17th state, mNO_ENEMIES_RETURN
+void q30_no_enemies_return(int mi, bool on);    // q30_scripts_data.h: sets or clears it
+
 // set specific flag
 void setmapflag(int mi2, int flag)
 {
+    if(flag == 0x10000 && q30_active())
+    {
+        q30_no_enemies_return(mi2, true);
+        return;
+    }
+
     byte cscr = mi2&((1<<7)-1);
     byte cmap = (mi2>>7);
     char buf[20];
@@ -462,6 +471,12 @@ void unsetmapflag(int flag)
 
 void unsetmapflag(int mi2, int flag, bool anyflag)
 {
+    if(flag == 0x10000 && q30_active())
+    {
+        q30_no_enemies_return(mi2, false);
+        return;
+    }
+
     if(anyflag)
         game->maps[mi2] &= ~flag;
     else if(flag==mITEM || flag==mBELOW)
@@ -521,6 +536,9 @@ void unsetmapflag(int mi2, int flag, bool anyflag)
 
 bool getmapflag(int flag)
 {
+    if(flag == 0x10000 && q30_active())
+        return (q30_screen_states((currmap*MAPSCRSNORMAL)+homescr) & flag) != 0;
+
     return (game->maps[(currmap*MAPSCRSNORMAL)+homescr] & flag) != 0;
 }
 

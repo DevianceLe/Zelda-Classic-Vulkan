@@ -14916,11 +14916,20 @@ int placeenemy(int i)
     return -1;
 }
 
+dword q30_screen_states(int mi);        // q30_triggers.cpp: with 3.0's 17th state, mNO_ENEMIES_RETURN
+
 void loadenemies()
 {
     if(loaded_enemies)
         return;
         
+    // 2.55/3.0: a screen whose enemies stay dead (its flag, a script or a string set the state)
+    if(q30_active() && (q30_screen_states((currmap<<7) + (currscr >= 128 ? homescr : currscr)) & 0x10000))
+    {
+        loaded_enemies = true;
+        return;
+    }
+
     // check if it's the dungeon boss and it has been beaten before
     if(tmpscr->enemyflags&efBOSS && game->lvlitems[dlevel]&liBOSS)
     {
@@ -14947,6 +14956,24 @@ void loadenemies()
     {
         if(DMaps[currdmap].flags&dmfCAVES) return;
         
+        // 2.55/3.0's "New Cellar Enemies" (dmfNEWCELLARENEMIES): the screen's own ten, and none where it has none
+        if(q30_active() && (DMaps[currdmap].flags & 0x080000))
+        {
+            for(int i=0; i<10; i++)
+            {
+                if(!tmpscr->enemy[i])
+                    continue;
+
+                const int pre = guys.Count();
+                addenemy(dngn_enemy_x[i%4],96,tmpscr->enemy[i],-14-i);
+
+                if(guys.Count() > pre)
+                    q30_npc_spawn_script(guys.spr(guys.Count()-1));
+            }
+
+            return;
+        }
+
         for(int i=0; i<4; i++)
         {
             const int pre = guys.Count();

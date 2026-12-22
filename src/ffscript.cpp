@@ -3894,6 +3894,7 @@ bool replay_mouse_unset();      // replay.cpp
 extern int q30_game_frame_base;  // zelda.cpp (upstream's global frame counter = frame - this during the frame)
 bool replay_active();           // replay.cpp (upstream's dither check takes its deterministic trig in a replay)
 bool q30_active();
+dword q30_screen_states(int mi);        // q30_triggers.cpp: with 3.0's 17th state
 
 // 2.55/3.0 quests: upstream's Input->Mouse[] X and Y (get_mouse_state). Upstream's replays keep the
 // mouse in game coordinates, 0 until a replay step moves it; ours keep the window's, so a playback
@@ -5481,6 +5482,13 @@ long get_register(const long arg)
     case SCREENSTATED:
     {
         int mi =(currmap*MAPSCRSNORMAL)+currscr;
+
+        if(q30_active() && ri->d[0] / 10000 == 16)      // (3.0's 17th state)
+        {
+            ret = (q30_screen_states(mi) >> 16 & 1) ? 10000 : 0;
+            break;
+        }
+
         ret=((game->maps[mi]>>((ri->d[0]/10000)))&1)?10000:0;
     }
     break;
@@ -5494,7 +5502,7 @@ long get_register(const long arg)
         mi -= 8*((ri->d[0] / 10000) / MAPSCRS);
         
         if(BC::checkMapID(mi>>7, "Game->GetScreenState") == SH::_NoError)
-            ret=(game->maps[mi] >> (ri->d[1] / 10000) & 1) ? 10000 : 0;
+            ret=((q30_active() && ri->d[1] / 10000 == 16 ? q30_screen_states(mi) : (dword)game->maps[mi]) >> (ri->d[1] / 10000) & 1) ? 10000 : 0;
         else
             ret=0;
             
