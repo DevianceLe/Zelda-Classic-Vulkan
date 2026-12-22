@@ -58,6 +58,7 @@ The final run was stopped before its last 11 quests. Their results are from the 
 - Z-heights (standing on raised combos): no quest in this collection uses them; tried with walk-on-top switch blocks in Colossal Tower and Cambria and in three small test quests, against 3.0 on the same input.
 - Sideview swimming: tried in Cambria, Remembrance of Shadows, Link's Journey North and Destiny of the Oracles, against 3.0 on the same input.
 - Scrolling regions loading every screen's guys, items and enemies: nine scenes in Mystical Harps, Tranquil Expression and Cambria spawn on the same frames as 3.0.
+- DMaps whose layer 2 or 3 is the background on every screen (2.55 and 3.0): the layer now stays behind the room while the screen scrolls. In Stellar Seas the sky covered the whole room during every scroll of two dungeons, and in Nostalrul Plus the stars showed over the walls; seen right in both, and written as 3.0's code does it, but not compared with 3.0's own player.
 - The lantern, ice, light beams, screen tints, bridges, mirrors and shadows under falling items and thrown objects: one or two quests each (Tales of Murdoch, Soldier's Test, Novel Ruins Gaiden, Spell of Mudora, Enigma of Basilischi Island, Link's Grand Adventure 3, The Power Walrus, Mystical Harps), against 3.0.
 
 - Slopes: tried in Link's Grand Adventure 3 Remastered and Novel Ruins Gaiden. Enemies on slopes and moving slopes haven't been seen working.
