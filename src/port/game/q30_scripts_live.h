@@ -1126,7 +1126,7 @@ static bool z30_live_npc_reg(const long arg, bool write, long value, long &ret)
         else ret = q30_npc_firesfx(e, arg == Z30R_NPCFIRESFXSECONDARY) * 10000;
         return true;
     case Z30R_NPCWEAPSPRITE:
-        if(write) z30_lf_set(uid, arg, 0, value / 10000);
+        if(write) z30_lf_set(uid, arg, 0, vbound(value / 10000, 0, Z30_LAST_SPRITE));
         else ret = q30_npc_wpnsprite(e) * 10000;
         return true;
     case Z30R_NPCFLICKERCOLOR: case Z30R_NPCFLICKERTRANSP:
