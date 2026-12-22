@@ -60,6 +60,8 @@ void q30_store_tune(int index, const char *title, long start, long loop_start, l
 
 // True if it decided what plays for the current screen; false: use the 2.53 logic.
 bool q30_play_level_music();
+// The music of a DMap's screen is the one playing now.
+bool q30_screen_music_is_playing(int dmap, int scr);
 // Advances fades and crossfades, once per frame.
 void q30_audio_frame();
 // music_stop(): also ends a track that was fading out.

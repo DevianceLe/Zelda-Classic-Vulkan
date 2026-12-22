@@ -3281,6 +3281,11 @@ bool conditions(const H &h, size_t idx, bool &hasitem, bool side_effects)
         // (upstream's get_lights: with the new dark rooms the screen's darkness as drawn)
         bool lit = new_darkroom_rule() ? !screen_dark(&tmpscr[0]) : !darkroom;
 
+        // qr_INVERTED_DARK_COMBO_TRIGGERS: 'only in the dark' and 'only in the light' the wrong way
+        // round, as a quest from before compat version 76 expects them
+        if(q30_version_rule(484))
+            lit = !lit;
+
         if(t.flags.get(Q30TF_COND_DARK) && lit)
             return false;
 
@@ -15621,7 +15626,7 @@ static void q30_set_version_rules()
     {
         { 253, 10, 0 },         // qr_CANDLES_SHARED_LIMIT
         { 250, 8, 0 },          // qr_HARDCODED_LITEM_LTMS
-        { 295, 11, 0 },         // qr_OLD_FLAMETRAIL_DURATION
+        { 295, 12, 0 },         // qr_OLD_FLAMETRAIL_DURATION
         { 266, 22, 0 },         // qr_BROKEN_KEEPOLD_FLAG
         { 287, 5, 0 },          // qr_NO_LANMOLA_RINGLEADER
         { 315, 16, 0 },         // qr_OLD_TILE_INITIALIZATION
@@ -15663,7 +15668,14 @@ static void q30_set_version_rules()
         { 580, 109, 15 },       // qr_BROKEN_PUSHBLOCK_TRIGGER_GROUPS
         { 584, 111, 15 },       // qr_BROKEN_ENEMY_SIDEVIEW_PLATFORM_HITBOX
         { 595, 115, 15 },       // qr_CHESTS_SIGNS_LOCKBLOCKS_ABOVE_2
-        { 599, 117, 15 }        // qr_BROKEN_LARGE_ARMOS_ANIM
+        { 599, 117, 15 },       // qr_BROKEN_LARGE_ARMOS_ANIM
+        { 688, 35, 0 },         // qr_ZS_NO_NEG_ARRAY
+        { 441, 67, 0 },         // qr_OLD_HERO_WARP_RETSQUARE
+        { 691, 69, 0 },         // qr_SETENEMYWEAPONSOUNDSONWPNCHANGE
+        { 430, 59, 0 },         // qr_SCRIPT_CONTHP_IS_HEARTS
+        { 479, 97, 13 },        // qr_DRAWCOMBO_IGNORES_FRAME
+        { 484, 76, 0 },         // qr_INVERTED_DARK_COMBO_TRIGGERS
+        { 347, 31, 0 }          // qr_GOHMA_UNDAMAGED_BUG
     };
 
     const int *v = q255_header_version;
@@ -15680,6 +15692,11 @@ static void q30_set_version_rules()
         { 185, 47 },            // qr_0AFRAME_ITEMS_IGNORE_AFRAME_CHANGES
         { 186, 47 },            // qr_OLD_ENEMY_KNOCKBACK_COLLISION
         { 203, 49 },            // qr_NO_OVERWRITING_HOPPING
+        { 651, 42 },            // qr_OLDEWPNPARENT
+        { 666, 48 },            // qr_SETENEMYWEAPONSPRITESONWPNCHANGE
+        { 655, 46 },            // qr_CLEARINITDONSCRIPTCHANGE
+        { 683, 52 },            // qr_OLD_PRINTF_ARGS
+        { 211, 54 },            // qr_BROKEN_RING_POWER
         { 663, 47 }             // qr_DISALLOW_SETTING_RAFTING
     };
 

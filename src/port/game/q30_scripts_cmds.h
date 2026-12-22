@@ -3292,7 +3292,8 @@ static void z30_npc_move_command(word cmd)
 
 // ---- the commands ------------------------------------------------------------------------------
 
-bool zasm30_combo_layer_on(int) { return true; }
+// Combo scripts run on the layers the quest's rules name (upstream's combo_script_engine).
+bool zasm30_combo_layer_on(int layer) { return q30_quest_rule(669 + layer); }   // qr_COMBOSCRIPTS_LAYER_0 to _6
 
 long zasm30_hero_initd[Q30_HERO_SLOTS][8];
 long zasm30_global_initd[Q30_GLOBAL_SLOTS][8];

@@ -916,6 +916,89 @@ static bool z30_live_item(const long arg, bool write, long value, long &ret)
     return true;
 }
 
+// An enemy's own weapon sprite and firing sounds (upstream's enemy::wpnsprite, firesfx and
+// firesfx_secondary): the enemy editor's until a script gives it others.
+int q30_npc_wpnsprite(sprite *e)
+{
+    return z30_lf_get(e->q30_uid(), Z30R_NPCWEAPSPRITE, 0, q30_guy_wpnsprite(e->id & 0xFFF));
+}
+
+int q30_npc_firesfx(sprite *e, bool secondary)
+{
+    const Q30GuyData *g = q30_guy_data(e->id & 0xFFF);
+    return z30_lf_get(e->q30_uid(), secondary ? Z30R_NPCFIRESFXSECONDARY : Z30R_NPCFIRESFX, 0,
+                      !g ? 0 : secondary ? g->firesfx_secondary : g->firesfx);
+}
+
+// An enemy's defence against script weapon n + 1, as stored (upstream's edefSCRIPT01 on)
+int q30_npc_script_defense(sprite *e, int n)
+{
+    return z30_lf_get(e->q30_uid(), Z30R_NPCSCRDEFENSED, n, q30_guy_defense(e->id & 0xFFF, 20 + n));
+}
+
+// A script wrote npc->Defense[NPCD_SCRIPT]: with qr_250WRITEEDEFSCRIPT every script weapon's
+// defence follows.
+void q30_npc_script_defense_written(sprite *e, long v)
+{
+    for(int n = 0; n < 10 && q30_quest_rule(665); ++n)
+        z30_lf_set(e->getUID(), Z30R_NPCSCRDEFENSED, n, vbound(v, 0, 255));
+}
+
+// upstream's GetDefaultWeaponSprite: the sprite of each weapon, -1 for one without
+static long z30_default_wpnsprite(long w)
+{
+    static const signed char hero[] =   // wNone to lwMax
+    {
+        0, 0, 1, 4, 9, 75, 7, 8, 10, 12, 45, 14, 15, 16, 45, 13, 16, 17, 18, 25, 26, 28, 27, 29, 32, 33, -1, 87, 1, 45, 45
+    };
+    static const signed char enemies[] =    // wEnemyWeapons to ewFireball2
+    {
+        17, 17, 19, 4, 20, 18, 21, 78, 79, 76, 77, 80, 35, 36, 81, 82, 83, 17
+    };
+
+    if(w >= 0 && w < (long)sizeof(hero))
+        return hero[w];
+    if(w >= wEnemyWeapons && w < wEnemyWeapons + (long)sizeof(enemies))
+        return enemies[w - wEnemyWeapons];
+    if(w >= wScript1 && w <= wScript10)     // qr_WRITING_NPC_WEAPON_UNIQUE_SPRITES
+        return q30_quest_rule(668) ? 246 + w - wScript1 : 0;
+
+    switch(w)   // (weapons 2.53 doesn't have)
+    {
+    case 41: return 83;             // wIce
+    case 53: return 10;             // wRefArrow
+    case 54: case 55: return 12;    // wRefFire, wRefFire2
+    }
+
+    return -1;
+}
+
+// upstream's GetDefaultWeaponSFX
+static long z30_default_wpnsfx(long w)
+{
+    switch(w)
+    {
+    case ewFireTrail: case ewFlame: case ewFlame2Trail: case ewFlame2: return WAV_FIRE;
+    case ewWind: case ewMagic: return WAV_WAND;
+    case ewIce: return WAV_ZN1ICE;
+    case ewRock: return WAV_ZN1ROCK;
+    case ewFireball: case ewFireball2: return WAV_ZN1FIREBALL;
+    }
+
+    return -1;
+}
+
+// A script wrote npc->Weapon (ffscript.cpp): the enemy's sprite and sound go with it when the
+// quest's rules say so.
+void q30_npc_weapon_written(sprite *e, long weapon)
+{
+    if(q30_quest_rule(666))     // qr_SETENEMYWEAPONSPRITESONWPNCHANGE
+        z30_lf_set(e->getUID(), Z30R_NPCWEAPSPRITE, 0, z30_default_wpnsprite(weapon));
+
+    if(q30_quest_rule(691))     // qr_SETENEMYWEAPONSOUNDSONWPNCHANGE
+        z30_lf_set(e->getUID(), Z30R_NPCFIRESFX, 0, z30_default_wpnsfx(weapon));
+}
+
 // npc->
 static bool z30_live_npc_reg(const long arg, bool write, long value, long &ret)
 {
@@ -930,6 +1013,7 @@ static bool z30_live_npc_reg(const long arg, bool write, long value, long &ret)
     case Z30R_NPCDEATHEXSTATE: case Z30R_NPCFADING: case Z30R_NPCFIRESFXSECONDARY: case Z30R_NPCFLICKERCOLOR:
     case Z30R_NPCFLICKERTRANSP: case Z30R_NPCFROZEN: case Z30R_NPCFROZENCSET: case Z30R_NPCFROZENTILE: case Z30R_NPCGRAVITY:
     case Z30R_NPCMOVESTATUS: case Z30R_NPCORIGINALHP: case Z30R_NPCSLIDECLK: case Z30R_NPCSUPERMAN: case Z30R_NPCTOTALDYOFFS:
+    case Z30R_NPCFIRESFX: case Z30R_NPCWEAPSPRITE:
         break;
     case Z30R_NPCDEFENSED:      // (2.53's indexes stay with ffscript.cpp; upstream's go to 40, or count back)
         if(!zasm30_size_probe && Z30_INDEX >= 0 && Z30_INDEX <= edefSCRIPT)
@@ -993,7 +1077,7 @@ static bool z30_live_npc_reg(const long arg, bool write, long value, long &ret)
         if(write)
             z30_lf_set(uid, arg, n, (byte)(value / 10000));
         else
-            ret = z30_lf_get(uid, arg, n, q30_guy_defense(e->id & 0xFFF, 20 + (int)n)) * 10000;
+            ret = q30_npc_script_defense(e, (int)n) * 10000;
         return true;
     }
     // npc->Defense[] past 2.53's: upstream's edefLAST250 to edefREFFIRE2 (40), the enemy's data as
@@ -1013,8 +1097,15 @@ static bool z30_live_npc_reg(const long arg, bool write, long value, long &ret)
 
         if(n <= edefSCRIPT)
         {
-            if(write) e->defense[n] = (byte)vbound(value / 10000, 0, 255);
-            else ret = e->defense[n] * 10000;
+            if(!write)
+                ret = e->defense[n] * 10000;
+            else
+            {
+                e->defense[n] = (byte)vbound(value / 10000, 0, 255);
+
+                if(n == edefSCRIPT)
+                    q30_npc_script_defense_written(e, value / 10000);
+            }
         }
         else if(write)
             z30_lf_set(uid, key, k, (byte)vbound(value / 10000, 0, 255));
@@ -1030,9 +1121,13 @@ static bool z30_live_npc_reg(const long arg, bool write, long value, long &ret)
         if(write) e->fading = vbound(value / 10000, 0, 4);
         else ret = e->fading * 10000;
         return true;
-    case Z30R_NPCFIRESFXSECONDARY:
+    case Z30R_NPCFIRESFX: case Z30R_NPCFIRESFXSECONDARY:
         if(write) z30_lf_set(uid, arg, 0, vbound(value / 10000, 0, 255));
-        else ret = z30_lf_get(uid, arg, 0, 0) * 10000;
+        else ret = q30_npc_firesfx(e, arg == Z30R_NPCFIRESFXSECONDARY) * 10000;
+        return true;
+    case Z30R_NPCWEAPSPRITE:
+        if(write) z30_lf_set(uid, arg, 0, value / 10000);
+        else ret = q30_npc_wpnsprite(e) * 10000;
         return true;
     case Z30R_NPCFLICKERCOLOR: case Z30R_NPCFLICKERTRANSP:
         if(write) z30_lf_set(uid, arg, 0, vbound(value / 10000, -1, 255));

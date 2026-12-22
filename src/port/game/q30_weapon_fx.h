@@ -177,6 +177,13 @@ void q30_weapon_default_moveflags(weapon *w)
         zasm30_sprite_state(w->getUID()).move_flags |= Z30MV_OBEYS_GRAV | Z30MV_CAN_PITFALL;
         break;
     }
+
+    // qr_EW_FIRE_EMITS_LIGHT: enemies' fire lights a dark room as Link's does
+    if((w->id == ewFlame || w->id == ewFlame2 || w->id == ewFireTrail) && q30_quest_rule(439))
+    {
+        zasm30_sprite_state(w->getUID()).glow_rad = q30_default_light_radius();
+        z30_lf_set(w->getUID(), 1 + Z30W_LRAD, 0, q30_default_light_radius());
+    }
 }
 
 // upstream's eWizzrobe ring of fire: its eight weapons never fall into pits

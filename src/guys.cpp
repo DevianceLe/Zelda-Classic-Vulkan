@@ -270,20 +270,21 @@ const Q30GuyData *q30_guy_data(int guy);     // q30_scripts_data.h: what the 2.5
 extern int q255_guys_version;                // q255_guys.cpp: the GUY section's version
 
 // 2.55/3.0: an enemy fires with the enemy editor's sound (upstream's firesfx, or firesfx_secondary for
-// the 'Fire Octo' death shot), which the reader sets for older data as upstream's does; 2.53's for the
-// weapon otherwise
-static int fire_sfx(int id, int w, bool secondary = false)
+// the 'Fire Octo' death shot), which the reader sets for older data as upstream's does, or what a script
+// gave this one (npc->FireSFX, or a new npc->Weapon's); 2.53's for the weapon otherwise
+int q30_npc_firesfx(sprite *e, bool secondary);     // q30_scripts_live.h
+
+static int fire_sfx(enemy *e, int w, bool secondary = false)
 {
-    if(q30_active())
-        if(const Q30GuyData *g = q30_guy_data(id & 0xFFF))
-            return secondary ? g->firesfx_secondary : g->firesfx;
+    if(q30_active() && q30_guy_data(e->id & 0xFFF))
+        return q30_npc_firesfx(e, secondary);
 
     return wpnsfx(w);
 }
 
-static int fire_sfx_or(int id, int dflt)     // (the same, for the sounds 2.53 doesn't take from the weapon)
+static int fire_sfx_or(enemy *e, int dflt)     // (the same, for the sounds 2.53 doesn't take from the weapon)
 {
-    return q30_active() && q30_guy_data(id & 0xFFF) ? fire_sfx(id, 0) : dflt;
+    return q30_active() && q30_guy_data(e->id & 0xFFF) ? fire_sfx(e, 0) : dflt;
 }
 int q30_guy_defense(int guy, int slot);      // q30_triggers.cpp: a defence as the file stores it
 
@@ -626,6 +627,12 @@ enemy::enemy(fix X,fix Y,int Id,int Clk) : sprite()
         frate = 256;
         
     leader = itemguy = dying = scored = false;
+
+    // 2.55/3.0: with qr_GOHMA_UNDAMAGED_BUG its shield counts as up until the first hit is worked
+    // out (Gohma looks at its defences before that)
+    if(q30_active())
+        shieldCanBlock = q30_quest_rule(347);
+
     q30_spawning = false;
     q30_death_clk = q30_death_frm = 0;
     {
@@ -1453,7 +1460,7 @@ void enemy::FireBreath(bool seeklink)
     }
     
     addEwpn(wx,wy,z,wpn,2,wdp,seeklink ? 0xFF : wdir, getUID());
-    sfx(fire_sfx(id,wpn),pan(int(x)));
+    sfx(fire_sfx(this,wpn),pan(int(x)));
     
     int i=Ewpns.Count()-1;
     weapon *ew = (weapon*)(Ewpns.spr(i));
@@ -1512,7 +1519,7 @@ void enemy::FireWeapon()
         //fallthrough
     default:
         Ewpns.add(new weapon(x,y,z,wpn,2+(dmisc1==e1t3SHOTSFAST || dmisc1==e1tFAST ? 4:0),wdp,wpn==ewFireball2 || wpn==ewFireball ? 0:dir,-1, getUID(),false));
-        sfx(fire_sfx(id,wpn),pan(int(x)));
+        sfx(fire_sfx(this,wpn),pan(int(x)));
         break;
         
     case e1tSLANT:
@@ -1525,7 +1532,7 @@ void enemy::FireWeapon()
             slant = right;
             
         Ewpns.add(new weapon(x,y,z,wpn,2+(((dir^slant)+1)<<3),wdp,wpn==ewFireball2 || wpn==ewFireball ? 0:dir,-1, getUID(),false));
-        sfx(fire_sfx(id,wpn),pan(int(x)));
+        sfx(fire_sfx(this,wpn),pan(int(x)));
         break;
     }
     
@@ -1541,7 +1548,7 @@ void enemy::FireWeapon()
         Ewpns.add(new weapon(x,y,z,wpn,0,wdp,down,-1, getUID(),false));
         Ewpns.add(new weapon(x,y,z,wpn,0,wdp,left,-1, getUID(),false));
         Ewpns.add(new weapon(x,y,z,wpn,0,wdp,right,-1, getUID(),false));
-        sfx(fire_sfx(id,wpn),pan(int(x)));
+        sfx(fire_sfx(this,wpn),pan(int(x)));
         break;
         
     case e1tSUMMON: // Bat Wizzrobe
@@ -1574,7 +1581,7 @@ void enemy::FireWeapon()
             }
             
             if(q30_made || !q30_active())     // (2.55/3.0: only when one came, as upstream)
-                sfx(fire_sfx_or(id,get_bit(quest_rules,qr_MORESOUNDS) ? WAV_ZN1SUMMON : WAV_FIRE),pan(int(x)));
+                sfx(fire_sfx_or(this,get_bit(quest_rules,qr_MORESOUNDS) ? WAV_ZN1SUMMON : WAV_FIRE),pan(int(x)));
         }
         
         break;
@@ -1623,7 +1630,7 @@ void enemy::FireWeapon()
             
             if(summoned)
             {
-                sfx(fire_sfx_or(id,get_bit(quest_rules,qr_MORESOUNDS) ? WAV_ZN1SUMMON : WAV_FIRE),pan(int(x)));
+                sfx(fire_sfx_or(this,get_bit(quest_rules,qr_MORESOUNDS) ? WAV_ZN1SUMMON : WAV_FIRE),pan(int(x)));
             }
         }
         
@@ -1879,15 +1886,24 @@ static bool q30_no_stunlock(enemy *e)
     return true;
 }
 
+// 2.55/3.0: script weapons 1-10 each have a defence of their own (upstream's edefSCRIPT01 to 10,
+// numbers 20 to 29), kept beside 2.53's as the file or a script (npc->ScriptDefense[]) has it.
+enum { Q30_EDEF_SCRIPT01 = 20 };
+int q30_npc_script_defense(sprite *e, int n);   // q30_scripts_live.h
+byte q255_guy_defense_253(byte d);              // q255_guys.cpp: 2.53's outcome for a stored one
+
 // Do we do damage?
 // 0: takehit returns 0
 // 1: takehit returns 1
 // -1: do damage
 int enemy::defend(int wpnId, int *power, int edef)
 {
+    const int script_def = edef >= Q30_EDEF_SCRIPT01 ? q30_npc_script_defense(this, edef - Q30_EDEF_SCRIPT01) : -1;
+    const int outcome = script_def >= 0 ? q255_guy_defense_253((byte)script_def) : defense[edef];
+
     if(shieldCanBlock)
     {
-        switch(defense[edef])
+        switch(outcome)
         {
         case edIGNORE:
             return 0;
@@ -1903,8 +1919,8 @@ int enemy::defend(int wpnId, int *power, int edef)
 
     // 2.55/3.0: the Freeze outcome (the reader's edSTUNONLY for it) freezes the enemy for good,
     // as upstream's edFREEZE: it stops moving and shows its frozen tile
-    if(q30_active() && defense[edef] == edSTUNONLY
-            && q30_guy_defense(id & 0xFFF, edef == edefQUAKE ? 19 : edef) == 21)     // FILE_edFREEZE
+    if(q30_active() && outcome == edSTUNONLY
+            && (script_def >= 0 ? script_def : q30_guy_defense(id & 0xFFF, edef == edefQUAKE ? 19 : edef)) == 21)     // FILE_edFREEZE
     {
         q30_frozenclock = -1;
         return 1;
@@ -1912,16 +1928,16 @@ int enemy::defend(int wpnId, int *power, int edef)
 
     // 2.55/3.0: upstream's 'Transform' outcome (edREPLACE, 27), kept as is by the reader and as a
     // script's npc->Defense[] sets it; 2.53 has no outcome 27 and treated it as normal damage
-    if(q30_active() && defense[edef] == 27)
+    if(q30_active() && outcome == 27)
         return q30_transform(power);
 
     // 2.55/3.0: upstream's 'Explode' outcomes (edEXPLODESMALL 33, edEXPLODELARGE 34, edEXPLODEHARMLESS 41),
     // kept as is by the reader: the enemy dies in a bomb (33) or super bomb (34, 41) blast of attribute 4's
     // power, which stays where it is (462b08918) and goes off with the bomb sound (5b96cb2ad); the harmless
     // one starts with no hit box. Only the super bomb one can drop an item.
-    if(q30_active() && (defense[edef] == 33 || defense[edef] == 34 || defense[edef] == 41))
+    if(q30_active() && (outcome == 33 || outcome == 34 || outcome == 41))
     {
-        const int d = defense[edef];
+        const int d = outcome;
         weapon *ew = new weapon(x, y - q30_sprite_fakez_px(getUID()), z, d == 33 ? ewBomb : ewSBomb, 0, dmisc4, dir, -1, getUID(), false);
         Ewpns.add(ew);
 
@@ -1935,7 +1951,7 @@ int enemy::defend(int wpnId, int *power, int edef)
         return -1;
     }
 
-    switch(defense[edef])
+    switch(outcome)
     {
     case edSTUNORCHINK:
         if(*power <= 0)
@@ -2086,7 +2102,7 @@ int enemy::defenditemclass(int wpnId, int *power)
     default:
         if(wpnId>=wScript1 && wpnId<=wScript10)
         {
-            def = defend(wpnId, power, edefSCRIPT);
+            def = defend(wpnId, power, edef_of(wpnId));
         }
         
         break;
@@ -2119,7 +2135,10 @@ int enemy::edef_of(int wpnId)
     case wCByrna:       return edefBYRNA;
     }
 
-    return (wpnId>=wScript1 && wpnId<=wScript10) ? edefSCRIPT : -1;
+    if(wpnId<wScript1 || wpnId>wScript10)
+        return -1;
+
+    return q30_active() ? Q30_EDEF_SCRIPT01 + wpnId - wScript1 : edefSCRIPT;
 }
 
 // 2.55/3.0 quests (upstream enemy::defendNewInt): ENEMY_HIT1 comes before the defence, and its
@@ -2141,7 +2160,8 @@ int enemy::q30_defend_events(int wpnId, int *power, int edef, weapon *w)
     if(ev[4])
         return 0;
 
-    const int ret = (edef >= 0 && edef < edefLAST) ? defend(wpnId, power, edef) : -1;
+    const bool known = (edef >= 0 && edef < edefLAST) || (edef >= Q30_EDEF_SCRIPT01 && edef < Q30_EDEF_SCRIPT01 + 10);
+    const int ret = known ? defend(wpnId, power, edef) : -1;
 
     if(ret < 0)
     {
@@ -8193,7 +8213,7 @@ bool eZora::animate(int index)
 //    case 35+19: addEwpn(x,y,z,ewFireball,0,d->wdp,0); break;
     case 35+19:
         addEwpn(x,y,z,wpn,2,wdp,dir,getUID());
-        sfx(fire_sfx(id,wpn),pan(int(x)));
+        sfx(fire_sfx(this,wpn),pan(int(x)));
         break;
         
     case 35+66:
@@ -8315,7 +8335,7 @@ bool eStalfos::animate(int index)
                 addEwpn(x,y,z,wpn2,t,dmisc4,r_up, getUID());
                 addEwpn(x,y,z,wpn2,t,dmisc4,l_down, getUID());
                 addEwpn(x,y,z,wpn2,t,dmisc4,r_down, getUID());
-                sfx(fire_sfx(id,wpn2,true),pan(int(x)));
+                sfx(fire_sfx(this,wpn2,true),pan(int(x)));
             }
         }
         
@@ -8661,7 +8681,7 @@ bool eStalfos::animate(int index)
     if(wpn && dmisc1==e1tEACHTILE && clk2==1 && !hclk)
     {
         addEwpn(x,y,z,wpn,0,wdp,dir, getUID());
-        sfx(fire_sfx(id,wpn),pan(int(x)));
+        sfx(fire_sfx(this,wpn),pan(int(x)));
         
         int i=Ewpns.Count()-1;
         weapon *ew = (weapon*)(Ewpns.spr(i));
@@ -8738,7 +8758,7 @@ bool eStalfos::animate(int index)
                 if(!fired&&(clk5>=38))
                 {
                     Ewpns.add(new weapon(x,y,z, wpn, 0, wdp, dir, -1,getUID(),false));
-                    sfx(fire_sfx(id,wpn),pan(int(x)));
+                    sfx(fire_sfx(this,wpn),pan(int(x)));
                     fired=true;
                 }
             }
@@ -9497,7 +9517,7 @@ void eWizzrobe::wizzrobe_attack_for_real()
     if(dmisc2 == 0)  //normal weapon
     {
         addEwpn(x,y,z,wpn,0,wdp,dir,getUID());
-        sfx(fire_sfx_or(id,WAV_WAND),pan(int(x)));
+        sfx(fire_sfx_or(this,WAV_WAND),pan(int(x)));
     }
     else if(dmisc2 == 1) // ring of fire
     {
@@ -9518,7 +9538,7 @@ void eWizzrobe::wizzrobe_attack_for_real()
 	// the weapon's own (with qr_8WAY_SHOT_SFX_DEP, the fire sound again; arrows have none of their own)
 	if(q30_active() && q255_guys_version < 51) sfx(WAV_FIRE,pan(int(x)));
 
-	if(q30_active() && q255_guys_version >= 51) sfx(fire_sfx(id,wpn),pan(int(x)));
+	if(q30_active() && q255_guys_version >= 51) sfx(fire_sfx(this,wpn),pan(int(x)));
 	else if(q30_active() && (q30_quest_rule(277) || wpn == ewArrow)) sfx(WAV_FIRE,pan(int(x)));
 	else if (  emulation_patches[emu8WAYSHOTSFX] ) sfx(WAV_FIRE,pan(int(x))); 
 	else
@@ -9578,7 +9598,7 @@ void eWizzrobe::wizzrobe_attack_for_real()
             }
             
             if(q30_made || !q30_active())     // (2.55/3.0: only when one came, as upstream)
-                sfx(fire_sfx_or(id,WAV_FIRE),pan(int(x)));
+                sfx(fire_sfx_or(this,WAV_FIRE),pan(int(x)));
         }
     }
     else if(dmisc2==3)  //summon from layer
@@ -9624,7 +9644,7 @@ void eWizzrobe::wizzrobe_attack_for_real()
             
             if(summoned)
             {
-                sfx(fire_sfx_or(id,get_bit(quest_rules,qr_MORESOUNDS) ? WAV_ZN1SUMMON : WAV_FIRE),pan(int(x)));
+                sfx(fire_sfx_or(this,get_bit(quest_rules,qr_MORESOUNDS) ? WAV_ZN1SUMMON : WAV_FIRE),pan(int(x)));
             }
         }
     }
@@ -10199,7 +10219,7 @@ bool eAquamentus::animate(int index)
         addEwpn(fbx,y,z,wpn,2,wdp,up,getUID());
         addEwpn(fbx,y,z,wpn,2,wdp,8,getUID());
         addEwpn(fbx,y,z,wpn,2,wdp,down,getUID());
-        sfx(fire_sfx(id,wpn),pan(int(x)));
+        sfx(fire_sfx(this,wpn),pan(int(x)));
     }
     
     if(clk3<-80 && !(zc_game_rand()&63))
@@ -10411,15 +10431,15 @@ bool eGohma::animate(int index)
             addEwpn(x,y+2,z,wpn,3,wdp,left,getUID());
             addEwpn(x,y+2,z,wpn,3,wdp,8,getUID());
             addEwpn(x,y+2,z,wpn,3,wdp,right,getUID());
-            sfx(fire_sfx(id,wpn),pan(int(x)));
+            sfx(fire_sfx(this,wpn),pan(int(x)));
             break;
             
         default:
             if(dmisc1 != 1 && dmisc1 != 2)
             {
                 addEwpn(x,y+2,z,wpn,3,wdp,8,getUID());
-                sfx(fire_sfx(id,wpn),pan(int(x)));
-                sfx(fire_sfx(id,wpn),pan(int(x)));
+                sfx(fire_sfx(this,wpn),pan(int(x)));
+                sfx(fire_sfx(this,wpn),pan(int(x)));
             }
             
             break;
@@ -10827,7 +10847,7 @@ bool eGanon::animate(int index)
         if(++clk2>72 && !(zc_game_rand()&3))
         {
             addEwpn(x,y,z,wpn,3,wdp,dir,getUID());
-            sfx(fire_sfx(id,wpn),pan(int(x)));
+            sfx(fire_sfx(this,wpn),pan(int(x)));
             clk2=0;
         }
         
@@ -12055,7 +12075,7 @@ bool esManhandla::animate(int index)
     if(!(zc_game_rand()&127))
     {
         addEwpn(x,y,z,wpn,3,wdp,dir,getUID());
-        sfx(fire_sfx(id,wpn),pan(int(x)));
+        sfx(fire_sfx(this,wpn),pan(int(x)));
     }
     
     return enemy::animate(index);
@@ -12251,7 +12271,7 @@ bool eGleeok::animate(int index)
             int i=zc_game_rand()%misc;
             enemy *head = ((enemy*)guys.spr(index+i+1));
             addEwpn(head->x,head->y,head->z,wpn,3,wdp,dir,getUID());
-            sfx(fire_sfx(id,wpn),pan(int(x)));
+            sfx(fire_sfx(this,wpn),pan(int(x)));
             clk2=0;
         }
     }
@@ -12841,7 +12861,7 @@ bool ePatra::animate(int index)
         if(!(zc_game_rand()&127))
         {
             addEwpn(x,y,z,wpn,3,wdp,dir,getUID());
-            sfx(fire_sfx(id,wpn),pan(int(x)));
+            sfx(fire_sfx(this,wpn),pan(int(x)));
         }
     }
     
@@ -12904,7 +12924,7 @@ bool ePatra::animate(int index)
                     if(!(zc_game_rand()&127))
                     {
                         addEwpn(guys.spr(i)->x,guys.spr(i)->y,guys.spr(i)->z,wpn,3,wdp,dir,getUID());
-                        sfx(fire_sfx(id,wpn),pan(int(x)));
+                        sfx(fire_sfx(this,wpn),pan(int(x)));
                     }
                 }
                 

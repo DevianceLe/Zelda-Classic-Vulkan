@@ -40,6 +40,8 @@ int (*q30_bottle_tile_hook)(int item, int frames) = NULL;
 int (*q30_item_pickup_hook)(int item, int pickup) = NULL;
 
 #ifdef ZC_PLAYER_BUILD
+bool q30_active();                  // q30_triggers.cpp: a 2.55/3.0 quest
+bool q30_quest_rule(int id);        // (and its rules)
 bool q30_new_item_hitboxes();       // q30_triggers.cpp: 2.55/3.0 items' whole-tile hit boxes
 void q30_item_apply_size(sprite *s, int item, bool in_place);    // (and their own sizes)
 int q30_items_end();                // q30_triggers.cpp: past 255 for a newer quest with more items
@@ -158,7 +160,20 @@ bool item::animate(int)
     const int q30_bottle_ofs = q30_bottle_tile_hook ? q30_bottle_tile_hook(id, frames) : -1;
     const bool q30_bottle = q30_bottle_ofs >= 0;
 
-    if(anim || q30_bottle)
+    bool q30_anim = anim;
+    bool q30_rows = false;
+
+#ifdef ZC_PLAYER_BUILD
+    // 2.55/3.0: the sprite's AFrames say whether it animates, so a script can start or stop it
+    // (with qr_0AFRAME_ITEMS_IGNORE_AFRAME_CHANGES, the item's own as it appeared)
+    if(q30_active())
+    {
+        q30_anim = q30_quest_rule(185) ? anim : frames > 0;
+        q30_rows = true;
+    }
+#endif
+
+    if(q30_anim || q30_bottle)
     {
         int spd = o_speed;
         
@@ -182,6 +197,8 @@ bool item::animate(int)
         {
             if(o_tile/TILES_PER_ROW==(o_tile+txsz*aframe)/TILES_PER_ROW)
                 tile=o_tile+txsz*aframe;
+            else if(q30_rows)   // (2.55/3.0: the rows of tiles passed, each tysz high)
+                tile=o_tile+(txsz*aframe)+((tysz-1)*TILES_PER_ROW)*(((o_tile+txsz*aframe)/TILES_PER_ROW)-(o_tile/TILES_PER_ROW));
             else
                 tile=o_tile+(txsz*aframe)+((tysz-1)*TILES_PER_ROW)*((o_tile+txsz*aframe)/TILES_PER_ROW)-(o_tile/TILES_PER_ROW);
         }
@@ -265,6 +282,7 @@ item::item(fix X,fix Y,fix Z,int i,int p,int c, bool isDummy) : sprite()
     misc=clk2=0;
     aframe=aclk=0;
     o_tile=0;   // (a dummy item past the last returns below before its tile is set: upstream 1f5bcee8b)
+    frames=0;
     anim=flash=twohand=subscreenItem=false;
     dummy_int[0]=PriceIndex=-1;
     

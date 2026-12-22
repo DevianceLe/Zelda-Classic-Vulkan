@@ -286,8 +286,21 @@ static int *zasm30_light_generic(long index)
     }
 }
 
+// Game->Generic[GEN_CONTINUEHEARTS]: 2.55/3.0's is HP (or a percentage), unless
+// qr_SCRIPT_CONTHP_IS_HEARTS. The player keeps whole hearts, so part of one is dropped.
+static bool zasm30_continue_in_hp(long index)
+{
+    return index == 5 && !q30_version_rule(430) && !game->get_cont_percent();
+}
+
 static bool zasm30_generic_get(long index, long &ret)
 {
+    if(zasm30_continue_in_hp(index))
+    {
+        ret = game->get_cont_hearts() * zc_hp_per_heart() * 10000;
+        return true;
+    }
+
     long *l = q30_sideswim_generic(index);
 
     if(!l)
@@ -313,6 +326,12 @@ static bool zasm30_generic_get(long index, long &ret)
 
 static bool zasm30_generic_set(long index, long value)
 {
+    if(zasm30_continue_in_hp(index))
+    {
+        game->set_cont_hearts(vbound(value / zc_hp_per_heart(), 0, 255));
+        return true;
+    }
+
     long *l = q30_sideswim_generic(index);
 
     if(!l)

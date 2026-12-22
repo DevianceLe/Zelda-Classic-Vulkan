@@ -516,13 +516,16 @@ weapon::~weapon()
 
 extern int q30_shooter_sprite;          // (below: a shooter combo's sprite for LOADGFX)
 extern bool q30_shooter_sprite_used;
-int q30_guy_wpnsprite(int id);          // q30_scripts_regs.h
+int q30_npc_wpnsprite(sprite *e);       // q30_scripts_live.h
 
 // upstream's _ewpn_sprite: the weapons an enemy fires in its own weapon sprite, when it has one
+// (and the script weapons, which have no other: _handle_loadsprite)
 static int q30_ewpn_sprite(int id, int parentid)
 {
     switch(id)
     {
+    case wScript1: case wScript2: case wScript3: case wScript4: case wScript5: case wScript6: case wScript7:
+    case wScript8: case wScript9: case wScript10:
     case ewLitBomb: case ewBomb: case ewLitSBomb: case ewSBomb: case ewBrang: case ewFireball:
     case ewFireball2: case ewRock: case ewArrow: case ewSword: case ewMagic: case ewFlame:
     case ewFlame2: case ewFireTrail: case ewWind:
@@ -533,7 +536,7 @@ static int q30_ewpn_sprite(int id, int parentid)
     }
 
     sprite *e = parentid > -1 ? guys.getByUID(parentid) : NULL;
-    const int spr = e ? q30_guy_wpnsprite(e->id & 0xFFF) : 0;
+    const int spr = e ? q30_npc_wpnsprite(e) : 0;
     return (spr > 0 && spr < MAXWPNS) ? spr : -1;
 }
 

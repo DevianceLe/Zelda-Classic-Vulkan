@@ -1555,6 +1555,25 @@ long q30_screen_music(int index)
     return -1;
 }
 
+// upstream's screen_music_is_playing: the screen's music, or its DMap's, plays already
+bool q30_screen_music_is_playing(int dmap, int scr)
+{
+    const int index = DMaps[dmap].map * MAPSCRS + scr;
+    long m = q30_screen_music(index);
+
+    if(m == -1)
+    {
+        // (an older screen's music number: not known here)
+        if(index < 0 || (size_t)index >= TheMaps.size() || TheMaps[index].screen_midi != -1)
+            return false;
+
+        std::map<int, int>::const_iterator it = g_dmap_music.find(dmap);
+        m = it == g_dmap_music.end() ? 0 : it->second;
+    }
+
+    return q30_music_exists(m) && music_is_playing((size_t)m, true);
+}
+
 void q30_set_screen_music_script(int index, long music)
 {
     if(music != -1 && music != 0 && !q30_music_exists(music))

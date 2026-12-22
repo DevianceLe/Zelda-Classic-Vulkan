@@ -4860,6 +4860,8 @@ bool CheatModifierKeys()
 
 // 99*360 + 59*60
 #define MAXTIME  21405240
+// 2.55/3.0 with qr_GREATER_MAX_TIME: 9000 hours
+#define Q30_MAXTIME  1944000000
 
 void advanceframe(bool allowwavy, bool sfxcleanup)
 {
@@ -4902,7 +4904,7 @@ void advanceframe(bool allowwavy, bool sfxcleanup)
     if(Quit)
         return;
         
-    if(Playing && game->get_time()<MAXTIME)
+    if(Playing && game->get_time()<(dword)(q30_quest_rule(210) ? Q30_MAXTIME : MAXTIME))
         game->change_time(1);
         
     Advance=false;

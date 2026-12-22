@@ -1228,6 +1228,16 @@ static tile_id z30_combo_frame_tile(int id, tile_id otile, int frame)
     return t;
 }
 
+// The tile a DrawCombo of its own frame starts from (upstream's combo_tile with a frame).
+int q30_combo_frame_tile(int id, int frame)
+{
+    const newcombo &c = combobuf[id];
+    const int otile = z30_combo_otile(id);
+    int t = otile + (1 + c.skipanim) * (frame % zc_max(1, (int)c.frames));
+    const int rows = t / TILES_PER_ROW - otile / TILES_PER_ROW;
+    return t + c.skipanimy * rows * TILES_PER_ROW;
+}
+
 static int z30_combo_frame(int id)
 {
     const newcombo &c = combobuf[id];
@@ -2388,7 +2398,6 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     case Z30R_NPCBEHAVIOUR:
         ret = zasm30_store_get(arg, ri->guyref, Z30_INDEX);
         return true;
-    case Z30R_NPCWEAPSPRITE: ret = zasm30_store_get(arg, ri->guyref, 0); return true;
     case Z30R_NPCSCRIPTTILE: { Zasm30SpriteState *st = z30_state_of(z30_npc_ref()); ret = st ? st->script_tile * 10000 : -10000; return true; }
     case Z30R_NPCSCRIPTFLIP: { Zasm30SpriteState *st = z30_state_of(z30_npc_ref()); ret = st ? st->script_flip * 10000 : -10000; return true; }
 
@@ -3274,7 +3283,7 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     case Z30R_EWPNTIMEOUT: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); ret = st ? st->weap_timeout * 10000 : -10000; return true; }
     case Z30R_EWPNSHADOWSPR: { weapon *w = z30_ewpn_ref(); ret = w ? z30_shadow_spr(w, Z30S_EWPN, z30_state_of(w)) * 10000 : 0; return true; }
     case Z30R_EWEAPONSCRIPTUID: ret = z30_ewpn_ref() ? (long)ri->ewpn : 0; return true;
-    case Z30R_EWPNPARENT: { weapon *w = z30_ewpn_ref(); ret = w ? (q30_quest_rule(512) ? w->parentid * 10000 : (long)w->parentid) : 0; return true; }
+    case Z30R_EWPNPARENT: { weapon *w = z30_ewpn_ref(); ret = w ? (q30_quest_rule(651) ? w->parentid * 10000 : (long)w->parentid) : 0; return true; }
 
     // item-> and itemdata->
     case Z30R_ITEMSCRIPTTILE: { Zasm30SpriteState *st = z30_state_of(z30_item_ref()); ret = st ? st->script_tile * 10000 : -10000; return true; }
@@ -3437,7 +3446,6 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_NPCBEHAVIOUR:
         zasm30_store_set(arg, ri->guyref, Z30_INDEX, value);
         return true;
-    case Z30R_NPCWEAPSPRITE: zasm30_store_set(arg, ri->guyref, 0, vbound(value / 10000, 0, Z30_LAST_SPRITE) * 10000); return true;
 
     case Z30R_LWPNSCRIPT:
     {
@@ -4395,7 +4403,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_EWPNROTATION: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); if(st) st->rotation = value / 10000; return true; }
     case Z30R_EWPNTIMEOUT: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); if(st) st->weap_timeout = vbound(value / 10000, 0, 214748); return true; }
     case Z30R_EWPNSHADOWSPR: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); if(st) st->shadow_spr = vbound(value / 10000, 0, 255); return true; }
-    case Z30R_EWPNPARENT: { weapon *w = z30_ewpn_ref(); if(w) w->parentid = q30_quest_rule(512) ? value / 10000 : value; return true; }
+    case Z30R_EWPNPARENT: { weapon *w = z30_ewpn_ref(); if(w) w->parentid = q30_quest_rule(651) ? value / 10000 : value; return true; }
     case Z30R_EWEAPONSCRIPTUID: return true;
 
     // item-> and itemdata->

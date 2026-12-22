@@ -2567,6 +2567,8 @@ static long zasm30_arr_new(long slot);
 static void zasm30_arrays_forget();
 long zasm30_aptr(long v);
 long zasm30_aval(long slot);
+void q30_npc_weapon_written(sprite *e, long weapon);    // q30_scripts_live.h
+void q30_npc_script_defense_written(sprite *e, long v);
 
 // ---- the 3.0 heap: arrays a 3.0 quest's scripts make (slots Z30_HEAP_FIRST and up) ----------
 static long zasm30_heap_next = Z30_HEAP_FIRST;   // where the search for a free slot goes on from
@@ -3440,6 +3442,24 @@ public:
         }
     }
     
+    // 2.55/3.0's array[index]: a negative index counts from the end ([-1] is the last one), unless
+    // qr_ZS_NO_NEG_ARRAY. One that reaches back past the start stays negative, so it's refused.
+    static long resolveIndex(const long ptr, const long offset)
+    {
+        if(offset >= 0 || q30_version_rule(688) || zasm30_is_iarr_proxy(ptr) || !isValid(ptr))
+            return offset;
+
+        const long size = (long)getArray(ptr).Size();
+        return offset + size >= 0 ? offset + size : offset;
+    }
+
+    // What reading an array gives when there is no such element (2.55/3.0: 0, unless
+    // qr_OLD_SCRIPTS_ARRAYS_NON_ZERO_DEFAULT_VALUE)
+    static long noElement()
+    {
+        return q30_compat_rule(488) ? -10000 : 0;
+    }
+
     //Get element from array
     static INLINE long getElement(const long ptr, const long offset)
     {
@@ -3449,12 +3469,12 @@ public:
         ZScriptArray& a = getArray(ptr);
         
         if(invalidArray(a))
-            return -10000;
+            return noElement();
             
         if(BC::checkUserArrayIndex(offset, a.Size()) == _NoError)
             return a[offset];
         else
-            return -10000;
+            return noElement();
     }
     
     //Set element in array
@@ -7574,7 +7594,10 @@ if(GuyH::loadNPC(ri->guyref, str) == SH::_NoError) \
         
         if(GuyH::loadNPC(ri->guyref, "npc->Weapon") == SH::_NoError &&
                 BC::checkBounds(weapon, 0, MAXWPNS-1, "npc->Weapon") == SH::_NoError)
+        {
             GuyH::getNPC()->wpn = weapon;
+            q30_npc_weapon_written(GuyH::getNPC(), weapon);
+        }
     }
     break;
     
@@ -7589,7 +7612,12 @@ if(GuyH::loadNPC(ri->guyref, str) == SH::_NoError) \
 
         if(GuyH::loadNPC(ri->guyref, "npc->Defense") == SH::_NoError &&
                 BC::checkBounds(a, 0, edefSCRIPT, "npc->Defense") == SH::_NoError)
+        {
             GuyH::getNPC()->defense[a] = value / 10000;
+
+            if(a == edefSCRIPT)
+                q30_npc_script_defense_written(GuyH::getNPC(), value / 10000);
+        }
     }
     break;
     
@@ -8777,25 +8805,60 @@ void do_rshift(const bool v)
 ///----------------------------------------------------------------------------------------------------//
 //Gameplay functions
 
+// 2.55/3.0: a script's warp to a DMap or screen there is none of does nothing.
+static bool q30_warp_refused(bool v, const char *name)
+{
+    if(!q30_active())
+        return false;
+
+    const long dmap = SH::get_arg(sarg1, v) / 10000, screen = SH::get_arg(sarg2, v) / 10000;
+
+    if(dmap >= 0 && dmap < MAXDMAPS && screen >= 0 && screen < MAPSCRS
+            && DMaps[dmap].map * MAPSCRS + screen + DMaps[dmap].xoff < map_count * MAPSCRS)
+        return false;
+
+    Z_scripterrlog("Invalid destination (DMap %d, screen %d) passed to %s(). Aborting.\n", dmap, screen, name);
+    return true;
+}
+
+// 2.55/3.0, unless qr_OLD_HERO_WARP_RETSQUARE: the script's warp arrives at return square A, and
+// without side warp A's own overlay and square (those are the screen's).
+static void q30_warp_retsquare(mapscr *hero_scr)
+{
+    if(q30_version_rule(441))
+        return;
+
+    hero_scr->warpreturnc &= ~(3 << 8);
+    set_bit(&hero_scr->sidewarpoverlayflags, 0, 0);
+}
+
 // Link->Warp and PitWarp write side warp A of the screen Link is on, which LinkClass::animate
 // then takes. In a 3.0 scrolling region an FFC or screen script of another screen of it can be
 // running, with that screen standing in for the current one (tmpscr): q30_region_hero_scr is
 // then Link's own screen, as upstream's hero_scr. Anywhere else, and in 2.53 quests, it is tmpscr.
 void do_warp(bool v)
 {
+    if(q30_warp_refused(v, "Warp"))
+        return;
+
     mapscr *hero_scr = q30_region_hero_scr();
     hero_scr->sidewarpdmap[0] = SH::get_arg(sarg1, v) / 10000;
     hero_scr->sidewarpscr[0]  = SH::get_arg(sarg2, v) / 10000;
     hero_scr->sidewarptype[0] = wtIWARP;
+    q30_warp_retsquare(hero_scr);
     Link.ffwarp = true;
 }
 
 void do_pitwarp(bool v)
 {
+    if(q30_warp_refused(v, "PitWarp"))
+        return;
+
     mapscr *hero_scr = q30_region_hero_scr();
     hero_scr->sidewarpdmap[0] = SH::get_arg(sarg1, v) / 10000;
     hero_scr->sidewarpscr[0]  = SH::get_arg(sarg2, v) / 10000;
     hero_scr->sidewarptype[0] = wtIWARP;
+    q30_warp_retsquare(hero_scr);
     Link.ffwarp = true;
     Link.ffpit = true;
 }
@@ -12364,12 +12427,13 @@ int run_script(const byte type, const word script, const byte i)
             break;
 
         case ZASM255_READPODARRAYR:
-            set_register(sarg1, ArrayH::getElement(zasm30_aptr(ri->d[0]), get_register(sarg2) / 10000));
-            break;
-
         case ZASM255_READPODARRAYV:
-            set_register(sarg1, ArrayH::getElement(zasm30_aptr(ri->d[0]), sarg2 / 10000));
+        {
+            const long at = (scommand == ZASM255_READPODARRAYV ? sarg2 : get_register(sarg2)) / 10000;
+            const long ptr = zasm30_aptr(ri->d[0]);
+            set_register(sarg1, ArrayH::getElement(ptr, ArrayH::resolveIndex(ptr, at)));
             break;
+        }
 
         case ZASM255_WRITEPODARRAYRR:
         case ZASM255_WRITEPODARRAYRV:
@@ -12378,7 +12442,8 @@ int run_script(const byte type, const word script, const byte i)
         {
             const bool at_v = scommand == ZASM255_WRITEPODARRAYVR || scommand == ZASM255_WRITEPODARRAYVV;
             const bool value_v = scommand == ZASM255_WRITEPODARRAYRV || scommand == ZASM255_WRITEPODARRAYVV;
-            const long ptr = zasm30_aptr(ri->d[0]), at = (at_v ? sarg1 : get_register(sarg1)) / 10000;
+            const long index = (at_v ? sarg1 : get_register(sarg1)) / 10000;
+            const long ptr = zasm30_aptr(ri->d[0]), at = ArrayH::resolveIndex(ptr, index);
             const long value = value_v ? sarg2 : get_register(sarg2);
 
             if(zasm30_is_iarr_proxy(ptr))   // (an engine array)
@@ -13329,7 +13394,9 @@ zasm30_wait:
             break;
 
         case SCRIPT_FFC:
-            if(zasm30_ffscript_version)
+            if(q30_quest_rule(656))     // qr_NOFFCWAITDRAW: it goes on in the next frame, as after Waitframe
+                Z_scripterrlog("Waitdraw cannot be used in an FFC script with the 'No FFC Waitdraw' rule\n");
+            else if(zasm30_ffscript_version)
                 zasm30_ffc_waitdraw.set(i);
             else
                 Z_scripterrlog("Waitdraw can only be used in the active global script\n");

@@ -77,7 +77,6 @@ public:
          dmisc27, dmisc28, dmisc29, dmisc30, dmisc31, dmisc32;
     dword editorflags;
     int clk4, clk5, clk6, clk7;
-    int firesfx;
 
     ePatra30(fix X, fix Y, int Id, int Clk);
     virtual bool animate(int index);
@@ -109,7 +108,6 @@ ePatra30::ePatra30(fix X, fix Y, int Id, int Clk) : ePatra(X, Y, Id, Clk)
     }
 
     editorflags = g ? g->editorflags : 0;
-    firesfx = g ? g->firesfx : wpnsfx(wpn);
 
     if(editorflags & Q30_EFLAG5)    // (upstream: placed where the screen puts it, not at 128,48)
     {
@@ -536,7 +534,7 @@ bool ePatra30::animate(int index)
                             if(s->clk5 == -16 && (s->clk4 % 12) == 0)
                             {
                                 add_ewpn(sx,sy,sz,dir);
-                                sfx(firesfx,pan(int(x)));
+                                sfx(fire_sfx(this,wpn),pan(int(x)));
                             }
                             break;
 
@@ -553,7 +551,7 @@ bool ePatra30::animate(int index)
                                 {
                                     if(add_ewpn(sx,sy,sz,dir))
                                         q30_set_angle(last_ewpn(), zc_atan2(double(LinkY()-y),double(LinkX()-x)));
-                                    sfx(firesfx,pan(int(x)));
+                                    sfx(fire_sfx(this,wpn),pan(int(x)));
                                     s->clk5 = 0;
                                     clk5 = 0;
                                     if(editorflags & Q30_EFLAG6) clk4 = 16;
@@ -563,7 +561,7 @@ bool ePatra30::animate(int index)
                             {
                                 if(add_ewpn(sx,sy,sz,dir))
                                     q30_set_angle(last_ewpn(), zc_atan2(double(LinkY()-y),double(LinkX()-x)));
-                                sfx(firesfx,pan(int(x)));
+                                sfx(fire_sfx(this,wpn),pan(int(x)));
                             }
                             break;
 
@@ -577,7 +575,7 @@ bool ePatra30::animate(int index)
                             if(s->clk5 == -16)
                             {
                                 add_ewpn(sx,sy,sz,dir);
-                                sfx(firesfx,pan(int(x)));
+                                sfx(fire_sfx(this,wpn),pan(int(x)));
                             }
                             break;
 
@@ -593,7 +591,7 @@ bool ePatra30::animate(int index)
                                 else
                                 {
                                     add_ewpn(sx,sy,sz,dir);
-                                    sfx(firesfx,pan(int(x)));
+                                    sfx(fire_sfx(this,wpn),pan(int(x)));
                                     s->clk5 = 0;
                                     clk5 = 0;
                                     if(editorflags & Q30_EFLAG6) clk4 = 16;
@@ -602,7 +600,7 @@ bool ePatra30::animate(int index)
                             if(flag3 && newtiles && s->clk5 == -16)
                             {
                                 add_ewpn(sx,sy,sz,dir);
-                                sfx(firesfx,pan(int(x)));
+                                sfx(fire_sfx(this,wpn),pan(int(x)));
                             }
                             break;
 
@@ -620,7 +618,7 @@ bool ePatra30::animate(int index)
                                 else
                                 {
                                     add_ewpn(sx,sy,sz,dir);
-                                    sfx(firesfx,pan(int(x)));
+                                    sfx(fire_sfx(this,wpn),pan(int(x)));
                                     s->clk5 = 0;
                                     if(editorflags & Q30_EFLAG6) clk4 = 16;
                                 }
@@ -628,7 +626,7 @@ bool ePatra30::animate(int index)
                             if(flag3 && newtiles && s->clk5 == -16)
                             {
                                 add_ewpn(sx,sy,sz,dir);
-                                sfx(firesfx,pan(int(x)));
+                                sfx(fire_sfx(this,wpn),pan(int(x)));
                             }
                             break;
                         }
@@ -655,7 +653,7 @@ void ePatra30::FirePatraWeapon()
     if(q30_sizeflags & 0x008)
         yoff += hyofs + (hysz / 2) - ((wov & 0x008) ? (g->weap.tileh * 8) : 8);
 
-    sfx(firesfx,pan(int(x)));
+    sfx(fire_sfx(this,wpn),pan(int(x)));
     const int wx = int(x) + xoff, wy = int(y) + yoff, wz = int(z);
 
     switch(dmisc28)
@@ -719,7 +717,7 @@ void ePatra30::FirePatraWeapon()
     }
     }
 
-    sfx(firesfx,pan(int(x)));
+    sfx(fire_sfx(this,wpn),pan(int(x)));
 }
 
 void ePatra30::draw(BITMAP *dest)

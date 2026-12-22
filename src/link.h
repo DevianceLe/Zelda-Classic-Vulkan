@@ -348,6 +348,7 @@ private:
     void checkstab();
     void fairycircle(int type);
     void StartRefill(int refillWhat);
+    void q30_refill_cures();    // (2.55/3.0: the jinxes a refill cures)
     int  EwpnHit();
     int  LwpnHit();
     void gameover();

@@ -1024,11 +1024,16 @@ static Zasm30SpriteState *zasm30_eweapon_state(weapon *spr)
 }
 
 // Run one sprite's script for the normal pass, or for its Waitdraw.
-static void zasm30_run_sprite(byte type, word script, long uid, bool waitdraw)
+static void zasm30_run_sprite(byte type, word script, sprite *spr, bool waitdraw)
 {
     if(script == 0 || !zasm30_script_for(type, script))
         return;
 
+    // what is being switched with Link runs no script (unless qr_SWITCHOBJ_RUN_SCRIPT)
+    if(q30_switch_hooked(spr, -1) && !q30_quest_rule(258))
+        return;
+
+    const long uid = spr->getUID();
     Zasm30Instance *in = zasm30_instance(type, uid);
 
     if(!in->doscript)
@@ -1059,7 +1064,7 @@ bool q30_run_npc_script(sprite *spr)
     if(!st->script)
         return false;
 
-    zasm30_run_sprite(SCRIPT_NPC, st->script, uid, false);
+    zasm30_run_sprite(SCRIPT_NPC, st->script, spr, false);
 
     // The script may have deleted the enemy.
     return guys.getByUID(uid) == NULL;
@@ -1078,7 +1083,7 @@ void q30_npc_spawn_script(sprite *spr)
         fprintf(tf, "spawn script id %d script %d\n", spr->id & 0xFFF, int(st->script));
 
     if(st->script)
-        zasm30_run_sprite(SCRIPT_NPC, st->script, spr->getUID(), false);
+        zasm30_run_sprite(SCRIPT_NPC, st->script, spr, false);
 }
 
 void q30_run_npc_scripts(bool waitdraw)
@@ -1093,7 +1098,7 @@ void q30_run_npc_scripts(bool waitdraw)
         Zasm30SpriteState *st = zasm30_npc_state(spr);
 
         if(st->script && !q30_vp_frozen(&guys, uid))     // (a 3.0 region: not while it is suspended)
-            zasm30_run_sprite(SCRIPT_NPC, st->script, uid, waitdraw);
+            zasm30_run_sprite(SCRIPT_NPC, st->script, spr, waitdraw);
 
         if(guys.getByUID(uid) == NULL && i < guys.Count() && guys.spr(i) != spr)
             --i;
@@ -1114,7 +1119,7 @@ void q30_run_lweapon_scripts(bool waitdraw)
         // (FakeZ falls in weapon::animate: q30_weapon_fall)
 
         if(st->script)
-            zasm30_run_sprite(SCRIPT_LWPN, st->script, uid, waitdraw);
+            zasm30_run_sprite(SCRIPT_LWPN, st->script, spr, waitdraw);
 
         if(Lwpns.getByUID(uid) == NULL && i < Lwpns.Count() && Lwpns.spr(i) != spr)
             --i;
@@ -1135,7 +1140,7 @@ void q30_run_eweapon_scripts(bool waitdraw)
         // (FakeZ falls in weapon::animate: q30_weapon_fall)
 
         if(st->script && !q30_vp_frozen(&Ewpns, uid))
-            zasm30_run_sprite(SCRIPT_EWPN, st->script, uid, waitdraw);
+            zasm30_run_sprite(SCRIPT_EWPN, st->script, spr, waitdraw);
 
         if(Ewpns.getByUID(uid) == NULL && i < Ewpns.Count() && Ewpns.spr(i) != spr)
             --i;
@@ -1154,7 +1159,7 @@ void q30_run_itemsprite_scripts(bool waitdraw)
         Zasm30SpriteState *st = zasm30_item_state((item *)spr);
 
         if(st->script && !q30_vp_frozen(&items, uid))
-            zasm30_run_sprite(SCRIPT_ITEMSPRITE, st->script, uid, waitdraw);
+            zasm30_run_sprite(SCRIPT_ITEMSPRITE, st->script, spr, waitdraw);
 
         if(items.getByUID(uid) == NULL && i < items.Count() && items.spr(i) != spr)
             --i;

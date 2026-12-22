@@ -906,6 +906,8 @@ void do_drawtiler(BITMAP *bmp, int *sdci, int xoffset, int yoffset)
 }
 
 
+int q30_combo_frame_tile(int id, int frame);    // q30_scripts_regs.h
+
 void do_drawcombor(BITMAP *bmp, int *sdci, int xoffset, int yoffset)
 {
     //sdci[1]=layer
@@ -945,11 +947,20 @@ void do_drawcombor(BITMAP *bmp, int *sdci, int xoffset, int yoffset)
     int x1=sdci[2]/10000;
     int y1=sdci[3]/10000;
 
+    if(q30_active() && (sdci[4]<0 || sdci[4]/10000>=MAXCOMBOS))
+        return;
+
     if(combo_editor_only(sdci[4]/10000))  // newer quests: upstream draws nothing for these
         return;
 
     const newcombo & c = combobuf[(sdci[4]/10000)];
     int tiletodraw = combo_tile(c, x1, y1);
+
+    // 2.55/3.0, unless qr_DRAWCOMBO_IGNORES_FRAME: the frame asked for, not the one the screen's
+    // combos show now (-1: that one)
+    if(q30_active() && !q30_version_rule(479) && sdci[13]/10000>=0)
+        tiletodraw += q30_combo_frame_tile(sdci[4]/10000, sdci[13]/10000) - c.tile;
+
     int flip = ((sdci[14]/10000) & 3) ^ c.flip;
     int skiprows=combobuf[(sdci[4]/10000)].skipanimy;
     

@@ -44,6 +44,7 @@
 
 extern int skipcont;                          // zelda.cpp
 int q30_gameover_screen_setting(int index);   // title.cpp: the game over screen's background (0) and text colour (1)
+bool q30_screen_music_is_playing(int dmap, int scr);   // q30_audio.cpp
 
 // On 2.55+ quests a bridge hides what's under it from Link; 2.53 quests get MAPCOMBO unchanged.
 #define MAPCOMBO(x,y) q30_link_mapcombo((x),(y))
@@ -16772,15 +16773,18 @@ bool LinkClass::dowarp(int type, int index)
         
         if(DMaps[currdmap].flags&dmfCAVES)                                         // cave
         {
-            music_stop();
-            kill_sfx();
-            
             if(tmpscr->room==rWARP)
             {
                 currscr=0x81;
                 specialcave = STAIRCAVE;
             }
             else specialcave = GUYCAVE;
+            
+            // (qr_SCREEN80_OWN_MUSIC: the cave plays its own screen's music, which goes on if it plays already)
+            if(!q30_quest_rule(240) || !q30_screen_music_is_playing(wdmap, currscr))
+                music_stop();
+
+            kill_sfx();
             
             //lighting(2,dir);
             lighting(false, true);
@@ -16850,6 +16854,9 @@ bool LinkClass::dowarp(int type, int index)
             stepforward(diagonalMovement?16:18, false);
         }
         
+        if(q30_quest_rule(240))
+            playLevelMusic();
+
         break;
     }
     
@@ -16910,6 +16917,9 @@ bool LinkClass::dowarp(int type, int index)
         stepoutscr = warpscr2;
         stepoutdmap = wdmap;
         stepoutwr=wrindex;
+
+        if(q30_quest_rule(240))
+            playLevelMusic();
     }
     break;
     
@@ -18338,6 +18348,8 @@ void LinkClass::stepout() // Step out of item cellars and passageways
         music_stop();
         playLevelMusic();
     }
+    else if(q30_quest_rule(240))    // the cave had its own music
+        playLevelMusic();
     
     loadside=dir^1;
 }
@@ -22637,6 +22649,32 @@ void q30_reset_high_items(gamedata *g)
     }
 }
 
+// What an item he already has becomes when it's one that combines: the next of its class (with
+// qr_ITEMCOMBINE_CONTINUOUS, up to the first he hasn't got).
+static int q30_combined_item(int id)
+{
+    while((itemsbuf[id].flags & ITEM_COMBINE) && game->get_item(id))
+    {
+        const long family = q30_item_family(id);
+        int next = -1;
+
+        for(int i = 0; i < q30_items_end(); ++i)
+            if(q30_item_family(i) == family && itemsbuf[i].fam_type > itemsbuf[id].fam_type
+                    && (next < 0 || itemsbuf[i].fam_type <= itemsbuf[next].fam_type))
+                next = i;
+
+        if(next < 0)
+            break;
+
+        id = next;
+
+        if(!q30_quest_rule(260))
+            break;
+    }
+
+    return id;
+}
+
 void getitem(int id, bool nosound)
 {
     const bool run_passive = !q30_starting_item;   // false: a starting item (q30_getitem_starting)
@@ -22646,6 +22684,9 @@ void getitem(int id, bool nosound)
     {
         return;
     }
+
+    if(q30_quest_rule(261))     // qr_SCC_ITEM_COMBINES_ITEMS: whatever gives it, not only a pickup
+        id = q30_combined_item(id);
 
     // A newer quest's bottle filler pours its bottle type (misc1) into an empty bottle.
     if(q30_active() && q30_item_family(id) == 271 && itemsbuf[id].misc1)
@@ -23354,6 +23395,43 @@ void LinkClass::checkitems(int index)
         q30_throw_generic_event(Z30EV_POST_COLLECT_ITEM);  // 2.55+ quests (upstream checkitems)
 }
 
+// 2.55/3.0 (upstream's StartRefill): a potion or Triforce piece cures the jinxes its item flags 3
+// (sword), 4 (items) and 5 (shield) name; a fairy those the quest's rules do, each by its own.
+void LinkClass::q30_refill_cures()
+{
+    bool cure_sword = false, cure_items = false, cure_shield = false;
+
+    if(refill_why >= 0)
+    {
+        const int family = itemsbuf[refill_why].family;
+
+        if(family == itype_potion || family == itype_triforcepiece)
+        {
+            cure_sword = q30_item_flag(refill_why, ITEM_FLAG3);
+            cure_items = q30_item_flag(refill_why, ITEM_FLAG4);
+            cure_shield = q30_item_flag(refill_why, ITEM_FLAG5);
+        }
+    }
+    else if(refill_why == REFILL_FAIRY)
+    {
+        cure_sword = !get_bit(quest_rules, qr_NONBUBBLEFAIRIES);
+        cure_items = get_bit(quest_rules, qr_ITEMBUBBLE) != 0;
+        cure_shield = q30_quest_rule(690);   // qr_SHIELDBUBBLE
+    }
+
+    if(cure_sword)
+    {
+        swordclk = 0;
+        verifyAWpn();
+    }
+
+    if(cure_items)
+        itemclk = 0;
+
+    if(cure_shield)
+        q30_shield_jinx_reset(true);
+}
+
 void LinkClass::StartRefill(int refillWhat)
 {
     if(!refilling)
@@ -23363,6 +23441,12 @@ void LinkClass::StartRefill(int refillWhat)
         sfx(WAV_REFILL,128,true);
         refilling=refillWhat;
         
+        if(q30_active())
+        {
+            q30_refill_cures();
+            return;
+        }
+
         if(refill_why>=0) // Item index
         {
             if((itemsbuf[refill_why].family==itype_potion)&&(!get_bit(quest_rules,qr_NONBUBBLEMEDICINE)))
@@ -23630,7 +23714,8 @@ void LinkClass::getTriforce(int id2)
     show_subscreen_items=true;
     
     //Warp Link out of item cellars, in 2.10 and earlier quests. -Z ( 16th January, 2019 )
-    if(itemsbuf[id2].flags & ITEM_FLAG1 && ( quest_header_zelda_version < 0x250 ? ( currscr < MAPSCRS192b136 ) : (currscr < MAPSCRSNORMAL) ) )
+    // (2.55/3.0: with qr_SIDEVIEWTRIFORCECELLAR)
+    if(itemsbuf[id2].flags & ITEM_FLAG1 && ( (q30_active() ? q30_quest_rule(167) : quest_header_zelda_version < 0x250) ? ( currscr < MAPSCRS192b136 ) : (currscr < MAPSCRSNORMAL) ) )
     {
         sdir=dir;
         dowarp(1,0); //side warp

@@ -2809,7 +2809,7 @@ void restart_level()
     blackscr(16,true);
     map_bkgsfx(false);
     
-    if(dlevel)
+    if(dlevel && !q30_quest_rule(270))  // (2.55/3.0, qr_LEVEL_RESTART_CONT_POINT: at the DMap's continue screen)
     {
         currdmap = lastentrance_dmap;
         homescr = currscr = lastentrance;
