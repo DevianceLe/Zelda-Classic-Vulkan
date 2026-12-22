@@ -3966,6 +3966,9 @@ int onSnapshot()
     return D_O_K;
 }
 
+bool q30_layer_is_bg(const mapscr *scr, int layer);    // maps.cpp: layer 2 or 3 is a background layer
+bool q30_bg_xor(bool flag, int layer);                 // maps.cpp: that flag, flipped by the DMap's
+
 int onSaveMapPic()
 {
     int mapres2 = 0;
@@ -4050,20 +4053,20 @@ int onSaveMapPic()
                     }
                 }
                 
-                if((tmpscr+1)->flags7&fLAYER2BG) do_layer(_screen_draw_buffer, 1, tmpscr+1, -256, playing_field_offset, 2);
+                if(q30_layer_is_bg((tmpscr+1), 2)) do_layer(_screen_draw_buffer, 1, tmpscr+1, -256, playing_field_offset, 2);
                 
-                if((tmpscr+1)->flags7&fLAYER3BG) do_layer(_screen_draw_buffer, 2, tmpscr+1, -256, playing_field_offset, 2);
+                if(q30_layer_is_bg((tmpscr+1), 3)) do_layer(_screen_draw_buffer, 2, tmpscr+1, -256, playing_field_offset, 2);
                 
                 putscr(_screen_draw_buffer,256,0,tmpscr+1);
                 do_layer(_screen_draw_buffer, 0, tmpscr+1, -256, playing_field_offset, 2);
                 
-                if(!((tmpscr+1)->flags7&fLAYER2BG)) do_layer(_screen_draw_buffer, 1, tmpscr+1, -256, playing_field_offset, 2);
+                if(!q30_layer_is_bg((tmpscr+1), 2)) do_layer(_screen_draw_buffer, 1, tmpscr+1, -256, playing_field_offset, 2);
                 
                 putscrdoors(_screen_draw_buffer,256,0,tmpscr+1);
                 do_layer(_screen_draw_buffer,-2, tmpscr+1, -256, playing_field_offset, 2);
                 do_layer(_screen_draw_buffer,-3, tmpscr+1, -256, playing_field_offset, 2); // Freeform combos!
                 
-                if(!((tmpscr+1)->flags7&fLAYER3BG)) do_layer(_screen_draw_buffer, 2, tmpscr+1, -256, playing_field_offset, 2);
+                if(!q30_layer_is_bg((tmpscr+1), 3)) do_layer(_screen_draw_buffer, 2, tmpscr+1, -256, playing_field_offset, 2);
                 
                 do_layer(_screen_draw_buffer, 3, tmpscr+1, -256, playing_field_offset, 2);
                 do_layer(_screen_draw_buffer,-1, tmpscr+1, -256, playing_field_offset, 2);

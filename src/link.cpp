@@ -19464,6 +19464,9 @@ int LinkClass::get_scroll_delay(int scrolldir)
     }
 }
 
+bool q30_layer_is_bg(const mapscr *scr, int layer);    // maps.cpp: layer 2 or 3 is a background layer
+bool q30_bg_xor(bool flag, int layer);                 // maps.cpp: that flag, flipped by the DMap's
+
 void LinkClass::scrollscr(int scrolldir, int destscr, int destdmap)
 {
     enum { QR_FIXSCRIPTSDURINGSCROLLING = 164 };
@@ -20035,70 +20038,70 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
         switch(scrolldir)
         {
         case up:
-            if(newscr->flags7&fLAYER2BG) do_layer(scrollbuf,1, newscr, 0, playing_field_offset, 2);
+            if(q30_layer_is_bg(newscr, 2)) do_layer(scrollbuf,1, newscr, 0, playing_field_offset, 2);
             
-            if(oldscr->flags7&fLAYER2BG) do_layer(scrollbuf,1, oldscr, 0, -176+playing_field_offset, 3);
+            if(q30_layer_is_bg(oldscr, 2)) do_layer(scrollbuf,1, oldscr, 0, -176+playing_field_offset, 3);
             
-            if(newscr->flags7&fLAYER3BG) do_layer(scrollbuf,2, newscr, 0, playing_field_offset, 2);
+            if(q30_layer_is_bg(newscr, 3)) do_layer(scrollbuf,2, newscr, 0, playing_field_offset, 2);
             
-            if(oldscr->flags7&fLAYER3BG) do_layer(scrollbuf,2, oldscr, 0, -176+playing_field_offset, 3);
+            if(q30_layer_is_bg(oldscr, 3)) do_layer(scrollbuf,2, oldscr, 0, -176+playing_field_offset, 3);
             
             // Draw both screens' background layer primitives together, after both layers' combos.
             // Not ideal, but probably good enough for all realistic purposes.
-            if(newscr->flags7&fLAYER2BG || oldscr->flags7&fLAYER2BG) do_primitives(scrollbuf, 2, newscr, sx+q30ox, sy+q30oy);
+            if(q30_bg_xor((newscr->flags7&fLAYER2BG) || (oldscr->flags7&fLAYER2BG), 2)) do_primitives(scrollbuf, 2, newscr, sx+q30ox, sy+q30oy);
             
-            if(newscr->flags7&fLAYER3BG || oldscr->flags7&fLAYER3BG) do_primitives(scrollbuf, 3, newscr, sx+q30ox, sy+q30oy);
+            if(q30_bg_xor((newscr->flags7&fLAYER3BG) || (oldscr->flags7&fLAYER3BG), 3)) do_primitives(scrollbuf, 3, newscr, sx+q30ox, sy+q30oy);
             
             putscr(scrollbuf, 0, 0, newscr);
             putscr(scrollbuf, 0, 176, oldscr);
             break;
             
         case down:
-            if(newscr->flags7&fLAYER2BG) do_layer(scrollbuf,1, newscr, 0, -176+playing_field_offset, 2);
+            if(q30_layer_is_bg(newscr, 2)) do_layer(scrollbuf,1, newscr, 0, -176+playing_field_offset, 2);
             
-            if(oldscr->flags7&fLAYER2BG) do_layer(scrollbuf,1, oldscr, 0, playing_field_offset, 3);
+            if(q30_layer_is_bg(oldscr, 2)) do_layer(scrollbuf,1, oldscr, 0, playing_field_offset, 3);
             
-            if(newscr->flags7&fLAYER3BG) do_layer(scrollbuf,2, newscr, 0, -176+playing_field_offset, 2);
+            if(q30_layer_is_bg(newscr, 3)) do_layer(scrollbuf,2, newscr, 0, -176+playing_field_offset, 2);
             
-            if(oldscr->flags7&fLAYER3BG) do_layer(scrollbuf,2, oldscr, 0, playing_field_offset, 3);
+            if(q30_layer_is_bg(oldscr, 3)) do_layer(scrollbuf,2, oldscr, 0, playing_field_offset, 3);
             
-            if(newscr->flags7&fLAYER2BG || oldscr->flags7&fLAYER2BG) do_primitives(scrollbuf, 2, newscr, sx+q30ox, sy+q30oy);
+            if(q30_bg_xor((newscr->flags7&fLAYER2BG) || (oldscr->flags7&fLAYER2BG), 2)) do_primitives(scrollbuf, 2, newscr, sx+q30ox, sy+q30oy);
             
-            if(newscr->flags7&fLAYER3BG || oldscr->flags7&fLAYER3BG) do_primitives(scrollbuf, 3, newscr, sx+q30ox, sy+q30oy);
+            if(q30_bg_xor((newscr->flags7&fLAYER3BG) || (oldscr->flags7&fLAYER3BG), 3)) do_primitives(scrollbuf, 3, newscr, sx+q30ox, sy+q30oy);
             
             putscr(scrollbuf, 0, 0, oldscr);
             putscr(scrollbuf, 0, 176, newscr);
             break;
             
         case left:
-            if(newscr->flags7&fLAYER2BG) do_layer(scrollbuf,1, newscr, 0, playing_field_offset, 2);
+            if(q30_layer_is_bg(newscr, 2)) do_layer(scrollbuf,1, newscr, 0, playing_field_offset, 2);
             
-            if(oldscr->flags7&fLAYER2BG) do_layer(scrollbuf,1, oldscr, -256, playing_field_offset, 3);
+            if(q30_layer_is_bg(oldscr, 2)) do_layer(scrollbuf,1, oldscr, -256, playing_field_offset, 3);
             
-            if(newscr->flags7&fLAYER3BG) do_layer(scrollbuf,2, newscr, 0, playing_field_offset, 2);
+            if(q30_layer_is_bg(newscr, 3)) do_layer(scrollbuf,2, newscr, 0, playing_field_offset, 2);
             
-            if(oldscr->flags7&fLAYER3BG) do_layer(scrollbuf,2, oldscr, -256, playing_field_offset, 3);
+            if(q30_layer_is_bg(oldscr, 3)) do_layer(scrollbuf,2, oldscr, -256, playing_field_offset, 3);
             
-            if(newscr->flags7&fLAYER2BG || oldscr->flags7&fLAYER2BG) do_primitives(scrollbuf, 2, newscr, sx+q30ox, sy+q30oy);
+            if(q30_bg_xor((newscr->flags7&fLAYER2BG) || (oldscr->flags7&fLAYER2BG), 2)) do_primitives(scrollbuf, 2, newscr, sx+q30ox, sy+q30oy);
             
-            if(newscr->flags7&fLAYER3BG || oldscr->flags7&fLAYER3BG) do_primitives(scrollbuf, 3, newscr, sx+q30ox, sy+q30oy);
+            if(q30_bg_xor((newscr->flags7&fLAYER3BG) || (oldscr->flags7&fLAYER3BG), 3)) do_primitives(scrollbuf, 3, newscr, sx+q30ox, sy+q30oy);
             
             putscr(scrollbuf, 0, 0, newscr);
             putscr(scrollbuf, 256, 0, oldscr);
             break;
             
         case right:
-            if(newscr->flags7&fLAYER2BG) do_layer(scrollbuf,1, newscr, -256, playing_field_offset, 2);
+            if(q30_layer_is_bg(newscr, 2)) do_layer(scrollbuf,1, newscr, -256, playing_field_offset, 2);
             
-            if(oldscr->flags7&fLAYER2BG) do_layer(scrollbuf,1, oldscr, 0, playing_field_offset, 3);
+            if(q30_layer_is_bg(oldscr, 2)) do_layer(scrollbuf,1, oldscr, 0, playing_field_offset, 3);
             
-            if(newscr->flags7&fLAYER3BG) do_layer(scrollbuf,2, newscr, -256, playing_field_offset, 2);
+            if(q30_layer_is_bg(newscr, 3)) do_layer(scrollbuf,2, newscr, -256, playing_field_offset, 2);
             
-            if(oldscr->flags7&fLAYER3BG) do_layer(scrollbuf,2, oldscr, 0, playing_field_offset, 3);
+            if(q30_layer_is_bg(oldscr, 3)) do_layer(scrollbuf,2, oldscr, 0, playing_field_offset, 3);
             
-            if(newscr->flags7&fLAYER2BG || oldscr->flags7&fLAYER2BG) do_primitives(scrollbuf, 2, newscr, sx+q30ox, sy+q30oy);
+            if(q30_bg_xor((newscr->flags7&fLAYER2BG) || (oldscr->flags7&fLAYER2BG), 2)) do_primitives(scrollbuf, 2, newscr, sx+q30ox, sy+q30oy);
             
-            if(newscr->flags7&fLAYER3BG || oldscr->flags7&fLAYER3BG) do_primitives(scrollbuf, 3, newscr, sx+q30ox, sy+q30oy);
+            if(q30_bg_xor((newscr->flags7&fLAYER3BG) || (oldscr->flags7&fLAYER3BG), 3)) do_primitives(scrollbuf, 3, newscr, sx+q30ox, sy+q30oy);
             
             putscr(scrollbuf, 0, 0, oldscr);
             putscr(scrollbuf, 256, 0, newscr);
@@ -20125,26 +20128,26 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
             q30_layer_draws(framebuf, 0, newscr);
             
             q30_scroll_clip(framebuf, 1, sx, sy);
-            if(!(oldscr->flags7&fLAYER2BG)) do_layer(framebuf,1, oldscr, tx2, ty2, 3);
+            if(!q30_layer_is_bg(oldscr, 2)) do_layer(framebuf,1, oldscr, tx2, ty2, 3);
             q30_scroll_layer(framebuf, 1, false, tx2, ty2, false);
             q30_scroll_clip(framebuf, 2, sx, sy);
-            if(!(newscr->flags7&fLAYER2BG)) do_layer(framebuf,1, newscr, tx, ty, 2);
+            if(!q30_layer_is_bg(newscr, 2)) do_layer(framebuf,1, newscr, tx, ty, 2);
             q30_scroll_layer(framebuf, 1, true, tx, ty, false);
             q30_scroll_clip(framebuf, 0, sx, sy);
-            if(!(newscr->flags7&fLAYER2BG) && !(oldscr->flags7&fLAYER2BG)) q30_layer_draws(framebuf, 1, newscr);
+            if(!q30_layer_is_bg(newscr, 2) && !(oldscr->flags7&fLAYER2BG)) q30_layer_draws(framebuf, 1, newscr);
         }
         else
         {
         do_layer(framebuf, 0, oldscr, tx2, ty2, 3);
         q30_scroll_layer(framebuf, 0, false, tx2, ty2, false);
         
-        if(!(oldscr->flags7&fLAYER2BG)) do_layer(framebuf,1, oldscr, tx2, ty2, 3);
+        if(!q30_layer_is_bg(oldscr, 2)) do_layer(framebuf,1, oldscr, tx2, ty2, 3);
         q30_scroll_layer(framebuf, 1, false, tx2, ty2, false);
         
         do_layer(framebuf, 0, newscr, tx, ty, 2, false, true);
         q30_scroll_layer(framebuf, 0, true, tx, ty, false);
         
-        if(!(newscr->flags7&fLAYER2BG)) do_layer(framebuf,1, newscr, tx, ty, 2, false, !(oldscr->flags7&fLAYER2BG));
+        if(!q30_layer_is_bg(newscr, 2)) do_layer(framebuf,1, newscr, tx, ty, 2, false, !(oldscr->flags7&fLAYER2BG));
         q30_scroll_layer(framebuf, 1, true, tx, ty, false);
         }
         
@@ -20198,13 +20201,13 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
         {
             // (2.55/3.0: as below, each layer of both screens before its script drawing)
             q30_scroll_clip(framebuf, 1, sx, sy);
-            if(!(oldscr->flags7&fLAYER3BG)) do_layer(framebuf,2, oldscr, tx2, ty2, 3);
+            if(!q30_layer_is_bg(oldscr, 3)) do_layer(framebuf,2, oldscr, tx2, ty2, 3);
             q30_scroll_layer(framebuf, 2, false, tx2, ty2, false);
             q30_scroll_clip(framebuf, 2, sx, sy);
-            if(!(newscr->flags7&fLAYER3BG)) do_layer(framebuf,2, newscr, tx, ty, 2);
+            if(!q30_layer_is_bg(newscr, 3)) do_layer(framebuf,2, newscr, tx, ty, 2);
             q30_scroll_layer(framebuf, 2, true, tx, ty, false);
             q30_scroll_clip(framebuf, 0, sx, sy);
-            if(!(newscr->flags7&fLAYER3BG) && !(oldscr->flags7&fLAYER3BG)) q30_layer_draws(framebuf, 2, newscr);
+            if(!q30_layer_is_bg(newscr, 3)) q30_layer_draws(framebuf, 2, newscr);    // (unlike layer 2, whatever the old screen's flag)
             
             const int q30_upper[5] = { 3, -1, 4, -4, 5 };
             
@@ -20225,7 +20228,7 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
         }
         else
         {
-        if(!(oldscr->flags7&fLAYER3BG)) do_layer(framebuf,2, oldscr, tx2, ty2, 3);
+        if(!q30_layer_is_bg(oldscr, 3)) do_layer(framebuf,2, oldscr, tx2, ty2, 3);
         q30_scroll_layer(framebuf, 2, false, tx2, ty2, false);
         
         do_layer(framebuf, 3, oldscr, tx2, ty2, 3); //layer 3
@@ -20239,7 +20242,7 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
         q30_scroll_layer(framebuf, -4, false, tx2, ty2, true);
         q30_scroll_layer(framebuf, 5, false, tx2, ty2, false);
         
-        if(!(newscr->flags7&fLAYER3BG)) do_layer(framebuf,2, newscr, tx, ty, 2, false, !(oldscr->flags7&fLAYER3BG));
+        if(!q30_layer_is_bg(newscr, 3)) do_layer(framebuf,2, newscr, tx, ty, 2, false, !q30_layer_is_bg(oldscr, 3));
         q30_scroll_layer(framebuf, 2, true, tx, ty, false);
         
         do_layer(framebuf, 3, newscr, tx, ty, 2, false, true); //layer 3

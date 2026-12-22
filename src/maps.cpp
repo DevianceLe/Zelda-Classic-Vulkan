@@ -2341,6 +2341,9 @@ static bool q30_script_made_layer(int type, int tempscreen)
 
 bool q30_ffc_look(const mapscr *m, int i, int *tx, int *ty, bool *trans);  // q30_scripts_regs.h (2.55/3.0)
 
+bool q30_layer_is_bg(const mapscr *scr, int layer);    // maps.cpp: layer 2 or 3 is a background layer
+bool q30_bg_xor(bool flag, int layer);                 // maps.cpp: that flag, flipped by the DMap's
+
 void do_scrolling_layer(BITMAP *bmp, int type, mapscr* layer, int x, int y, bool scrolling, int tempscreen)
 {
     static int mf;
@@ -2530,7 +2533,7 @@ void do_scrolling_layer(BITMAP *bmp, int type, mapscr* layer, int x, int y, bool
                 {
                     if(layer->layeropacity[type]==255)
                     {
-                        if(layer->flags7&fLAYER2BG)
+                        if(q30_layer_is_bg(layer, 2))
                         {
                             if(tempscreen==2)
                             {
@@ -2567,7 +2570,7 @@ void do_scrolling_layer(BITMAP *bmp, int type, mapscr* layer, int x, int y, bool
                     }
                     else
                     {
-                        if(layer->flags7&fLAYER2BG)
+                        if(q30_layer_is_bg(layer, 2))
                         {
                             if(tempscreen==2)
                             {
@@ -2607,7 +2610,7 @@ void do_scrolling_layer(BITMAP *bmp, int type, mapscr* layer, int x, int y, bool
                 {
                     if(layer->layeropacity[type]==255)
                     {
-                        if(layer->flags7&fLAYER2BG)
+                        if(q30_layer_is_bg(layer, 2))
                         {
                             if(tempscreen==2)
                             {
@@ -2644,7 +2647,7 @@ void do_scrolling_layer(BITMAP *bmp, int type, mapscr* layer, int x, int y, bool
                     }
                     else
                     {
-                        if(layer->flags7&fLAYER2BG)
+                        if(q30_layer_is_bg(layer, 2))
                         {
                             if(tempscreen==2)
                             {
@@ -2694,7 +2697,7 @@ void do_scrolling_layer(BITMAP *bmp, int type, mapscr* layer, int x, int y, bool
                 {
                     if(layer->layeropacity[type]==255)
                     {
-                        if(layer->flags7&fLAYER3BG&&!(layer->flags7&fLAYER2BG))
+                        if(q30_layer_is_bg(layer, 3)&&!q30_layer_is_bg(layer, 2))
                         {
                             if(tempscreen==2)
                             {
@@ -2731,7 +2734,7 @@ void do_scrolling_layer(BITMAP *bmp, int type, mapscr* layer, int x, int y, bool
                     }
                     else
                     {
-                        if(layer->flags7&fLAYER3BG&&!(layer->flags7&fLAYER2BG))
+                        if(q30_layer_is_bg(layer, 3)&&!q30_layer_is_bg(layer, 2))
                         {
                             if(tempscreen==2)
                             {
@@ -2771,7 +2774,7 @@ void do_scrolling_layer(BITMAP *bmp, int type, mapscr* layer, int x, int y, bool
                 {
                     if(layer->layeropacity[type]==255)
                     {
-                        if(layer->flags7&fLAYER3BG&&!(layer->flags7&fLAYER2BG))
+                        if(q30_layer_is_bg(layer, 3)&&!q30_layer_is_bg(layer, 2))
                         {
                             if(tempscreen==2)
                             {
@@ -2808,7 +2811,7 @@ void do_scrolling_layer(BITMAP *bmp, int type, mapscr* layer, int x, int y, bool
                     }
                     else
                     {
-                        if(layer->flags7&fLAYER3BG&&!(layer->flags7&fLAYER2BG))
+                        if(q30_layer_is_bg(layer, 3)&&!q30_layer_is_bg(layer, 2))
                         {
                             if(tempscreen==2)
                             {
@@ -3254,7 +3257,7 @@ void q30_draw_subscreen_scripts(BITMAP *bmp)
         return;
 
     mapscr *scr = &tmpscr[0];
-    const bool l2 = (scr->flags7 & fLAYER2BG) != 0, l3 = (scr->flags7 & fLAYER3BG) != 0;
+    const bool l2 = (q30_layer_is_bg(scr, 2)) != 0, l3 = (q30_layer_is_bg(scr, 3)) != 0;
     const bool new_order = q30_new_layer_draw_order();
     const int y = playing_field_offset;
 
@@ -3286,12 +3289,14 @@ void q30_draw_subscreen_scripts(BITMAP *bmp)
 // 2.55/3.0 quest the DMap's flips (upstream's XOR with dmfLAYER2BG / dmfLAYER3BG).
 bool q30_layer_is_bg(const mapscr *scr, int layer)
 {
-    bool bg = (scr->flags7 & (layer == 3 ? fLAYER3BG : fLAYER2BG)) != 0;
+    return q30_bg_xor((scr->flags7 & (layer == 3 ? fLAYER3BG : fLAYER2BG)) != 0, layer);
+}
 
-    if(zasm30_ffscript_version && (DMaps[currdmap].flags & (layer == 3 ? 0x020000 : 0x040000)))
-        bg = !bg;
-
-    return bg;
+// `flag` (a screen's "layer is background", or of either of two screens while scrolling) flipped by
+// the DMap's own in a 2.55/3.0 quest (upstream's XOR with dmfLAYER2BG / dmfLAYER3BG); 2.53 has no such flag.
+bool q30_bg_xor(bool flag, int layer)
+{
+    return zasm30_ffscript_version && (DMaps[currdmap].flags & (layer == 3 ? 0x020000 : 0x040000)) ? !flag : flag;
 }
 
 // Is the script drawing (and the particles) on layer 2 or 3 drawn with the background layers?
@@ -5436,14 +5441,14 @@ void ViewMap()
                     }
                 }
                 
-                if((tmpscr+1)->flags7&fLAYER2BG) do_layer(scrollbuf, 1, tmpscr+1, -256, playing_field_offset, 2);
+                if(q30_layer_is_bg((tmpscr+1), 2)) do_layer(scrollbuf, 1, tmpscr+1, -256, playing_field_offset, 2);
                 
-                if((tmpscr+1)->flags7&fLAYER3BG) do_layer(scrollbuf, 2, tmpscr+1, -256, playing_field_offset, 2);
+                if(q30_layer_is_bg((tmpscr+1), 3)) do_layer(scrollbuf, 2, tmpscr+1, -256, playing_field_offset, 2);
                 
                 putscr(scrollbuf,256,0,tmpscr+1);
                 do_layer(scrollbuf, 0, tmpscr+1, -256, playing_field_offset, 2);
                 
-                if(!((tmpscr+1)->flags7&fLAYER2BG)) do_layer(scrollbuf, 1, tmpscr+1, -256, playing_field_offset, 2);
+                if(!q30_layer_is_bg((tmpscr+1), 2)) do_layer(scrollbuf, 1, tmpscr+1, -256, playing_field_offset, 2);
                 
                 putscrdoors(scrollbuf,256,0,tmpscr+1);
                 if(q30_compat_rule(Q30_QR_PUSHBLOCK_SPRITE_LAYER))
@@ -5453,7 +5458,7 @@ void ViewMap()
                 }
                 do_layer(scrollbuf,-3, tmpscr+1, -256, playing_field_offset, 2); // Freeform combos!
                 
-                if(!((tmpscr+1)->flags7&fLAYER3BG)) do_layer(scrollbuf, 2, tmpscr+1, -256, playing_field_offset, 2);
+                if(!q30_layer_is_bg((tmpscr+1), 3)) do_layer(scrollbuf, 2, tmpscr+1, -256, playing_field_offset, 2);
                 
                 do_layer(scrollbuf, 3, tmpscr+1, -256, playing_field_offset, 2);
                 do_layer(scrollbuf,-1, tmpscr+1, -256, playing_field_offset, 2);

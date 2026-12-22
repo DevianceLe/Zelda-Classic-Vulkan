@@ -4068,8 +4068,8 @@ static void scroll_wind_blit(BITMAP *scrollbuf, BITMAP *framebuf, int sx, int sy
 
             LayersIn in(rs);
 
-            if(m->flags7 & fLAYER2BG) do_layer(g_canvas, 1, m, -cx, pfo - cy, 3);
-            if(m->flags7 & fLAYER3BG) do_layer(g_canvas, 2, m, -cx, pfo - cy, 3);
+            if(q30_layer_is_bg(m, 2)) do_layer(g_canvas, 1, m, -cx, pfo - cy, 3);
+            if(q30_layer_is_bg(m, 3)) do_layer(g_canvas, 2, m, -cx, pfo - cy, 3);
 
             putscr(g_canvas, cx, cy, m);
         }
@@ -4131,8 +4131,8 @@ bool q30_scroll_blit_lower(BITMAP *scrollbuf, BITMAP *framebuf, int sx, int sy)
             mapscr *s = &rs->base;
             LayersIn in(rs);
 
-            if(s->flags7 & fLAYER2BG) do_layer(g_canvas, 1, s, -ox, pfo - oy, 3);
-            if(s->flags7 & fLAYER3BG) do_layer(g_canvas, 2, s, -ox, pfo - oy, 3);
+            if(q30_layer_is_bg(s, 2)) do_layer(g_canvas, 1, s, -ox, pfo - oy, 3);
+            if(q30_layer_is_bg(s, 3)) do_layer(g_canvas, 2, s, -ox, pfo - oy, 3);
 
             putscr(g_canvas, ox, oy, s);
         }
@@ -4160,8 +4160,8 @@ bool q30_scroll_blit_lower(BITMAP *scrollbuf, BITMAP *framebuf, int sx, int sy)
             mapscr *s = &cs->base;
             LayersIn in(cs);
 
-            if(s->flags7 & fLAYER2BG) do_layer(g_canvas, 1, s, -cx, pfo - oy, 3);
-            if(s->flags7 & fLAYER3BG) do_layer(g_canvas, 2, s, -cx, pfo - oy, 3);
+            if(q30_layer_is_bg(s, 2)) do_layer(g_canvas, 1, s, -cx, pfo - oy, 3);
+            if(q30_layer_is_bg(s, 3)) do_layer(g_canvas, 2, s, -cx, pfo - oy, 3);
 
             putscr(g_canvas, cx, oy, s);
         }
@@ -4249,7 +4249,7 @@ void q30_scroll_layer(BITMAP *bmp, int type, bool new_screen, int x, int y, bool
         RegionScreen *rs = scroll_shows(k) ? scroll_neighbour(new_screen, k) : NULL;
 
         // (background layers 2 and 3 are with the lower layers)
-        if(!rs || (type == 1 && (rs->base.flags7 & fLAYER2BG)) || (type == 2 && (rs->base.flags7 & fLAYER3BG)))
+        if(!rs || (type == 1 && q30_layer_is_bg(&rs->base, 2)) || (type == 2 && q30_layer_is_bg(&rs->base, 3)))
             continue;
 
         const int step = k ? 1 : -1;
@@ -4261,7 +4261,7 @@ void q30_scroll_layer(BITMAP *bmp, int type, bool new_screen, int x, int y, bool
 
     for(int k = 0; RegionScreen *rs = scroll_wind_screen(new_screen, k, &wdx, &wdy); ++k)
     {
-        if((type == 1 && (rs->base.flags7 & fLAYER2BG)) || (type == 2 && (rs->base.flags7 & fLAYER3BG)))
+        if((type == 1 && q30_layer_is_bg(&rs->base, 2)) || (type == 2 && q30_layer_is_bg(&rs->base, 3)))
             continue;
 
         LayersIn in(rs);
@@ -4278,7 +4278,7 @@ void q30_scroll_layer(BITMAP *bmp, int type, bool new_screen, int x, int y, bool
     {
         RegionScreen *cs = k < 0 ? rs : scroll_shows(k) ? scroll_corner(new_screen, k) : NULL;
 
-        if(!cs || (type == 1 && (cs->base.flags7 & fLAYER2BG)) || (type == 2 && (cs->base.flags7 & fLAYER3BG)))
+        if(!cs || (type == 1 && q30_layer_is_bg(&cs->base, 2)) || (type == 2 && q30_layer_is_bg(&cs->base, 3)))
             continue;
 
         LayersIn in(cs);
