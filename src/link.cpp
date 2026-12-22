@@ -14078,6 +14078,28 @@ void LinkClass::checkpushblock()
     }
 }
 
+// 2.55/3.0: the lock block combo in front of Link: layer 0's (unless a locked door is over it), then
+// layers 1 and 2's, the left or upper one first
+bool islockeddoor(int x, int y, int lock);
+
+static int q30_front_lock(int bx, int bx2, int by, int type, int door)
+{
+    const int c1 = MAPCOMBO(bx,by), c2 = MAPCOMBO(bx2,by);
+
+    if(combobuf[c1].type==type && !(isdungeon() && islockeddoor(bx,by,door))) return c1;
+    if(combobuf[c2].type==type && !(isdungeon() && islockeddoor(bx2,by,door))) return c2;
+
+    for(int i=0; i<2; i++)
+    {
+        const int l1 = MAPCOMBO2(i,bx,by), l2 = MAPCOMBO2(i,bx2,by);
+
+        if(combobuf[l1].type==type) return l1;
+        if(combobuf[l2].type==type) return l2;
+    }
+
+    return c1;
+}
+
 bool usekey()
 {
     int itemid = current_item_id(itype_magickey);
@@ -14111,9 +14133,13 @@ bool islockeddoor(int x, int y, int lock)
     return ret;
 }
 
+bool q30_new_lockblocks();                                      // q30_triggers.cpp
+bool q30_open_old_lockblock(int cid, int first, bool boss);
+
 void LinkClass::checklockblock()
 {
     if(toogam) return;
+    if(q30_new_lockblocks()) return;    // (2.55/3.0: upstream's collision, in q30_trig_buttons)
     
     int bx = int(x)&0xF0;
     int bx2 = int(x+8)&0xF0;
@@ -14182,6 +14208,12 @@ void LinkClass::checklockblock()
         return;
     }
     
+    if(q30_active())    // 2.55/3.0: the lock is the combo's own
+    {
+        q30_open_old_lockblock(q30_front_lock(bx, bx2, by, cLOCKBLOCK, dLOCKED), MAPCOMBO(bx,by), false);
+        return;
+    }
+
     if(!usekey()) return;
     
     setmapflag(mLOCKBLOCK);
@@ -14192,6 +14224,7 @@ void LinkClass::checklockblock()
 void LinkClass::checkbosslockblock()
 {
     if(toogam) return;
+    if(q30_new_lockblocks()) return;
     
     int bx = int(x)&0xF0;
     int bx2 = int(x+8)&0xF0;
@@ -14258,6 +14291,12 @@ void LinkClass::checkbosslockblock()
         return;
     }
     
+    if(q30_active())
+    {
+        q30_open_old_lockblock(q30_front_lock(bx, bx2, by, cBOSSLOCKBLOCK, dBOSS), MAPCOMBO(bx,by), true);
+        return;
+    }
+
     if(!(game->lvlitems[dlevel]&liBOSSKEY)) return;
     
     setmapflag(mBOSSLOCKBLOCK);

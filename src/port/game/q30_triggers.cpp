@@ -4034,7 +4034,7 @@ void do_generic_effect(const H &h, const Q30Combo *c, int cid, weapon *w);
 void trigger_cuttable(const H &h, const Q30Combo *c);
 bool trigger_step(const H &h, const Q30Combo *c);
 bool trigger_chest(const H &h, const Q30Combo *c);
-void trigger_lockblock(const H &h, const Q30Combo *c);
+bool trigger_lockblock(const H &h, const Q30Combo *c);
 void trigger_armos_grave(const H &h, const Q30Combo *c);
 
 // A save point combo's "Cmb Type Effects" (upstream combos.cpp trigger_save): flag 1 refills life
@@ -5342,10 +5342,13 @@ bool try_locked(const Q30Combo *c)
     }
     else if(ctr_amount)
     {
-        if(game->get_lkeys() + game->get_keys() < ctr_amount)
+        if(!can_locked_use(c))      // (upstream's usekey(num): a magic key opens it, level keys go first)
             return false;
 
-        game->change_keys(-ctr_amount);
+        for(int q = 0; q < ctr_amount; ++q)
+            if(!usekey())
+                return false;
+
         return true;
     }
     else if(!requireditem && !itemonly)
@@ -5467,7 +5470,7 @@ bool trigger_chest(const H &h, const Q30Combo *c)
     return true;
 }
 
-void trigger_lockblock(const H &h, const Q30Combo *c)
+bool trigger_lockblock(const H &h, const Q30Combo *c)
 {
     dword flag = (dword)(1 << a_int(c->attributes[13]));
 
@@ -5477,7 +5480,7 @@ void trigger_lockblock(const H &h, const Q30Combo *c)
         if(!try_locked(c))
         {
             play_string(a_int(c->attributes[3]));
-            return;
+            return false;
         }
 
         if(c->usrflags & 0x8000)
@@ -5496,7 +5499,7 @@ void trigger_lockblock(const H &h, const Q30Combo *c)
         if(!(game->lvlitems[cur_dlevel()] & liBOSSKEY))
         {
             play_string(a_int(c->attributes[3]));
-            return;
+            return false;
         }
 
         if(c->usrflags & 0x8000)
@@ -5512,11 +5515,13 @@ void trigger_lockblock(const H &h, const Q30Combo *c)
         break;
 
     default:
-        return;
+        return false;
     }
 
     if(a_int(c->attributes[11]))
         sfx(a_int(c->attributes[11]));
+
+    return true;
 }
 
 void trigger_armos_grave(const H &h, const Q30Combo *c)
@@ -9115,7 +9120,48 @@ bool q30_new_chests()
            && !(quest_header_zelda_version == 0x255 && q255_header_build < 60);
 }
 
-// Upstream's checkchest: a chest of this type in front of Link, on layer 0 or the layers above
+// Upstream's old lock block collision (qr_OLD_LOCKBLOCK_COLLISION) once Link has pushed long enough:
+// `cid` is the lock block found, `first` the combo on layer 0 in front of him, which says (as there)
+// whether the lock opens by an ExState. False if it stays shut.
+bool q30_open_old_lockblock(int cid, int first, bool boss)
+{
+    const Q30Combo *c = q30_combo(cid), *f = q30_combo(first);
+
+    if(boss ? !(game->lvlitems[cur_dlevel()] & liBOSSKEY) : (c ? !try_locked(c) : !usekey()))
+        return false;
+
+    if(f && (f->usrflags & 0x8000))
+    {
+        states_setup();
+        (states_mark(), g_xstates[cur_mi()]) |= (dword)(1 << a_int(f->attributes[13]));
+        remove_xstate_positions(a_int(f->attributes[13]));
+    }
+    else if(boss)
+    {
+        setmapflag(mBOSSLOCKBLOCK);
+        remove_bosslockblocks(0);
+    }
+    else
+    {
+        setmapflag(mLOCKBLOCK);
+        remove_lockblocks(0);
+    }
+
+    if(boss ? c != NULL : (c && (c->usrflags & 0x4)))
+        sfx(a_int(c->attributes[11]));
+    else
+        sfx(WAV_DOOR);
+
+    return true;
+}
+
+// Upstream's newer lock block collision (qr_OLD_LOCKBLOCK_COLLISION off).
+bool q30_new_lockblocks()
+{
+    return !q30_version_rule(343);
+}
+
+// Upstream's checkchest: a chest (or lock block) of this type in front of Link, on layer 0 or the layers above
 // it, opens from the sides it allows, by its interaction button (showing its prompt till then)
 // or by pushing against it.
 static void check_chest(int type, int d, int x, int y)
@@ -9194,8 +9240,8 @@ static void check_chest(int type, int d, int x, int y)
         if(c->usrflags & 0x1000)
         {
             int altcmb = a_int(c->attributes[2]);
-            bool cant = (type == cLOCKEDCHEST && !can_locked_use(c))
-                        || (type == cBOSSCHEST && !(game->lvlitems[cur_dlevel()] & liBOSSKEY));
+            bool cant = ((type == cLOCKEDCHEST || type == cLOCKBLOCK) && !can_locked_use(c))
+                        || ((type == cBOSSCHEST || type == cBOSSLOCKBLOCK) && !(game->lvlitems[cur_dlevel()] & liBOSSKEY));
             g_prompt_combo = (altcmb && cant) ? altcmb : a_int(c->attributes[1]);
             g_prompt_cset = a_int(c->attributes[12]);
             g_prompt_x = a_int(c->attributes[16]);
@@ -9210,7 +9256,9 @@ static void check_chest(int type, int d, int x, int y)
     else if(Link.getPushing() < 8 || Link.getPushing() % 8)
         return;
 
-    if(!trigger_chest(H(foundlayer, ((fy >> 4) << 4) + (fx >> 4)), c))
+    const H h(foundlayer, ((fy >> 4) << 4) + (fx >> 4));
+
+    if(type == cLOCKBLOCK || type == cBOSSLOCKBLOCK ? !trigger_lockblock(h, c) : !trigger_chest(h, c))
         return;
 
     if(intbtn && (c->usrflags & 0x1000))
@@ -9245,6 +9293,12 @@ bool q30_trig_buttons(int d)
         check_chest(cCHEST, d, x, y);
         check_chest(cLOCKEDCHEST, d, x, y);
         check_chest(cBOSSCHEST, d, x, y);
+    }
+
+    if(q30_new_lockblocks() && !toogam)
+    {
+        check_chest(cLOCKBLOCK, d, x, y);
+        check_chest(cBOSSLOCKBLOCK, d, x, y);
     }
 
     int bx, by, bx2, by2;
@@ -15226,6 +15280,7 @@ static void q30_set_version_rules()
 {
     static const struct { int id; dword compat; int patch; } since[] =
     {
+        { 343, 29, 0 },         // qr_OLD_LOCKBLOCK_COLLISION
         { 481, 74, 9 },         // qr_BROKEN_SCRIPTS_SCROLLING_HERO_POSITION
         { 492, 123, 17 },       // qr_OLD_SCRIPTS_TRUNCATE_TO_ARRAY_SIZE
         { 493, 124, 20 },       // qr_BROKEN_NEWER_MOVEMENT_WATER_HOPS
