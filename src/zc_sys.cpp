@@ -2359,8 +2359,35 @@ int current_item_power(int itemtype)
     return (result<0) ? 0 : itemsbuf[result].power;
 }
 
+bool q30_version_rule(int id);      // q30_triggers.cpp
+int q30_items_end();
+long q30_item_family(int item);
+
+// Upstream's item_tile_mod with qr_HARDCODED_LITEM_LTMS off (2.55/3.0): the clock, keys, map, compass, magic
+// container and triforce give the modifier of their class's highest item in the quest, and count once.
+static int q30_level_item_ltm(int family)
+{
+    int best = -1, level = -1;
+
+    for(int i = 0; i < q30_items_end(); ++i)
+        if(q30_item_family(i) == family && itemsbuf[i].fam_type >= level)
+        {
+            level = itemsbuf[i].fam_type;
+            best = i;
+        }
+
+    return best >= 0 ? itemsbuf[best].ltm : 0;
+}
+
+static bool q30_level_item(int family)
+{
+    return family == itype_bomb || family == itype_sbomb || family == itype_clock || family == itype_key || family == itype_lkey || family == itype_map
+           || family == itype_compass || family == itype_bosskey || family == itype_magiccontainer || family == itype_triforcepiece;
+}
+
 int item_tile_mod(bool)
 {
+    const bool own = !q30_version_rule(250);
     long tile=0;
     int ret=0;
     
@@ -2408,7 +2435,7 @@ int item_tile_mod(bool)
     switch(ret)
     {
     case 1:
-        ret=itemsbuf[iClock].ltm;
+        ret=own ? q30_level_item_ltm(itype_clock) : itemsbuf[iClock].ltm;
         break;
         
     default:
@@ -2427,7 +2454,7 @@ int item_tile_mod(bool)
         break;
         
     default:
-        ret=itemsbuf[iKey].ltm;
+        ret=own ? q30_level_item_ltm(itype_key) : itemsbuf[iKey].ltm;
         break;
     }
     
@@ -2442,7 +2469,7 @@ int item_tile_mod(bool)
         break;
         
     default:
-        ret=itemsbuf[iLevelKey].ltm;
+        ret=own ? q30_level_item_ltm(itype_lkey) : itemsbuf[iLevelKey].ltm;
         break;
     }
     
@@ -2457,7 +2484,7 @@ int item_tile_mod(bool)
         break;
         
     default:
-        ret=itemsbuf[iMap].ltm;
+        ret=own ? q30_level_item_ltm(itype_map) : itemsbuf[iMap].ltm;
         break;
     }
     
@@ -2472,7 +2499,7 @@ int item_tile_mod(bool)
         break;
         
     default:
-        ret=itemsbuf[iCompass].ltm;
+        ret=own ? q30_level_item_ltm(itype_compass) : itemsbuf[iCompass].ltm;
         break;
     }
     
@@ -2487,7 +2514,7 @@ int item_tile_mod(bool)
         break;
         
     default:
-        ret=itemsbuf[iBossKey].ltm;
+        ret=own ? q30_level_item_ltm(itype_bosskey) : itemsbuf[iBossKey].ltm;
         break;
     }
     
@@ -2502,7 +2529,7 @@ int item_tile_mod(bool)
         break;
         
     default:
-        ret=itemsbuf[iMagicC].ltm;
+        ret=own ? q30_level_item_ltm(itype_magiccontainer) : itemsbuf[iMagicC].ltm;
         break;
     }
     
@@ -2517,7 +2544,7 @@ int item_tile_mod(bool)
         break;
         
     default:
-        ret=itemsbuf[iTriforce].ltm;
+        ret=own ? q30_level_item_ltm(itype_triforcepiece) : itemsbuf[iTriforce].ltm;
         break;
     }
     
@@ -2525,6 +2552,9 @@ int item_tile_mod(bool)
     
     for(int i=0; i<itype_max; i++)
     {
+        if(own && q30_level_item(i))
+            continue;           // (counted above)
+
         // (2.55/3.0: the shield is the raised active one, else the best: upstream getCurrentShield)
         ret=(i == itype_shield && q30_active()) ? q30_current_shield(false) : current_item_id(i,false);
 

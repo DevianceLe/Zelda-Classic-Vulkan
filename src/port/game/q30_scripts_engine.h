@@ -1266,6 +1266,15 @@ void q30_run_onsave()
 
 static int zasm30_last_dmap_run = -1;
 
+// A warp has ended (LinkClass::dowarp; flags: a script's WarpEx, else -1): the DMap's scripts start again on the
+// same DMap too with qr_WARPS_RESTART_DMAPSCRIPT, and after a WarpEx unless its flag (or qr_SCRIPT_WARPS_DMAP_SCRIPT_TOGGLE
+// without it) says not to.
+void q30_warp_dmap_scripts(int flags)
+{
+    if(zasm30_ffscript_version && (flags >= 0 ? ((flags & 0x80) != 0) == q30_quest_rule(335) : q30_version_rule(333)))
+        zasm30_last_dmap_run = -1;
+}
+
 static void zasm30_reset_dmap_if_changed()
 {
     if(currdmap != zasm30_last_dmap_run)

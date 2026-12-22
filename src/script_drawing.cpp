@@ -2713,7 +2713,8 @@ void zasm30_draw_now(BITMAP *bmp, int *sdci, std::string *str)
     color_map = &trans_table;
 }
 
-void q30_clear_script_draws()
+// The queued drawings into bitmaps, run now if they haven't been (2.55/3.0)
+void q30_run_offscreen_draws()
 {
     if(q30_active())
     {
@@ -2734,7 +2735,11 @@ void q30_clear_script_draws()
 
         q30_only_pending_offscreen = false;
     }
+}
 
+void q30_clear_script_draws()
+{
+    q30_run_offscreen_draws();
     script_drawing_commands.Clear();
 }
 

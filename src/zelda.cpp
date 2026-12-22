@@ -3472,6 +3472,10 @@ void do_dcounters()
             if(game->get_dcounter(i)>0)
             {
                 int drain = (i==4 ? zc_mp_per_block()/4 : 1);
+
+                if(q30_quest_rule(342))     // qr_FASTCOUNTERDRAIN
+                    drain *= 4;
+
                 drain = zc_min(game->get_dcounter(i),drain);
                 
                 if(game->get_counter(i) < game->get_maxcounter(i))
@@ -3494,6 +3498,9 @@ void do_dcounters()
                     sfxon = false;
                     
                 int drain = (i==4 ? 2*game->get_magicdrainrate() : 1);
+
+                if(q30_quest_rule(342))
+                    drain *= 4;
                 
                 if(game->get_counter(i)>0)
                 {

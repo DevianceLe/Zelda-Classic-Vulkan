@@ -420,6 +420,29 @@ static bool z30d_dmap_more_reg(const long arg, long &ret, const long value, cons
             q30_set_dmap_viewport_follow((int)id, which, v);
         return true;
     }
+    case Z30R_DMAPSCRIPT:
+    case Z30R_DMAPDATAASUBSCRIPT:
+    {
+        const int kind = arg == Z30R_DMAPSCRIPT ? q30_dmap_active : q30_dmap_active_subscreen;
+        Q30ScriptRef r = z30d_dmap_slot(id, kind);
+
+        if(!write)
+        {
+            ret = r.script * 10000;
+            return true;
+        }
+
+        if(!z30d_dmap_ok(id))
+            return true;
+
+        const word v = (word)z30d_bound(value / 10000, 0, Q30_DMAP_SLOTS - 1);
+
+        if(kind == q30_dmap_active && id == currdmap && v != r.script)     // (as the passive one's below)
+            zasm30_drop_instance(SCRIPT_DMAP, 0);
+
+        q30_set_dmap_script((int)id, kind, v, r.initd);
+        return true;
+    }
     case Z30R_DMAPDATAPSUBSCRIPT:
     {
         Q30ScriptRef r = z30d_dmap_slot(id, q30_dmap_passive_subscreen);
@@ -2472,6 +2495,17 @@ bool q30_custom_gravity(int index, bool screen_grav, int dmap, long &gravity, lo
 // The screen's hidden combo layers and hidden script draw layers (bit n = layer n), for drawing:
 // upstream's do_layer / putscr leave a hidden layer's combos out, do_primitives a hidden layer's
 // script drawing. 0 for a screen with none (every 2.53 quest's).
+// upstream's lenscheck without qr_OLD_LENS_LAYEREFFECT: the layers (bit 0: layer 0) a screen hides while the
+// Lens of Truth is used, and those it hides while it isn't
+bool q30_screen_lens_hides(int index, int layer, bool lens)
+{
+    if(!q30_active() || q30_version_rule(420) || layer < 0 || layer > 6)
+        return false;
+
+    std::map<int, Z30dScreenExtra>::const_iterator it = zasm30_screen_extras.find(index);
+    return it != zasm30_screen_extras.end() && ((lens ? it->second.lens_hide : it->second.lens_show) & (1 << layer));
+}
+
 int q30_screen_hidden_layers(int index, bool script)
 {
     std::map<int, Z30dScreenExtra>::const_iterator it = zasm30_screen_extras.find(index);

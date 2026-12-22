@@ -16571,10 +16571,52 @@ const char *roomtype_string[rMAX] =
     "3-Stair Warp","Ganon","Zelda", "-<item pond>", "1/2 Magic Upgrade", "Learn Slash", "More Arrows","Take One Item"
 };
 
+extern int q30_warpex_flags, q30_warpex_sound;     // q30_scripts_cmds.h
+extern sprite_list particles;                      // zelda.cpp
+void q30_warp_dmap_scripts(int flags);             // q30_scripts_engine.h
+static bool q30_no_stepforward = false;
+
+// A WarpEx that keeps the sprites (its flag 0x100): the rest of ALLOFF, and what its other flags clear (upstream's AlloffLimited)
+static void q30_alloff_limited(int flags)
+{
+    clear_bitmap(msgdisplaybuf);
+    set_clip_state(msgdisplaybuf, 1);
+
+    if(q30_msg_engine())
+        q30_msg_clear_display();
+
+    clear_bitmap(pricesdisplaybuf);
+    set_clip_state(pricesdisplaybuf, 1);
+
+    if(items.idCount(iPile))
+        loadlvlpal(DMaps[currdmap].color);
+
+    if(flags & 0x200) items.clear();
+    if(flags & 0x400) guys.clear();
+    if(flags & 0x800) Lwpns.clear();
+    if(flags & 0x1000) Ewpns.clear();
+    if(flags & 0x2000)
+    {
+        chainlinks.clear();
+        Link.reset_hookshot();
+    }
+    if(flags & 0x4000) decorations.clear();
+    if(flags & 0x8000) particles.clear();
+    clearScriptHelperData();
+}
+
 bool LinkClass::dowarp(int type, int index)
 {
     if(index<0)
         return false;
+
+    // 2.55/3.0: a script's WarpEx (upstream's warp_player), with its flags; -1: any other warp
+    const int wflags = type==1 && index==0 ? q30_warpex_flags : -1;
+    const bool script_warp = wflags >= 0, keep_music = script_warp && (wflags & 0x200);
+    q30_warpex_flags = -1;
+
+    if(script_warp && (wflags & 0x10000))
+        q30_no_stepforward = true;
         
     word wdmap=0;
     byte wscr=0,wtype=0,t=0;
@@ -16586,7 +16628,10 @@ bool LinkClass::dowarp(int type, int index)
     bool wasSideview = q30_sideview_gravity(&tmpscr[t]) && !ignoreSideview;     // (with its DMap's sideview, as upstream)
     
     // Drawing commands probably shouldn't carry over...
-    q30_clear_script_draws();
+    if(!script_warp || !(wflags & 0x1))
+        q30_clear_script_draws();
+    else
+        q30_run_offscreen_draws();
     
     
     switch(type)
@@ -16849,8 +16894,16 @@ bool LinkClass::dowarp(int type, int index)
     case wtEXIT: // entrance/exit
     {
         ALLOFF();
-        music_stop();
-        kill_sfx();
+
+        if(!script_warp || (wflags & 0x4))
+            music_stop();
+
+        if(!script_warp || !(wflags & 0x2))
+            kill_sfx();
+
+        if(script_warp && q30_warpex_sound > 0)
+            sfx(q30_warpex_sound);
+
         blackscr(30,false);
         currdmap = wdmap;
         dlevel=DMaps[currdmap].level;
@@ -17000,7 +17053,7 @@ bool LinkClass::dowarp(int type, int index)
         
         show_subscreen_life=true;
         show_subscreen_numbers=true;
-        playLevelMusic();
+        if(!keep_music) playLevelMusic();
         currcset=DMaps[currdmap].color;
         dointro();
         setEntryPoints(x,y);
@@ -17080,7 +17133,7 @@ bool LinkClass::dowarp(int type, int index)
             lighting(false, true);
         }
         
-        playLevelMusic();
+        if(!keep_music) playLevelMusic();
         currcset=DMaps[currdmap].color;
         dointro();
     }
@@ -17096,7 +17149,7 @@ bool LinkClass::dowarp(int type, int index)
         lighting(false, true);
         init_dmap();
         
-        playLevelMusic();
+        if(!keep_music) playLevelMusic();
         currcset=DMaps[currdmap].color;
         dointro();
         action=inwind;
@@ -17173,12 +17226,16 @@ bool LinkClass::dowarp(int type, int index)
         bool cavewarp = ((type1==cCAVE)||(type1>=cCAVEB && type1<=cCAVED) || (type2==cCAVE)||(type2>=cCAVEB && type2<=cCAVED)
                          ||(type3==cCAVE2)||(type3>=cCAVE2B && type3<=cCAVE2D) || (type2==cCAVE2)||(type2>=cCAVE2B && type2<=cCAVE2D));
                          
-        if(!(tmpscr->flags3&fIWARPFULLSCREEN))
+        if(script_warp || !(tmpscr->flags3&fIWARPFULLSCREEN))
         {
             //ALLOFF kills the action, but we want to preserve Link's action if he's swimming or diving -DD
             bool wasswimming = (action == swimming);
             int olddiveclk = diveclk;     // (2.55/3.0 dives can be longer than a byte holds)
-            ALLOFF();
+
+            if(script_warp && (wflags & 0x100))
+                q30_alloff_limited(wflags);
+            else
+                ALLOFF();
             
             if(wasswimming)
             {
@@ -17186,7 +17243,14 @@ bool LinkClass::dowarp(int type, int index)
                 diveclk = olddiveclk;
             }
             
-            kill_sfx();
+            if(script_warp && (wflags & 0x4))
+                music_stop();
+
+            if(!script_warp || !(wflags & 0x2))
+                kill_sfx();
+
+            if(script_warp && q30_warpex_sound > 0)
+                sfx(q30_warpex_sound);
         }
         
         if(wtype==wtIWARPZAP)
@@ -17290,7 +17354,7 @@ bool LinkClass::dowarp(int type, int index)
         
         show_subscreen_life=true;
         show_subscreen_numbers=true;
-        playLevelMusic();
+        if(!keep_music) playLevelMusic();
         currcset=DMaps[currdmap].color;
         dointro();
         setEntryPoints(x,y);
@@ -17434,7 +17498,7 @@ bool LinkClass::dowarp(int type, int index)
 			
 		show_subscreen_life=true;
 		show_subscreen_numbers=true;
-		playLevelMusic();
+		if(!keep_music) playLevelMusic();
 		currcset=DMaps[currdmap].color;
 		dointro();
 		setEntryPoints(x,y);
@@ -17523,7 +17587,15 @@ bool LinkClass::dowarp(int type, int index)
         }
     }
     
-    if((DMaps[currdmap].type&dmfCONTINUE) || (currdmap==0 && q30_compat_rule(Q30_QR_DMAP_0_CONTINUE_BUG)))
+    // (a WarpEx moves the continue point and the last entrance only as its flags say, or as an entrance)
+    if(script_warp)
+    {
+        if(wtype==wtEXIT || (wflags & 0x8)) lastentrance = currscr;
+        if(wtype==wtEXIT || (wflags & 0x10)) lastentrance_dmap = currdmap;
+        if(wtype==wtEXIT || (wflags & 0x20)) game->set_continue_scrn(currscr);
+        if(wtype==wtEXIT || (wflags & 0x40)) game->set_continue_dmap(currdmap);
+    }
+    else if((DMaps[currdmap].type&dmfCONTINUE) || (currdmap==0 && q30_compat_rule(Q30_QR_DMAP_0_CONTINUE_BUG)))
     {
         if(dlevel)
         {
@@ -17605,6 +17677,8 @@ bool LinkClass::dowarp(int type, int index)
                         
     eventlog_mapflags();
     q30_try_sv_ladder();        // (2.55/3.0: onto a sideview ladder he came in at)
+    q30_warp_dmap_scripts(wflags);
+    q30_no_stepforward = false;
     
     // 2.55/3.0: upstream's dowarp ends with GAMEFLAG_RESET_GAME_LOOP unless qr_SCROLLWARP_NO_RESET_FRAME
     // (on before compat rules 44), as the scroll's end does: the game loop starts the next frame at once
@@ -17677,6 +17751,12 @@ void LinkClass::exitcave()
 
 void LinkClass::stepforward(int steps, bool adjust)
 {
+    if(q30_no_stepforward)      // (a WarpEx with "no step forward")
+    {
+        q30_no_stepforward = false;
+        return;
+    }
+
     // 2.55/3.0: upstream's stepforward. Under qr_NEW_HERO_MOVEMENT or qr_NEW_HERO_MOVEMENT2
     // (upstream's NEW_MOVEMENT) each step counts 1.5 pixels, and under qr_NEW_HERO_MOVEMENT
     // Link walks exactly 1.5 a frame (moveOld2's forced rate); otherwise he takes 2.53's steps

@@ -10637,6 +10637,31 @@ void q30_light_update()
         }
     }
 
+    // solid FFCs stop the beams too (upstream's solid objects, qr_SPOTLIGHT_IGNR_SOLIDOBJ off)
+    if(!q30_version_rule(427))
+        for(int si = 0; si < nscr; ++si)
+        for(const mapscr *f = q30_region_ffc_table(q30_region_index_screen(si)); f; f = NULL)
+        for(int i = 0; i < f->ffc_count(); ++i)
+        {
+            if(!(f->ffflags[i] & ffSOLID) || (f->ffflags[i] & ffCHANGER))
+                continue;
+
+            int sx, sy;
+            q30_region_screen_pixels(q30_region_index_screen(si), &sx, &sy);
+            sx += int(f->ffx[i] / 10000);
+            sy += int(f->ffy[i] / 10000);
+            const int ex = sx + (f->ffwidth[i] & 63), ey = sy + (f->ffheight[i] & 63);
+
+            for(int cy = zc_max(0, sy) >> 4; cy <= (ey >> 4) && cy < g_bh; ++cy)
+                for(int cx = zc_max(0, sx) >> 4; cx <= (ex >> 4) && cx < g_bw; ++cx)
+                {
+                    BeamCell &cell = g_beam_cells[beam_rpos(cx, cy)];
+
+                    if(!cell.type)
+                        cell.type = BEAM_SOLID;
+                }
+        }
+
     for(int si = 0; si < nscr; ++si)    // (every screen's FFCs in a 3.0 scrolling region)
     for(const mapscr *f = q30_region_ffc_table(q30_region_index_screen(si)); f; f = NULL)
     for(int i = 0; i < f->ffc_count(); ++i)
@@ -12217,7 +12242,7 @@ static void lift_frame()
 {
     if(g_lift_wpn)
     {
-        if(Link.isSwimming() && (g_lift_flags & LIFT_DIS_SWIM))
+        if(Link.isSwimming() && (g_lift_flags & LIFT_DIS_SWIM) && !q30_version_rule(436))
             q30_drop_lift();
         else
             handle_lift(true);
@@ -15469,19 +15494,27 @@ static void q30_set_version_rules()
     static const struct { int id; dword compat; int patch; } since[] =
     {
         { 253, 10, 0 },         // qr_CANDLES_SHARED_LIMIT
+        { 250, 8, 0 },          // qr_HARDCODED_LITEM_LTMS
+        { 295, 11, 0 },         // qr_OLD_FLAMETRAIL_DURATION
         { 266, 22, 0 },         // qr_BROKEN_KEEPOLD_FLAG
         { 287, 5, 0 },          // qr_NO_LANMOLA_RINGLEADER
         { 315, 16, 0 },         // qr_OLD_TILE_INITIALIZATION
         { 322, 19, 0 },         // qr_BROKEN_ITEM_CARRYING
         { 326, 21, 0 },         // qr_WIZZROBES_DONT_OBEY_STUN
         { 328, 21, 0 },         // qr_MANHANDLA_BLOCK_SFX
+        { 333, 24, 0 },         // qr_WARPS_RESTART_DMAPSCRIPT
         { 337, 26, 0 },         // qr_OLD_KEESE_Z_AXIS
         { 338, 26, 0 },         // qr_POLVIRE_NO_SHADOW
         { 343, 29, 0 },         // qr_OLD_LOCKBLOCK_COLLISION
+        { 353, 34, 0 },         // qr_OLD_FFC_SPEED_CAP
         { 401, 36, 0 },         // qr_OLD_SHALLOW_SFX
+        { 435, 62, 0 },         // qr_OLD_BROKEN_WARPEX_MUSIC
+        { 436, 63, 0 },         // qr_BROKEN_LIFTSWIM
         { 413, 46, 0 },         // qr_BROKEN_RAFT_SCROLL
         { 418, 49, 0 },         // qr_FAIRY_FLAG_COMPAT
+        { 420, 50, 0 },         // qr_OLD_LENS_LAYEREFFECT
         { 426, 54, 0 },         // qr_WALKTHROUGHWALL_NO_DOORSTATE
+        { 427, 55, 0 },         // qr_SPOTLIGHT_IGNR_SOLIDOBJ
         { 432, 60, 0 },         // qr_SEPARATE_BOMBABLE_TAPPING_SFX
         { 481, 74, 9 },         // qr_BROKEN_SCRIPTS_SCROLLING_HERO_POSITION
         { 492, 123, 17 },       // qr_OLD_SCRIPTS_TRUNCATE_TO_ARRAY_SIZE

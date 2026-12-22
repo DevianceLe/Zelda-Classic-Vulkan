@@ -41,6 +41,7 @@
 void q30_markBmap_dmap(int dir, int sc, int dmap);  // zc_subscr.cpp: 2.55/3.0 only
 bool q30_msg_blit(BITMAP *dest, int dy, int h);    // q30_msg.cpp: 2.55/3.0 strings, translucent ones too
 bool q30_msg_blit_screen(BITMAP *dest, int dy, int h, int stage);  // ... at their draw layer
+bool q30_screen_lens_hides(int index, int layer, bool lens);    // (the same place) and the ones the Lens of Truth hides or shows
 int q30_screen_hidden_layers(int index, bool script);   // q30_scripts_data.h: a 2.55/3.0 screen's hidden layers
 static mapscr *q30_layer_draws_only = NULL;   // do_layer: this screen's script drawing on the layer without its combos
 
@@ -2087,13 +2088,13 @@ static void update_ffc_movement(int)
                 tmpscr->ffxdelta[i]+=tmpscr->ffxdelta2[i];
                 tmpscr->ffydelta[i]+=tmpscr->ffydelta2[i];
                 
-                if(tmpscr->ffxdelta[i]>1280000) tmpscr->ffxdelta[i]=1280000;
-                
-                if(tmpscr->ffxdelta[i]<-1280000) tmpscr->ffxdelta[i]=-1280000;
-                
-                if(tmpscr->ffydelta[i]>1280000) tmpscr->ffydelta[i]=1280000;
-                
-                if(tmpscr->ffydelta[i]<-1280000) tmpscr->ffydelta[i]=-1280000;
+                if(q30_version_rule(353))       // (none in 2.55/3.0 with qr_OLD_FFC_SPEED_CAP off)
+                {
+                    if(tmpscr->ffxdelta[i]>1280000) tmpscr->ffxdelta[i]=1280000;
+                    if(tmpscr->ffxdelta[i]<-1280000) tmpscr->ffxdelta[i]=-1280000;
+                    if(tmpscr->ffydelta[i]>1280000) tmpscr->ffydelta[i]=1280000;
+                    if(tmpscr->ffydelta[i]<-1280000) tmpscr->ffydelta[i]=-1280000;
+                }
             }
         }
         else
@@ -2975,6 +2976,10 @@ void do_layer(BITMAP *bmp, int type, mapscr* layer, int x, int y, int tempscreen
     if(type==(int)(layer->lens_layer&7) && ((layer->lens_layer&llLENSSHOWS && !lensclk) || (layer->lens_layer&llLENSHIDES && lensclk)))
     {
         showlayer = false;
+    }
+    else if(type >= 0 && type <= 5 && layer == tmpscr && q30_screen_lens_hides(currmap * MAPSCRS + currscr, type + 1, lensclk != 0))
+    {
+        showlayer = false;      // (2.55/3.0: any number of layers)
     }
     
     if(showlayer)
@@ -5106,7 +5111,8 @@ void loadscr2(int tmp,int scr,int)
 void putscr(BITMAP* dest,int x,int y, mapscr* scrn)
 {
     // (a 2.55/3.0 screen's hidden layer 0 is left black, as upstream's putscr)
-    if(scrn->valid==0||!show_layer_0||(scrn == tmpscr && (q30_screen_hidden_layers(currmap * MAPSCRS + currscr, false) & 1)))
+    if(scrn->valid==0||!show_layer_0||(scrn == tmpscr && ((q30_screen_hidden_layers(currmap * MAPSCRS + currscr, false) & 1)
+                                                          || q30_screen_lens_hides(currmap * MAPSCRS + currscr, 0, lensclk != 0))))
     {
         rectfill(dest,x,y,x+255,y+175,0);
         return;

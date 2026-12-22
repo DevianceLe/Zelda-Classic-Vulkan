@@ -3444,6 +3444,19 @@ FONT *get_zc_font(int index);
 static bool zasm30_warp_pending = false;
 static int zasm30_warp_x = 0, zasm30_warp_y = 0, zasm30_warp_dir = -1;
 
+// The warp LinkClass::dowarp makes next is a script's WarpEx (upstream's warp_player): its flags, or -1, and its sound.
+int q30_warpex_flags = -1, q30_warpex_sound = 0;
+
+// A script command's flags: with qr_OLD_BROKEN_WARPEX_MUSIC "restart the music" and its opposite are swapped.
+static void zasm30_warp_music_rule(int *a)
+{
+    if(!q30_version_rule(435))
+        return;
+
+    a[7] = (a[7] & 0x4) ? (a[7] | 0x200) : (a[7] & ~0x200);
+    a[7] ^= 0x4;
+}
+
 static void zasm30_warp_ex(const int *a)
 {
     const int type = a[0], dmap = a[1], screen = a[2], x = a[3], y = a[4], effect = a[5], sound = a[6], dir = a[8];
@@ -3509,10 +3522,9 @@ static void zasm30_warp_ex(const int *a)
     }
 
     zasm30_warp_dir = dir;
+    q30_warpex_flags = a[7] & 0x7FFFFFFF;
+    q30_warpex_sound = sound;       // (played once the warp has stopped the others)
     Link.ffwarp = true;
-
-    if(sound > 0)
-        sfx(sound);
 }
 
 static void zasm30_apply_pending_warp()
@@ -3602,6 +3614,7 @@ static bool zasm30_command(word cmd)
             for(int q = 0; q < n; ++q)
                 args[q] = SH::read_stack(SPR + (n - q - 1)) / 10000;
 
+            zasm30_warp_music_rule(args);
             zasm30_warp_ex(args);
         }
         return true;
@@ -3621,6 +3634,7 @@ static bool zasm30_command(word cmd)
             for(dword q = 0; q < a.Size(); ++q)
                 args[q] = a[q] / 10000;
 
+            zasm30_warp_music_rule(args);
             zasm30_warp_ex(args);
         }
         return true;

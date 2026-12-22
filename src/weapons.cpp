@@ -3479,7 +3479,7 @@ mirrors:
             checkLightSources(q30_active() && !get_bit(quest_rules,qr_TEMPCANDLELIGHT));   // (upstream's)
         }
         
-        if(clk==640)
+        if(clk==(q30_version_rule(295) ? 640 : 180))   // (2.55/3.0, qr_OLD_FLAMETRAIL_DURATION off)
         {
             dead=1;
             

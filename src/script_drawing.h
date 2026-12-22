@@ -293,6 +293,7 @@ protected:
 // Empties the queue as a warp does. 2.55/3.0: the drawing to the render targets (RT_BITMAP0..6)
 // that hasn't been drawn yet is drawn first, since it outlives the frame. (A script's own bitmaps
 // are drawn on at once and lose nothing.)
+void q30_run_offscreen_draws();
 void q30_clear_script_draws();
 
 class CScriptDrawingCommands
