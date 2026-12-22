@@ -1,4 +1,4 @@
-# ZC Vulkan X.15
+# ZC Vulkan X.15.1
 
 [![Build](https://github.com/DevianceLe/Zelda-Classic-Vulkan/actions/workflows/build.yml/badge.svg)](https://github.com/DevianceLe/Zelda-Classic-Vulkan/actions/workflows/build.yml)
 

@@ -1,3 +1,21 @@
+## What's new in X.15.1
+
+A fix release for X.15. 2.53 quests are unchanged.
+
+**Fixes in 2.55 and 3.0 quests**
+
+- Lock blocks that need a certain item, several keys, another counter or their own ExState opened for one plain key, and used that key up, so you could run short of keys later. They now open only for what they ask, and boss lock blocks follow their own settings too. 22 of the 93 newer quests tested have lock blocks like these
+- Locks that take several keys, chests included, count the level's own keys and the Magic Key as well
+- Lock blocks can show their prompt and wait for their button, and open from the sides the quest allows, as in 3.0
+- In Stellar Seas the sky covered the whole room each time the screen scrolled in two of its dungeons, and in Nostalrul Plus the stars showed over the walls. A DMap's "Layer 2 or 3 is background" now also counts while the screen scrolls and on the map
+
+**Scripts in 3.0 quests**
+
+- Copying the screen into a bitmap with BlitTo works
+- Scripts can change how many subscreens a quest has, count back from the end of the game's own arrays (`Screen->ComboD[-1]`), and give enemies weapon sprites up to 8191
+
+**Tested:** on Linux: the 2.53 quests are unchanged (four re-saves byte for byte, and the recorded 1st Quest run, all 2,478 frames), the 93 newer quests' openings look as in X.15, and of the deep sweep's 984 spots 905 match 3.0 exactly, 64 differ only where the scene is random, and 15 still differ. Lock blocks were tried with test scripts: items, numbers of keys, other counters, the ExState, the Magic Key, buttons, blocked sides and the boss key all work; the prompt's picture wasn't looked at. They weren't compared with 3.0's own player, and these changes haven't been run on Windows.
+
 ## What's new in X.15
 
 **Newer 3.0 quests**
@@ -401,7 +419,7 @@ The version is now named X.13: the "X" is the brand, and the quest format is unc
 - All 93 2.55 and 3.0 Nightly quests in the PureZC collection load, and ZQuest re-saves each of them unchanged. ZQuest opens and saves every quest in the collection that loads (836) and reloads the same data.
 - 2.55 and 3.0 Nightly features are compared with ZC 3.0's own player on the same input: a sweep of 442 spots in those quests (440 match exactly, 2 still differ) and a deeper one of 984 spots (905 match exactly, 15 still differ, the rest only where the scene is random), Mystical Harps screen by screen, 3.0's mazes, screen scrolling and dark rooms frame by frame, and the feature test suite in `tests/feature_suite` (all 31 of its features that aren't random exactly as 3.0, 7 more differing only where the scene is random; 933 of 939 3.0 script commands behaving as 3.0's).
 - The whole PureZC collection (842 quests) was last toured screen by screen on 2026-11-25, before X.13: no crash and no hang.
-- These checks run on Windows and on Linux (CachyOS) machines, and both give the same results.
+- For X.15 these checks ran on Windows and on Linux (CachyOS) machines, and both gave the same results. For X.15.1 they ran on Linux only.
 - Running without Vulkan was tried on Windows (32-bit and 64-bit, player and ZQuest), with Vulkan hidden from the game: both came up on Direct3D 11 with their menus. Software drawing works too. Linux, macOS and Android haven't been tried without Vulkan.
 - Every platform has been run on real hardware: Windows (32-bit, 64-bit and ARM64), Linux (x86_64 and ARM64), macOS (Apple Silicon and Intel) and the Nintendo Switch.
 - The changes for identical results on ARM (made in 2.53.444.12) were checked by reading the generated code; they haven't been run on ARM hardware yet.
@@ -410,7 +428,6 @@ The version is now named X.13: the "X" is the brand, and the quest format is unc
 ## Still not working
 
 - 6 of 3.0's script values (values from the machine's own settings or clock, a stack write past the stack's end, one line 3.0's own test run prints); no quest in the collection uses them
-- A 3.0 script that copies the screen into a bitmap with BlitTo gets nothing
 - A save made before 2.53.444.10, for a 2.55 or 3.0 quest whose hearts aren't 16 HP, gets the quest's own life amount when it loads. If it was saved again by 2.53.444.10 to X.13 and its old amount is itself a whole number of the quest's hearts (Kirby's Castle is one), it keeps the old amount; a new save is right
 - Android hasn't been tried with 2.55 or 3.0 Nightly quests
 
