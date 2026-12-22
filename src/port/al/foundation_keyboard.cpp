@@ -460,6 +460,11 @@ extern "C" void zcport_key_up(int scancode)
 
 extern "C" void zcport_key_release_all(void)
 {
+   // With no keyboard driver (a replay, which sets key[] from its recording every frame) the window
+   // losing the focus doesn't let go of the keys: the game would see a held key pressed again.
+   if (!keyboard_driver)
+      return;
+
    std::lock_guard<std::recursive_mutex> guard(input_lock());
    for (int i = 1; i < KEY_MAX; i++) {
       if (key[i])
