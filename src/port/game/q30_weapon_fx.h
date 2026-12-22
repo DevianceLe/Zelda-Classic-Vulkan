@@ -662,6 +662,9 @@ static bool z30_wcollide_solid(weapon *w)
     const int y1 = int(w->y) + w->hyofs, y2 = y1 + w->hysz;
     const int incr = 8;
 
+    if(q30_moving_block_solid(x1, y1, w->hxsz, w->hysz))    // (a push block on its way)
+        return true;
+
     for(int tx = x1; tx < x2;)
     {
         for(int ty = y1; ty < y2;)

@@ -280,6 +280,9 @@ static void update_old_item_flags(int v, long family, int level, dword &f)
            R_LENSENEMIES = 119, R_ITEMBUBBLE = 132, R_MELEEMAGIC = 156, R_WHIRLMIRROR = 30,
            R_RAFTLENS = 28, R_LENSHINTS = 22 };
 
+    if(v <= 31 && (family == itype_bomb || family == itype_sbomb))
+        set_flag(f, UF2, rule(34));     // qr_OUCHBOMBS: they hurt Link
+
     if(v <= 37)
     {
         if(family == itype_flippers)

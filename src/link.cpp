@@ -5075,7 +5075,9 @@ void LinkClass::checkhit()
                 
                 if(q30_hit != 0)    // 0: a script nullified the hit
                 {
-                q30_hero_hit(2, i, s);
+                if(!q30_version_rule(356))      // (qr_BROKENHITBY: Hero->HitBy[] misses his own weapons)
+                    q30_hero_hit(2, i, s);
+
                 hitdir = q30_hdir;
 
                 if (action != rafting && action != freeze)
@@ -5216,7 +5218,9 @@ killweapon:
             }
         }
         
-        if(get_bit(quest_rules,qr_OUCHBOMBS))
+        // (2.55/3.0: by the bomb item's flag 2; the rule for a bomb with no item behind it)
+        if((q30_active() && q30_fire_item >= 0 && q30_fire_item < q30_items_end()) ? q30_item_flag(q30_fire_item, ITEM_FLAG2)
+                                                                                 : get_bit(quest_rules,qr_OUCHBOMBS) != 0)
         {
             //     if(((s->id==wBomb)||(s->id==wSBomb)) && (superman ? s->hit(x+7,y+7,z,2,2,1) : s->hit(this)))
             if(((s->id==wBomb)||(s->id==wSBomb)) && s->hit(this) && !superman && (scriptcoldet&1))
@@ -5233,7 +5237,9 @@ killweapon:
                 
                 if(q30_hit != 0)    // 0: a script nullified the hit
                 {
-                q30_hero_hit(2, i, s);
+                if(!q30_version_rule(356))      // (qr_BROKENHITBY: Hero->HitBy[] misses his own weapons)
+                    q30_hero_hit(2, i, s);
+
                 hitdir = q30_hdir;
 
                 if (action != rafting && action != freeze)
@@ -13991,18 +13997,26 @@ void LinkClass::checkpushblock()
     if(earlyReturn)
         return;
 
-    // 2.55+: push blocks on layers 1 and 2 (qr_PUSHBLOCK_LAYER_1_2), topmost first
+    // 2.55+: push blocks on layers 2 to 0. A bracelet with flag 1 moves as many blocks on a screen as its
+    // attribute 3 says, at least one (upstream's usecounts, cleared where didstuff is)
+    if(q30_active())
     {
-        int q30_glove = current_item_id(itype_bracelet);
-        bool q30_limited = q30_glove>=0 && (itemsbuf[q30_glove].flags & ITEM_FLAG1);
+        static std::map<int, int> uses;
 
-        if(q30_push_layer_block(bx,by,dir,pushing,q30_limited && (didstuff&did_glove)))
+        if(!(didstuff&did_glove))
+            uses.clear();
+
+        const int glove = current_item_id(itype_bracelet);
+        const bool limited = glove>=0 && (itemsbuf[glove].flags & ITEM_FLAG1);
+        const bool spent = limited && uses[glove] >= zc_max(1, (int)itemsbuf[glove].misc3);
+
+        if(q30_push_blocks(bx,by,dir,pushing,glove,spent,int(x)) && limited)
         {
-            if(q30_limited)
-                didstuff|=did_glove;
-
-            return;
+            didstuff|=did_glove;
+            ++uses[glove];
         }
+
+        return;
     }
 
     int itemid=current_item_id(itype_bracelet);
@@ -14041,12 +14055,6 @@ void LinkClass::checkpushblock()
     {
         changecombo=true;
         doit=true;
-    }
-
-    if(q30_active() && !doit && f!=mfPUSHED && q30_pushblock_ok(bx,by,dir,pushing,hasMainGuy()))
-    {
-        doit=true;
-        q30_pushblock_sfx(bx,by,int(x));
     }
 
     if(get_bit(quest_rules,qr_SOLIDBLK))
@@ -15032,19 +15040,23 @@ void LinkClass::checktouchblk()
     }
     
     int tx=0,ty=-1;
+    // 2.55/3.0 without qr_BROKEN_ARMOS_GRAVE_BIGHITBOX_COLLISION: with the large hitbox the combo above
+    // his head counts, and both of those beside him
+    const bool q30_big = bigHitbox && !q30_version_rule(467);
+    const int topofs = q30_big ? -1 : (bigHitbox?0:7);
     
     switch(tdir)
     {
     case up:
-        if(touchcombo(x,y+(bigHitbox?0:7)))
+        if(touchcombo(x,y+topofs))
         {
             tx=x;
-            ty=y+(bigHitbox?0:7);
+            ty=y+topofs;
         }
-        else if(touchcombo(x+8,y+(bigHitbox?0:7)))
+        else if(touchcombo(x+8,y+topofs))
         {
             tx=x+8;
-            ty=y+(bigHitbox?0:7);
+            ty=y+topofs;
         }
         
         break;
@@ -15069,6 +15081,11 @@ void LinkClass::checktouchblk()
             tx=x-1;
             ty=y+15;
         }
+        else if(q30_big && touchcombo(x-1,y+7))
+        {
+            tx=x-1;
+            ty=y+7;
+        }
         
         break;
         
@@ -15077,6 +15094,11 @@ void LinkClass::checktouchblk()
         {
             tx=x+16;
             ty=y+15;
+        }
+        else if(q30_big && touchcombo(x+16,y+7))
+        {
+            tx=x+16;
+            ty=y+7;
         }
         
         break;

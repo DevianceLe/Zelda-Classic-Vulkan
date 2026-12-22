@@ -409,9 +409,38 @@ extern movingblock mblock2;
 static int g_block_layer = 0;
 static int g_next_block_layer = 0;
 
+// A generic push block (upstream's push_new) moves by its combo's speed until it is on the next
+// combo: its speed (0: a plain block, 32 frames of half a pixel) and what is left to go, in 1/10000 pixel.
+static int g_block_step = 0, g_next_block_step = 0;
+static int g_block_left = 0;
+// frames left of a block's fall into a pit or drowning: no other can be pushed meanwhile
+static int g_block_gone_clk = 0;
+
+int q30_water_at(int x, int y);         // link.cpp: upstream's iswaterex for a sprite, 0 for none
+
 int q30_mblock_layer()
 {
     return g_block_layer;
+}
+
+static bool block_active()
+{
+    return blockmoving || mblock2.clk > 0 || g_block_gone_clk > 0;
+}
+
+// upstream's movingblock::clear, as a screen or a game starts
+void q30_mblock_clear()
+{
+    g_block_layer = g_next_block_layer = 0;
+    g_block_step = g_next_block_step = g_block_left = g_block_gone_clk = 0;
+    q30_block_info_drop();
+}
+
+// Whether the moving push block, a solid object unless qr_MOVINGBLOCK_FAKE_SOLID, touches this box
+bool q30_moving_block_solid(int x, int y, int w, int h)
+{
+    return blockmoving && mblock2.clk > 0 && !q30_version_rule(405) &&
+           mblock2.x + 16 > x && mblock2.y + 16 > y && mblock2.x < x + w && mblock2.y < y + h;
 }
 
 // A layer's screen, or NULL if the current screen has no such layer.
@@ -482,21 +511,24 @@ static bool block_can_go(int layer, int bx, int by, int d)
     return !flag_here(layer, nx, ny, mfNOBLOCKS);
 }
 
-// checkpushblock for layers 2 and 1, topmost first so stacked blocks move the top one.
-bool q30_push_layer_block(int bx, int by, int d, int pushing, bool glove_spent)
+// HeroClass::checkpushblock's blocks in a 2.55/3.0 quest: layers 2 and 1 under qr_PUSHBLOCK_LAYER_1_2, then
+// the screen, topmost first so stacked blocks move the top one. glove is the bracelet, spent once it has moved
+// as many blocks on this screen as it may. True if a block can go, even if one is still moving (upstream
+// counts the bracelet's use then too). lx: Link's x, for the sound.
+bool q30_push_blocks(int bx, int by, int d, int pushing, int glove, bool glove_spent, int lx)
 {
-    if(!q30_quest_rule(Q30_QR_PUSHBLOCK_LAYER_1_2) || blockmoving || mblock2.clk > 0)
-        return false;
-
     if(get_bit(quest_rules, qr_HESITANTPUSHBLOCKS) && pushing < 4)
         return false;
 
-    int pos = (by & 0xF0) + (bx >> 4);
+    const int pos = (by & 0xF0) + (bx >> 4);
 
-    if(pos < 0 || pos > 175)
+    if(bx < 0 || bx > 255 || by < 0 || by > 175)
         return false;
 
-    for(int lyr = 2; lyr >= 1; --lyr)
+    if(d > right)
+        d = (d == l_up || d == r_up) ? up : down;
+
+    for(int lyr = q30_quest_rule(Q30_QR_PUSHBLOCK_LAYER_1_2) ? 2 : 0; lyr >= 0; --lyr)
     {
         mapscr *m = block_screen(lyr);
 
@@ -507,7 +539,8 @@ bool q30_push_layer_block(int bx, int by, int d, int pushing, bool glove_spent)
         int f = m->sflag[pos], f2 = combobuf[cid].flag, t = combobuf[cid].type;
         const Q30Combo *qc = q30_combo(cid);
         bool generic = qc && qc->type == Q30C_PUSHBLOCK;
-        bool wait = t == cPUSH_WAIT || t == cPUSH_HW || t == cPUSH_HW2 || (generic && (qc->usrflags & 0x20));
+        const dword flags = generic ? qc->usrflags : 0;
+        bool wait = t == cPUSH_WAIT || t == cPUSH_HW || t == cPUSH_HW2 || (flags & 0x20);
         int heavy = (t == cPUSH_HW || t == cPUSH_HEAVY) ? 1 : (t == cPUSH_HEAVY2 || t == cPUSH_HW2) ? 2 : 0;
 
         if(generic)
@@ -516,37 +549,57 @@ bool q30_push_layer_block(int bx, int by, int d, int pushing, bool glove_spent)
         if(wait && (pushing < 16 || hasMainGuy()))
             continue;
 
-        if(heavy)
-        {
-            int glove = current_item_id(itype_bracelet);
-
-            if(glove < 0 || itemsbuf[glove].power < heavy || glove_spent)
-                continue;
-        }
+        if(heavy && (glove < 0 || itemsbuf[glove].power < heavy || glove_spent))
+            continue;
 
         bool doit;
 
-        if(generic && f != mfPUSHED)
-            doit = (qc->usrflags & (d == up ? 0x1 : d == down ? 0x2 : d == left ? 0x4 : 0x8)) != 0;
+        // (one on a "pushed" flag is locked like any other, unless qr_BROKEN_GENERIC_PUSHBLOCK_LOCKING)
+        if(generic && (q30_version_rule(437) || f != mfPUSHED))
+        {
+            doit = (flags & (1 << d)) != 0;
+            const int limit = qc->attributes[12 + ((flags & 0x10) ? d : 0)] / 10000;
+
+            if(flags & 0x10)        // flag 5: a limit for each direction
+            {
+                if(limit || (flags & 0x100))
+                {
+                    int n = q30_block_pushes(lyr, pos, d);
+
+                    if(flags & 0x100)
+                        n -= q30_block_pushes(lyr, pos, d ^ 1);
+
+                    if(n >= limit)
+                        doit = false;
+                }
+            }
+            else if(limit ? q30_block_pushes(lyr, pos, -1) >= limit : (flags & 0x100) != 0)  // (flag 9: no limit is none)
+                doit = false;
+        }
         else
             doit = push_flag(f, d) || (push_flag(f2, d) && f != mfPUSHED);
 
         if(!doit || !block_can_go(lyr, bx, by, d))
             continue;
 
+        if(block_active())
+            return true;
+
         if(push_flag(f, d))
             m->sflag[pos] = 0;
 
+        q30_block_info_take(lyr, pos, d, generic, (flags & 0x80) != 0);     // (flag 8: opposite pushes cancel)
         g_next_block_layer = lyr;
+        g_next_block_step = !generic ? 0 : qc->attributes[16] > 0 ? zc_max(1, (int)(qc->attributes[16] / 100)) : 5000;
         mblock2.push((fix)bx, (fix)by, d, f);
 
         if(generic)
         {
             if(qc->attributes[9] / 10000)
-                sfx(qc->attributes[9] / 10000, pan(bx));
+                sfx(qc->attributes[9] / 10000, pan(lx));
         }
         else if(get_bit(quest_rules, qr_MORESOUNDS))
-            sfx(WAV_ZN1PUSHBLOCK, bx);
+            sfx(WAV_ZN1PUSHBLOCK, lx);
 
         return true;
     }
@@ -559,10 +612,15 @@ struct BlockLanding
 {
     int x, y, bcombo, oldcset, cs, oldflag, dir, layer;
     bool force_many;            // a switch-hook combo that counts as a block: never locks
+    bool generic;               // a "Push Block (Generic)" combo (upstream's new_block)
+    bool own_info;              // the moving block: its times pushed and timers come with it
+    int pit, water;             // the pit or water combo it stops over, 0 none
     bool trigger, hole;         // out
+    bool gone;                  // out: it fell or drowned, and filled no hole
 };
 
 static void land_block(BlockLanding &b);
+static void block_gone(const BlockLanding &b);
 
 // Upstream's end of movingblock::animate for 2.55+ quests, with block triggers and holes
 // looked for on the block's own layer and, under qr_PUSHBLOCK_LAYER_1_2, the others.
@@ -578,11 +636,22 @@ static void block_landed(movingblock &mb)
     b.dir = mb.dir;
     b.layer = g_block_layer;
     b.force_many = false;
+    b.generic = g_block_step > 0;
+    b.own_info = true;
+    b.pit = q30_pitfall_at(b.x + 8, b.y + 8);
+    b.water = q30_quest_rule(446) ? q30_water_at(b.x + 8, b.y + 8) : 0;     // qr_BLOCKS_DROWN
+    b.trigger = b.hole = b.gone = false;
 
     blockmoving = false;
     g_block_layer = 0;
+    g_block_step = g_block_left = 0;
     land_block(b);
     mb.trigger = b.trigger;
+
+    if(b.gone)
+        block_gone(b);
+    else
+        q30_block_info_drop();
 }
 
 bool q30_switch_block_land(int x, int y, int combo, int cset, int layer, int placed_flag, int dir, bool force_many, bool *hole)
@@ -596,7 +665,9 @@ bool q30_switch_block_land(int x, int y, int combo, int cset, int layer, int pla
     b.dir = dir;
     b.layer = layer;
     b.force_many = force_many;
-    b.trigger = b.hole = false;
+    b.generic = b.own_info = false;
+    b.pit = b.water = 0;
+    b.trigger = b.hole = b.gone = false;
 
     // a block still sliding keeps going
     bool moving = blockmoving;
@@ -609,8 +680,7 @@ bool q30_switch_block_land(int x, int y, int combo, int cset, int layer, int pla
     return b.trigger;
 }
 
-// A block hole where the block stops, on its layer or (unless qr_BLOCKHOLE_SAME_ONLY)
-// another push layer.
+// A block hole at pos, on the block's layer or (unless qr_BLOCKHOLE_SAME_ONLY) another push layer.
 static bool hole_at(int layer, int pos)
 {
     int maxlayer = q30_quest_rule(Q30_QR_PUSHBLOCK_LAYER_1_2) ? 2 : 0;
@@ -629,43 +699,38 @@ static bool hole_at(int layer, int pos)
     return false;
 }
 
-// 2.55's push blocks drop into a pitfall they stop on (a block hole there is filled
-// instead): the pit's sound, upstream's falling sprite for 70 frames, and the block is gone.
-static bool block_fell(movingblock &mb)
+// A block that stopped over a pit or, under qr_BLOCKS_DROWN, water with no block hole to fill: the sound
+// and the sprite of that, upstream's 70 or 64 frames, and the block is gone. (A pit goes before water.)
+static void block_gone(const BlockLanding &b)
 {
-    int bx = int(mb.x), by = int(mb.y);
-    int pit = q30_pitfall_at(bx + 8, by + 8);
-    int pos = (by & 0xF0) + (bx >> 4);
+    const Q30Combo *under = q30_combo(b.pit ? b.pit : b.water);
+    const Q30Combo *bc = q30_combo(b.bcombo);
+    const bool lava = !b.pit && under && (under->usrflags & 0x1);
+    int s = under ? int(under->attributes[b.pit ? 8 : 12] / 10000) : 0;
+    int spr = q30_misc_sprite(b.pit ? 0 : lava ? 2 : 1);        // sprFALL, sprLAVADROWN, sprDROWN
 
-    if(!pit || pos < 0 || pos > 175 || hole_at(g_block_layer, pos))
-        return false;
+    if(bc)
+    {
+        const int own_sfx = b.pit ? bc->sfx_falling : lava ? bc->sfx_lava_drowning : bc->sfx_drowning;
+        const int own_spr = b.pit ? bc->spr_falling : lava ? bc->spr_lava_drowning : bc->spr_drowning;
 
-    const Q30Combo *pc = q30_combo(pit);
-    const Q30Combo *bc = q30_combo(mb.bcombo);
-    int s = pc ? int(pc->attributes[8] / 10000) : 0;
+        if(own_sfx)
+            s = own_sfx;
 
-    if(bc && bc->sfx_falling)
-        s = bc->sfx_falling;
+        if(own_spr)
+            spr = own_spr;
+    }
 
     if(s > 0)
-        sfx(s, pan(bx));
+        sfx(s, pan(b.x));
 
-    int spr = q30_misc_sprite(0);       // sprFALL
-
-    if(bc && bc->spr_falling)
-        spr = bc->spr_falling;
+    g_block_gone_clk = b.pit ? 70 : 64;     // PITFALL_FALL_FRAMES, WATER_DROWN_FRAMES
 
     if(spr >= 0 && spr <= 255)
-        q30_add_sprite_deco(bx, by, spr, 70, true);     // PITFALL_FALL_FRAMES
-
-    blockmoving = false;
-    g_block_layer = 0;
-    mb.trigger = false;
+        q30_add_sprite_deco(b.x, b.y, spr, g_block_gone_clk, true);
 
     if(getenv("ZC_SW_DEBUG"))
-        al_trace("swdbg block fell at %d,%d pit %d sfx %d sprite %d\n", bx, by, pit, s, spr);
-
-    return true;
+        al_trace("swdbg block gone at %d,%d pit %d water %d sfx %d sprite %d\n", b.x, b.y, b.pit, b.water, s, spr);
 }
 
 static void land_block(BlockLanding &b)
@@ -674,7 +739,7 @@ static void land_block(BlockLanding &b)
     int layer = b.layer;
     mapscr *m = block_screen(layer);
 
-    b.trigger = b.hole = false;
+    b.trigger = b.hole = b.gone = false;
 
     if(!m || pos < 0 || pos > 175)
         return;
@@ -683,17 +748,24 @@ static void land_block(BlockLanding &b)
     bool no_trig_replace = q30_quest_rule(Q30_QR_BLOCKS_DONT_LOCK_OTHER_LAYERS);
     bool same_only = q30_quest_rule(Q30_QR_BLOCKHOLE_SAME_ONLY);
     bool trig_is_layer = false;
+    const bool sinks = b.pit || b.water;
     int f1 = m->sflag[pos];
     int f2 = combobuf[m->data[pos]].flag;
     bool hole = f1 == mfBLOCKHOLE || f2 == mfBLOCKHOLE;
 
-    b.trigger = false;
-    m->data[pos] = b.bcombo;
-    m->cset[pos] = b.oldcset;
+    q30_trig_block_lands(layer, pos);
 
-    if(f1 == mfBLOCKTRIGGER || f2 == mfBLOCKTRIGGER)
+    // (over a pit or water only a block that fills a hole there is put down, so the hole becomes the block's
+    // next combo; a generic one, or any with qr_BROKEN_BLOCKHOLE_PITFALLS, makes it the hole's own next one)
+    if(!sinks || (hole && !b.generic && !q30_version_rule(459)))
+    {
+        m->data[pos] = b.bcombo;
+        m->cset[pos] = b.oldcset;
+    }
+
+    if(!sinks && (f1 == mfBLOCKTRIGGER || f2 == mfBLOCKTRIGGER))
         b.trigger = true;
-    else if(!same_only)
+    else if(!sinks && !same_only)
     {
         for(int lyr = 0; lyr <= maxlayer; ++lyr)
         {
@@ -745,7 +817,21 @@ static void land_block(BlockLanding &b)
 
     if(hole)
         m->sflag[pos] = mfNONE;
-    else
+
+    if(sinks)
+    {
+        b.gone = !hole;
+        return;
+    }
+
+    if(b.generic)       // (upstream locks these on a block trigger only)
+    {
+        const Q30Combo *bc = q30_combo(b.bcombo);
+
+        if(bc && bc->attributes[10] / 10000)
+            sfx(bc->attributes[10] / 10000, pan(b.x));
+    }
+    else if(!hole)
     {
         f2 = combobuf[m->data[pos]].flag;
 
@@ -785,12 +871,13 @@ static void land_block(BlockLanding &b)
 
     int oldflag = b.oldflag;
 
-    if(oldflag >= mfPUSHUDINS && (oldflag <= mfPUSHRINS || q30_compat_rule(Q30_QR_BROKEN_PUSHBLOCK_FLAG_CLONING)) && !locks_here && !hole)
+    if(b.generic ? q30_compat_rule(Q30_QR_BROKEN_PUSHBLOCK_FLAG_CLONING) && !locks_here && !hole :
+       oldflag >= mfPUSHUDINS && (oldflag <= mfPUSHRINS || q30_compat_rule(Q30_QR_BROKEN_PUSHBLOCK_FLAG_CLONING)) && !locks_here && !hole)
         m->sflag[pos] = oldflag;
 
     f2 = combobuf[m->data[pos]].flag;
 
-    if(oldflag == mfPUSH4 || (oldflag == mfPUSHUD && d <= down) || (oldflag == mfPUSHLR && d >= left) ||
+    if(b.generic ? didtrigger : oldflag == mfPUSH4 || (oldflag == mfPUSHUD && d <= down) || (oldflag == mfPUSHLR && d >= left) ||
        (oldflag == mfPUSHU && d == up) || (oldflag == mfPUSHD && d == down) || (oldflag == mfPUSHL && d == left) ||
        (oldflag == mfPUSHR && d == right) || f2 == mfPUSH4 || (f2 == mfPUSHUD && d <= down) ||
        (f2 == mfPUSHLR && d >= left) || (f2 == mfPUSHU && d == up) || (f2 == mfPUSHD && d == down) ||
@@ -851,12 +938,111 @@ static void land_block(BlockLanding &b)
 
     if(layer == 0)
         putcombo(scrollbuf, b.x, b.y, b.bcombo, b.cs);
+
+    if(b.own_info && m->data[pos] == b.bcombo && (b.generic || !q30_version_rule(580)))
+        q30_block_info_put(layer, pos);
+
+    q30_trig_block_pushed(layer, pos);
+}
+
+// Ice (upstream's movingblock::animate): a block that reached the next combo slides on if it is a generic one
+// with flag 7, or, unless its flag 10 is on, if the ice under it slides blocks. False if it stops here.
+static bool block_slides(int bx, int by, int d)
+{
+    const Q30Combo *c = g_block_step > 0 ? q30_combo(mblock2.bcombo) : NULL;
+
+    if(!(c && (c->usrflags & 0x40)))
+    {
+        // (in sideview the ice is what it stands on, unless qr_BROKEN_ICY_FLOOR_SIDEVIEW)
+        const int feet = (q30_sideview_gravity(tmpscr) && !q30_version_rule(449)) ? 16 : 0;
+
+        if((c && (c->usrflags & 0x200)) || !q30_icy_block_at(bx + 8, by + 8 + feet))
+            return false;
+    }
+
+    const int nx = bx + (d == left ? -16 : d == right ? 16 : 0), ny = by + (d == up ? -16 : d == down ? 16 : 0);
+
+    if(nx < 0 || nx > 240 || ny < 0 || ny > 168)
+        return false;
+
+    const bool to_hole = flag_here(g_block_layer, nx, ny + 8, mfBLOCKHOLE);
+
+    if(c && hole_at(g_block_layer, (by & 0xF0) + (bx >> 4)))     // (a generic one falls into a hole on its way)
+        return false;
+
+    if(get_bit(quest_rules, qr_SOLIDBLK))
+    {
+        const bool solid = _walkflag(nx, ny + 8, 2);
+
+        if(c ? (solid && !to_hole) : (solid || to_hole))
+            return false;
+    }
+
+    return !flag_here(g_block_layer, nx, ny + 8, mfNOBLOCKS);
+}
+
+// A frame of a 2.55/3.0 quest's moving block; true once it stops for good
+static bool block_moves(movingblock &mb)
+{
+    const int dx = mb.dir == left ? -1 : mb.dir == right ? 1 : 0, dy = mb.dir == up ? -1 : mb.dir == down ? 1 : 0;
+    int bx, by;
+
+    if(g_block_step > 0)
+    {
+        // the combo it goes to, from where it is (a 3.0 scrolling region may have moved its coordinates)
+        const double before = g_block_left / 10000.0;
+        bx = int(floor(double(mb.x) + dx * before + 8)) & ~15;
+        by = int(floor(double(mb.y) + dy * before + 8)) & ~15;
+        g_block_left -= g_block_step;
+
+        if(g_block_left > 0)
+        {
+            mb.x = (fix)(bx - dx * (g_block_left / 10000.0));
+            mb.y = (fix)(by - dy * (g_block_left / 10000.0));
+            return false;
+        }
+
+        mb.x = (fix)bx;
+        mb.y = (fix)by;
+    }
+    else
+    {
+        mb.move((fix)0.5);
+
+        if(--mb.clk)
+            return false;
+
+        bx = int(mb.x);
+        by = int(mb.y);
+    }
+
+    const bool sinks = q30_pitfall_at(bx + 8, by + 8) || (q30_quest_rule(446) && q30_water_at(bx + 8, by + 8));
+
+    if(!sinks && block_slides(bx, by, mb.dir))
+    {
+        mb.clk = 32;
+
+        if(g_block_step > 0)    // (what it went too far counts for the next combo)
+        {
+            g_block_left += 160000;
+            mb.x = (fix)(bx + dx * (16 - g_block_left / 10000.0));
+            mb.y = (fix)(by + dy * (16 - g_block_left / 10000.0));
+        }
+
+        return false;
+    }
+
+    mb.clk = 0;
+    return true;
 }
 
 void movingblock::push(fix bx,fix by,int d2,int f)
 {
     g_block_layer = g_next_block_layer;
     g_next_block_layer = 0;
+    g_block_step = g_next_block_step;
+    g_next_block_step = 0;
+    g_block_left = 160000;
     mapscr *m = block_screen(g_block_layer);
     trigger=false;
     endx=x=bx;
@@ -896,20 +1082,25 @@ bool movingblock::animate(int index)
 
 
     if(clk<=0)
+    {
+        if(g_block_gone_clk > 0 && !--g_block_gone_clk)     // (2.55/3.0: it has fallen or drowned)
+            q30_block_info_drop();
+
         return false;
+    }
+
+    if(q30_active())
+    {
+        if(block_moves(*this))
+            block_landed(*this);
+
+        return false;
+    }
 
     move((fix)0.5);
 
     if(--clk==0)
     {
-        if(q30_active())
-        {
-            if(!block_fell(*this))
-                block_landed(*this);
-
-            return false;
-        }
-
         bool bhole=false;
         blockmoving=false;
         int f1 = tmpscr->sflag[(int(y)&0xF0)+(int(x)>>4)];

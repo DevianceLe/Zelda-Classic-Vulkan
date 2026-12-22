@@ -11,6 +11,7 @@
 #ifndef ZC_Q30_TRIGGERS_H
 #define ZC_Q30_TRIGGERS_H
 
+#include <set>
 #include <string>
 #include <vector>
 
@@ -672,8 +673,14 @@ int q30_ice_move(bool u, bool d, bool l, bool r);    // 0: not on ice; else Link
 int q30_link_gravity();
 int q30_link_terminalv();
 int q30_mirror_new(int x, int y, int dir);
-bool q30_pushblock_ok(int bx, int by, int d, int pushing, bool enemies);
-void q30_pushblock_sfx(int bx, int by, int linkx);
+// The moving push block's side of the triggers (zc_sprite.cpp)
+int q30_block_pushes(int layer, int pos, int d);
+void q30_block_info_take(int layer, int pos, int d, bool generic, bool cancel);
+void q30_block_info_put(int layer, int pos);
+void q30_block_info_drop();
+void q30_trig_block_lands(int layer, int pos);
+void q30_trig_block_pushed(int layer, int pos);
+int q30_icy_block_at(int x, int y);         // the ice there that slides push blocks, or 0
 void q30_tint(int r, int g, int b);
 void q30_tint_clear();
 void q30_set_gravity(long gravity, long terminal);
@@ -686,6 +693,8 @@ void q30_trig_link_frame();
 void q30_trig_weapon(weapon *w);
 // A fire weapon at x,y burning. Which levels are lit come as bits, 1=any 2=strong 4=magic 8=divine.
 void q30_trig_fire(weapon *w, int x, int y, int levels);
+// The combos a bomb's blast covers without qr_OLD_BOMB_HITBOXES, as (y, x) (weapons.cpp).
+void q30_blast_combos(weapon *w, std::set<std::pair<int, int> > &out);
 // Enemies cleared on this screen.
 void q30_trig_enemies_killed();
 // Secrets happened by any cause.

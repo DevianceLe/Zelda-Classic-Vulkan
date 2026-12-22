@@ -122,10 +122,11 @@ void putscr(BITMAP* dest,int x,int y,mapscr* screen);
 void putscrdoors(BITMAP *dest,int x,int y,mapscr* screen);
 bool _walkflag(int x,int y,int cnt);
 
-// 2.55+ push blocks on layers 1 and 2 (zc_sprite.cpp). True if a block on one of those
-// layers started moving.
-bool q30_push_layer_block(int bx, int by, int d, int pushing, bool glove_spent);
+// 2.55+ push blocks (zc_sprite.cpp). True if the block Link pushes at bx,by can go.
+bool q30_push_blocks(int bx, int by, int d, int pushing, int glove, bool glove_spent, int lx);
 int q30_mblock_layer();                 // the layer the moving block belongs to
+void q30_mblock_clear();                // a screen or a game starts: none is moving
+bool q30_moving_block_solid(int x, int y, int w, int h);    // it touches this box, and is solid
 bool water_walkflag(int x,int y,int cnt);
 bool hit_walkflag(int x,int y,int cnt);
 void map_bkgsfx(bool on);

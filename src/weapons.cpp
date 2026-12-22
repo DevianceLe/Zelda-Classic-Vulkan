@@ -134,6 +134,88 @@ void q30_weapon_blast_flags(weapon *w, int how);
 void q30_weapon_pits(weapon *w);          // q30_weapon_fx.h: falling into pits and drowning
 int q30_weapon_falling(weapon *w);
 int q30_weapon_fall_draw(weapon *w);
+int q30_sprite_fakez_px(long uid);        // q30_scripts_live.h: a script's FakeZ, in pixels
+
+// ---- 2.55/3.0 bomb blasts without qr_OLD_BOMB_HITBOXES (411) --------------------------
+// A blast is 7 squares of 16 pixels about the bomb, 17 for a super bomb's, or a circle when its
+// item's attribute 7 is a radius (upstream's weapon::hit and getBombPositions).
+static const signed char q30_bomb_dx[7] = { -16, -8, -8, 0, 8, 8, 16 };
+static const signed char q30_bomb_dy[7] = { 0, -16, 16, 0, -16, 16, 0 };
+static const signed char q30_sbomb_dx[17] = { -8, 8, -24, -8, 8, 24, -32, -16, 0, 16, 32, -24, -8, 8, 24, -8, 8 };
+static const signed char q30_sbomb_dy[17] = { -32, -32, -16, -16, -16, -16, 0, 0, 0, 0, 0, 16, 16, 16, 16, 32, 32 };
+
+// whether this weapon is such a blast (never in a 2.53 quest)
+static bool q30_new_blast(const weapon *w)
+{
+    return (w->id==wBomb || w->id==wSBomb || w->id==ewBomb || w->id==ewSBomb) && !q30_version_rule(411);
+}
+
+static int q30_blast_radius(const weapon *w)
+{
+    return (w->parentitem >= 0 && w->parentitem < q30_items_end()) ? (int)itemsbuf[w->parentitem].misc7 : 0;
+}
+
+// The blast against a box at tx, ty whose middle is cx, cy (the heights are looked at before)
+static bool q30_blast_hits(weapon *w, fix tx, fix ty, int tw, int th, int cx, int cy)
+{
+    const int bx = int(w->x), by = int(w->y) - q30_sprite_fakez_px(w->getUID());
+    const int rad = q30_blast_radius(w);
+
+    if(rad >= 1)
+        return distance(bx + 8, by + 8, cx, cy) <= rad;
+
+    const bool big = w->id==wSBomb;     // (upstream: not an enemy's super bomb)
+
+    for(int q = 0; q < (big ? 17 : 7); ++q)
+    {
+        const int sx = bx + (big ? q30_sbomb_dx : q30_bomb_dx)[q], sy = by + (big ? q30_sbomb_dy : q30_bomb_dy)[q];
+
+        if(tx < sx + 16 && ty < sy + 16 && tx + tw > sx && ty + th > sy)
+            return true;
+    }
+
+    return false;
+}
+
+// The combos the blast covers, as (y, x) of their top left corners; past the screen's edges only in a
+// 3.0 scrolling region
+void q30_blast_combos(weapon *w, std::set<std::pair<int, int> > &out)
+{
+    const int bx = int(w->x), by = int(w->y) - q30_sprite_fakez_px(w->getUID());
+    const int rad = q30_blast_radius(w);
+    int l, t, r, b;
+    q30_region_bounds(&l, &t, &r, &b);
+
+    auto put = [&](int px, int py)
+    {
+        if(px >= l && py >= t && px < r && py < b)
+            out.insert(std::make_pair(py & ~15, px & ~15));
+    };
+
+    if(rad >= 1)
+    {
+        put(bx + 8, by + 8);    // (always one)
+        const int n = (rad + 15) / 16;
+
+        for(int cy = (by >> 4) - n; cy <= (by >> 4) + n; ++cy)
+            for(int cx = (bx >> 4) - n; cx <= (bx >> 4) + n; ++cx)
+                if(distance(bx, by, cx * 16, cy * 16) <= rad)
+                    put(cx * 16, cy * 16);
+
+        return;
+    }
+
+    const bool big = w->id==wSBomb || w->id==ewSBomb;
+
+    for(int q = 0; q < (big ? 17 : 7); ++q)
+    {
+        const int sx = bx + (big ? q30_sbomb_dx : q30_bomb_dx)[q], sy = by + (big ? q30_sbomb_dy : q30_bomb_dy)[q];
+        put(sx, sy);
+        put(sx + 15, sy);
+        put(sx, sy + 15);
+        put(sx + 15, sy + 15);
+    }
+}
 
 // 2.55/3.0 without qr_BROKEN_HORIZONTAL_WEAPON_ANIM (236): a weapon facing sideways animates from
 // its sideways tile (upstream's _handle_loadsprite: o_tile = tile after each update_weapon_frame)
@@ -2406,7 +2488,23 @@ bool weapon::animate_body(int)
         
         if(id<wEnemyWeapons)
         {
-            if(clk==(misc-1))
+            if(clk==(misc-1) && !q30_version_rule(411))     // 2.55/3.0: the flags of every combo the blast covers
+            {
+                const bool sbomb = id==wSBomb || id==wLitSBomb;
+                std::set<std::pair<int, int> > cells;
+                q30_blast_combos(this, cells);
+
+                for(std::set<std::pair<int, int> >::iterator it = cells.begin(); it != cells.end(); ++it)
+                {
+                    findentrance(it->second, it->first, mfBOMB, true);
+
+                    if(sbomb)
+                        findentrance(it->second, it->first, mfSBOMB, true);
+
+                    findentrance(it->second, it->first, mfSTRIKE, true);
+                }
+            }
+            else if(clk==(misc-1))
             {
                 int f1 = (id==wSBomb || id==wLitSBomb) ? 16 : 0; // Large SBomb triggerbox
                 
@@ -4133,6 +4231,17 @@ bool weapon::hit(sprite *s)
     
     if(id==ewBrang && misc)
         return false;
+
+    if(q30_new_blast(this))
+    {
+        if((dead!=-1 && dead!=-10) || clk<0 || !(s->scriptcoldet&1) || s->id<0 || s->clk<0)
+            return false;
+
+        if(z+zofs >= s->z+s->zofs+s->hzsz || z+zofs+hzsz < s->z+s->zofs)
+            return false;
+
+        return q30_blast_hits(this, s->x+s->hxofs, s->y+s->hyofs, s->hxsz, s->hysz, int(s->x+s->hxsz/2), int(s->y+s->hysz/2));
+    }
         
     return (dead!=-1&&dead!=-10) ? false : sprite::hit(s);
 }
@@ -4146,6 +4255,14 @@ bool weapon::hit(int tx,int ty,int tz,int txsz2,int tysz2,int tzsz2)
     
     if(id==ewBrang && misc)
         return false;
+
+    if(q30_new_blast(this))
+    {
+        if((dead!=-1 && dead!=-10) || clk<0 || z+zofs >= tz+tzsz2 || z+zofs+hzsz < tz)
+            return false;
+
+        return q30_blast_hits(this, (fix)tx, (fix)ty, txsz2, tysz2, tx+txsz2/2, ty+tysz2/2);
+    }
         
     return (dead!=-1&&dead!=-10) ? false : sprite::hit(tx,ty,tz,txsz2,tysz2,tzsz2);
 }

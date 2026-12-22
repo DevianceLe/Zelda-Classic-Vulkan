@@ -74,6 +74,8 @@ int q30_weapon_imitates(weapon *w);         // q30_weapon_fx.h: the weapon type 
 bool q30_weapon_no_collision(weapon *w);    // q30_weapon_fx.h: a still weapon that touches nothing
 void q30_combo_sprite_at(int x, int y, int spr);   // below: upstream's comboSprite, or clippings (-2 to -4)
 int q30_wpn_trigger_burn(long uid);         // below: the levels combo triggers lit it with
+bool q30_using_active_shield(int itm);      // link.cpp: an active shield raised
+int q30_current_shield(bool require_active);    // link.cpp: upstream's getCurrentShield
 int q30_weapon_lift_data(weapon *w, int *time, long *height);  // q30_weapon_fx.h: its LiftLevel, LiftTime, LiftHeight
 extern bool q30_weapon_still_hits;  // q30_weapon_fx.h: WFLAG_NO_COLL_WHEN_STILL is ignored while set
 
@@ -1773,6 +1775,8 @@ PosInfo &h_info(const H &h)
 
     return g_pos[h.layer * 176 + h.pos];
 }
+
+PosInfo g_block_info;           // the moving push block's (upstream's movingblock::blockinfo); data -1: none
 
 // per-position data that survives on the screen: exstates and friends
 std::vector<dword> g_xstates;
@@ -4587,6 +4591,33 @@ bool cond_level_trigger(const Q30Trigger &t, size_t, void *ctx)
     return t.flags.get(Q30TF_TRIGLEVELSTATE) && t.trig_lstate < 32 && (flags & (1u << t.trig_lstate));
 }
 
+// qr_SWITCHES_AFFECT_MOVINGBLOCKS: a push block that is a switch or a switch block changes while it moves, by
+// level states (flags) or global ones (states)
+void toggle_moving_block(dword flags, const bool *states)
+{
+    if(!rule(349) || mblock2.clk <= 0)
+        return;
+
+    const Q30Combo *c = q30_combo(mblock2.bcombo);
+
+    if(!c || !is_switch_type(c->type) || ((c->usrflags & 0x400) != 0) != (states != NULL))
+        return;
+
+    const unsigned attr = a_int(c->attributes[8]);
+
+    if(states ? (attr >= 256 || !states[attr]) : (attr >= 32 || !(flags & (1u << attr))))
+        return;
+
+    mblock2.bcombo = vbound(mblock2.bcombo + (int)a_int(c->attributes[0]), 0, MAXCOMBOS - 1);
+    mblock2.cs = (mblock2.cs + (int)a_int(c->attributes[1])) & 15;
+
+    if(combobuf[mblock2.bcombo].animflags & AF_CYCLE)
+    {
+        reset_combo_animation(mblock2.bcombo);
+        reset_combo_animation2(mblock2.bcombo);
+    }
+}
+
 void toggle_switches(dword flags, bool entry)
 {
     if(!flags)
@@ -4651,6 +4682,8 @@ void toggle_switches(dword flags, bool entry)
             }
         }
     }
+
+    toggle_moving_block(flags, NULL);
 
     for(int i = 0; i < tmpscr[0].ffc_count(); ++i)
     {
@@ -4731,6 +4764,8 @@ void toggle_gswitches(bool *states, bool entry)
             }
         }
     }
+
+    toggle_moving_block(0, states);
 
     for(int i = 0; i < tmpscr[0].ffc_count(); ++i)
     {
@@ -6664,13 +6699,8 @@ void q30_trig_screen_unload()
     for_all_positions(screen_trig_visit, NULL);
 }
 
-static void compute_trig_groups(const H &h, void *)
+static void count_trig_groups(const Q30Combo *c)
 {
-    const Q30Combo *c = h_combo(h);
-
-    if(!c)
-        return;
-
     for(size_t q = 0; q < c->triggers.size(); ++q)
     {
         const Q30Trigger &t = c->triggers[q];
@@ -6678,6 +6708,16 @@ static void compute_trig_groups(const H &h, void *)
         if(t.flags.get(Q30TF_TGROUP_CONTRIB))
             ++g_trig_groups[t.trig_group];
     }
+}
+
+static void compute_trig_groups(const H &h, void *)
+{
+    const Q30Combo *c = h_combo(h);
+
+    if(!c)
+        return;
+
+    count_trig_groups(c);
 }
 
 static bool cond_group(const Q30Trigger &t, size_t, void *)
@@ -6965,7 +7005,14 @@ void q30_trig_update()
     states_flush();
     memset(g_trig_groups, 0, sizeof(g_trig_groups));
     for_all_positions(compute_trig_groups, NULL);
-for_all_positions(trig_group_visit, NULL);
+
+    // (a push block still counts while it moves, unless qr_BROKEN_PUSHBLOCK_TRIGGER_GROUPS)
+    const Q30Combo *moving = q30_version_rule(580) ? NULL : q30_combo(g_block_info.data);
+
+    if(moving)
+        count_trig_groups(moving);
+
+    for_all_positions(trig_group_visit, NULL);
 
     // looping sfx of the combos on screen
     {
@@ -6987,6 +7034,9 @@ for_all_positions(trig_group_visit, NULL);
                     present[c->sfx_loop] = true;
             }
         }
+
+        if(moving && moving->sfx_loop)
+            present[moving->sfx_loop] = true;
 
         for(std::map<word, bool>::iterator it = present.begin(); it != present.end(); ++it)
             if(!running.count(it->first))
@@ -8020,7 +8070,9 @@ if(!q30_active() || screenscrolling || (w->dead != -1 && w->dead != 0 && w->id !
     int wx = int(w->x), wy = int(w->y);
 
     // (a burning weapon: lit by a trigger, or its weapon flags)
-    if(const int burn = q30_wpn_trigger_burn(w->getUID()) | q30_weapon_data_burn(w->getUID()))
+    const int burn = q30_wpn_trigger_burn(w->getUID()) | q30_weapon_data_burn(w->getUID());
+
+    if(burn)
     {
         if(burn & 1) findentrance(wx, wy, mfBCANDLE, true);
         if(burn & 2) findentrance(wx, wy, mfRCANDLE, true);
@@ -8032,16 +8084,36 @@ int hw = zc_max(1, w->hxsz), hh = zc_max(1, w->hysz);
 
     if(w->id == wBomb || w->id == wSBomb || w->id == ewBomb || w->id == ewSBomb)
     {
-        if(w->clk < w->misc - 1)
+        // (upstream looks before the bomb's own turn, which gives the blast its hit box at misc - 1)
+        const bool old_box = q30_version_rule(411);
+
+        if(w->clk < w->misc - (old_box ? 0 : 1))
             return;
 
-        // the blast covers the combos around the bomb
-        for(int dx = -16; dx <= 16; dx += 16)
-            for(int dy = -16; dy <= 16; dy += 16)
-                for(int ly = 0; ly < layercount; ++ly)
-                    match_weapon_at(w, wx + 8 + dx, wy + 8 + dy, ly);
+        if(!old_box)
+        {
+            // every combo the blast's shape or radius covers, lit too by a burning blast (upstream's
+            // findcombotriggers); with qr_OLD_BOMB_HITBOXES its hit box goes, as any weapon's below
+            std::set<std::pair<int, int> > cells;
+            q30_blast_combos(w, cells);
 
-        return;
+            for(std::set<std::pair<int, int> >::iterator it = cells.begin(); it != cells.end(); ++it)
+            {
+                const int cx = it->second, cy = it->first;
+
+                for(int ly = 0; ly < layercount; ++ly)
+                    match_weapon_at(w, cx, cy, ly);
+
+                if(burn & 1) findentrance(cx, cy, mfBCANDLE, true);
+                if(burn & 2) findentrance(cx, cy, mfRCANDLE, true);
+                if(burn & 4) findentrance(cx, cy, mfWANDFIRE, true);
+                if(burn & 8) findentrance(cx, cy, mfDINSFIRE, true);
+
+                q30_trig_fire(w, cx, cy, burn);
+            }
+
+            return;
+        }
     }
 
     // (only lweapons imitate for the secret flags, as upstream's weapon::animate)
@@ -9656,14 +9728,20 @@ static bool icy_player(int cid)
     return c && c->type == Q30C_ICY && (c->usrflags & 0x2);
 }
 
-static int get_icy(int x, int y)
+static bool icy_block(int cid)
+{
+    const Q30Combo *c = q30_combo(cid);
+    return c && c->type == Q30C_ICY && (c->usrflags & 0x1);
+}
+
+static int get_icy(int x, int y, bool (*icy)(int) = icy_player)
 {
     if(x < 0 || y < 0 || x > 255 || y > 175 || q30_has_bridge_above(x, y, 2))
         return 0;
 
     int c = MAPCOMBO2(1, x, y);
 
-    if(icy_player(c))
+    if(icy(c))
         return c;
 
     if(q30_has_bridge_at(x, y, 2))
@@ -9671,14 +9749,20 @@ static int get_icy(int x, int y)
 
     c = MAPCOMBO2(0, x, y);
 
-    if(icy_player(c))
+    if(icy(c))
         return c;
 
     if(q30_has_bridge_at(x, y, 1))
         return 0;
 
     c = MAPCOMBO(x, y);
-    return icy_player(c) ? c : 0;
+    return icy(c) ? c : 0;
+}
+
+// the ice there that slides push blocks (upstream's get_icy with ICY_BLOCK), or 0
+int q30_icy_block_at(int x, int y)
+{
+    return get_icy(x, y, icy_block);
 }
 
 static void clear_ice()
@@ -10042,47 +10126,66 @@ int q30_mirror_new(int x, int y, int dir)
     return (newdir < 0 || newdir > 7) ? -2 : newdir;
 }
 
-// Whether Link pushing at bx,by moves a generic push block.
-bool q30_pushblock_ok(int bx, int by, int d, int pushing, bool enemies)
+// ---- the moving push block (zc_sprite.cpp) ----------------------------------------
+// Its position's times pushed and trigger timers go with it, as upstream's blockinfo.
+
+// how often the block at this position was pushed in direction d (d < 0: in all four)
+int q30_block_pushes(int layer, int pos, int d)
 {
-    if(!q30_active())
-        return false;
-
-    const Q30Combo *c = q30_combo(MAPCOMBO(bx, by));
-
-    if(!c || c->type != Q30C_PUSHBLOCK)
-        return false;
-
-    if((c->usrflags & 0x20) && (pushing < 16 || enemies))
-        return false;
-
-    int heavy = a_int(c->attributes[8]);
-
-    if(heavy)
-    {
-        int glove = current_item_id(itype_bracelet);
-
-        if(glove < 0 || itemsbuf[glove].power < heavy)
-            return false;
-    }
-
-    switch(d)
-    {
-    case up: return (c->usrflags & 0x1) != 0;
-    case down: return (c->usrflags & 0x2) != 0;
-    case left: return (c->usrflags & 0x4) != 0;
-    case right: return (c->usrflags & 0x8) != 0;
-    }
-
-    return false;
+    const byte *n = h_info(H(layer, pos)).pushes;
+    return d < 0 ? n[0] + n[1] + n[2] + n[3] : n[d & 3];
 }
 
-void q30_pushblock_sfx(int bx, int by, int linkx)
+// It leaves its position. generic: a "Push Block (Generic)" combo, whose pushes count (cancel: one the
+// other way is taken back first). Without qr_BROKEN_PUSHBLOCK_TRIGGER_GROUPS any block's info goes with it.
+void q30_block_info_take(int layer, int pos, int d, bool generic, bool cancel)
 {
-    const Q30Combo *c = q30_combo(MAPCOMBO(bx, by));
+    g_block_info.clear();
 
-    if(c && c->type == Q30C_PUSHBLOCK && a_int(c->attributes[9]))
-        sfx(a_int(c->attributes[9]), pan(linkx));
+    if(!generic && q30_version_rule(580))
+        return;
+
+    PosInfo &from = h_info(H(layer, pos));
+    g_block_info = from;
+    from.clear();
+
+    if(generic && d >= 0 && d < 4)
+    {
+        byte *n = g_block_info.pushes;
+
+        if(cancel && n[d ^ 1])
+            --n[d ^ 1];
+        else
+            ++n[d];
+    }
+}
+
+// It comes to rest there as the combo it was.
+void q30_block_info_put(int layer, int pos)
+{
+    if(g_block_info.data >= 0)
+        h_info(H(layer, pos)) = g_block_info;
+}
+
+void q30_block_info_drop()
+{
+    g_block_info.clear();
+}
+
+// Block (Same Layer)-> and Block (Any Layer)->, run on what is there before the block is put down
+void q30_trig_block_lands(int layer, int pos)
+{
+    execute(H(layer, pos), cond_flag, (void *)(intptr_t)Q30TF_BLOCK_TRIGGER_SAME_LAYER);
+
+    for(int lyr = 0; lyr < POSLAYERS; ++lyr)
+        if(h_scr(H(lyr, pos)))
+            execute(H(lyr, pos), cond_flag, (void *)(intptr_t)Q30TF_BLOCK_TRIGGER_ANY_LAYER);
+}
+
+// Pushed->, run where it stopped once it is there
+void q30_trig_block_pushed(int layer, int pos)
+{
+    execute(H(layer, pos), cond_flag, (void *)(intptr_t)Q30TF_PUSHEDTRIG);
 }
 
 // ---- light beams ------------------------------------------------------------------
@@ -10149,6 +10252,9 @@ bool beam_turn(const BeamCell &cell, int &d)
     case Q30C_LIGHTTARGET:
         if(cell.blocks)
             return false;
+
+        if(q30_version_rule(428))   // qr_BROKEN_LIGHTBEAM_HITBOX: a target the light goes through turns it back
+            d ^= 1;
 
         break;
 
@@ -10662,6 +10768,13 @@ void q30_light_update()
                 }
         }
 
+    // and so does the moving push block, unless qr_MOVINGBLOCK_FAKE_SOLID
+    if(blockmoving && !q30_version_rule(427))
+        for(int pos = 0; pos < nrpos; ++pos)
+            if(!g_beam_cells[pos].type && q30_moving_block_solid(beam_px(pos, true) - q30_region_offset_x(),
+                                                                 beam_px(pos, false) - q30_region_offset_y(), 16, 16))
+                g_beam_cells[pos].type = BEAM_SOLID;
+
     for(int si = 0; si < nscr; ++si)    // (every screen's FFCs in a 3.0 scrolling region)
     for(const mapscr *f = q30_region_ffc_table(q30_region_index_screen(si)); f; f = NULL)
     for(int i = 0; i < f->ffc_count(); ++i)
@@ -10686,7 +10799,11 @@ void q30_light_update()
 
     if(any_spot)
     {
-        int shield = current_item_id(itype_shield);
+        int shield = q30_current_shield(false);
+
+        if(shield >= 0 && q30_item_flag(shield, Q30_ITEM_FLAG9) && !q30_using_active_shield(shield))
+            shield = -1;    // (flag 9: an active shield that isn't raised)
+
         g_beam_hero_reflects = shield >= 0 && (itemsbuf[shield].misc2 & 0x200);
         g_beam_hero_blocks = !g_beam_hero_reflects && shield >= 0 && (itemsbuf[shield].misc1 & 0x200);
         g_beam_hero_x = int(Link.getX()) + q30_region_offset_x();
@@ -10867,7 +10984,16 @@ static void light_targets(int)
             continue;
 
         int cx, cy;
-        h_center(H(i), cx, cy);
+
+        if(q30_version_rule(428))   // qr_BROKEN_LIGHTBEAM_HITBOX: 8, 8 into it, whatever its size
+        {
+            h_xy(H(i), cx, cy);
+            cx += 8;
+            cy += 8;
+        }
+        else
+            h_center(H(i), cx, cy);
+
         cx += q30_region_offset_x();    // (region pixels)
         cy += q30_region_offset_y();
 
@@ -15507,7 +15633,12 @@ static void q30_set_version_rules()
         { 338, 26, 0 },         // qr_POLVIRE_NO_SHADOW
         { 343, 29, 0 },         // qr_OLD_LOCKBLOCK_COLLISION
         { 353, 34, 0 },         // qr_OLD_FFC_SPEED_CAP
+        { 356, 41, 0 },         // qr_BROKENHITBY
         { 401, 36, 0 },         // qr_OLD_SHALLOW_SFX
+        { 402, 38, 0 },         // qr_BUGGED_LAYERED_FLAGS
+        { 405, 40, 0 },         // qr_MOVINGBLOCK_FAKE_SOLID
+        { 410, 42, 0 },         // qr_BROKEN_MOVING_BOMBS
+        { 411, 43, 0 },         // qr_OLD_BOMB_HITBOXES
         { 435, 62, 0 },         // qr_OLD_BROKEN_WARPEX_MUSIC
         { 436, 63, 0 },         // qr_BROKEN_LIFTSWIM
         { 413, 46, 0 },         // qr_BROKEN_RAFT_SCROLL
@@ -15515,7 +15646,12 @@ static void q30_set_version_rules()
         { 420, 50, 0 },         // qr_OLD_LENS_LAYEREFFECT
         { 426, 54, 0 },         // qr_WALKTHROUGHWALL_NO_DOORSTATE
         { 427, 55, 0 },         // qr_SPOTLIGHT_IGNR_SOLIDOBJ
+        { 428, 56, 0 },         // qr_BROKEN_LIGHTBEAM_HITBOX
         { 432, 60, 0 },         // qr_SEPARATE_BOMBABLE_TAPPING_SFX
+        { 437, 63, 0 },         // qr_BROKEN_GENERIC_PUSHBLOCK_LOCKING
+        { 449, 77, 0 },         // qr_BROKEN_ICY_FLOOR_SIDEVIEW
+        { 459, 83, 11 },        // qr_BROKEN_BLOCKHOLE_PITFALLS
+        { 467, 89, 0 },         // qr_BROKEN_ARMOS_GRAVE_BIGHITBOX_COLLISION
         { 481, 74, 9 },         // qr_BROKEN_SCRIPTS_SCROLLING_HERO_POSITION
         { 492, 123, 17 },       // qr_OLD_SCRIPTS_TRUNCATE_TO_ARRAY_SIZE
         { 493, 124, 20 },       // qr_BROKEN_NEWER_MOVEMENT_WATER_HOPS
@@ -15524,6 +15660,7 @@ static void q30_set_version_rules()
         { 496, 126, 0 },        // qr_OLD_HERO_SCRIPT_GRAPHICS
         { 563, 65, 0 },         // qr_BROKEN_SIDEVIEW_SPRITE_JUMP
         { 565, 98, 13 },        // qr_BUGGY_MULTIPLE_WIND
+        { 580, 109, 15 },       // qr_BROKEN_PUSHBLOCK_TRIGGER_GROUPS
         { 584, 111, 15 },       // qr_BROKEN_ENEMY_SIDEVIEW_PLATFORM_HITBOX
         { 595, 115, 15 },       // qr_CHESTS_SIGNS_LOCKBLOCKS_ABOVE_2
         { 599, 117, 15 }        // qr_BROKEN_LARGE_ARMOS_ANIM

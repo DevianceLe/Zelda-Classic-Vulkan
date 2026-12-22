@@ -1221,6 +1221,7 @@ void ALLOFF(bool messagesToo, bool decorationsToo)
         
     sle_clk=0;
     blockmoving=false;
+    q30_mblock_clear();
     fairy_cnt=0;
     
     if(usebombpal)
@@ -1722,6 +1723,7 @@ int init_game()
         q30_msg_init();     // 2.55/3.0: upstream's init_string_vars
     q30_portals_reset();    // 2.55/3.0 scripts' portals and saved portals
     blockmoving=false;
+    q30_mblock_clear();
     add_asparkle=0;
     add_bsparkle=0;
     add_df1asparkle=false;
@@ -2668,6 +2670,7 @@ int cont_game()
     if(q30_msg_engine())
         q30_msg_init();     // 2.55/3.0: upstream's init_string_vars
     blockmoving=0;
+    q30_mblock_clear();
     add_asparkle=0;
     add_bsparkle=0;
     add_df1asparkle=false;

@@ -313,6 +313,9 @@ int MAPFLAG2(int layer,int x,int y)
 {
     if(layer==-1) return MAPFLAG(x,y);
     
+    // 2.55/3.0 without qr_BUGGED_LAYERED_FLAGS: none past the screen's edge (2.53 finds the next row's)
+    if((x<0 || x>255 || y<0 || y>175) && !q30_version_rule(402)) return 0;
+    
     if(tmpscr2[layer].sflag.empty()) return 0;
     
     if(tmpscr2[layer].valid==0) return 0;
