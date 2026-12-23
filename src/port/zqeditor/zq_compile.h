@@ -14,12 +14,16 @@
 #ifndef ZQ_COMPILE_H
 #define ZQ_COMPILE_H
 
+#include <stdint.h>
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "zdefs.h"
+
+struct Q30Combo;
 
 // The script slot types of 2.55 and 3.0, in the order the scripts section keeps their tables
 // of slot names.
@@ -99,6 +103,38 @@ struct ZqSlotRemap
     // InitD values of a converted script to a variable
     bool needs_user_mapping() const;
 };
+
+// 3.0: one of a script's exported variables, as its slot has it (upstream's exported_variable).
+struct ZqExport
+{
+    word id;
+    std::string name, help;
+    int btn;                        // how it is typed: 0 decimal, 1 hex, 2 long, 3 long hex, 4 yes or no; -1 unset
+    int engine;                     // what it numbers (upstream's special_engine_export): 0 nothing, 1 a tile... 23 level items
+    int custom;                     // 1 one of 'names', 2 flags named by 'names', 3 the same for a long
+    std::vector<std::pair<int32_t, std::string> > names;
+    int32_t lo, hi;                 // the least and the most (all of these values are ZScript's: 1 is 10000, a long 1)
+    int32_t def;                    // the script's own value
+    ZqExport() : id(0), btn(-1), engine(0), custom(0), lo(INT32_MIN), hi(INT32_MAX), def(0) {}
+};
+
+// What a slot's script says about itself for the dialogs that place it.
+struct ZqSlotInfo
+{
+    std::string name, info, setup;              // 3.0: the texts of @ScriptInfo and @ScriptSetup
+    std::string initd[8], initd_help[8];
+    int initd_type[8];                          // as ZqExport::btn
+    std::vector<ZqExport> exports;
+    ZqSlotInfo() { for(int q = 0; q < 8; ++q) initd_type[q] = -1; }
+};
+
+// The script in a table slot (as loaded, or as the last compile here left it). False: none.
+bool zq_slot_info(int type, int slot, ZqSlotInfo &out);
+
+// The slot type a script config of a record is for, by the record's kind (0 item, 1 enemy, 2 DMap,
+// 3 screen, 6 subscreens) and the config's key; -1: not one of them (zq_compile_remap.cpp).
+int zq_inst_slot_type(int kind, const char *key);
+bool zq_combo_misc_is_lweapon(const Q30Combo &c);   // a combo's misc weapon is the player's
 
 // What a compile gave: every script by name, and for 3.0 the shared command stream and the
 // debug data that go with them.

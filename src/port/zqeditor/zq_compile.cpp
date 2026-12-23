@@ -164,6 +164,15 @@ struct Rd
         return v;
     }
     void wstr() { skip((size_t)w()); }
+    std::string str_get(size_t k)
+    {
+        if(!has(k)) { bad = true; return std::string(); }
+        std::string v((const char *)d + pos, k);
+        pos += k;
+        return v;
+    }
+    std::string wstr_get() { return str_get((size_t)w()); }
+    std::string lstr_get() { long k = l(); if(k < 0) bad = true; return bad ? std::string() : str_get((size_t)k); }
     void lstr() { long k = l(); if(k < 0) bad = true; else skip((size_t)k); }
 };
 
@@ -176,9 +185,11 @@ void label_help(Rd &r, int count)
     }
 }
 
-// A script's metadata in the layout 'meta' (the reader's skip_meta), noting its type and flags.
-void read_meta(Rd &r, int meta, LoadedSlot &out)
+// A script's metadata in the layout 'meta' (the reader's skip_meta), noting its type and flags;
+// full: and what its dialogs show.
+void read_meta(Rd &r, int meta, LoadedSlot &out, ZqSlotInfo *full = NULL)
 {
+    std::string params[8];
     r.skip(6);
     out.script_type = (int)r.c();
 
@@ -187,7 +198,7 @@ void read_meta(Rd &r, int meta, LoadedSlot &out)
         if(meta < 3)
             r.skip(33);
         else
-            r.cstr();
+            params[i] = r.cstr_get();
     }
 
     r.skip(8);
@@ -203,8 +214,13 @@ void read_meta(Rd &r, int meta, LoadedSlot &out)
 
         if(meta >= 7)
         {
-            r.wstr();
-            r.wstr();
+            const std::string info = r.wstr_get(), setup = r.wstr_get();
+
+            if(full)
+            {
+                full->info = info;
+                full->setup = setup;
+            }
         }
 
         if(meta < 6)
@@ -224,10 +240,34 @@ void read_meta(Rd &r, int meta, LoadedSlot &out)
         label_help(r, 16);
     }
 
+    if(full)
+    {
+        full->name = out.script_name;
+
+        for(int i = 0; i < 8; ++i)
+            full->initd[i] = params[i];
+    }
+
     if(meta > 3)
     {
-        label_help(r, 8);
-        r.skip(8);
+        for(int i = 0; i < 8 && !r.bad; ++i)
+        {
+            const std::string label = r.cstr_get(), text = r.wstr_get();
+
+            if(full)
+            {
+                full->initd[i] = label;
+                full->initd_help[i] = text;
+            }
+        }
+
+        for(int i = 0; i < 8 && !r.bad; ++i)
+        {
+            const int t = (int)r.c();
+
+            if(full)
+                full->initd_type[i] = t > 4 ? -1 : t;
+        }
     }
 }
 
@@ -243,15 +283,25 @@ void skip_literal(Rd &r)
 
 // A 3.0 slot's two tables: the instance variables' initial values, and the exported variables
 // (their ids are kept in 'exports').
-void instance_tables(Rd &r, int v, std::vector<word> &exports, std::map<word, std::string> &labels)
+// full: everything about them, with their values in the script.
+void instance_tables(Rd &r, int v, std::vector<word> &exports, std::map<word, std::string> &labels, ZqSlotInfo *full = NULL)
 {
+    std::map<long, int32_t> init;
     long size = r.w();
 
     if(size)
     {
         long pairs = r.c();
         long count = r.w();
-        r.skip((size_t)count * (pairs ? 6 : 4));
+
+        if(!full)
+            r.skip((size_t)count * (pairs ? 6 : 4));
+        else
+            for(long i = 0; i < count && !r.bad; ++i)
+            {
+                const long id = pairs ? r.w() : i;
+                init[id] = (int32_t)r.l();
+            }
     }
 
     size = r.w();
@@ -271,21 +321,33 @@ void instance_tables(Rd &r, int v, std::vector<word> &exports, std::map<word, st
                 exports.push_back((word)id);
                 labels[(word)id] = label;
             }
-            r.lstr();
-            r.skip(1);
+            ZqExport x;
+            x.id = (word)id;
+            x.name = label;
+            x.help = r.lstr_get();
+            const int btn = (int)r.c();
+            x.btn = btn > 4 ? -1 : btn;
 
             if(v >= 31)
             {
-                r.skip(3);
+                x.engine = (int)r.w();
+                x.custom = (int)r.c();
                 long names = r.w();
                 for(long k = 0; k < names && !r.bad; ++k)
                 {
-                    r.skip(4);
-                    r.lstr();
+                    const int32_t val = (int32_t)r.l();
+                    x.names.push_back(std::make_pair(val, r.lstr_get()));
                 }
             }
 
-            r.skip(8);
+            x.lo = (int32_t)r.l();
+            x.hi = (int32_t)r.l();
+
+            if(full && !label.empty())
+            {
+                x.def = init.count(id) ? init[id] : 0;
+                full->exports.push_back(x);
+            }
         }
     }
 }
@@ -332,6 +394,34 @@ void read_slot(Rd &r, int v, int meta, LoadedSlot *out)
 
     if(out && s.code && !r.bad)
         s.bytes.assign(r.d + at, r.d + r.pos);
+}
+
+// A slot's record, for what its script says about itself.
+bool slot_info(const std::vector<byte> &rec, int v, int meta, ZqSlotInfo &out)
+{
+    if(rec.empty() || v < 16)
+        return false;
+
+    Rd r(&rec[0], rec.size());
+    LoadedSlot s;
+
+    if(v < 27)
+    {
+        r.l();
+        read_meta(r, meta, s, &out);
+        return !r.bad;
+    }
+
+    if(!r.c())
+        return false;
+
+    read_meta(r, meta, s, &out);
+    r.skip(8);
+
+    if(v >= 30)
+        instance_tables(r, v, s.exports, s.export_labels, &out);
+
+    return !r.bad;
 }
 
 void read_table(Rd &r, int v, int meta, int count, int type, Store *st)
@@ -1056,6 +1146,21 @@ std::map<int, std::string> &zq_slot_names(int t)
 bool zq_compile_pending()
 {
     return g_st.pending;
+}
+
+bool zq_slot_info(int type, int slot, ZqSlotInfo &out)
+{
+    out = ZqSlotInfo();
+    std::lock_guard<std::mutex> lock(g_mutex);
+
+    if(!g_st.active || type < 0 || type >= ZQS_COUNT || slot < 0)
+        return false;
+
+    if(g_st.pending)
+        return (size_t)slot < g_st.records[type].size() &&
+               slot_info(g_st.records[type][slot], g_st.is30 ? V_30 : V_255, g_st.is30 ? META_30 : META_255, out);
+
+    return (size_t)slot < g_st.loaded[type].size() && slot_info(g_st.loaded[type][slot].bytes, g_st.version, g_st.meta, out);
 }
 
 void zq_compile_lock()

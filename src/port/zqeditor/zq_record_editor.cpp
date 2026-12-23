@@ -33,6 +33,7 @@
 #include "zq_q255_store.h"
 #include "zq_tape.h"
 #include "zq_item_names.h"
+#include "zq_inst_vars.h"
 
 #include <imgui.h>
 
@@ -1234,10 +1235,34 @@ void notes_field(const char *label, TapeField &f)
         f.bytes.assign(buf, buf + strlen(buf));
 }
 
+void show_inst(TapeField &f);
+bool script_of(const TapeField &f, const char *end, std::string &config, int &type, int &slot);
+
 void field(TapeField &f)
 {
+    if(f.kind == TK_BLOB)
+        show_inst(f);
+
     if(f.kind == TK_HIDDEN || f.kind == TK_BLOB)
         return;
+
+    // a placed script's InitD value: a ZScript number, under the name its script gives it
+    if(f.kind == TK_INT && f.width == 4 && f.key.size() > 7 && f.key.compare(f.key.size() - 7, 6, ".initd") == 0)
+    {
+        const char end[8] = { '.', 'i', 'n', 'i', 't', 'd', f.key[f.key.size() - 1], 0 };
+        std::string config;
+        int type, slot;
+
+        if(isdigit((unsigned char)end[6]) && script_of(f, end, config, type, slot))
+        {
+            int32_t v = (int32_t)f.value;
+
+            if(zq_initd_field(config.c_str(), type, slot, end[6] - '0', v))
+                f.value = v;
+
+            return;
+        }
+    }
 
     std::string h = f.help;
     std::string special = item_label(f, &h);
@@ -1382,8 +1407,84 @@ std::string text_preview(const TapeField &f)
 
 void tab(const std::string &group);
 
+bool ends_in(const std::string &s, const char *end)
+{
+    const size_t n = strlen(end);
+    return s.size() >= n && s.compare(s.size() - n, n, end) == 0;
+}
+
+// The placed script a field is of (a script_config of the record: "sc.action", "ffc3.sc"...):
+// its slot type and slot. False: the field isn't part of one.
+bool script_of(const TapeField &f, const char *end, std::string &config, int &type, int &slot)
+{
+    if(!ends_in(f.key, end))
+        return false;
+
+    config = f.key.substr(0, f.key.size() - strlen(end));
+    type = g_re.kind == KIND_SUBWIDGET ? (int)ZQS_GENERIC : g_re.kind == KIND_STRINGS ? -1
+         : zq_inst_slot_type(g_re.kind == KIND_SUBS ? 6 : g_re.kind, config.c_str());
+
+    if(config == "wd")      // a weapon's script, in weapon data before version 5
+        type = g_re.kind == KIND_ITEM ? ZQS_LWEAPON : ZQS_EWEAPON;
+
+    if(type < 0)
+        return false;
+
+    int ffc = -1;
+
+    if(g_re.kind == KIND_SCREEN && sscanf(config.c_str(), "ffc%d.sc", &ffc) == 1)
+    {
+        // an FFC's script is set in 2.53's own dialog
+        slot = ffc >= 0 && (size_t)g_re.id < TheMaps.size() && ffc < TheMaps[g_re.id].ffc_count() ? TheMaps[g_re.id].ffscript[ffc] : 0;
+        return true;
+    }
+
+    const TapeField *s = find_field(config + ".script");
+    slot = s ? (int)s->value : 0;
+    return s != NULL;
+}
+
+// The values of a placed script's exported variables (a blob the tape keeps, 3.0's).
+bool inst_field(const TapeField &f)
+{
+    std::string config;
+    int type, slot;
+    return g_re.is30 && f.kind == TK_BLOB && script_of(f, ".inst", config, type, slot);
+}
+
+bool inst_shown(const TapeField &f)
+{
+    std::string config;
+    int type, slot;
+    return g_re.is30 && f.kind == TK_BLOB && script_of(f, ".inst", config, type, slot) && zq_inst_vars_shown(type, slot, f.bytes);
+}
+
+void show_inst(TapeField &f)
+{
+    std::string config;
+    int type, slot;
+
+    if(!script_of(f, ".inst", config, type, slot))
+        return;
+
+    std::vector<byte> pairs = f.bytes;
+
+    if(!zq_inst_vars_field(config.c_str(), type, slot, pairs))
+        return;
+
+    if(TapeField *n = g_re.tape.find((config + ".instc").c_str()))
+    {
+        n->value = (int64_t)(pairs.size() / 6);
+        f.bytes = pairs;
+        f.width = (int)pairs.size();
+    }
+}
+
 bool shown_in_tab(const TapeField &f, const std::string &group)
 {
+    if(f.group == group && f.kind == TK_BLOB)
+        return inst_field(f);       // (drawn even with nothing to show: a script picked there puts the old one's values away)
+
     return f.group == group && f.kind != TK_HIDDEN && f.kind != TK_BLOB && !(extras_only(g_re.kind) && !f.extra && !f.shown);
 }
 
@@ -1565,6 +1666,12 @@ bool list_level(const std::string &group, const std::string &base, int depth)
 
             const bool wide = f.kind != TK_INT;
 
+            if(f.kind == TK_BLOB && !inst_shown(f))
+            {
+                show_inst(f);
+                continue;
+            }
+
             if(wide && table)
             {
                 ImGui::EndTable();
@@ -1637,6 +1744,12 @@ void tab(const std::string &group)
             continue;
 
         const bool wide = f.kind != TK_INT;
+
+        if(f.kind == TK_BLOB && !inst_shown(f))
+        {
+            show_inst(f);
+            continue;
+        }
 
         if(wide && table)
         {
@@ -1739,7 +1852,7 @@ void editor_layer(void *)
         {
             const TapeField &f = e.tape.f[i];
 
-            if(f.kind == TK_HIDDEN || f.kind == TK_BLOB || (extras_only(e.kind) && !f.extra && !f.shown))
+            if(f.kind == TK_HIDDEN || (f.kind == TK_BLOB ? !inst_shown(f) : extras_only(e.kind) && !f.extra && !f.shown))
                 continue;
 
             bool have = false;
@@ -1850,10 +1963,28 @@ bool commit_screen(RecEditor &e)
         {
             const TapeField &f = e.tape.f[i];
 
-            if(!f.extra && !f.shown)
+            // an FFC's exported variables are set here, its script in 2.53's dialog
+            const bool inst = e.is30 && !f.extra && (ends_in(f.key, ".sc.inst") || ends_in(f.key, ".sc.instc"));
+
+            if(!f.extra && !f.shown && !inst)
                 continue;
 
             const TapeField *b = e.baseline.find(f.key.c_str());
+
+            if(inst)
+            {
+                const TapeField *n = e.tape.find((f.key.substr(0, f.key.rfind(".inst")) + ".inst").c_str());
+                const TapeField *o = e.baseline.find((f.key.substr(0, f.key.rfind(".inst")) + ".inst").c_str());
+
+                if(n && o && n->bytes == o->bytes)
+                {
+                    edits.erase(f.key);
+                    continue;
+                }
+
+                edits[f.key] = f;
+                continue;
+            }
 
             if(f.shown)
             {
@@ -1940,7 +2071,7 @@ bool commit_misc(RecEditor &e)
         {
             const TapeField &f = e.tape.f[i];
 
-            if(!f.extra || f.kind == TK_BLOB)
+            if(!f.extra || (f.kind == TK_BLOB && !ends_in(f.key, ".inst")))
                 continue;
 
             const TapeField *b = e.baseline.find(f.key.c_str());
@@ -2182,6 +2313,7 @@ bool run(int kind, int id)
         g_re.start_group = g_start_group;
         g_re.picked.clear();
         g_re.keys.clear();
+        zq_inst_vars_begin();
 
         if(kind == KIND_STRINGS)
             g_re.picked["msg"] = id;

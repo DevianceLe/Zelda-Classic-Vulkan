@@ -35,6 +35,7 @@
 #include "zq_q255_store.h"
 #include "zqn_255.h"
 #include "zq_autocombo.h"
+#include "zq_tape.h"
 
 extern newcombo *combobuf;
 extern combo_alias combo_aliases[MAXCOMBOALIASES];
@@ -43,6 +44,7 @@ extern int q255_header_version[3];     // the open quest's program version (q255
 
 // q255_combos.cpp, for ZQuest only: one combo read as the 2.55 loader reads it, keeping nothing.
 int q255_editor_read_combo(Q255Section &s, newcombo *c, Q30Combo *x);
+bool zq255_item_record(int i, std::vector<byte> &rec, int *version);     // zqw_items.cpp
 
 namespace
 {
@@ -1839,6 +1841,36 @@ int section_weap_version()
 
     return wv;
 }
+
+} // namespace
+
+// The format version the quest's weapon data is in: the combos', else the items' (a save writes
+// both the same), or -1 where neither has any (zq_combo_editor.cpp).
+int zq255_weapon_data_version()
+{
+    int wv = section_weap_version();
+
+    for(int i = 0; i < MAXITEMS && wv < 0; ++i)
+    {
+        std::vector<byte> rec;
+        int v = 0;
+
+        if(!zq255_item_record(i, rec, &v))
+            break;
+
+        Tape t;
+        TapeParser p(rec.empty() ? NULL : &rec[0], rec.size(), 0, &t);
+
+        if(zq_tape_item(p, v))
+            if(const TapeField *f = t.find("wd.version"))
+                wv = (int)f->value;
+    }
+
+    return wv;
+}
+
+namespace
+{
 
 int write_combos_255(PACKFILE *f, const ZqPartContext &ctx)
 {

@@ -32,6 +32,9 @@
 #include "zcport/ui.h"
 #include "zq_q255_store.h"
 #include "zq_combo_names.h"
+#include "zq_item_names.h"
+#include "zq_inst_vars.h"
+#include "zq_misc.h"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -49,6 +52,7 @@ bool zq255_q30_same(const Q30Combo &a, const Q30Combo &b);   // zqw_combos.cpp
 
 bool zq255_has_music_objects();             // zq_music_editor.cpp: the quest keeps music objects
 std::string zq_music_label(int n);          // ... and the list text of entry n
+int zq255_weapon_data_version();            // zqw_combos.cpp
 
 namespace
 {
@@ -69,8 +73,12 @@ struct Editor
     std::vector<unsigned int> px;   // the preview, RGBA
     bool px_dirty;
     ImTextureData *tex;
+    int weap;               // the weapon data window: 0 closed, 1 the lift weapon's, 2 the misc weapon's
+    int weap_v;             // the format version its data is in
+    bool weap_new;          // it had none of its own
+    Q30WeaponData w, w_was; // what the window edits, and that as it opened
 
-    Editor() : open(false), close(false), accept(false), focus(false), busy(false), id(0), cs(0), is30(false), v(0),
+    Editor() : weap(0), weap_v(0), weap_new(false), open(false), close(false), accept(false), focus(false), busy(false), id(0), cs(0), is30(false), v(0),
                trig(0), want_tile(false), px_dirty(false), tex(NULL)
     {
         filter[0] = 0;
@@ -912,6 +920,349 @@ void tab_triggers()
     ImGui::PopID();
 }
 
+// ---- weapon data ----------------------------------------------------------------------
+
+// Opens the weapon data window (upstream's WeaponDataDialog) on the lift (1) or misc (2) weapon's.
+void open_weapon(int which)
+{
+    Editor &e = g_ed;
+    e.weap = which;
+    e.w = which == 1 ? e.x.lift_weap : e.x.misc_weap;
+    e.weap_new = e.w.data_version < 0;
+    e.weap_v = e.weap_new ? zq255_weapon_data_version() : e.w.data_version;
+
+    if(e.weap_v < 0)
+        e.weap_v = 0;       // (what the writer takes then)
+
+    if(which == 1 && e.weap_new)
+    {
+        // a combo without any: 3.0's defaults for a lifted combo
+        e.w.moveflags |= 3;     // obeys gravity, can fall into pits
+        e.w.wflags |= 2;        // breaks when landing
+        e.w.flags |= 1;         // glows
+    }
+
+    e.w_was = e.w;
+    ImGui::OpenPopup("Weapon data###weapondata");
+}
+
+void close_weapon(bool keep)
+{
+    Editor &e = g_ed;
+
+    if(keep)
+    {
+        Q30WeaponData &to = e.weap == 1 ? e.x.lift_weap : e.x.misc_weap;
+        Q30Combo a, b;
+        a.lift_weap = e.w;
+        b.lift_weap = e.w_was;
+
+        if(!zq255_q30_same(a, b))       // (untouched defaults stay "none of its own")
+        {
+            to = e.w;
+            to.data_version = e.weap_v;
+        }
+    }
+
+    e.weap = 0;
+    ImGui::CloseCurrentPopup();
+}
+
+// A script's exported variables, kept with their count in front.
+void inst_values(const char *id, int type, int script, std::vector<byte> &raw)
+{
+    std::vector<byte> pairs;
+
+    if(raw.size() > 2)
+        pairs.assign(raw.begin() + 2, raw.end());
+
+    if(!zq_inst_vars_field(id, type, script, pairs))
+        return;
+
+    const size_t n = pairs.size() / 6;
+    raw.clear();
+    raw.push_back((byte)n);
+    raw.push_back((byte)(n >> 8));
+    raw.insert(raw.end(), pairs.begin(), pairs.end());
+}
+
+void sprite_field(const char *label, word &v)
+{
+    in_u16(label, v);
+
+    if(v < WPNCNT && weapon_string[v] && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+        ImGui::SetTooltip("%s", weapon_string[v]);
+}
+
+// The number of one of a list, by name.
+void in_named(const char *label, byte &v, const char *(*name)(int), int count)
+{
+    char cur[200];
+    const char *n = v ? name(v) : "(None)";
+    snprintf(cur, sizeof(cur), "%s (%03d)", n && n[0] ? n : "?", v);
+    ImGui::SetNextItemWidth(field_w() * 2);
+
+    if(!ImGui::BeginCombo(label, cur, ImGuiComboFlags_HeightLarge))
+        return;
+
+    for(int k = 0; k < count; ++k)
+    {
+        n = k ? name(k) : "(None)";
+
+        if(!n || !n[0] || n[0] == '-')
+            continue;
+
+        snprintf(cur, sizeof(cur), "%s (%03d)", n, k);
+
+        if(ImGui::Selectable(cur, k == v))
+            v = (byte)k;
+    }
+
+    ImGui::EndCombo();
+}
+
+const char *defense_name(int d)
+{
+    for(int k = 0; k < q30_defense_count(); ++k)
+    {
+        int v = 0;
+        const char *n = q30_defense_at(k, &v);
+
+        if(v == d)
+            return n;
+    }
+
+    return "";
+}
+
+void size_field(const char *label, long &v, long &flags, unsigned bit, long lo, long hi)
+{
+    ImGui::PushID(label);
+    ImGui::TableNextColumn();
+    check_t("##on", flags, bit);
+    ImGui::SameLine();
+    Gate g((flags & bit) != 0);
+    in_num(label, v, lo, hi);
+    ImGui::PopID();
+}
+
+void weapon_window()
+{
+    Editor &e = g_ed;
+
+    if(!e.weap)
+        return;
+
+    Q30WeaponData &w = e.w;
+    const float sc = zcui::scale();
+    char title[80];
+    snprintf(title, sizeof(title), "%s weapon data###weapondata", e.weap == 1 ? "Lift" : "Misc");
+    ImGui::SetNextWindowSize(ImVec2(620 * sc, 520 * sc), ImGuiCond_Appearing);
+    bool open = true;
+
+    if(!ImGui::BeginPopupModal(title, &open, ImGuiWindowFlags_NoSavedSettings))
+    {
+        e.weap = 0;
+        return;
+    }
+
+    const float bottom = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
+
+    if(ImGui::BeginChild("wbody", ImVec2(0, -bottom)) && ImGui::BeginTabBar("wtabs"))
+    {
+        if(ImGui::BeginTabItem("Flags"))
+        {
+            ImGui::SeparatorText("Movement");
+            check_t("Obeys gravity", w.moveflags, 0x01);
+            check_t("Can fall into pits", w.moveflags, 0x02);
+            check_t("Can drown in liquid", w.moveflags, 0x08);
+            ImGui::SeparatorText("Can't be blocked by");
+            check_t("Block defense types", w.unblockable, 0x01);
+            check_t("Ignore defense types", w.unblockable, 0x02);
+            check_t("Shield block flags", w.unblockable, 0x04);
+            check_t("Shield reflect flags", w.unblockable, 0x08);
+            ImGui::SeparatorText("Other");
+            check_t("Picks up items", w.wflags, 0x0001);
+            help("The weapon collects items it touches, much like melee weapons do.");
+            check_t("Breaks when landing", w.wflags, 0x0002);
+            check_t("Stops when landing", w.wflags, 0x0080);
+            check_t("Breaks on solid", w.wflags, 0x0004);
+            check_t("Stops on solid", w.wflags, 0x0100);
+            check_t("Ignores solids until it is out of them", w.wflags, 0x0800);
+            help("For solid Shooter combos, so that what they shoot doesn't collide with them.");
+            check_t("Burns: any fire", w.wflags, 0x0008);
+            check_t("Burns: strong fire", w.wflags, 0x0010);
+            check_t("Burns: magic fire", w.wflags, 0x0020);
+            check_t("Burns: divine fire", w.wflags, 0x0040);
+            check_t("No collision while still", w.wflags, 0x0400);
+            help("The weapon hits nothing while its step is 0.");
+            check_t("Obeys conveyors", w.wflags, 0x1000);
+            check_t("Carried across screens", w.wflags, 0x2000);
+            help("The weapon can be carried across a screen's edge whatever the quest rules say.");
+            ImGui::EndTabItem();
+        }
+
+        if(ImGui::BeginTabItem("Burn and glow"))
+        {
+            // the two exclude each other, as upstream's boxes do
+            if(check_t("Uses the burning sprites", w.wflags, 0x0200) && (w.wflags & 0x0200))
+                w.flags &= (word)~1;
+
+            help("The weapon shows the sprite for how it burns in place of its own, with that one's light radius.");
+
+            if(check_t("Glows", w.flags, 0x01) && (w.flags & 1))
+                w.wflags &= (word)~0x0200;
+
+            help("The weapon glows with the first light radius, whether it burns or not.");
+            static const char *const fires[5] = { "No fire", "Any fire", "Strong fire", "Magic fire", "Divine fire" };
+
+            if(ImGui::BeginTable("burn", 4, ImGuiTableFlags_SizingFixedFit))
+            {
+                for(int q = 0; q < 5; ++q)
+                {
+                    ImGui::PushID(q);
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::AlignTextToFramePadding();
+                    ImGui::TextUnformatted(fires[q]);
+                    ImGui::TableNextColumn();
+                    sprite_field("Sprite", w.burnsprs[q]);
+                    ImGui::TableNextColumn();
+                    in_u8("Light radius", w.light_rads[q]);
+                    ImGui::TableNextColumn();
+                    Gate g(e.weap_v >= 3);
+                    in_num("Light offset", w.light_offsets[q], -255, 255);
+                    ImGui::PopID();
+                }
+
+                ImGui::EndTable();
+            }
+
+            static const char *const shapes[3] = { "Circle", "Cone", "Square" };
+            int s = w.glow_shape;
+            ImGui::SetNextItemWidth(field_w());
+
+            if(ImGui::BeginCombo("Glow shape", s < 3 ? shapes[s] : "?"))
+            {
+                for(int k = 0; k < 3; ++k)
+                    if(ImGui::Selectable(shapes[k], k == s))
+                        w.glow_shape = (byte)k;
+
+                ImGui::EndCombo();
+            }
+
+            ImGui::EndTabItem();
+        }
+
+        if(ImGui::BeginTabItem("Size"))
+        {
+            ImGui::TextDisabled("Only the checked ones take the place of the weapon's own.");
+
+            if(ImGui::BeginTable("size", 2, ImGuiTableFlags_SizingStretchSame))
+            {
+                size_field("Hit X offset", w.hxofs, w.override_flags, 0x20, -214748, 214748);
+                size_field("Hit Y offset", w.hyofs, w.override_flags, 0x40, -214748, 214748);
+                size_field("Hit width", w.hxsz, w.override_flags, 0x04, 0, 214748);
+                size_field("Hit height", w.hysz, w.override_flags, 0x08, 0, 214748);
+                size_field("Hit Z height", w.hzsz, w.override_flags, 0x10, 0, 214748);
+                size_field("Tile width", w.tilew, w.override_flags, 0x01, 0, 32);
+                size_field("Tile height", w.tileh, w.override_flags, 0x02, 0, 32);
+                size_field("Draw X offset", w.xofs, w.override_flags, 0x80, -214748, 214748);
+                size_field("Draw Y offset", w.yofs, w.override_flags, 0x100, -214748, 214748);
+                ImGui::EndTable();
+            }
+
+            ImGui::EndTabItem();
+        }
+
+        if(ImGui::BeginTabItem("Misc"))
+        {
+            in_u8("Lift level", w.lift_level);
+            help("The Lift Glove level that lifts the weapon; 0: it can't be lifted.");
+            in_u8("Lift time", w.lift_time);
+            in_zfix("Lift height", w.lift_height);
+            check_t("Set the step speed", w.flags, 0x02);
+            {
+                Gate g((w.flags & 2) != 0);
+                double d = w.step / 100.0;      // (100 is a pixel a frame)
+                ImGui::SetNextItemWidth(field_w());
+
+                if(ImGui::InputDouble("Step speed", &d, 0, 0, "%.2f"))
+                {
+                    d = d > 21474836 ? 21474836 : d < -21474836 ? -21474836 : d;
+                    w.step = (long)floor(d * 100.0 + 0.5);
+                }
+
+                help("100 is 1 pixel a frame. Not every weapon type follows it.");
+            }
+            in_num("Timeout", w.timeout, 0, 214748);
+            help("The weapon is gone after this many frames; 0: never.");
+            in_num("Pierce count", w.pierce_count, -1, 32767);
+            help("How many it hits before it is gone; 0: any number, -1: as its type does.");
+            {
+                Gate g(e.weap_v >= 2);
+
+                if(in_zfix("Bounce multiplier", w.bounce_mult) && w.bounce_mult < 0)
+                    w.bounce_mult = 0;
+
+                help("When it lands it goes up again at this many times the speed it landed with.");
+                in_zfix("Bounce added", w.bounce_add);
+                help("Added to that, in pixels a frame; a negative number makes the bounces die out.");
+            }
+            {
+                Gate g(e.weap_v >= 4);
+                in_num("Suspend range", w.viewport_suspend_range, 0, 214747);
+                help("How far outside the view it stops moving; 0: nowhere.");
+                in_num("Despawn range", w.viewport_despawn_range, 0, 214747);
+                help("How far outside the view it is gone; 0: nowhere.");
+            }
+            in_named("Imitates weapon type", w.imitate_weapon, q30_weapon_type_name, 256);
+            help("The weapon counts as this type for combo triggers, defenses and the like; it moves as it did.");
+            in_named("Default defense", w.default_defense, defense_name, 256);
+            help("What happens when a target has no defense against the weapon.");
+            ImGui::EndTabItem();
+        }
+
+        if(ImGui::BeginTabItem("Script"))
+        {
+            const int type = e.weap == 1 || zq_combo_misc_is_lweapon(e.x) ? ZQS_LWEAPON : ZQS_EWEAPON;
+            in_u16(type == ZQS_LWEAPON ? "Player weapon script" : "Enemy weapon script", w.script);
+
+            if(const ZqSlotInfo *s = zq_slot_info_kept(type, w.script))
+            {
+                ImGui::SameLine();
+                ImGui::TextDisabled("%s", s->name.c_str());
+            }
+
+            for(int q = 0; q < 8; ++q)
+            {
+                int32_t v = w.initd[q];
+
+                if(zq_initd_field("w", type, w.script, q, v))
+                    w.initd[q] = v;
+            }
+
+            Gate g(e.weap_v >= 5);
+            inst_values(e.weap == 1 ? "lift" : "misc", type, w.script, w.inst_raw);
+            ImGui::EndTabItem();
+        }
+
+        ImGui::EndTabBar();
+    }
+
+    ImGui::EndChild();
+
+    if(ImGui::Button("OK", ImVec2(90 * sc, 0)))
+        close_weapon(true);
+
+    ImGui::SameLine();
+
+    if(e.weap && (ImGui::Button("Cancel", ImVec2(90 * sc, 0)) || !open))
+        close_weapon(false);
+
+    ImGui::EndPopup();
+}
+
 void tab_lifting()
 {
     Q30Combo &x = g_ed.x;
@@ -939,6 +1290,23 @@ void tab_lifting()
     { r.next(); Gate g(at(34)); in_u8("Height", x.lifthei); }
     { r.next(); Gate g(at(34)); in_u8("Time", x.lifttime); }
     { r.next(); Gate g(at(39)); in_u16("Parent item", x.lift_parent_item); }
+}
+
+// The weapon data of a lifted combo (from version 55 on; 51 to 54 hold its light only).
+void lift_weapon_button()
+{
+    if(at(51) && !at(55))
+    {
+        in_u8("Light radius", g_ed.x.lift_weap.light_rads[0]);
+        in_u8("Glow shape", g_ed.x.lift_weap.glow_shape);
+    }
+
+    Gate g(at(55));
+
+    if(ImGui::Button("Lift weapon data..."))
+        open_weapon(1);
+
+    help("How the lifted combo behaves as a weapon.");
 }
 
 void tab_general()
@@ -1002,10 +1370,14 @@ void tab_script()
     for(int q = 0; q < 8; ++q)
     {
         Gate h(q < n);
-        char l[32];
-        snprintf(l, sizeof(l), "InitD[%d]", q);
-        in_zfix(l, x.initd[q]);
+        int32_t v = x.initd[q];
+
+        if(zq_initd_field("c", ZQS_COMBO, x.script, q, v))
+            x.initd[q] = v;
     }
+
+    if(!flat() && at(72))
+        inst_values("combo", ZQS_COMBO, x.script, x.script_inst_raw);
 }
 
 // ---- the window -----------------------------------------------------------------------
@@ -1092,10 +1464,34 @@ void editor_layer(void *)
             {
                 if(ImGui::BeginTabItem("Basic")) { tab_basic(); ImGui::EndTabItem(); }
                 if(ImGui::BeginTabItem("Animation")) { tab_animation(); ImGui::EndTabItem(); }
-                if(ImGui::BeginTabItem("Attributes")) { tab_attributes(); ImGui::EndTabItem(); }
+                if(ImGui::BeginTabItem("Attributes"))
+                {
+                    if(!flat())
+                    {
+                        Gate g(at(55));
+
+                        if(ImGui::Button("Misc weapon data..."))
+                            open_weapon(2);
+
+                        help("Used by some combo types for the weapons they make (Shooter, Step sound effects).");
+                    }
+
+                    weapon_window();
+                    tab_attributes();
+                    ImGui::EndTabItem();
+                }
                 if(ImGui::BeginTabItem("Flags")) { tab_flags(); ImGui::EndTabItem(); }
                 if(ImGui::BeginTabItem("Triggers")) { tab_triggers(); ImGui::EndTabItem(); }
-                if(ImGui::BeginTabItem("Lifting")) { tab_lifting(); ImGui::EndTabItem(); }
+                if(ImGui::BeginTabItem("Lifting"))
+                {
+                    tab_lifting();
+
+                    if(!flat())
+                        lift_weapon_button();
+
+                    weapon_window();
+                    ImGui::EndTabItem();
+                }
                 if(ImGui::BeginTabItem("General")) { tab_general(); ImGui::EndTabItem(); }
                 if(ImGui::BeginTabItem("Script")) { tab_script(); ImGui::EndTabItem(); }
                 ImGui::EndTabBar();
@@ -1193,7 +1589,9 @@ bool zq_edit_combo_newer(int id, int cs)
         g_ed.c = combobuf[id];
         g_ed.x = zq255.combos[id] ? *zq255.combos[id] : Q30Combo();
         g_ed.trig = 0;
+        g_ed.weap = 0;
         g_ed.filter[0] = 0;
+        zq_inst_vars_begin();
 
         if(!zq255.combos[id])
         {

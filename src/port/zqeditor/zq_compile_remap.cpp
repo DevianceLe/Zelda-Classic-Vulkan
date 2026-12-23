@@ -898,6 +898,9 @@ struct DumpVisitor : Visitor
 
 } // namespace
 
+int zq_inst_slot_type(int kind, const char *key) { return inst_type(kind, key); }
+bool zq_combo_misc_is_lweapon(const Q30Combo &c) { return misc_is_lweapon(c); }
+
 bool zq_remap_count(std::vector<ZqSlotRemap> &plan, std::string &why)
 {
     CountVisitor v(plan);
