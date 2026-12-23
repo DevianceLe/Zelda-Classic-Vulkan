@@ -394,7 +394,16 @@ enum
 };
 
 int q30_scroll_data(int index);     // Game->Scrolling[index] (0 out of range)
-int q30_scroll_old_screen();        // the screen a scroll leaves; -1 outside one, or if it leaves a region of screens
+// Game->LoadScrollingScreen: the region (or lone screen) a scroll leaves. Its first screen, how many it
+// has, its map; one of them (NULL outside a scroll, or not one of its), and the one at a point of it
+bool q30_scroll_takes_screen(int scr);
+int q30_scroll_origin();            // -1 outside a scroll
+int q30_scroll_screens_in();
+int q30_scroll_width();              // in pixels
+int q30_scroll_height();
+int q30_scroll_old_map();
+mapscr *q30_scroll_screen_layer(int scr, int layer);
+mapscr *q30_scroll_screen_at(int layer, int x, int y);
 void q30_scroll_reset();            // no scroll: a new or continued game, or a scroll that ended
 
 // The scroll itself. 2.53's scroll draws the old and the new screen side by side and moves the

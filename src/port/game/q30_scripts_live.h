@@ -672,6 +672,67 @@ enum
     Z30W_NOTRIG, Z30W_HOOKED, Z30W_SPECIAL, Z30W_DROWNCLK, Z30W_VX, Z30W_VY
 };
 
+static bool z30_sprite_sink(const Z30Sprite &r, bool water, bool combo, bool write, long value, long &ret)
+{
+    if(!r.s || (r.kind != Z30S_NPC && r.kind != Z30S_LWPN && r.kind != Z30S_EWPN && r.kind != Z30S_ITEM))
+        return false;
+
+    const long uid = r.s->getUID();
+
+    if(r.kind == Z30S_NPC)
+    {
+        enemy *e = (enemy *)r.s;
+        const long reg = water ? Z30R_NPCDROWNCMB : Z30R_NPCFALLCMB;
+        const int own = (int)z30_lf_get(uid, reg, 0, 0);
+
+        if(combo && write)
+        {
+            z30_lf_set(uid, reg, 0, vbound(value / 10000, 0, MAXCOMBOS - 1));
+            q30_enemy_set_sink_combo(uid, water, vbound(value / 10000, 0, MAXCOMBOS - 1));
+        }
+        else if(combo)
+            ret = q30_enemy_sink_combo(uid, water, own) * 10000;
+        else if(write)
+            q30_enemy_set_sink(e, water, vbound(value / 10000, 0, 70), own);
+        else
+            ret = (water ? q30_enemy_drown_clk(uid) : q30_enemy_fall_clk(uid)) * 10000;
+
+        return true;
+    }
+
+    const bool is_item = r.kind == Z30S_ITEM;
+
+    if(combo)
+    {
+        const long reg = is_item ? (water ? Z30R_ITEMDROWNCMB : Z30R_ITEMFALLCMB) : 1 + (water ? Z30W_DROWNCMB : Z30W_FALLCMB);
+
+        if(write)
+            z30_lf_set(uid, reg, 0, vbound(value / 10000, 0, MAXCOMBOS - 1));
+        else
+            ret = z30_lf_get(uid, reg, 0, 0) * 10000;
+
+        return true;
+    }
+
+    Zasm30SpriteState *st = z30_state_of(r.s);
+    long &clk = water ? st->drown_clk : st->fall_clk;
+
+    if(!write)
+        ret = clk * 10000;
+    else if(is_item)
+        z30_item_clk_write((item *)r.s, clk, value);
+    else
+        z30_wpn_clk_write((weapon *)r.s, clk, value);
+
+    return true;
+}
+
+// the drop set an enemy's item comes from (itemsprite->DroppedBy)
+void q30_note_drop_set(long uid, int set)
+{
+    z30_lf_set(uid, Z30R_ITEMDROPPEDBY, 0, set);
+}
+
 void q30_combo_sprite_at(int x, int y, int spr);   // q30_triggers.cpp: upstream's comboSprite, or clippings (-2 to -4)
 
 // upstream weapon::do_death_fx: what a script set a weapon to leave as it dies (DeathItem,

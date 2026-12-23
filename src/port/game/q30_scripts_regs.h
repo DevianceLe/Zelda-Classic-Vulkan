@@ -359,6 +359,10 @@ static long z30_shadow_spr(const sprite *s, int kind, const Zasm30SpriteState *s
     return iwShadow;
 }
 
+// q30_scripts_live.h: sprite->Falling, FallCombo, Drowning and DrownCombo of an enemy, a weapon or an item,
+// the same ones its own type has; false for another sprite
+static bool z30_sprite_sink(const Z30Sprite &r, bool water, bool combo, bool write, long value, long &ret);
+
 static bool zasm30_sprite_read(const long arg, long &ret, const Z30Sprite &r)
 {
     sprite *s = r.s;
@@ -469,14 +473,12 @@ static bool zasm30_sprite_read(const long arg, long &ret, const Z30Sprite &r)
     case Z30R_SPRITE_HIT_OFFSET_X: ret = s ? s->hxofs * 10000 : st ? st->ffc_hxofs * 10000 : 0; return true;
     case Z30R_SPRITE_HIT_OFFSET_Y: ret = s ? s->hyofs * 10000 : st ? st->ffc_hyofs * 10000 : 0; return true;
     case Z30R_SPRITE_FALL_CLK:
-        if(r.kind == Z30S_NPC)  // (an enemy falling into a pit: guys.cpp's fall)
-        {
-            ret = q30_enemy_fall_clk(s->getUID()) * 10000;
-        }
-        else if(r.kind == Z30S_HERO) ret = q30_pit_falling() ? Link.q30_drown_clk() * 10000 : 0;    // (as HEROFALLCLK)
+        if(z30_sprite_sink(r, false, false, false, 0, ret)) return true;
+        if(r.kind == Z30S_HERO) ret = q30_pit_falling() ? Link.q30_drown_clk() * 10000 : 0;    // (as HEROFALLCLK)
         else ret = st ? st->fall_clk * 10000 : 0;
         return true;
     case Z30R_SPRITE_DROWN_CLK:
+        if(z30_sprite_sink(r, true, false, false, 0, ret)) return true;
         if(r.kind == Z30S_HERO) ret = (Link.getAction() == drowning && !q30_pit_falling()) ? Link.q30_drown_clk() * 10000 : 0;
         else ret = st ? st->drown_clk * 10000 : 0;
         return true;
@@ -484,6 +486,8 @@ static bool zasm30_sprite_read(const long arg, long &ret, const Z30Sprite &r)
         if(r.kind == Z30S_HERO) { ret = q30_pit_combo() * 10000; return true; }
         // fall through
     case Z30R_SPRITE_DROWN_CMB:
+        if(z30_sprite_sink(r, arg == Z30R_SPRITE_DROWN_CMB, true, false, 0, ret)) return true;
+        if(r.kind == Z30S_HERO) { ret = q30_drown_combo() * 10000; return true; }
         ret = zasm30_store_get(arg, Z30_REF(SPRITE), 0); return true;
     case Z30R_SPRITE_LIGHT_RADIUS: ret = st ? st->glow_rad * 10000 : 0; return true;
     case Z30R_SPRITE_LIGHT_SHAPE: ret = st ? st->glow_shape * 10000 : 0; return true;
@@ -580,6 +584,7 @@ static bool zasm30_sprite_write(const long arg, const long value, const Z30Sprit
     const bool ishero = r.kind == Z30S_HERO;
     const int f = r.ffc;
     Zasm30SpriteState *st = isffc ? z30_ffc_st(r.ffc_uid) : z30_sprite_st(r);
+    long unused = 0;
 
     switch(arg)
     {
@@ -706,23 +711,27 @@ static bool zasm30_sprite_write(const long arg, const long value, const Z30Sprit
     case Z30R_SPRITE_HIT_OFFSET_Y: if(s) s->hyofs = value / 10000; else st->ffc_hyofs = value / 10000; return true;
     case Z30R_SPRITE_FALL_CLK:
         if(ishero) q30_set_pit_fall_clk(value / 10000);
+        else if(z30_sprite_sink(r, false, false, true, value, unused)) return true;
         else if(st) st->fall_clk = vbound(value / 10000, 0, 70);
         return true;
     case Z30R_SPRITE_DROWN_CLK:
         if(ishero) q30_set_water_drown_clk(value / 10000);
+        else if(z30_sprite_sink(r, true, false, true, value, unused)) return true;
         else if(st) st->drown_clk = vbound(value / 10000, 0, 70);
         return true;
     case Z30R_SPRITE_FALL_CMB:
         if(ishero) { q30_set_pit_combo(vbound(value / 10000, 0, MAXCOMBOS - 1)); return true; }
         // fall through
     case Z30R_SPRITE_DROWN_CMB:
+        if(z30_sprite_sink(r, arg == Z30R_SPRITE_DROWN_CMB, true, true, value, unused)) return true;
+        if(ishero) { q30_set_drown_combo(vbound(value / 10000, 0, MAXCOMBOS - 1)); return true; }
         zasm30_store_set(arg, Z30_REF(SPRITE), 0, value); return true;
     case Z30R_SPRITE_LIGHT_RADIUS: if(st) st->glow_rad = vbound(value / 10000, 0, 255); return true;
     case Z30R_SPRITE_LIGHT_SHAPE: if(st) st->glow_shape = vbound(value / 10000, 0, 255); return true;
     case Z30R_SPRITE_LIGHT_OFFSET: if(st) st->glow_ofs = value / 10000; return true;
     case Z30R_SPRITE_NOCOLL_CLK: if(st) st->no_colldet = value / 10000; return true;
     case Z30R_SPRITE_SWHOOKED: return true;
-    case Z30R_SPRITE_SHADOW_SPR: if(st) st->shadow_spr = vbound(value / 10000, 0, 255); return true;
+    case Z30R_SPRITE_SHADOW_SPR: if(st) st->shadow_spr = vbound(value / 10000, 0, Q30_SPRITES - 1); return true;
     case Z30R_SPRITE_SHADOW_XOFS: if(st) st->shadow_xofs = value / 10000; return true;
     case Z30R_SPRITE_SHADOW_YOFS: if(st) st->shadow_yofs = value / 10000; return true;
     case Z30R_SPRITE_VIEWPORT_SUSPEND_RANGE:
@@ -797,7 +806,7 @@ static int z30_ref_slot(long arg)
 
 // A mapdata reference: 0 is none, above 0 the map screen (map*MAPSCRS+scr) + 1, below 0 a
 // temporary one as upstream's create_mapdata_temp_ref makes: -(flags | screen << 8 | layer << 16)
-// - 1, flags 1 the screen a scroll leaves (z30_md_scroll_ref), 2 the whole current region (no screen given).
+// - 1, flags 1 the region a scroll leaves (z30_md_scroll_ref), 2 the whole region (no screen given).
 static long z30_md_tmp_ref(bool region, int screen, int layer)
 {
     long r = (region ? 2L : 0L) | ((long)(layer & 0xFF) << 16);
@@ -813,11 +822,21 @@ static bool z30_md_region(long ref) { return ref < 0 && (z30_md_bits(ref) & 3) =
 static bool z30_md_one(long ref) { return ref < 0 && (z30_md_bits(ref) & 3) == 0; }      // (one screen)
 // its map screen: for the whole region, whose combo arrays cover all of it, the top-left one
 // (upstream's decode_mapdata_ref: cur_screen)
-static int z30_md_screen(long ref) { return z30_md_region(ref) ? q30_region_origin() : (int)((z30_md_bits(ref) >> 8) & 0xFF); }
-// Game->LoadScrollingScreen(layer): the screen a scroll leaves (upstream's TemporaryScrollingRegion);
-// the scroll keeps it in tmpscr[1], its layers in tmpscr3
-static long z30_md_scroll_ref(int layer) { return -(1L | ((long)(layer & 0xFF) << 16)) - 1; }
-static bool z30_md_scroll(long ref) { return ref < 0 && (z30_md_bits(ref) & 3) == 1; }
+static int z30_md_screen(long ref)
+{
+    return z30_md_region(ref) ? q30_region_origin()
+           : ref < 0 && (z30_md_bits(ref) & 3) == 3 ? q30_scroll_origin() : (int)((z30_md_bits(ref) >> 8) & 0xFF);
+}
+// Game->LoadScrollingScreen(layer): the region a scroll leaves (upstream's TemporaryScrollingRegion),
+// (layer, screen): that screen of it (TemporaryScrollingScreen). Both are nothing outside a scroll
+// (q30_scroll_screen_layer). The first gives its first screen, whatever combo of the region is asked for
+// (upstream's resolve_pos).
+static long z30_md_scroll_ref(int layer) { return -(3L | ((long)(layer & 0xFF) << 16)) - 1; }
+static long z30_md_scroll_ref(int layer, int screen) { return -(1L | ((long)(screen & 0xFF) << 8) | ((long)(layer & 0xFF) << 16)) - 1; }
+static bool z30_md_scroll(long ref) { return ref < 0 && (z30_md_bits(ref) & 1) != 0; }
+static bool z30_md_scroll_region(long ref) { return ref < 0 && (z30_md_bits(ref) & 3) == 3; }
+// the map a temporary mapdata's screen is on
+static int z30_md_map(long ref) { return z30_md_scroll(ref) ? q30_scroll_old_map() : currmap; }
 // a temporary mapdata of the current screen
 static bool z30_md_here(long ref) { return (z30_md_region(ref) || z30_md_one(ref)) && z30_md_screen(ref) == currscr; }
 
@@ -845,7 +864,7 @@ static mapscr *z30_mapdata(long ref)
             return NULL;
 
         if(z30_md_scroll(ref))
-            return layer ? &tmpscr3[layer - 1] : &tmpscr[1];
+            return q30_scroll_screen_layer(z30_md_screen(ref), layer);
 
         return z30_md_index(ref) < 0 ? NULL : q30_region_screen_layer(z30_md_screen(ref), layer);
     }
@@ -873,6 +892,10 @@ static mapscr *z30_mapdata_combo(long ref, long &n)
     }
 
     mapscr *m = z30_mapdata(ref);
+
+    if(z30_md_scroll_region(ref) && n >= 0 && n < q30_scroll_screens_in() * 176)
+        n %= 176;
+
     return (m && n >= 0 && n < 176) ? m : NULL;
 }
 
@@ -1095,6 +1118,13 @@ static mapscr *z30_ffc_room(mapscr *m, long n)
     return m;
 }
 
+// map*MAPSCRS+screen of any temporary mapdata, the screens a scroll leaves too (upstream's
+// get_ref_map_index: a layer's is its screen's); -1 for one that is nothing now
+static int z30_md_any_index(long ref)
+{
+    return !z30_md_scroll(ref) ? z30_md_index(ref) : z30_mapdata(ref) ? z30_md_map(ref) * MAPSCRS + z30_md_screen(ref) : -1;
+}
+
 // Which map screen a mapdata reference is, for state kept per screen; -1 if it has none.
 static int z30_mapdata_mi(long ref)
 {
@@ -1106,7 +1136,7 @@ static int z30_mapdata_mi(long ref)
     if(ref < 0)
     {
         const int scr = z30_md_screen(ref);
-        return (z30_md_layer(ref) == 0 && z30_md_index(ref) >= 0 && scr < MAPSCRSNORMAL) ? currmap * MAPSCRSNORMAL + scr : -1;
+        return (z30_md_any_index(ref) >= 0 && scr < MAPSCRSNORMAL) ? z30_md_map(ref) * MAPSCRSNORMAL + scr : -1;
     }
 
     const long index = ref - 1, screen = index % MAPSCRS;
@@ -1161,11 +1191,8 @@ enum { Z30_QR_WRITE_ENTRYPOINTS_AFFECTS_HEROCLASS = 685 };
 static std::map<int, std::string> zasm30_item_display_names;
 static std::map<int, int> zasm30_item_override_flags, zasm30_guy_wpnsprite;
 
-// The last weapon sprite upstream's quests can have (MAXSPRITES - 1). This engine keeps 256
-// (MAXWPNS), and no quest in the test pack has more; npc->WeaponSprite and npcdata->WeaponSprite
-// still take any number up to this one, as upstream's, and an enemy whose sprite is past the
-// quest's own fires its weapon's usual one (q30_ewpn_sprite, weapons.cpp).
-enum { Z30_LAST_SPRITE = 8191 };
+// The last weapon sprite a quest can have (upstream's MAXSPRITES - 1)
+enum { Z30_LAST_SPRITE = Q30_SPRITES - 1 };
 
 void q30_clear_item_extras() { zasm30_item_display_names.clear(); zasm30_item_override_flags.clear(); }
 void q30_clear_guy_extras() { zasm30_guy_wpnsprite.clear(); }
@@ -1566,7 +1593,7 @@ static bool zasm30_draw_set(const long arg, const long value)
         {
         case Z30DRAW_ROT: st->rotation = value / 10000; break;
         case Z30DRAW_SCALE: st->scale = value / 100; break;
-        case Z30DRAW_SHADOW: st->shadow_spr = vbound(value / 10000, 0, 255); break;
+        case Z30DRAW_SHADOW: st->shadow_spr = vbound(value / 10000, 0, Q30_SPRITES - 1); break;
         case Z30DRAW_SHX: st->shadow_xofs = value / 10000; break;
         default: st->shadow_yofs = value / 10000; break;
         }
@@ -1616,9 +1643,9 @@ static long z30_array_default(long old_value)
 }
 
 // itemdata->Sprites[0..9] (upstream's wpn_sprites): 2.53's wpn to wpn10
-static byte &z30_item_wpn_sprite(itemdata &it, long n)
+static item_sprite_t &z30_item_wpn_sprite(itemdata &it, long n)
 {
-    byte *const w[10] = { &it.wpn, &it.wpn2, &it.wpn3, &it.wpn4, &it.wpn5, &it.wpn6, &it.wpn7, &it.wpn8, &it.wpn9, &it.wpn10 };
+    item_sprite_t *const w[10] = { &it.wpn, &it.wpn2, &it.wpn3, &it.wpn4, &it.wpn5, &it.wpn6, &it.wpn7, &it.wpn8, &it.wpn9, &it.wpn10 };
     return *w[n];
 }
 
@@ -2727,13 +2754,13 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     }
 
     // spritedata->
-    case Z30R_SPRITEDATATILE: ret = (unsigned(Z30_REF(SPRITEDATA)) < MAXWPNS ? wpnsbuf[Z30_REF(SPRITEDATA)].tile : 0) * 10000; return true;
-    case Z30R_SPRITEDATACSETS: ret = (unsigned(Z30_REF(SPRITEDATA)) < MAXWPNS ? (wpnsbuf[Z30_REF(SPRITEDATA)].csets & 0xF) : 0) * 10000; return true;
-    case Z30R_SPRITEDATAFLCSET: ret = (unsigned(Z30_REF(SPRITEDATA)) < MAXWPNS ? ((wpnsbuf[Z30_REF(SPRITEDATA)].csets & 0xF0) >> 4) : 0) * 10000; return true;
-    case Z30R_SPRITEDATAFRAMES: ret = (unsigned(Z30_REF(SPRITEDATA)) < MAXWPNS ? wpnsbuf[Z30_REF(SPRITEDATA)].frames : 0) * 10000; return true;
-    case Z30R_SPRITEDATASPEED: ret = (unsigned(Z30_REF(SPRITEDATA)) < MAXWPNS ? wpnsbuf[Z30_REF(SPRITEDATA)].speed : 0) * 10000; return true;
-    case Z30R_SPRITEDATATYPE: ret = (unsigned(Z30_REF(SPRITEDATA)) < MAXWPNS ? wpnsbuf[Z30_REF(SPRITEDATA)].misc & 3 : 0) * 10000; return true;
-    case Z30R_SPRITEDATAMISC: ret = (unsigned(Z30_REF(SPRITEDATA)) < MAXWPNS ? wpnsbuf[Z30_REF(SPRITEDATA)].misc : 0) * 10000; return true;
+    case Z30R_SPRITEDATATILE: ret = (unsigned(Z30_REF(SPRITEDATA)) < Q30_SPRITES ? wpnsbuf[Z30_REF(SPRITEDATA)].tile : 0) * 10000; return true;
+    case Z30R_SPRITEDATACSETS: ret = (unsigned(Z30_REF(SPRITEDATA)) < Q30_SPRITES ? (wpnsbuf[Z30_REF(SPRITEDATA)].csets & 0xF) : 0) * 10000; return true;
+    case Z30R_SPRITEDATAFLCSET: ret = (unsigned(Z30_REF(SPRITEDATA)) < Q30_SPRITES ? ((wpnsbuf[Z30_REF(SPRITEDATA)].csets & 0xF0) >> 4) : 0) * 10000; return true;
+    case Z30R_SPRITEDATAFRAMES: ret = (unsigned(Z30_REF(SPRITEDATA)) < Q30_SPRITES ? wpnsbuf[Z30_REF(SPRITEDATA)].frames : 0) * 10000; return true;
+    case Z30R_SPRITEDATASPEED: ret = (unsigned(Z30_REF(SPRITEDATA)) < Q30_SPRITES ? wpnsbuf[Z30_REF(SPRITEDATA)].speed : 0) * 10000; return true;
+    case Z30R_SPRITEDATATYPE: ret = (unsigned(Z30_REF(SPRITEDATA)) < Q30_SPRITES ? wpnsbuf[Z30_REF(SPRITEDATA)].misc & 3 : 0) * 10000; return true;
+    case Z30R_SPRITEDATAMISC: ret = (unsigned(Z30_REF(SPRITEDATA)) < Q30_SPRITES ? wpnsbuf[Z30_REF(SPRITEDATA)].misc : 0) * 10000; return true;
     case Z30R_SPRITEDATAID: ret = Z30_REF(SPRITEDATA) * 10000; return true;
 
     // npcdata->
@@ -3227,7 +3254,7 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
         if(m && n >= 0 && n < 8)
         {
             const long ref = Z30_REF(MAPDATA);
-            const int index = ref < 0 ? currmap * MAPSCRS + (z30_md_scroll(ref) ? currscr : z30_md_screen(ref)) : ref - 1;
+            const int index = ref < 0 ? z30_md_map(ref) * MAPSCRS + z30_md_screen(ref) : ref - 1;
             const Zasm30ScreenScript *s = zasm30_screen_script(index, ref < 0);
             if(s)
                 ret = s->initd[n];
@@ -3502,8 +3529,8 @@ static bool zasm30_set_register_inner(const long arg, const long value)
         if(e) e->clk = vbound(value / 10000, 0, 214748);
         return true;
     }
-    case Z30R_NPCSPAWNSPR: zasm30_sprite_state(ri->guyref).spawn_spr = vbound(value / 10000, 0, 255); return true;
-    case Z30R_NPCDEATHSPR: zasm30_sprite_state(ri->guyref).death_spr = vbound(value / 10000, 0, 255); return true;
+    case Z30R_NPCSPAWNSPR: zasm30_sprite_state(ri->guyref).spawn_spr = vbound(value / 10000, 0, Q30_SPRITES - 1); return true;
+    case Z30R_NPCDEATHSPR: zasm30_sprite_state(ri->guyref).death_spr = vbound(value / 10000, 0, Q30_SPRITES - 1); return true;
     case Z30R_NPCSCRIPT:
     {
         Zasm30SpriteState &st = zasm30_sprite_state(ri->guyref);
@@ -3728,7 +3755,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
 
         if(arg == Z30R_MAPDATAINITDARRAY)
         {
-            index = !z30_mapdata_now() ? -1 : ref < 0 ? currmap * MAPSCRS + (z30_md_scroll(ref) ? currscr : z30_md_screen(ref)) : ref - 1;
+            index = !z30_mapdata_now() ? -1 : ref < 0 ? z30_md_map(ref) * MAPSCRS + z30_md_screen(ref) : ref - 1;
         }
 
         if(index >= 0 && Z30_INDEX >= 0 && Z30_INDEX < 8)
@@ -3862,24 +3889,23 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_IDATACSET: Q30_IDATA(ri->idata).csets = (Q30_IDATA(ri->idata).csets & 0xF0) | vbound(value / 10000, 0, 15); return true;
     case Z30R_IDATABUNNYABLE: q30_set_item_bunny(ri->idata, value != 0); return true;
     case Z30R_IDATASCRIPT: Q30_IDATA(ri->idata).script = vbound(value / 10000, 0, 255); q30_inst_set(Q30IV_ITEM, ri->idata, 0); return true;
-    case Z30R_IDATASPRITE:      // (a sprite past 255, which an item can't hold here, becomes 0, as the quest loader's)
+    case Z30R_IDATASPRITE:
     {
         long n = 0;
-        const long v = zc_max(0L, value / 10000);
 
         if(z30_array_index(Z30_INDEX, 10, n))
-            z30_item_wpn_sprite(Q30_IDATA(ri->idata), n) = (byte)(v < MAXWPNS ? v : 0);
+            z30_item_wpn_sprite(Q30_IDATA(ri->idata), n) = (item_sprite_t)vbound(value / 10000, 0, Q30_SPRITES - 1);
         return true;
     }
 
     // spritedata->
-    case Z30R_SPRITEDATATILE: if(unsigned(Z30_REF(SPRITEDATA)) < MAXWPNS) wpnsbuf[Z30_REF(SPRITEDATA)].tile = vbound(value / 10000, 0, NEWMAXTILES - 1); return true;
-    case Z30R_SPRITEDATACSETS: if(unsigned(Z30_REF(SPRITEDATA)) < MAXWPNS) wpnsbuf[Z30_REF(SPRITEDATA)].csets = (wpnsbuf[Z30_REF(SPRITEDATA)].csets & 0xF0) | vbound(value / 10000, 0, 15); return true;
-    case Z30R_SPRITEDATAFLCSET: if(unsigned(Z30_REF(SPRITEDATA)) < MAXWPNS) wpnsbuf[Z30_REF(SPRITEDATA)].csets = (wpnsbuf[Z30_REF(SPRITEDATA)].csets & 0x0F) | (vbound(value / 10000, 0, 15) << 4); return true;
-    case Z30R_SPRITEDATAFRAMES: if(unsigned(Z30_REF(SPRITEDATA)) < MAXWPNS) wpnsbuf[Z30_REF(SPRITEDATA)].frames = (byte)(value / 10000); return true;
-    case Z30R_SPRITEDATASPEED: if(unsigned(Z30_REF(SPRITEDATA)) < MAXWPNS) wpnsbuf[Z30_REF(SPRITEDATA)].speed = (byte)(value / 10000); return true;
+    case Z30R_SPRITEDATATILE: if(unsigned(Z30_REF(SPRITEDATA)) < Q30_SPRITES) wpnsbuf[Z30_REF(SPRITEDATA)].tile = vbound(value / 10000, 0, NEWMAXTILES - 1); return true;
+    case Z30R_SPRITEDATACSETS: if(unsigned(Z30_REF(SPRITEDATA)) < Q30_SPRITES) wpnsbuf[Z30_REF(SPRITEDATA)].csets = (wpnsbuf[Z30_REF(SPRITEDATA)].csets & 0xF0) | vbound(value / 10000, 0, 15); return true;
+    case Z30R_SPRITEDATAFLCSET: if(unsigned(Z30_REF(SPRITEDATA)) < Q30_SPRITES) wpnsbuf[Z30_REF(SPRITEDATA)].csets = (wpnsbuf[Z30_REF(SPRITEDATA)].csets & 0x0F) | (vbound(value / 10000, 0, 15) << 4); return true;
+    case Z30R_SPRITEDATAFRAMES: if(unsigned(Z30_REF(SPRITEDATA)) < Q30_SPRITES) wpnsbuf[Z30_REF(SPRITEDATA)].frames = (byte)(value / 10000); return true;
+    case Z30R_SPRITEDATASPEED: if(unsigned(Z30_REF(SPRITEDATA)) < Q30_SPRITES) wpnsbuf[Z30_REF(SPRITEDATA)].speed = (byte)(value / 10000); return true;
     case Z30R_SPRITEDATATYPE: return true;
-    case Z30R_SPRITEDATAMISC: if(unsigned(Z30_REF(SPRITEDATA)) < MAXWPNS) wpnsbuf[Z30_REF(SPRITEDATA)].misc = (byte)(value / 10000); return true;
+    case Z30R_SPRITEDATAMISC: if(unsigned(Z30_REF(SPRITEDATA)) < Q30_SPRITES) wpnsbuf[Z30_REF(SPRITEDATA)].misc = (byte)(value / 10000); return true;
 
     // npcdata->
     case Z30R_NPCDATATILE: if(unsigned(Z30_REF(NPCDATA)) < MAXGUYS) guysbuf[Z30_REF(NPCDATA)].tile = vbound(value / 10000, 0, NEWMAXTILES - 1); return true;
@@ -4450,7 +4476,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     }
     case Z30R_NPCROTATION: { Zasm30SpriteState *st = z30_state_of(z30_npc_ref()); if(st) st->rotation = value / 10000; return true; }
     case Z30R_NPCSCALE: { Zasm30SpriteState *st = z30_state_of(z30_npc_ref()); if(st) st->scale = value / 100; return true; }
-    case Z30R_NPCSHADOWSPR: { Zasm30SpriteState *st = z30_state_of(z30_npc_ref()); if(st) st->shadow_spr = vbound(value / 10000, 0, 255); return true; }
+    case Z30R_NPCSHADOWSPR: { Zasm30SpriteState *st = z30_state_of(z30_npc_ref()); if(st) st->shadow_spr = vbound(value / 10000, 0, Q30_SPRITES - 1); return true; }
     case Z30R_NPCSHADOWYOFS: { Zasm30SpriteState *st = z30_state_of(z30_npc_ref()); if(st) st->shadow_yofs = value / 10000; return true; }
     case Z30R_NPCKNOCKBACKSPEED: { Zasm30SpriteState *st = z30_state_of(z30_npc_ref()); if(st) st->knockback_speed = vbound(value / 10000, 0, 255); return true; }
     case Z30R_NPCNOSLIDE: { Zasm30SpriteState *st = z30_state_of(z30_npc_ref()); if(st) st->no_slide = value != 0; return true; }
@@ -4495,7 +4521,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_LWPNROTATION: { Zasm30SpriteState *st = z30_state_of(z30_lwpn_ref()); if(st) st->rotation = value / 10000; return true; }
     case Z30R_EWPNROTATION: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); if(st) st->rotation = value / 10000; return true; }
     case Z30R_EWPNTIMEOUT: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); if(st) st->weap_timeout = vbound(value / 10000, 0, 214748); return true; }
-    case Z30R_EWPNSHADOWSPR: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); if(st) st->shadow_spr = vbound(value / 10000, 0, 255); return true; }
+    case Z30R_EWPNSHADOWSPR: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); if(st) st->shadow_spr = vbound(value / 10000, 0, Q30_SPRITES - 1); return true; }
     case Z30R_EWPNPARENT: { weapon *w = z30_ewpn_ref(); if(w) w->parentid = q30_quest_rule(651) ? value / 10000 : value; return true; }
     case Z30R_EWEAPONSCRIPTUID: return true;
 
@@ -4503,7 +4529,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_ITEMSCRIPTTILE: { Zasm30SpriteState *st = z30_state_of(z30_item_ref()); if(st) st->script_tile = vbound(value / 10000, -1, NEWMAXTILES - 1); return true; }
     case Z30R_ITEMSCRIPTFLIP: { Zasm30SpriteState *st = z30_state_of(z30_item_ref()); if(st) st->script_flip = vbound(value / 10000, -1, 127); return true; }
     case Z30R_ITEMMOVEFLAGS: { item *it = z30_item_ref(); Zasm30SpriteState *st = it ? zasm30_item_state(it) : NULL; if(st) z30_flag_set(st->move_flags, Z30_INDEX, 11, value != 0); return true; }
-    case Z30R_ITEMSHADOWSPR: { Zasm30SpriteState *st = z30_state_of(z30_item_ref()); if(st) st->shadow_spr = vbound(value / 10000, 0, 255); return true; }
+    case Z30R_ITEMSHADOWSPR: { Zasm30SpriteState *st = z30_state_of(z30_item_ref()); if(st) st->shadow_spr = vbound(value / 10000, 0, Q30_SPRITES - 1); return true; }
     case Z30R_ITEMPSTRING: { item *it = z30_item_ref(); if(it) z30_lf_set(it->getUID(), Z30R_ITEMPSTRING, 0, vbound(value / 10000, 0, msg_count - 1)); return true; }
     case Z30R_ITEMSPRITESCRIPT:
     {

@@ -805,7 +805,7 @@ int q30_weapon_falling(weapon *w)
     const Q30Combo *c = (!pit && cmb) ? q30_combo(cmb) : NULL;
     const int spr = q30_misc_sprite(pit ? 0 : (c && (c->usrflags & 0x1)) ? 2 : 1);     // sprFALL, sprDROWN, sprLAVADROWN
 
-    if(spr >= 0 && spr < MAXWPNS)
+    if(spr >= 0 && spr < Q30_SPRITES)
     {
         const int fr = wpnsbuf[spr].frames ? wpnsbuf[spr].frames : 1, spd = wpnsbuf[spr].speed ? wpnsbuf[spr].speed : 1;
         w->cs = wpnsbuf[spr].csets & 0xF;

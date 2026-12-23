@@ -1447,7 +1447,22 @@ static void z30d_issolid_layer()
         // the live screen of the layer, as Screen->isSolidLayer(); a layer that isn't there isn't solid
         bool solid = false;
 
-        if(q30_region_on())
+        if(z30_md_scroll(ref))
+        {
+            // (the region a scroll leaves, or the one screen of it)
+            const mapscr *s = z30_md_scroll_region(ref) ? q30_scroll_screen_at(layer, x, y) : q30_scroll_screen_layer(z30_md_screen(ref), layer);
+
+            if(s && (s->valid & mVALID))
+                solid = z30d_walkflag_layer(x, y, s, q30_scroll_width(), q30_scroll_height());
+        }
+        else if(z30_md_one(ref))
+        {
+            const mapscr *s = q30_region_screen_layer(z30_md_screen(ref), layer);
+
+            if(s && (s->valid & mVALID))
+                solid = z30d_walkflag_layer(x, y, s, q30_region_width(), q30_region_height());
+        }
+        else if(q30_region_on())
         {
             if(x >= 0 && y >= 0 && x < q30_region_width() && y < q30_region_height())
             {
@@ -2085,11 +2100,11 @@ static bool z30d_combo_lift_reg(const long arg, long &ret, const long value, con
     case Z30R_COMBODATA_CSET2_FLASH_DURATION: c->cs2_flash_duration = (byte)z30d_bound(v, 0, 255); break;
     case Z30R_COMBODATA_DELAY: c->delay = (word)z30d_bound(v, 0, 65535); break;
     case Z30R_COMBODLIFTBREAKSFX: c->liftbreaksfx = (byte)z30d_bound(v, 0, 255); break;
-    case Z30R_COMBODLIFTBREAKSPRITE: c->liftbreaksprite = (short)z30d_bound(v, -4, 255); break;
+    case Z30R_COMBODLIFTBREAKSPRITE: c->liftbreaksprite = (short)z30d_bound(v, -4, Q30_SPRITES - 1); break;
     case Z30R_COMBODLIFTDAMAGE: c->liftdmg = (byte)z30d_bound(v, 0, 255); break;
     case Z30R_COMBODLIFTGFXCCSET: c->liftcs = (byte)z30d_bound(v, 0, 13); break;
     case Z30R_COMBODLIFTGFXCOMBO: c->liftcmb = (word)z30d_bound(v, 0, MAXCOMBOS - 1); break;
-    case Z30R_COMBODLIFTGFXSPRITE: c->liftsprite = (word)z30d_bound(v, 0, 255); break;
+    case Z30R_COMBODLIFTGFXSPRITE: c->liftsprite = (word)z30d_bound(v, 0, Q30_SPRITES - 1); break;
     case Z30R_COMBODLIFTGFXTYPE: c->liftgfx = (byte)z30d_bound(v, 0, 2); break;
     case Z30R_COMBODLIFTHEIGHT: c->lifthei = (byte)z30d_bound(v, 0, 255); break;
     case Z30R_COMBODLIFTITEM: c->liftitm = (byte)z30d_bound(v, 0, 255); break;
@@ -2171,8 +2186,7 @@ bool q30_no_enemies_noreset()
     return c != zasm30_screen_carry.end() && (c->second.noreset_hi & 1);
 }
 
-// the map screen index (map*MAPSCRS+screen) of a mapdata ref or of the current screen; -1 for
-// the screen a scroll leaves
+// the map screen index (map*MAPSCRS+screen) of a mapdata ref or of the current screen
 static int z30d_screen_index(long ref, bool screen)
 {
     if(screen)
@@ -2181,7 +2195,7 @@ static int z30d_screen_index(long ref, bool screen)
     if(ref > 0)
         return (int)(ref - 1);
 
-    return z30_md_index(ref);
+    return z30_md_any_index(ref);
 }
 
 // mapdata-> and Screen-> fields 2.53's mapscr holds (upstream's GET/SET_MAPDATA_VAR_* and the
@@ -3308,14 +3322,14 @@ static bool z30d_npcdata_ex_reg(const long arg, long &ret, const long value, con
             ret = (death ? q30_guy_death_sprite((int)id) : q30_guy_spawn_sprite((int)id)) * 10000;
         else
         {
-            const int s = (int)z30d_bound(v, 0, MAXWPNS - 1);
+            const int s = (int)z30d_bound(v, 0, Q30_SPRITES - 1);
             q30_set_guy_death_sprite((int)id, death ? s : q30_guy_death_sprite((int)id), death ? q30_guy_spawn_sprite((int)id) : s);
         }
         return true;
     }
 
     default:    // Z30R_NPCDSHADOWSPR
-        if(write) x.spr_shadow = (word)z30d_bound(v, 0, MAXWPNS - 1); else ret = x.spr_shadow * 10000;
+        if(write) x.spr_shadow = (word)z30d_bound(v, 0, Q30_SPRITES - 1); else ret = x.spr_shadow * 10000;
         return true;
     }
 }
@@ -3640,7 +3654,7 @@ static bool z30d_item30_reg(const long arg, long &ret, const long value, const b
 
         if(arg == Z30R_IDATABURNINGSPR)
         {
-            if(write) wd.burnsprs[n] = (word)z30d_bound(v, 0, 255); else ret = wd.burnsprs[n] * 10000;    // MAXSPRITES-1
+            if(write) wd.burnsprs[n] = (word)z30d_bound(v, 0, Q30_SPRITES - 1); else ret = wd.burnsprs[n] * 10000;
         }
         else if(write)
             wd.light_rads[n] = (byte)z30d_bound(v, 0, 255);

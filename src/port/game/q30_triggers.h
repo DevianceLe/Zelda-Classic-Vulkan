@@ -333,6 +333,7 @@ int q30_items_end();
 // q30_walkflag's test of one cell (pos, the quarter bits b) on a screen that isn't the current one:
 // another screen of a 3.0 scrolling region, with its 6 layers (q30_regions.cpp).
 bool q30_walk_cell_solid(const mapscr *base, const mapscr *layers, int pos, int b);
+bool q30_map_screen_solid(const mapscr *m, int x, int y);     // mapdata->isSolid
 bool q30_combo_standable(int combo);    // a combo with a height Link can stand on (tests: ZC_REGION_LIST=4)
 void q30_set_items_end(int count);  // the item reader: how many items the quest has
 // The name of any item (item_string below 256, the quest's own for 256 and up).
@@ -684,6 +685,8 @@ bool q30_sideview_ladder_at(int x, int y);  // a sideview ladder flag there, lay
 int q30_enemy_drown_clk(long uid);          // ... or its drowning, 64 down to 1
 int q30_enemy_sink_combo(long uid, bool water, int dflt);       // the pit or water combo of that
 void q30_enemy_set_sink(class enemy *e, bool water, int clk, int combo);     // a script sets the clock
+void q30_note_drop_set(long uid, int set);  // q30_scripts_live.h: the drop set an enemy's item comes from
+bool q30_switch_with_enemy(class enemy *e); // the defence "Switch w/ Player": true if they change places
 void q30_enemy_set_sink_combo(long uid, bool water, int combo);
 int q30_enemy_fall_clk(long uid);           // guys.cpp: an enemy's pit fall, 70 down to 1 (0: not falling)
 void q30_lift_reset();

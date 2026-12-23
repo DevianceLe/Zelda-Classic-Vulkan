@@ -549,7 +549,7 @@ void q30_slope_audit()
         extern int q255_header_version[3];
         extern int q255_header_build;
         extern int q255_combo_section_version;
-        int poof = q30_misc_sprite(3) & 255;
+        int poof = q30_misc_sprite(3) & (Q30_SPRITES - 1);
         al_trace("swaudit misc sprites fall %d poof %d (tile %d frames %d speed %d); slash ->Next mode %d; saved by %d.%d.%d build %d, combos v%d\n",
                  q30_misc_sprite(0), q30_misc_sprite(3), (int)wpnsbuf[poof].tile, wpnsbuf[poof].frames, wpnsbuf[poof].speed, q30_slash_next_skip(cSLASHNEXT),
                  q255_header_version[0], q255_header_version[1], q255_header_version[2], q255_header_build, q255_combo_section_version);
@@ -886,7 +886,7 @@ static void q30_sprite_shadow(sprite *s, int *tile, int *cs, int *flip, int *sx,
     if(!sprite_values(s, v))
         return;
 
-    if(v[3] > 0 && v[3] < MAXWPNS && v[3] != iwShadow)
+    if(v[3] > 0 && v[3] < Q30_SPRITES && v[3] != iwShadow)
     {
         int frame_ofs = *tile - wpnsbuf[iwShadow].tile;
 
@@ -4949,7 +4949,7 @@ weapon *fire_shooter_wpn(const Q30Combo *c, int wx, int wy, double radians, bool
 
     // (upstream passes attribute 10 as the weapon's sprite, 0 too: it replaces the default one,
     // and the weapon's direction picks its tile from it)
-    q30_shooter_sprite = weapspr < MAXWPNS ? weapspr : -1;
+    q30_shooter_sprite = weapspr < Q30_SPRITES ? weapspr : -1;
     q30_shooter_sprite_used = false;
 
     if(lw)
@@ -4966,7 +4966,7 @@ weapon *fire_shooter_wpn(const Q30Combo *c, int wx, int wy, double radians, bool
 
     q30_shooter_sprite = -1;
 
-    if(!q30_shooter_sprite_used && weapspr >= 0 && weapspr < MAXWPNS)
+    if(!q30_shooter_sprite_used && weapspr >= 0 && weapspr < Q30_SPRITES)
         wpn->LOADGFX(weapspr);
 
     wpn->angular = angular;
@@ -5262,7 +5262,7 @@ void stepfx_weapon(sprite_list &list, const Q30Combo *c, weapon *wpn)
     if(!list.add(wpn))
         return;
 
-    if(a_int(c->attributes[11]) > 0 && a_int(c->attributes[11]) < MAXWPNS)
+    if(a_int(c->attributes[11]) > 0 && a_int(c->attributes[11]) < Q30_SPRITES)
         wpn->LOADGFX((int)a_int(c->attributes[11]));
 
     if(c->usrflags & 0x200)
@@ -6671,24 +6671,30 @@ void q30_standing_update(double x, double y, bool ground, bool sideview, fix *yo
     }
 }
 
-// One cell of a screen (s0, with its 6 layers lay): the current one, or another screen of a 3.0
-// scrolling region (q30_walk_cell_solid), which tests the same way.
-static bool cell_solid_on(const mapscr *s0, const mapscr *lay, int pos, int b)
+// the whistle dried this screen's lake (DRIEDLAKE: the screen Link is on)
+static bool lake_dried()
 {
-    // (a layer is there when the screen has a map for it, or a script made it: upstream's valid layer)
-    const mapscr *s1 = ((s0->layermap[0] > 0 || (lay[0].valid & mVALID)) && !lay[0].data.empty()) ? &lay[0] : s0;
-    const mapscr *s2 = ((s0->layermap[1] > 0 || (lay[1].valid & mVALID)) && !lay[1].data.empty()) ? &lay[1] : s0;
+    return (tmpscr->flags7 & fWHISTLEWATER) && whistleclk >= 88;
+}
+
+// One cell of a screen (s0, with its 6 layers lay, NULL for one it hasn't): the current one, or another
+// screen of a 3.0 scrolling region (q30_walk_cell_solid), which tests the same way, or a map's own
+// (mapdata->isSolid), where nobody stands on anything (stand false).
+static bool cell_solid_on(const mapscr *s0, const mapscr *const *lay, int pos, int b, bool stand)
+{
+    const mapscr *s1 = lay[0] ? lay[0] : s0;
+    const mapscr *s2 = lay[1] ? lay[1] : s0;
     int c0 = s0->data[pos], c1 = s1->data[pos], c2 = s2->data[pos];
     int t0 = q30_combo_type(c0), t1 = q30_combo_type(c1), t2 = q30_combo_type(c2);
     int w0 = walk_byte(c0), w1 = walk_byte(c1), w2 = walk_byte(c2);
     const Q30Combo *x0 = q30_combo(c0), *x1 = q30_combo(c1), *x2 = q30_combo(c2);
     dword u0 = x0 ? x0->usrflags : 0, u1 = x1 ? x1->usrflags : 0, u2 = x2 ? x2->usrflags : 0;
     bool water0 = t0 < cMAX && iswater_type(t0), water1 = t1 < cMAX && iswater_type(t1), water2 = t2 < cMAX && iswater_type(t2);
-    bool dried = (water0 || water1 || water2) && (s0->flags7 & fWHISTLEWATER) && whistleclk >= 88;   // (DRIEDLAKE)
+    bool dried = (water0 || water1 || water2) && lake_dried();
     bool old_bridge = rule(qr30_OLD_BRIDGE_COMBOS);
     int cwalk = w0;
 
-    if(stand_over(x0, g_walk_z))
+    if(stand && stand_over(x0, g_walk_z))
         cwalk &= (w0 >> 4) ^ 0xF;
     else if((t0 == Q30C_BRIDGE && old_bridge) || (water0 && ((w0 >> 4) & b) && (u0 & 0xC)))
         cwalk = 0;
@@ -6705,7 +6711,7 @@ static bool cell_solid_on(const mapscr *s0, const mapscr *lay, int pos, int b)
         bool water = l == 1 ? water1 : water2;
         bool waterrule = rule(l == 1 ? qr30_WATER_ON_LAYER_1 : qr30_WATER_ON_LAYER_2);
 
-        if(stand_over(l == 1 ? x1 : x2, g_walk_z))
+        if(stand && stand_over(l == 1 ? x1 : x2, g_walk_z))
             cwalk &= (w >> 4) ^ 0xF;
         else if(water && ((w >> 4) & b) && waterrule && !(u & 0xC))
             cwalk &= w;
@@ -6729,9 +6735,9 @@ static bool cell_solid_on(const mapscr *s0, const mapscr *lay, int pos, int b)
     {
         for(int l = 3; l <= 6; ++l)
         {
-            const mapscr *sl = &lay[l - 1];
+            const mapscr *sl = lay[l - 1];
 
-            if(!sl->valid || sl->data.empty())
+            if(!sl)
                 continue;
 
             if(q30_combo_type(sl->data[pos]) == Q30C_BRIDGE)
@@ -6750,14 +6756,43 @@ static bool cell_solid_on(const mapscr *s0, const mapscr *lay, int pos, int b)
     return (cwalk & b) && !dried;
 }
 
-static bool cell_solid(int pos, int b)
-{
-    return cell_solid_on(&tmpscr[0], tmpscr2, pos, b);
-}
-
 bool q30_walk_cell_solid(const mapscr *base, const mapscr *layers, int pos, int b)
 {
-    return cell_solid_on(base, layers, pos, b);
+    const mapscr *lay[6];
+
+    // (a layer is there when the screen has a map for it, or a script made it: upstream's valid layer)
+    for(int l = 0; l < 6; ++l)
+    {
+        const bool there = l < 2 ? (base->layermap[l] > 0 || (layers[l].valid & mVALID)) : layers[l].valid != 0;
+        lay[l] = there && !layers[l].data.empty() ? &layers[l] : NULL;
+    }
+
+    return cell_solid_on(base, lay, pos, b, true);
+}
+
+static bool cell_solid(int pos, int b)
+{
+    return q30_walk_cell_solid(&tmpscr[0], tmpscr2, pos, b);
+}
+
+// mapdata->isSolid(x, y) for a screen of the quest's maps (upstream's _walkflag(x, y, 1, scr)): with the
+// layers it is set up with, bridges and water as on the screen being played
+bool q30_map_screen_solid(const mapscr *m, int x, int y)
+{
+    const int less = get_bit(quest_rules, qr_LTTPWALK) ? 0 : 7;
+
+    if(x < 0 || y < 0 || x >= 256 - less || y >= 176 - less)
+        return false;
+
+    const mapscr *lay[6];
+
+    for(int l = 0; l < 6; ++l)
+    {
+        const size_t index = (size_t)zc_max(0, (int)m->layermap[l] - 1) * MAPSCRS + m->layerscreen[l];
+        lay[l] = m->layermap[l] > 0 && index < TheMaps.size() && (TheMaps[index].valid & mVALID) && !TheMaps[index].data.empty() ? &TheMaps[index] : NULL;
+    }
+
+    return cell_solid_on(m, lay, (x >> 4) + (y & 0xF0), ((x & 8) ? 4 : 1) << ((y & 8) ? 1 : 0), false);
 }
 
 bool q30_combo_standable(int combo)
@@ -12391,9 +12426,11 @@ static void held_weapon_frame()
     }
 }
 
+bool q30_item_jinx_ok(int item, bool sword);    // link.cpp: upstream's checkitem_jinx
+
 static bool can_lift(int glove)
 {
-    if(glove < 0 || q30_link_stunned())
+    if(glove < 0 || q30_link_stunned() || !q30_item_jinx_ok(glove, false))
         return false;
 
     int act = Link.getAction();
@@ -14183,7 +14220,6 @@ static int g_misc_sprites[256];
 static std::map<int, int> g_item_usesound2;
 static long g_init_switch_style = 0;
 static std::map<int, std::vector<byte> > g_guy_defenses;
-static bool g_any_switch_defense = false;      // some enemy has "Switch w/ Player" for a weapon
 
 struct Q30Switch
 {
@@ -15482,7 +15518,6 @@ void q30_set_guy_defenses(int guy, const byte *defs)
         if(guy < 0)
         {
             g_guy_defenses.clear();
-            g_any_switch_defense = false;
         }
         else
             g_guy_defenses.erase(guy);
@@ -15495,9 +15530,6 @@ void q30_set_guy_defenses(int guy, const byte *defs)
     for(int q = 0; q < FILE_DEF_SLOTS; ++q)
     {
         any = any || defs[q] != 0;
-
-        if(defs[q] == FILE_edSWITCH_DEF && q != FILE_DEF_SWITCHHOOK)
-            g_any_switch_defense = true;
     }
 
     if(any)
@@ -15587,7 +15619,7 @@ public:
     }
     virtual void draw(BITMAP *dest)
     {
-        if(spr < 0 || spr > 255)
+        if(spr < 0 || spr >= Q30_SPRITES)
             return;
 
         const wpndata &w = wpnsbuf[spr];
@@ -15629,14 +15661,14 @@ public:
 
         on = false;
 
-        if(drawn && spr >= 0 && spr < MAXWPNS)
+        if(drawn && spr >= 0 && spr < Q30_SPRITES)
             clk = (clk + 1) % (zc_max(1, (int)wpnsbuf[spr].frames) * zc_max(1, (int)wpnsbuf[spr].speed));
 
         return false;
     }
     virtual void draw(BITMAP *dest)
     {
-        if(spr < 0 || spr >= MAXWPNS)
+        if(spr < 0 || spr >= Q30_SPRITES)
             return;
 
         drawn = true;
@@ -15731,7 +15763,7 @@ void q30_combo_sprite_at(int x, int y, int spr)     // (a weapon's death sprite,
     case -3: decorations.add(new dFlowerClippings((fix)x, (fix)y, dFLOWERCLIPPINGS, 0)); break;
     case -4: decorations.add(new dGrassClippings((fix)x, (fix)y, dGRASSCLIPPINGS, 0)); break;
     default:
-        if(spr >= 0 && spr < MAXWPNS)
+        if(spr >= 0 && spr < Q30_SPRITES)
             q30_add_combo_sprite(x, y, spr);
     }
 }
@@ -15757,7 +15789,7 @@ public:
 
         switch(sprtype)
         {
-        case -1: q30_add_sprite_deco(bx, by, spr, zc_max(1, (int)wpnsbuf[spr & 255].frames) * zc_max(1, (int)wpnsbuf[spr & 255].speed), false); break;
+        case -1: q30_add_sprite_deco(bx, by, spr, zc_max(1, (int)wpnsbuf[spr & (Q30_SPRITES - 1)].frames) * zc_max(1, (int)wpnsbuf[spr & (Q30_SPRITES - 1)].speed), false); break;
         case 1: decorations.add(new dBushLeaves((fix)bx, (fix)by, dBUSHLEAVES, 0)); break;
         case 2: decorations.add(new dFlowerClippings((fix)bx, (fix)by, dFLOWERCLIPPINGS, 0)); break;
         case 3: decorations.add(new dGrassClippings((fix)bx, (fix)by, dGRASSCLIPPINGS, 0)); break;
@@ -16042,7 +16074,7 @@ static void sw_start(int style, int item, int target, enemy *e, sprite *it = NUL
     {
         int spr = q30_misc_sprite(Q30_SPR_SWITCHPOOF);
 
-        if(spr < 0 || spr > 255)
+        if(spr < 0 || spr >= Q30_SPRITES)
             spr = 0;
 
         g_sw.maxtime = g_sw.clk = zc_max(1, (int)wpnsbuf[spr].frames) * zc_max(1, (int)wpnsbuf[spr].speed);
@@ -16737,18 +16769,31 @@ static bool in_lwpns(weapon *w)
     return false;
 }
 
+// An enemy hit by a weapon its defence against is "Switch w/ Player" (guys.cpp's enemy::q30_defend, any
+// weapon, the sword too): they change places, in the player's own switching style.
+bool q30_switch_with_enemy(enemy *e)
+{
+    if(g_sw.active || sw_unswitchable(e))
+        return false;
+
+    sw_start(g_init_switch_style, -1, -1, e);
+
+    if(g_misc_sfx[MSFX_SWITCHED_SND])
+        sfx(g_misc_sfx[MSFX_SWITCHED_SND], pan(int(e->x)));
+
+    return true;
+}
+
 // Before the frame's collision check: the switch hook's head meeting an enemy it can switch
-// with, or any player weapon meeting an enemy whose defense for it is "Switch w/ Player".
-// Returns true if a switch started.
+// with. Returns true if a switch started.
 static bool switch_weapon_check(weapon *w)
 {
     if(g_sw.active || w->dead != -1 || screenscrolling)
         return false;
 
     bool head = w->id == wHookshot && w->misc == 0 && w->parentitem >= 0 && q30_item_family(w->parentitem) == Q30_ITYPE_SWITCHHOOK;
-    int slot = head ? FILE_DEF_SWITCHHOOK : sw_defense_slot(w->id);
 
-    if(slot < 0 || (!head && !g_any_switch_defense) || !in_lwpns(w))
+    if(!head || !in_lwpns(w))
         return false;
 
     for(int j = 0; j < guys.Count(); ++j)
@@ -16758,32 +16803,20 @@ static bool switch_weapon_check(weapon *w)
         if(e->dying || e->clk < 0 || e->hclk > 0 || e->superman || !e->hit(w))
             continue;
 
-        int d = guy_defense(e->id & 0xFFF, slot);
+        int d = guy_defense(e->id & 0xFFF, FILE_DEF_SWITCHHOOK);
 
         if(sw_debug())
             al_trace("swdbg enemy %d (family %d) hit by %d, defense %d\n", e->id & 0xFFF, e->family, w->id, d);
 
         if(d == FILE_edSWITCH_DEF)
         {
-            if(sw_unswitchable(e))
+            if(!q30_switch_with_enemy(e))
                 continue;
 
-            sw_start(g_init_switch_style, -1, -1, e);
-
-            if(g_misc_sfx[MSFX_SWITCHED_SND])
-                sfx(g_misc_sfx[MSFX_SWITCHED_SND], pan(int(e->x)));
-
-            if(head)
-            {
-                stop_sfx(itemsbuf[w->parentitem].usesound);
-                w->step = 0;    // the head stays on the enemy through the switch
-            }
-
+            stop_sfx(itemsbuf[w->parentitem].usesound);
+            w->step = 0;    // the head stays on the enemy through the switch
             return true;
         }
-
-        if(!head)
-            continue;
 
         // the hook's own defense: damage outcomes still switch (upstream's defend returns -1)
         int power = w->power;

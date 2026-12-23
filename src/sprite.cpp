@@ -703,7 +703,7 @@ void sprite::draw(BITMAP* dest)
             int t  = wpnsbuf[iwSpawn].tile;
             int cs2 = wpnsbuf[iwSpawn].csets&15;
             
-            if(q30_spawn_spr >= 0 && q30_spawn_spr < MAXWPNS)
+            if(q30_spawn_spr >= 0 && q30_spawn_spr < Q30_SPRITES)
             {
                 // 2.55/3.0 enemies without qr_HARDCODED_ENEMY_ANIMS (upstream sprite::draw): the
                 // enemy's spawn sprite plays once through; clk is held at -2/-1 meanwhile, and the

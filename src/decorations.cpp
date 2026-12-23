@@ -497,7 +497,7 @@ dTallGrass::dTallGrass(fix X,fix Y,int Id,int Clk,int wpnSpr) : decoration(X,Y,I
 {
     id=Id;
     clk=Clk;
-    deco_sprite=(wpnSpr>0 && wpnSpr<MAXWPNS) ? wpnSpr : 0;
+    deco_sprite=(wpnSpr>0 && wpnSpr<Q30_SPRITES) ? wpnSpr : 0;
 }
 
 bool dTallGrass::animate(int index)
@@ -546,7 +546,7 @@ dRipples::dRipples(fix X,fix Y,int Id,int Clk,int wpnSpr) : decoration(X,Y,Id,Cl
 {
     id=Id;
     clk=Clk;
-    deco_sprite=(wpnSpr>0 && wpnSpr<MAXWPNS) ? wpnSpr : 0;
+    deco_sprite=(wpnSpr>0 && wpnSpr<Q30_SPRITES) ? wpnSpr : 0;
 }
 
 bool dRipples::animate(int index)

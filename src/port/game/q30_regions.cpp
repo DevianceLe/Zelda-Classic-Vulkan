@@ -83,13 +83,20 @@ struct RegionScreen
 
     ~RegionScreen()
     {
+        end_scripts();
+        g_drawn_index.erase(&base);
+    }
+
+    // what runs on it ends (its FFC, screen and combo scripts, and its triggers)
+    void end_scripts()
+    {
         if(scripts)
             zasm30_screen_state_delete(scripts);
 
         if(trig)
             q30_trig_state_delete(trig);
 
-        g_drawn_index.erase(&base);
+        scripts = trig = NULL;
     }
 
     // as loadscr leaves them: no changer met yet
@@ -110,6 +117,12 @@ private:
 };
 
 std::map<int, RegionScreen *> g_screens;
+
+// The other screens of the region a scroll leaves, by screen number, for scripts until it ends
+// (Game->LoadScrollingScreen: upstream's ScrollingScreensAll). Only their combos and settings: what ran
+// on them ends as the new region loads.
+std::map<int, RegionScreen *> g_scroll_screens;
+bool g_keep_screens = false;                // the next forget_screens keeps them
 
 // The other screens of the current region are live (below); a hand-off between live screens
 // is going on (q30_region_go_live), so loading leaves them as they are.
@@ -376,8 +389,27 @@ void camera_look()
 }
 
 
+void free_scroll_screens()
+{
+    for(std::map<int, RegionScreen *>::iterator it = g_scroll_screens.begin(); it != g_scroll_screens.end(); ++it)
+        delete it->second;
+
+    g_scroll_screens.clear();
+    g_keep_screens = false;
+}
+
 void forget_screens()
 {
+    if(g_keep_screens)
+    {
+        g_keep_screens = false;
+
+        for(std::map<int, RegionScreen *>::iterator it = g_screens.begin(); it != g_screens.end(); ++it)
+            it->second->end_scripts();
+
+        g_scroll_screens.swap(g_screens);
+    }
+
     for(std::map<int, RegionScreen *>::iterator it = g_screens.begin(); it != g_screens.end(); ++it)
         delete it->second;
 
@@ -3627,6 +3659,7 @@ void scroll_free_old()
         g_scroll.old_rs[k] = NULL;
     }
 
+    free_scroll_screens();
     g_scroll.old_n = g_scroll.new_n = 0;
     g_scroll.wind = false;
     g_scroll.h0 = g_scroll.moved_x = g_scroll.moved_y = 0;
@@ -3840,9 +3873,59 @@ void q30_scroll_clip(BITMAP *bmp, int which, int sx, int sy)
     in = true;
 }
 
-int q30_scroll_old_screen()
+// Game->LoadScrollingScreen(layer, screen) takes this screen (upstream's is_in_screenscrolling_region,
+// which looks for the region's first screen from the one asked for, as is: its first screen passes).
+bool q30_scroll_takes_screen(int scr)
 {
-    return g_scroll.on && !g_scroll.old_reg.on ? g_scroll.old_oy * 16 + g_scroll.old_ox : -1;
+    if(!screenscrolling)
+        return false;
+
+    const Region &r = g_scroll.on ? g_scroll.old_reg : g_reg;
+    const int ox = g_scroll.on ? g_scroll.old_ox : r.on ? r.ox : currscr % 16, oy = g_scroll.on ? g_scroll.old_oy : r.on ? r.oy : currscr / 16;
+    const int x = scr % 16, y = scr / 16;
+    return ox >= x && ox < x + (r.on ? r.w : 1) && oy >= y && oy < y + (r.on ? r.h : 1);
+}
+
+int q30_scroll_origin()
+{
+    return g_scroll.on ? g_scroll.old_oy * 16 + g_scroll.old_ox : -1;
+}
+
+int q30_scroll_screens_in()
+{
+    return g_scroll.on && g_scroll.old_reg.on ? g_scroll.old_reg.w * g_scroll.old_reg.h : 1;
+}
+
+int q30_scroll_width() { return g_scroll.on && g_scroll.old_reg.on ? g_scroll.old_reg.w * 256 : 256; }
+int q30_scroll_height() { return g_scroll.on && g_scroll.old_reg.on ? g_scroll.old_reg.h * 176 : 176; }
+
+int q30_scroll_old_map()
+{
+    return g_scroll_from_index >= 0 ? g_scroll_from_index / MAPSCRS : currmap;
+}
+
+mapscr *q30_scroll_screen_layer(int scr, int layer)
+{
+    if(!g_scroll.on || layer < 0 || layer > 6)
+        return NULL;
+
+    // (the one Link leaves: the scroll itself keeps it in tmpscr[1] and tmpscr3)
+    if(scr == q30_scroll_origin() + g_scroll.old_sx / 256 + g_scroll.old_sy / 176 * 16)
+        return layer ? &tmpscr3[layer - 1] : &tmpscr[1];
+
+    std::map<int, RegionScreen *>::iterator it = g_scroll_screens.find(scr);
+    return it == g_scroll_screens.end() ? NULL : layer ? &it->second->layers[layer - 1] : &it->second->base;
+}
+
+mapscr *q30_scroll_screen_at(int layer, int x, int y)
+{
+    const bool on = g_scroll.on && g_scroll.old_reg.on;
+
+    if(x < 0 || y < 0 || x >= (on ? g_scroll.old_reg.w : 1) * 256 || y >= (on ? g_scroll.old_reg.h : 1) * 176)
+        return NULL;
+
+    mapscr *m = q30_scroll_screen_layer(q30_scroll_origin() + x / 256 + y / 176 * 16, layer);
+    return m && (m->valid & mVALID) && !m->data.empty() ? m : NULL;
 }
 
 int q30_scroll_data(int index)
@@ -3885,6 +3968,7 @@ void q30_scroll_begin(int dir)
     viewport_back_to_hero(true);
 
     Scroll &s = g_scroll;
+    g_keep_screens = g_reg.on;      // (for scripts: q30_scroll_screen_layer)
     s.on = true;
     s.dir = dir;
     s.horiz = dir == left || dir == right;

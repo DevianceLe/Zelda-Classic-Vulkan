@@ -2778,7 +2778,7 @@ breakout:
 // draw_icon: the icon's offset from the anchor it names, on the box or the screen
 void draw_icon(const Q30MsgIcon &icon, int type)
 {
-    if(icon.sprite < 0 || icon.sprite >= MAXWPNS || !wpnsbuf[icon.sprite].tile)
+    if(icon.sprite < 0 || icon.sprite >= Q30_SPRITES || !wpnsbuf[icon.sprite].tile)
         return;
 
     int x = icon.x, y = icon.y;
@@ -2819,7 +2819,7 @@ void draw_icon(const Q30MsgIcon &icon, int type)
 // an icon not drawn still animates, so it isn't out of step when it shows again
 void dummy_animate_icon(const Q30MsgIcon &icon, int type)
 {
-    if(icon.sprite < 0 || icon.sprite >= MAXWPNS || !wpnsbuf[icon.sprite].tile)
+    if(icon.sprite < 0 || icon.sprite >= Q30_SPRITES || !wpnsbuf[icon.sprite].tile)
         return;
 
     static BITMAP *scratch = NULL;

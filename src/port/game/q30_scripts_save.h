@@ -280,7 +280,7 @@ static int z30_scrdata_index_mapdata(long ref)
         return -1;
 
     if(ref < 0)
-        return z30_md_layer(ref) == 0 ? z30_md_index(ref) : -1;
+        return z30_md_any_index(ref);
 
     return (ref - 1) < (long)TheMaps.size() ? (int)(ref - 1) : -1;
 }

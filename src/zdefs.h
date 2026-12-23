@@ -340,6 +340,15 @@ typedef word tile_id;
 // MAXITEMS is 1024); 2.53 quests, their saves and ZQuest only ever use the first MAXITEMS.
 #define Q30_MAXITEMS     1024
 #define MAXWPNS          256
+// The sprites the player has room for: a 3.0 quest may have up to 8192 (its MAXSPRITES). 2.53's own
+// quests, and ZQuest, know MAXWPNS of them; an item's sprites are bytes there.
+#ifdef ZC_PLAYER_BUILD
+#define Q30_SPRITES      8192
+typedef unsigned short item_sprite_t;
+#else
+#define Q30_SPRITES      MAXWPNS
+typedef unsigned char item_sprite_t;
+#endif
 #define OLDBETAMAXGUYS   256								//max 2.5 guys through beta 20
 #define MAXGUYS          512
 #define MAXITEMDROPSETS  256
@@ -1076,16 +1085,16 @@ struct itemdata
 //  byte exp[10];                                             // not used
     long initiald[8];
     byte initiala[2];
-    byte wpn;
-    byte wpn2;
-    byte wpn3;
-    byte wpn4;
-    byte wpn5;
-    byte wpn6;
-    byte wpn7;
-    byte wpn8;
-    byte wpn9;
-    byte wpn10;
+    item_sprite_t wpn;
+    item_sprite_t wpn2;
+    item_sprite_t wpn3;
+    item_sprite_t wpn4;
+    item_sprite_t wpn5;
+    item_sprite_t wpn6;
+    item_sprite_t wpn7;
+    item_sprite_t wpn8;
+    item_sprite_t wpn9;
+    item_sprite_t wpn10;
     byte pickup_hearts;
     long misc1;
     long misc2;

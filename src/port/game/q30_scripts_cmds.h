@@ -3083,36 +3083,6 @@ static void z30_msg_set(long id, const std::string &text)
     q30_msg_set_text((int)id, text, !binary); // the message engine's copy, whole (q30_msg.cpp)
 }
 
-// ---- solidity on a screen other than the current one ----------------------------------------------
-// _walkflag in maps.cpp, for one point of a screen chosen by the script.
-
-static const mapscr *z30_layer_screen(const mapscr *m, int layer)
-{
-    const int lmap = m->layermap[layer];
-
-    if(lmap <= 0)
-        return m;
-
-    const size_t index = (size_t)(lmap - 1) * MAPSCRS + m->layerscreen[layer];
-    return index < TheMaps.size() && (TheMaps[index].valid & mVALID) ? &TheMaps[index] : m;
-}
-
-static bool z30_mapdata_solid(const mapscr *m, int x, int y)
-{
-    const bool lttp = get_bit(quest_rules, qr_LTTPWALK) != 0;
-
-    if(x < 0 || y < 0 || x > (lttp ? 255 : 248) || y > (lttp ? 175 : 168))
-        return false;
-
-    const int pos = (x >> 4) + (y & 0xF0);
-    const mapscr *s1 = z30_layer_screen(m, 0), *s2 = z30_layer_screen(m, 1);
-    const newcombo &c = combobuf[m->data[pos]], &c1 = combobuf[s1->data[pos]], &c2 = combobuf[s2->data[pos]];
-    const bool dried = (iswater_type(c.type) || iswater_type(c1.type) || iswater_type(c2.type)) && DRIEDLAKE;
-    const int bit = ((x & 8) ? 4 : 1) << ((y & 8) ? 1 : 0);
-
-    return ((c.walk & bit) || (c1.walk & bit) || (c2.walk & bit)) && !dried;
-}
-
 // ---- npc movement ----------------------------------------------------------------------------------
 // enemy::scr_canmove and movexy from upstream's guys.cpp, on 2.53's enemy (scr_walkflag is in guys.cpp).
 
@@ -4070,7 +4040,7 @@ static bool zasm30_command(word cmd)
     case Z30C_LOADSPRITEDATAV:
     {
         long id = SH::get_arg(sarg1, cmd == Z30C_LOADSPRITEDATAV) / 10000;
-        Z30_REF(SPRITEDATA) = (unsigned(id) < MAXWPNS) ? id : 0;
+        Z30_REF(SPRITEDATA) = (unsigned(id) < Q30_SPRITES) ? id : 0;
         return true;
     }
     case Z30C_LOADCOMBODATAR:
@@ -4150,7 +4120,7 @@ static bool zasm30_command(word cmd)
     }
     case Z30C_LOADSCROLLSCR:
     {
-        // Game->LoadScrollingScreen(layer): layer 0..6 of the screen a scroll leaves
+        // Game->LoadScrollingScreen(layer): layer 0..6 of the region a scroll leaves
         long layer = get_register(sarg1) / 10000;
         Z30_REF(MAPDATA) = (layer >= 0 && layer <= 6) ? z30_md_scroll_ref((int)layer) : 0;
         set_register(sarg1, Z30_REF(MAPDATA));
@@ -4158,14 +4128,14 @@ static bool zasm30_command(word cmd)
     }
     case Z30C_LOADSCROLLSCR2:
     {
-        // Game->LoadScrollingScreen(layer, screen): only the screen being left is kept here (no 3.0 region's others)
+        // Game->LoadScrollingScreen(layer, screen)
         const int layer = get_register(sarg1) / 10000, screen = get_register(sarg2) / 10000;
-        const bool in_scroll = screen >= 0 && screen == q30_scroll_old_screen();
+        const bool in_scroll = q30_scroll_takes_screen(screen);
 
         if(!in_scroll)
             Z_scripterrlog("Must use a screen in the current scrolling region. got: %d\n", screen);
 
-        Z30_REF(MAPDATA) = (in_scroll && layer >= 0 && layer <= 6) ? z30_md_scroll_ref(layer) : 0;
+        Z30_REF(MAPDATA) = (in_scroll && layer >= 0 && layer <= 6) ? z30_md_scroll_ref(layer, screen) : 0;
         set_register(sarg1, Z30_REF(MAPDATA));
         return true;
     }
@@ -4969,8 +4939,14 @@ static bool zasm30_command(word cmd)
         // (a temp screen's x, y are region pixels in a scrolling region)
         else if(m == tmpscr || (z30_md_region(ref) && z30_md_layer(ref) == 0))
             set_register(sarg1, _walkflag(x - q30_region_origin_x(), y - q30_region_origin_y(), 1) ? 10000 : 0);
+        else if(z30_md_scroll_region(ref) && z30_md_layer(ref) == 0)
+        {
+            const mapscr *s = q30_scroll_screen_at(0, x, y);
+            const mapscr *const layers = s ? q30_scroll_screen_layer(z30_md_screen(ref) + x / 256 + y / 176 * 16, 1) : NULL;
+            set_register(sarg1, s && layers && q30_walk_cell_solid(s, layers, ((x % 256) >> 4) + ((y % 176) & 0xF0), ((x & 8) ? 4 : 1) << (((y % 176) & 8) ? 1 : 0)) ? 10000 : 0);
+        }
         else
-            set_register(sarg1, z30_mapdata_solid(m, x, y) ? 10000 : 0);
+            set_register(sarg1, q30_map_screen_solid(m, x, y) ? 10000 : 0);
         return true;
     }
 

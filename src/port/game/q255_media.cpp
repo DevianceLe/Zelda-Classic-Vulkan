@@ -9,7 +9,7 @@
 //
 // Read and dropped, because 2.53 has no field or room for them:
 //   TILE:    tiles from NEWMAXTILES on; 2.55 allows 214500
-//   WPN:     weapon sprites from MAXWPNS (256) on; 2.55 allows 8192
+//   WPN:     (ZQuest only) weapon sprites from MAXWPNS (256) on; 2.55 allows 8192, as the player does
 //   SFX v9:  channels past the second; the sample rate and length of OGG sounds
 //            (the OGG holds them too; it is decoded in q30_audio.cpp when first played)
 //
@@ -687,7 +687,7 @@ int q255_read_weapons(Q255Section &s)
         if(s.failed)
             return qe_invalid;
 
-        if(s.keep && i < MAXWPNS)
+        if(s.keep && i < Q30_SPRITES)
             wpnsbuf[i] = w;
     }
 
@@ -696,12 +696,10 @@ int q255_read_weapons(Q255Section &s)
     if(s.keep)
     {
         for(int i = count; i < WPNCNT; ++i)
-        {
             reset_weaponname(i);
 
-            if(i < MAXWPNS)
-                memset(&wpnsbuf[i], 0, sizeof(wpnsbuf[i]));
-        }
+        for(int i = count; i < Q30_SPRITES; ++i)
+            memset(&wpnsbuf[i], 0, sizeof(wpnsbuf[i]));
     }
 
     return 0;

@@ -496,14 +496,21 @@ it.family = (byte)family;
             it.initiala[j] = s.getc();
     }
 
-    byte *const wpns[10] =
+    item_sprite_t *const wpns[10] =
     {
         &it.wpn, &it.wpn2, &it.wpn3, &it.wpn4, &it.wpn5,
         &it.wpn6, &it.wpn7, &it.wpn8, &it.wpn9, &it.wpn10
     };
 
     for(int j = 0; j < 10; ++j)
+    {
+#ifdef ZC_PLAYER_BUILD
+        const int spr = s.version >= 68 ? s.igetw() : s.getc();
+        *wpns[j] = (item_sprite_t)(spr < Q30_SPRITES ? spr : 0);
+#else
         *wpns[j] = s.version >= 68 ? item_id_byte(s.igetw()) : s.getc();
+#endif
+    }
 
     it.pickup_hearts = s.getc();
     it.misc1 = s.igetl_s();

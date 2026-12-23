@@ -561,7 +561,7 @@ public:
 
     void loadgfx(int spr)
     {
-        const wpndata &w = wpnsbuf[(spr >= 0 && spr < MAXWPNS) ? spr : 0];
+        const wpndata &w = wpnsbuf[(spr >= 0 && spr < Q30_SPRITES) ? spr : 0];
         o_tile = w.tile;
         aspd = w.speed ? w.speed : 1;
         frames = w.frames ? w.frames : 1;
@@ -2436,7 +2436,7 @@ static bool z30_misc_reg(const long arg, long &ret, const long value, const bool
     {
         const long ref = Z30_REF(SPRITEDATA);
         ret = 0;
-        if(unsigned(ref) >= (unsigned)MAXWPNS || !z30_array_index(Z30_INDEX, 5, n))     // WF_AUTOFLASH to WF_BEHIND
+        if(unsigned(ref) >= (unsigned)Q30_SPRITES || !z30_array_index(Z30_INDEX, 5, n))     // WF_AUTOFLASH to WF_BEHIND
             return true;
         if(write) wpnsbuf[ref].misc = value ? (wpnsbuf[ref].misc | (1 << n)) : (wpnsbuf[ref].misc & ~(1 << n));
         else ret = ((wpnsbuf[ref].misc >> n) & 1) ? 10000 : 0;

@@ -682,7 +682,7 @@ bool q30_scr_walkflag(dword mf, int dx, int dy, int special, int ix, int iy, boo
     return (water && !can_water) || (pit && !can_pit);
 }
 
-bool enemy::m_walkflag(int dx,int dy,int special, int x, int y)
+bool enemy::m_walkflag(int dx,int dy,int special, int x, int y, int wdir)
 {
     if(!q30_active())
         return ::m_walkflag(dx,dy,special,x,y);
@@ -691,6 +691,23 @@ bool enemy::m_walkflag(int dx,int dy,int special, int x, int y)
 
     if(mf & 0x4000)     // move_new_movement
         return q30_scr_walkflag(mf, dx, dy, special, x, y, g_q30_kb);
+
+    // (upstream adds the hit size past a tile here, though its canmove has it in dx and dy already: a big
+    // enemy on the ground turns that much before a wall to its right or below it)
+    if((q30_sizeflags & (0x004 | 0x008)) && !isflier(id))
+    {
+        if(wdir == -100)
+            wdir = dir;
+
+        const bool downward = wdir == down || wdir == l_down || wdir == r_down || (wdir >= 11 && wdir <= 13);
+        const bool rightward = wdir == right || wdir == r_up || wdir == r_down || (wdir >= 9 && wdir <= 11);
+
+        if((q30_sizeflags & 0x008) && downward)
+            dy += zc_max(hysz-16, 0);
+
+        if((q30_sizeflags & 0x004) && rightward)
+            dx += zc_max(hxsz-16, 0);
+    }
 
     const Q30Ask ask(mf, g_q30_kb);
 
@@ -751,8 +768,8 @@ void enemy::q30_push(double dx, double dy)
             {
                 const int at = from + (k < len - 1 ? k : len - 1);
                 const int px = axis ? at : edge, py = axis ? edge : at;
-                wall = special == spw_floater ? (m_walkflag(px, py, special) || flyerblocked(px, py, special))
-                                              : (m_walkflag(px, py, spw_halfstep) || _walkflag(px, py, 1));
+                wall = special == spw_floater ? (m_walkflag(px, py, special, -1000, -1000, -1) || flyerblocked(px, py, special))
+                                              : (m_walkflag(px, py, spw_halfstep, -1000, -1000, -1) || _walkflag(px, py, 1));
 
                 if(k >= len - 1)
                     break;
@@ -971,7 +988,7 @@ void enemy::q30_init_size_flags()
 // (or iwLargeShadow).
 int enemy::q30_shadow_tile(int dflt_sprite)
 {
-    if(q30_spr_shadow >= 0 && q30_spr_shadow < MAXWPNS)
+    if(q30_spr_shadow >= 0 && q30_spr_shadow < Q30_SPRITES)
         return wpnsbuf[q30_spr_shadow].tile;
 
     return wpnsbuf[dflt_sprite].tile;
@@ -1048,8 +1065,8 @@ void q30_set_guy_death_sprite(int guy, int death, int spawn)
 {
     if(guy >= 0 && guy < MAXGUYS)
     {
-        g_q30_guy_death_spr[guy] = (death >= 0 && death < MAXWPNS) ? word(death + 1) : 0;
-        g_q30_guy_spawn_spr[guy] = (spawn >= 0 && spawn < MAXWPNS) ? word(spawn + 1) : 0;
+        g_q30_guy_death_spr[guy] = (death >= 0 && death < Q30_SPRITES) ? word(death + 1) : 0;
+        g_q30_guy_spawn_spr[guy] = (spawn >= 0 && spawn < Q30_SPRITES) ? word(spawn + 1) : 0;
     }
 }
 
@@ -1395,7 +1412,7 @@ static int q30_enemy_fall_hook(sprite_list *list, int index, int phase)
     const Q30Combo *wc = f.water && f.combo ? q30_combo(f.combo) : NULL;
     const int spr = q30_misc_sprite(!f.water ? 0 : wc && (wc->usrflags & 0x1) ? 2 : 1);     // sprFALL, sprLAVADROWN, sprDROWN
 
-    if(spr >= 0 && spr <= 255)
+    if(spr >= 0 && spr < Q30_SPRITES)
     {
         const int fr = wpnsbuf[spr].frames ? wpnsbuf[spr].frames : 1, spd = wpnsbuf[spr].speed ? wpnsbuf[spr].speed : 1;
         e->tile = wpnsbuf[spr].tile + (f.water ? (zc_max(64 - f.clk, 0) % (spd * fr)) / spd : zc_min((70 - f.clk) / spd, fr - 1));
@@ -1756,7 +1773,7 @@ bool q30_enemy_death_event(long uid)
 void enemy::leave_item()
 {
     q30_enemy_killed(getUID());
-    int drop_item = select_dropitem(item_set, x, y);
+    int drop_item = select_dropitem(item_set, x, y), drop_set = item_set;
     
     // 2.55/3.0 quests: the ENEMY_DROP_ITEM_1 generic script event (upstream enemy::leave_item):
     // a script may change the item (-1 none, -2 draws again) or the drop set it is drawn from.
@@ -1765,9 +1782,10 @@ void enemy::leave_item()
         long ev[3] = { getUID(), drop_item * 10000L, item_set * 10000L };
         q30_throw_generic_event(Z30EV_ENEMY_DROP_ITEM_1, ev, 3);
         drop_item = vbound(int(ev[1] / 10000), -2, q30_items_end());
+        drop_set = int(ev[2] / 10000);
 
         if(drop_item == -2)
-            drop_item = select_dropitem(int(ev[2] / 10000), x, y);
+            drop_item = select_dropitem(drop_set, x, y);
 
         if(drop_item >= q30_items_end())    // past the quest's items: no drop
             drop_item = -1;
@@ -1780,6 +1798,10 @@ void enemy::leave_item()
                    : (extend >= 3) ? new item(x+(txsz-1)*8,y+(tysz-1)*8,(fix)0,drop_item,ipBIGRANGE+ipTIMER,0)
                                    : new item(x,y,(fix)0,drop_item,ipBIGRANGE+ipTIMER,0);
         const long drop_uid = drop->getUID();
+
+        if(q30_active())
+            q30_note_drop_set(drop_uid, drop_set);
+
         items.add(drop);
 
         // and ENEMY_DROP_ITEM_2 once the item is there: the enemy and the item
@@ -2570,8 +2592,8 @@ int enemy::q30_defend(int wpnId, int *power, int edef, int unblockable)
         return -1;
     }
 
-    case 51:            // edSWITCH: q30_triggers.cpp's switch_weapon_check swaps before the hit
-        return 0;
+    case 51:            // edSWITCH
+        return q30_switch_with_enemy(this) ? 1 : 0;
     }
 
     return -1;          // (the outcomes upstream has names for and does nothing with, Freeze among them)
@@ -3810,14 +3832,16 @@ static int q30_probe_int(fix f)
 // returns true if next step is ok, false if there is something there
 // 2.55/3.0 (upstream's canmove): an enemy with the size tab's hit size or offset looks at every
 // 16 pixels across its hit box (and its last pixel), from its hit offset; an off-grid one at
-// every 8, and may be smaller than a tile. (Upstream counts its tries as size / step.)
+// every 8, and may be smaller than a tile. (Upstream counts its tries as size / step.) Going
+// diagonally it looks at all of the box, moved up or down and moved to the side.
 bool enemy::q30_canmove(int ndir,fix s,int special,int dx1,int dy1,int dx2,int dy2)
 {
     const bool offgrid = q30_offgrid();
     const int xo = (q30_sizeflags & 0x020) ? hxofs : 0, yo = (q30_sizeflags & 0x040) ? hyofs : 0;
     const int w = zc_max(offgrid ? 0 : 16, (q30_sizeflags & 0x004) ? hxsz : 16);
     const int h = zc_max(offgrid ? 0 : 16, (q30_sizeflags & 0x008) ? hysz : 16);
-    const int sv = (q30_sideview_gravity(tmpscr)) ? 7 : 0;     // (upstream: the side probes start at the top row)
+    // (upstream: the side probes start at the top row; 8 down when it goes diagonally down)
+    const int sv = (ndir == 11 || ndir == r_down || ndir == 13 || ndir == l_down) ? 8 : (q30_sideview_gravity(tmpscr)) ? 7 : 0;
     const int ex = int(x) + xo, ey = int(y) + yo;
     s += 0.5;
 
@@ -3825,27 +3849,48 @@ bool enemy::q30_canmove(int ndir,fix s,int special,int dx1,int dy1,int dx2,int d
     // and right, by the size past a tile, as upstream)
     struct Box
     {
-        enemy *e; int ex, ey, w, h, sv, step;
-        bool blocked(int px, int py, int fx, int fy, int sp) { return e->m_walkflag(px, py, sp, e->x, e->y) || e->flyerblocked(fx, fy, sp); }
+        enemy *e; int ex, ey, w, h, sv, step, ndir;
+        // tx, ty: the spot of the box that looks
+        bool blocked(int px, int py, int fx, int fy, int sp, int tx, int ty) { return e->m_walkflag(px, py, sp, ex+tx, ey+ty, ndir) || e->flyerblocked(fx, fy, sp); }
         bool row(int dy, int sp, int fd = 0)
         {
             if(w / step <= 0)
                 return false;
             for(int n = w / step, t = 0; n > 0; --n, t += step)
-                if(blocked(ex+t, ey+dy, ex+t, ey+dy+fd, sp))
+                if(blocked(ex+t, ey+dy, ex+t, ey+dy+fd, sp, t, 0))
                     return false;
-            return !(w % 16) || !blocked(ex+w-1, ey+dy, ex+w-1, ey+dy+fd, sp);
+            return !(w % 16) || !blocked(ex+w-1, ey+dy, ex+w-1, ey+dy+fd, sp, w-1, 0);
         }
         bool col(int dx, int sp, int fd = 0)
         {
             if(h / step <= 0)
                 return false;
             for(int n = h / step, t = 0; n > 0; --n, t += step)
-                if(blocked(ex+dx, ey+t+sv, ex+dx+fd, ey+t+8, sp))
+                if(blocked(ex+dx, ey+t+sv, ex+dx+fd, ey+t+8, sp, 0, t))
                     return false;
-            return !(h % 16) || !blocked(ex+dx, ey+h-1+sv, ex+dx+fd, ey+h-1+8, sp);
+            return !(h % 16) || !blocked(ex+dx, ey+h-1+sv, ex+dx+fd, ey+h-1+8, sp, 0, h-1);
         }
-    } b = { this, ex, ey, w, h, sv, offgrid ? 8 : 16 };
+        bool spot(int tx, int ty, int dx, int dy, int sp)
+        {
+            return !blocked(ex+tx, ey+dy+ty, ex+tx, ey+dy+ty, sp, tx, ty) && !blocked(ex+dx+tx, ey+sv+ty, ex+dx+tx, ey+8+ty, sp, tx, ty);
+        }
+        bool line(int tx, int dx, int dy, int sp)
+        {
+            for(int n = h / step, t = 0; n > 0; --n, t += step)
+                if(!spot(tx, t, dx, dy, sp))
+                    return false;
+            return !(h % 16) || spot(tx, h-1, dx, dy, sp);
+        }
+        bool diag(int dx, int dy, int sp)
+        {
+            if(w / step <= 0 || h / step <= 0)
+                return false;
+            for(int n = w / step, t = 0; n > 0; --n, t += step)
+                if(!line(t, dx, dy, sp))
+                    return false;
+            return !(w % 16) || line(w-1, dx, dy, sp);
+        }
+    } b = { this, ex, ey, w, h, sv, offgrid ? 8 : 16, ndir };
 
     const int up_y = q30_probe_int(dy1-s), down_y = dy2+s, left_x = q30_probe_int(dx1-s), right_x = dx2+s;
 
@@ -3875,19 +3920,19 @@ bool enemy::q30_canmove(int ndir,fix s,int special,int dx1,int dy1,int dx2,int d
 
     case 9:
     case r_up:
-        return b.row(up_y, special) && b.col(right_x, special);
+        return b.diag(right_x, up_y, special);
 
     case 11:
     case r_down:     // (dx takes dy2 and dy stays 0, as in 2.53 and upstream)
-        return b.row(0, special) && b.col(down_y, special);
+        return b.diag(down_y, 0, special);
 
     case 13:
     case l_down:
-        return b.row(down_y, special) && b.col(left_x, special);
+        return b.diag(left_x, down_y, special);
 
     case 15:
     case l_up:
-        return b.row(up_y, special) && b.col(left_x, special);
+        return b.diag(left_x, up_y, special);
 
     default:
         db=99;
@@ -3904,9 +3949,11 @@ void enemy::q30_move_box(int &dx2, int &dy2)
         dy2 = ((hysz % 16) ? hysz + 16 - (hysz % 16) : hysz) - 1;
 }
 
+static bool g_q30_turn_old = false;     // (upstream's canmove_old and newdir_8_old, a stuck Moldorm's: 2.53's own)
+
 bool enemy::canmove(int ndir,fix s,int special,int dx1,int dy1,int dx2,int dy2)
 {
-    if((q30_sizeflags & (0x004 | 0x008 | 0x020 | 0x040)) || q30_offgrid())    // (2.55/3.0: a hit size or offset of its own, or off-grid)
+    if(q30_active() && !g_q30_turn_old)
         return q30_canmove(ndir,s,special,dx1,dy1,dx2,dy2);
 
     bool ok;
@@ -3940,7 +3987,7 @@ bool enemy::canmove(int ndir,fix s,int special,int dx1,int dy1,int dx2,int dy2)
     case 14:
     case left:
         dx = q30_probe_int(dx1-s);
-        sv = ((q30_sideview_gravity(tmpscr))?7:(q30_active()?0:8));   // (2.55/3.0: upstream probes the top row)
+        sv = ((q30_sideview_gravity(tmpscr))?7:8);
         special = (special==spw_clipbottomright||special==spw_clipright)?spw_none:special;
         ok = !m_walkflag(x+dx,y+sv,special, x, y) && !flyerblocked(x+dx,y+8, special);
         break;
@@ -3948,7 +3995,7 @@ bool enemy::canmove(int ndir,fix s,int special,int dx1,int dy1,int dx2,int dy2)
     case 10:
     case right:
         dx = dx2+s;
-        sv = ((q30_sideview_gravity(tmpscr))?7:(q30_active()?0:8));   // (2.55/3.0: upstream probes the top row)
+        sv = ((q30_sideview_gravity(tmpscr))?7:8);
         ok = !m_walkflag(x+dx,y+sv,special, x, y) && !flyerblocked(x+dx,y+8, special);
         break;
         
@@ -4068,13 +4115,16 @@ static bool q30_bait_repels(int grumble, int w)
 void enemy::newdir_8(int newrate,int newhoming,int special,int dx1,int dy1,int dx2,int dy2)
 {
     int ndir=0;
+    const bool old = g_q30_turn_old;
+    const bool straight = canmove(dir,step,special,dx1,dy1,dx2,dy2);
+    g_q30_turn_old = false;     // (only that look is the old one)
     
     // can move straight, check if it wants to turn
-    if(canmove(dir,step,special,dx1,dy1,dx2,dy2))
+    if(straight)
     {
-        if(grumble && (zc_game_rand()&4)<(q30_active() ? abs(grumble) : grumble)) //Homing
+        if(grumble && (zc_game_rand()&4)<(q30_active() && !old ? abs(grumble) : grumble)) //Homing
         {
-            int w = q30_bait(this);
+            int w = old ? Lwpns.idFirst(wBait) : q30_bait(this);
             
             if(w>=0)
             {
@@ -4108,11 +4158,11 @@ void enemy::newdir_8(int newrate,int newhoming,int special,int dx1,int dy1,int d
         }
         
         // Homing added.
-        if(newhoming && (zc_game_rand()&255)<(q30_active() ? abs(newhoming) : newhoming))
+        if(newhoming && (zc_game_rand()&255)<(q30_active() && !old ? abs(newhoming) : newhoming))
         {
             ndir = lined_up(8,true);
 
-            if(q30_active() && newhoming < 0 && ndir >= 0)    // (a negative homing factor flees)
+            if(q30_active() && !old && newhoming < 0 && ndir >= 0)    // (a negative homing factor flees)
                 ndir = oppositeDir[ndir];
             
             if(ndir>=0 && canmove(ndir,special))
@@ -11957,6 +12007,7 @@ bool eMoldorm::animate(int index)
         if(q30_stickclk > 45)
         {
             q30_stickclk = 0;
+            g_q30_turn_old = true;
             newdir_8(rate,homing,spw_floater);
         }
     }

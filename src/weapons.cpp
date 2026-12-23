@@ -574,7 +574,7 @@ static int q30_ewpn_sprite(int id, int parentid)
 
     sprite *e = parentid > -1 ? guys.getByUID(parentid) : NULL;
     const int spr = e ? q30_npc_wpnsprite(e) : 0;
-    return (spr > 0 && spr < MAXWPNS) ? spr : -1;
+    return (spr > 0 && spr < Q30_SPRITES) ? spr : -1;
 }
 
 bool q30_enemy_sprite_anims();      // guys.cpp: 2.55/3.0 without qr_HARDCODED_ENEMY_ANIMS

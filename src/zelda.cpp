@@ -3857,7 +3857,7 @@ void game_loop()
         // is -1 or has no tile. It's drawn as the more weapon with that sprite's graphics.
         if(q30_msg_more_icon(msgstr, &more_x, &more_y, &more_sprite))
         {
-            if(more_sprite >= 0 && more_sprite < MAXWPNS && wpnsbuf[more_sprite].tile!=0)
+            if(more_sprite >= 0 && more_sprite < Q30_SPRITES && wpnsbuf[more_sprite].tile!=0)
             {
                 const wpndata keep = wpnsbuf[iwMore];
                 wpnsbuf[iwMore] = wpnsbuf[more_sprite];

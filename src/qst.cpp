@@ -1311,13 +1311,13 @@ int get_qst_buffers()
     itemsbuf++;
     Z_message("OK\n");                                        // Allocating item buffer...
     
-    memrequested+=(sizeof(wpndata)*MAXWPNS);
-    Z_message("Allocating weapon buffer (%s)... ", byte_conversion2(sizeof(wpndata)*MAXWPNS,memrequested,-1,-1));
+    memrequested+=(sizeof(wpndata)*Q30_SPRITES);
+    Z_message("Allocating weapon buffer (%s)... ", byte_conversion2(sizeof(wpndata)*Q30_SPRITES,memrequested,-1,-1));
     
-    if((wpnsbuf=(wpndata*)zc_malloc(sizeof(wpndata)*MAXWPNS))==NULL)
+    if((wpnsbuf=(wpndata*)zc_malloc(sizeof(wpndata)*Q30_SPRITES))==NULL)
         return 0;
         
-    memset(wpnsbuf,0,sizeof(wpndata)*MAXWPNS);
+    memset(wpnsbuf,0,sizeof(wpndata)*Q30_SPRITES);
     Z_message("OK\n");                                        // Allocating weapon buffer...
     
     memrequested+=(sizeof(guydata)*MAXGUYS);
