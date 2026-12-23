@@ -2527,7 +2527,7 @@ int screen_out(size_t index, int j, word v, const mapscr &loaded, bool used, con
         // FFCs have no InitA any more from version 33: what 2.53's FFC dialog has there isn't kept, and
         // that mustn't stop the save (an FFC put in an empty slot has 0, the reader gives 1)
         if(v >= 33)
-            memcpy(got.inita, c.inita, sizeof(got.inita));
+            got.inita = c.inita;
 
         ok = back == rec.b.size() && same_screen(c, got);
     }
