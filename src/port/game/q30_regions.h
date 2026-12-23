@@ -15,6 +15,7 @@
 #ifndef _Q30_REGIONS_H_
 #define _Q30_REGIONS_H_
 
+#include <functional>
 #include "zc_alleg.h"
 
 struct mapscr;
@@ -345,8 +346,9 @@ bool q30_region_point(int x, int y, int (*fn)(int, int, void *), void *ctx = NUL
 int q30_region_at(int x, int y, int (*fn)(int, int, void *), void *ctx = NULL);
 bool q30_region_look(int x, int y, int (*fn)(int, int, void *), void *ctx, int *ret);
 
-// Solid FFCs of the region's other screens over the points walkflag tests (cnt of them, 8 apart).
-bool q30_region_ffc_solid_at(int x, int y, int cnt);
+// The first FFC of the region's other screens that fn(its screen, its number, where that screen is from the
+// current one in pixels, the screen's number) says yes to; false for none.
+bool q30_region_find_ffc(const std::function<bool(const mapscr &, int, int, int, int)> &fn);
 // MAPFFCOMBO: the combo of an FFC of the region's other screens covering a point of the current
 // screen (as ffcIsAt tests it), so their combo types hurt, block weapons and so on there; 0: none.
 int q30_region_ffcombo_at(int x, int y);

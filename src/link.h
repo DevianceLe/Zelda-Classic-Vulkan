@@ -469,6 +469,7 @@ void reset_swordcharge();
     int  q30_script_action();           // Hero->Action for 2.55/3.0 scripts: upstream's numbers
     void q30_set_script_action(int a);
     bool q30_slide_on(bool walks);
+    bool q30_no_platform();             // upstream's no_plat_action (q30_solid.cpp)
     bool q30_is_standing();             // Hero->Standing for 2.55/3.0 scripts (upstream's isStanding)
     bool q30_nomove_action();           // upstream's nomove_action
     void q30_keep_diving();             // a "dive under" combo above him (q30_triggers.cpp)

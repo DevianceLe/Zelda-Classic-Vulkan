@@ -6002,6 +6002,14 @@ bool LinkClass::animate(int)
             }
 
             falling_oldy = y; // Stomp Boots-related variable
+            // (2.55/3.0: a solid FFC under him stops the fall at its top)
+            const double q30_onto = q30_active() && ydiff > 0 && !q30_version_rule(597) ? q30_fall_onto_ffc(double(x), double(y), ydiff) : ydiff;
+            if(q30_onto < ydiff)
+            {
+                y = (fix)(double(y) + q30_onto);
+                ydiff = 0;
+                q30_yfrac = 0;
+            }
             y+=ydiff;
             if(q30_yfrac != 0)
                 y -= q30_yfrac;
@@ -6045,7 +6053,8 @@ bool LinkClass::animate(int)
                     y-=(int)y%8;
                 }
             }
-            else if(!q30_slope_under(0, false) && !q30_on_svladder)  // a slope or a ladder keeps Link where it holds him
+            else if(!q30_slope_under(0, false) && !q30_on_svladder   // a slope, a ladder or a solid FFC keeps Link where it holds him
+                    && !(q30_active() && !q30_version_rule(597) && (q30_solid_ffc_point(double(x) + 4, double(y) + 16) || q30_solid_ffc_point(double(x) + 12, double(y) + 16))))
                 y-=(int)y%8; //fix position
             
             if(y>=160 && currscr>=0x70 && !(tmpscr->flags2&wfDOWN))  // Landed on the bottommost screen.
@@ -10945,7 +10954,8 @@ void LinkClass::q30_stop_step(double d, bool horiz)
 // upstream's onWater(drownonly): the water Link stands in (and would drown in) (0 for none)
 int LinkClass::q30_drown_water(bool drownonly)
 {
-    if(action == inwind || ladderx || laddery || hoverclk || action == rafting || inlikelike || DRIEDLAKE || z != 0 || fall < 0)
+    if(action == inwind || ladderx || laddery || hoverclk || action == rafting || inlikelike || DRIEDLAKE || z != 0 || fall < 0
+       || (q30_has_platform() && !isSideview()))
         return 0;
 
     // (whole pixels as zfix's getInt: the nearest, halves away from 0)
@@ -12556,6 +12566,9 @@ bool LinkClass::q30_sideview_solid(int yofs, bool ignore_fallthrough, int misc)
     if(_walkflag(ix + 4, iy + 16, 1) || _walkflag(ix + 12, iy + 16, 1))
         return true;
 
+    if(q30_solid_ffc_point(double(x) + 4, fy + 16) || q30_solid_ffc_point(double(x) + 12, fy + 16))     // (to the 1/10000 pixel)
+        return true;
+
     if(fy >= 160 && currscr >= 0x70 && !(tmpscr->flags2 & wfDOWN))
         return true;
 
@@ -12580,7 +12593,7 @@ bool LinkClass::q30_is_standing()
     if(z != 0)
         return false;
 
-    if(isSideview() && !q30_sideview_solid(0, false, 0) && !ladderx && !laddery && !q30_on_svladder)
+    if(isSideview() && !q30_sideview_solid(0, false, 0) && !ladderx && !laddery && !q30_on_svladder && !q30_on_platform())
         return false;
 
     if(hoverclk)
@@ -13369,52 +13382,7 @@ void LinkClass::move(int d2)
 // walkflag's: cnt of them, 8 apart. Older quests never get here.
 static bool q30_ffc_solid_at(int wx, int wy, int cnt)
 {
-    if(quest_header_zelda_version < 0x255)
-        return false;
-
-    static int traced_scr = -1;     // ZC_Q30_TRACE: the solid FFCs of each screen, once
-    static const bool tracing = getenv("ZC_Q30_TRACE") != NULL;
-    const bool trace = tracing && traced_scr != currscr;
-
-    if(trace)
-        traced_scr = currscr;
-
-    for(int i = 0; i < tmpscr->ffc_count(); ++i)
-    {
-        const dword f = tmpscr->ffflags[i];
-
-        if(trace && (f & ffSOLID))
-            al_trace("q30: screen %d ffc %d solid at %ld,%ld hit %dx%d flags %lx\n", currscr, i + 1, tmpscr->ffx[i] / 10000,
-                     tmpscr->ffy[i] / 10000, (tmpscr->ffwidth[i] & 0x3F) + 1, (tmpscr->ffheight[i] & 0x3F) + 1, (unsigned long)f);
-
-        if(!(f & ffSOLID) || (f & ffCHANGER))
-            continue;
-
-        const int fx = tmpscr->ffx[i] / 10000, fy = tmpscr->ffy[i] / 10000;
-        const int fw = (tmpscr->ffwidth[i] & 0x3F) + 1, fh = (tmpscr->ffheight[i] & 0x3F) + 1;
-
-        for(int k = 0; k < cnt; ++k)
-        {
-            const int px = wx + k * 8;
-
-            if(px >= fx && px < fx + fw && wy >= fy && wy < fy + fh)
-            {
-                static int logged = -1;
-
-                if(logged != i && tracing)
-                {
-                    logged = i;
-                    al_trace("q30: solid ffc %d (combo %d, flags %lx) at %d,%d %dx%d stops Link at %d,%d\n", i + 1,
-                             (int)tmpscr->ffdata[i], (unsigned long)f, fx, fy, fw, fh, px, wy);
-                }
-
-                return true;
-            }
-        }
-    }
-
-    // a 3.0 scrolling region: the solid FFCs of its other screens, wherever they are
-    return q30_region_ffc_solid_at(wx, wy, cnt);
+    return quest_header_zelda_version >= 0x255 && q30_solid_ffc_box(wx, wy, (cnt - 1) * 8 + 1, 1);
 }
 
 LinkClass::WalkflagInfo LinkClass::walkflag(int wx,int wy,int cnt,byte d2)

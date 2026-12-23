@@ -504,6 +504,59 @@ bool enemy::flyerblocked(int dx, int dy, int special)
     return q30_active() && special==spw_floater && !(q30_npc_moveflags(this) & 0x04) && q30_pitfall_at(dx,dy);
 }
 
+// upstream's isSubmerged: under water, in the ground or in the wall
+bool enemy::q30_submerged()
+{
+    if(dynamic_cast<eZora *>(this))
+        return clk < 3;
+
+    if(dynamic_cast<eLeever *>(this) || dynamic_cast<eWallM *>(this))
+        return misc <= 0;
+
+    return false;
+}
+
+// A solid FFC pushes the enemy (upstream's enemy::solid_push, movexy and scr_canmove): up to two pixels at a
+// time, as far as its hit box finds no wall
+void enemy::q30_push(double dx, double dy)
+{
+    const int special = isflier(id) ? spw_floater : spw_none;
+    const Q30KnockbackMove kb;
+
+    for(int axis = 0; axis < 2; ++axis)
+    {
+        double left = axis ? dy : dx;
+
+        while(left != 0)
+        {
+            const double step = left > 2 ? 2 : left < -2 ? -2 : left;
+            const double bx = double(x) + hxofs + (axis ? 0 : step), by = double(y) + hyofs + (axis ? step : 0);
+            const int edge = axis ? (step > 0 ? (int)ceil(by + hysz - 1) : (int)floor(by)) : (step > 0 ? (int)ceil(bx + hxsz - 1) : (int)floor(bx));
+            const int from = (int)floor(axis ? bx : by), len = axis ? hxsz : hysz;
+            bool wall = false;
+
+            for(int k = 0; !wall; k += 8)
+            {
+                const int at = from + (k < len - 1 ? k : len - 1);
+                const int px = axis ? at : edge, py = axis ? edge : at;
+                wall = special == spw_floater ? (m_walkflag(px, py, special) || flyerblocked(px, py, special))
+                                              : (m_walkflag(px, py, spw_halfstep) || _walkflag(px, py, 1));
+
+                if(k >= len - 1)
+                    break;
+            }
+
+            if(wall)
+                break;
+
+            if(axis) y += step;
+            else x += step;
+
+            left -= step;
+        }
+    }
+}
+
 // Upstream's enemy::shadow_overpit: no shadow is drawn over a pitfall (one diagonal of the hit box
 // is looked at, as there).
 bool enemy::q30_shadow_overpit()

@@ -39,7 +39,7 @@
 // item (word from v39), and the item a special item or grumble room names in catchall: ids of MAXITEMS and up give no item
 // screen sfx (word from v38): ids above 255 go to an unused sound slot (see q255_resolve_high_screen_sfx)
 // FFC hitbox and tile sizes (separate from v24): clamped to the 1-64 and 1-4 that ffwidth and ffheight can hold
-// FFC flags: only the bits 2.53 knows are kept (ffc_ignorechanger, imprecisionchanger, lensinvis, platform, cmb_solid are not)
+// FFC flags: the editor only keeps the bits 2.53 knows (ffc_ignorechanger, imprecisionchanger, lensinvis, platform, cmb_solid are not)
 // lens_show, lens_hide (v28+): one layer goes into lens_layer, 2.53 cannot hide more than one or the base layer
 // DMap title (a word-sized string from v20): the first 20 characters, space padded as 2.53 expects
 
@@ -96,7 +96,11 @@ static const byte FLAG_PUSHED_NEW = 104;    // mfPUSHED in the newer enum
 static const byte PATTERN_NOSPAWN = 6;
 static const long DMF_CUSTOM_GRAVITY = 0x800000;
 static const long DMF_CUSTOM_VIEWPORT_FOLLOW = 0x1000000;
+#ifdef ZC_PLAYER_BUILD
+static const dword FFC_FLAGS_253 = 0xFC00FFFF;  // (the player has upstream's bits 11-15 too)
+#else
 static const dword FFC_FLAGS_253 = 0xFC0007FF;  // bits 0-10 and the changer bits 26-31
+#endif
 
 static word clamp_combo(word combo)
 {

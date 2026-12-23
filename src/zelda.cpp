@@ -3613,6 +3613,7 @@ void game_loop()
 
     if(!freezeff)
     {
+        q30_check_platform();       // (2.55/3.0: the FFC that carries Link)
         update_freeform_combos();
     }
     q30_gen_timing(Z30T_POST_FFCS);
@@ -3681,6 +3682,7 @@ void game_loop()
                 return;
             }
 
+            q30_solid_hero_moved();
             checklink=false;
 
             if(q30_reset_game_frame)

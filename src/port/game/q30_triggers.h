@@ -673,6 +673,22 @@ byte q30_loaded_flag(byte flag);            // a 2.55/3.0 quest's flag as sflag,
 // is 105). Every other number is the same. For what scripts read and write, both ways; 2.53 quests
 // get the number as it is.
 int q30_flag_number(int flag);
+// solid and moving FFCs of 2.55/3.0 quests (q30_solid.cpp)
+bool q30_ffc_solid(const mapscr &m, int i);             // the FFC is a wall: its flag, or its combo's with the other flag
+bool q30_solid_ffc_box(int x, int y, int w, int h);     // a solid FFC of the screen, or its region, touches this box
+bool q30_solid_ffc_at(int x, int y);                    // ... or this point
+bool q30_solid_ffc_point(double x, double y);
+double q30_fall_onto_ffc(double x, double y, double d); // how much of a fall by d is left when Link lands on one
+void q30_ffc_moved(int i, bool push);                   // the current screen's FFC i has moved, or was put somewhere
+void q30_ffc_solidity(int i);                           // ... may have become solid, or stopped being: no push by that
+void q30_ffc_unseen(int *oldx, int *oldy);
+bool q30_on_platform();                                 // Link stands on an FFC that carries him
+bool q30_has_platform();                                // ... as last seen
+void q30_check_platform();
+void q30_clear_platform();
+void q30_solid_hero_moved();                            // Link's frame is over
+int q30_pit_check_slide();                              // upstream's check_pitslide
+void q30_ffc_push_damage(int i, int cid);               // a damage combo's FFC has pushed Link
 bool q30_ice_sliding();                     // he is sliding on ice
 int q30_ice_move(bool u, bool d, bool l, bool r);    // 0: not on ice; else Link's move was handled here
 int q30_link_gravity();

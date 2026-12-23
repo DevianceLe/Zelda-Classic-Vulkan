@@ -1978,6 +1978,8 @@ static void q30_ffc_wrapped(int i)
         ffprvx[i] = tmpscr->ffx[i];
         ffprvy[i] = tmpscr->ffy[i];
     }
+
+    q30_ffc_moved(i, false);
 }
 
 void q30_ffc_timers(const mapscr *m, int i);    // q30_scripts_regs.h (2.55/3.0)
@@ -2114,6 +2116,8 @@ static void update_ffc_movement(int)
             }
         }
         
+        q30_ffc_solidity(i);        // (2.55/3.0)
+
         if(tmpscr->fflink[i] ? !tmpscr->ffdelay[tmpscr->fflink[i]] : !tmpscr->ffdelay[i])
         {
             if(tmpscr->fflink[i]&&(tmpscr->fflink[i]-1)!=i)
@@ -2232,6 +2236,8 @@ static void update_ffc_movement(int)
             tmpscr->ffdata[i]=0;
             tmpscr->ffflags[i]&=~ffCARRYOVER;
         }
+
+        q30_ffc_moved(i, true);     // (2.55/3.0: a solid one pushes, a platform carries)
     }
 }
 
@@ -2437,7 +2443,8 @@ void do_scrolling_layer(BITMAP *bmp, int type, mapscr* layer, int x, int y, bool
                    && !!(layer->ffflags[i]&ffOVERLAY) == (type==-4))
                     q30_ffc_uid(layer, i);
 
-                if(!(layer->ffflags[i]&ffCHANGER) && (!(layer->ffflags[i]&ffLENSVIS) || lensclk))
+                if(!(layer->ffflags[i]&ffCHANGER) && (!(layer->ffflags[i]&ffLENSVIS) || lensclk)
+                   && !(lensclk && q30_active() && (layer->ffflags[i]&0x2000)))     // (upstream's ffc_lensinvis)
                 {
                     if(scrolling && (layer->ffflags[i] & ffCARRYOVER) != 0 && tempscreen == 3)
                         continue; //If scrolling, only draw carryover ffcs from newscr and not oldscr,
@@ -4795,7 +4802,11 @@ void loadscr(int tmp,int destdmap, int scr,int ldir,bool overlay=false)
                 ffcScriptData[i].Clear();
                 clear_ffc_stack(i);
             }
+
+            q30_ffc_moved(i, false);
         }
+
+        q30_clear_platform();
     }
     
     
@@ -5251,8 +5262,8 @@ if(get_bit(quest_rules,qr_LTTPWALK))
         if(y>168) return false;
     }
     
-    if(q30_quest)
-        return q30_walkflag(x,y,cnt);
+    if(q30_quest)   // (upstream: solid FFCs too)
+        return q30_walkflag(x,y,cnt) || q30_solid_ffc_at(x,y) || (cnt==2 && q30_solid_ffc_at(x+8,y));
 
     mapscr *s1, *s2;
     s1=(((*tmpscr).layermap[0]-1)>=0)?tmpscr2:tmpscr;

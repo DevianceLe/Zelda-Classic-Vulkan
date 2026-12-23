@@ -8644,7 +8644,7 @@ static bool can_pitfall()
     int act = Link.getAction();
     return !((q30_sideview_gravity(&tmpscr[0]) && !ignoreSideview) || act == rafting || act == drowning || Link.getZ() > (fix)0 || Link.getFall() < (fix)0
              || Link.getHoverClk() || Link.getEaten() || Link.getInWallm() || pull_link || toogam
-             || Link.getLadderX() || Link.getLadderY() || msgstr);
+             || Link.getLadderX() || Link.getLadderY() || msgstr || q30_has_platform());
 }
 
 // All of Link's box is over pits: he falls (the start of upstream's HeroClass::pitfall).
@@ -8810,6 +8810,8 @@ static int pit_check_slide()
 // 2.55/3.0 quests, before Link moves (upstream's HeroClass::pitslide): he falls into the pit he
 // is over, or the pits under a part of him pull him in. True when he can't move this frame.
 // upstream's check_pitslide() == -2: Link fully over pits (his movexy takes no step on then)
+int q30_pit_check_slide() { return pit_check_slide(); }
+
 bool q30_pit_fully_over()
 {
     return q30_active() && pit_check_slide() == -2;
@@ -9833,6 +9835,15 @@ static bool slide_blocked(int nx, int ny, bool horizontal, int sign)
     return q30_hero_walkflag(nx, py, 1) || q30_hero_walkflag(nx + 8, py, 1) || q30_hero_walkflag(nx + 15, py, 1);
 }
 
+// A solid FFC with a damage combo has pushed Link (upstream's ffcdata::doContactDamage)
+void q30_ffc_push_damage(int, int cid)
+{
+    const Q30Combo *c = q30_combo(cid);
+
+    if(c && combo_class_buf[c->type].modify_hp_amount < 0)
+        trigger_damage(c);
+}
+
 bool q30_ice_sliding()
 {
     return g_sliding != 0;
@@ -10778,7 +10789,7 @@ void q30_light_update()
         for(const mapscr *f = q30_region_ffc_table(q30_region_index_screen(si)); f; f = NULL)
         for(int i = 0; i < f->ffc_count(); ++i)
         {
-            if(!(f->ffflags[i] & ffSOLID) || (f->ffflags[i] & ffCHANGER))
+            if(!q30_ffc_solid(*f, i))
                 continue;
 
             int sx, sy;
@@ -15673,6 +15684,7 @@ static void q30_set_version_rules()
         { 591, 113, 0 },        // qr_QUAKE_HAMMER_IN_AIR
         { 593, 114, 0 },        // qr_BROKEN_LENS_HINTS_SECRETS
         { 596, 115, 15 },       // qr_KNOCKBACK_THROUGH_PLATFORMS
+        { 597, 115, 15 },       // qr_BROKEN_SIDEVIEW_SOLID_FFC_COLLISION
         { 481, 74, 9 },         // qr_BROKEN_SCRIPTS_SCROLLING_HERO_POSITION
         { 492, 123, 17 },       // qr_OLD_SCRIPTS_TRUNCATE_TO_ARRAY_SIZE
         { 493, 124, 20 },       // qr_BROKEN_NEWER_MOVEMENT_WATER_HOPS

@@ -6065,6 +6065,7 @@ void set_register(const long arg, const long value)
     case DATA:
 	if(BC::checkFFC(ri->ffcref, "ffc->Data") != SH::_NoError) break;
         tmpscr->ffdata[ri->ffcref] = vbound(value/10000,0,MAXCOMBOS-1);
+        q30_ffc_solidity(ri->ffcref);       // (2.55/3.0)
         break;
         
     case FFSCRIPT:
@@ -6141,6 +6142,7 @@ void set_register(const long arg, const long value)
         }
         value ? tmpscr->ffflags[ri->ffcref] |=   1<<((ri->d[0])/10000)
                 : tmpscr->ffflags[ri->ffcref] &= ~(1<<((ri->d[0])/10000));
+        q30_ffc_solidity(ri->ffcref);       // (2.55/3.0)
         break;
         
     case FFCWIDTH:

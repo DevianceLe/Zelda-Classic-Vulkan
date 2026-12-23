@@ -56,6 +56,8 @@ struct RegionScreen
     void *trig;                     // the combo triggers' state
     short ffposx[Q30_MAXFFCS], ffposy[Q30_MAXFFCS];   // maps.cpp's FFC changer state
     long ffprvx[Q30_MAXFFCS], ffprvy[Q30_MAXFFCS];
+    int ffoldx[Q30_MAXFFCS], ffoldy[Q30_MAXFFCS];       // (q30_solid.cpp's)
+    unsigned char ffsolid[Q30_MAXFFCS];
 
     RegionScreen() : live(false), scripts(NULL), trig(NULL) { no_changers(); }
 
@@ -84,7 +86,10 @@ struct RegionScreen
         {
             ffposx[i] = ffposy[i] = -1000;
             ffprvx[i] = ffprvy[i] = -10000000;
+            ffsolid[i] = 0;
         }
+
+        q30_ffc_unseen(ffoldx, ffoldy);
     }
 
 private:
@@ -1990,6 +1995,9 @@ bool point_solid(int px, int py)
     if(!in_region(sdx, sdy, &scr))
         return false;           // past the region: as off-screen always was
 
+    if(q30_solid_ffc_at(px, py))
+        return true;
+
     RegionScreen *rs = region_screen(scr);
 
     if(!rs)
@@ -2263,6 +2271,8 @@ void q30_slopes_update();                               // q30_triggers.cpp
 
 extern short ffposx[Q30_MAXFFCS], ffposy[Q30_MAXFFCS];  // maps.cpp: the FFC changer state
 extern long ffprvx[Q30_MAXFFCS], ffprvy[Q30_MAXFFCS];
+extern int q30_ffoldx[Q30_MAXFFCS], q30_ffoldy[Q30_MAXFFCS];
+extern unsigned char q30_ffsolid[Q30_MAXFFCS];
 extern sprite_list chainlinks, decorations, particles;
 
 namespace
@@ -2326,6 +2336,9 @@ bool swap_current(int scr, bool shift)
         std::swap(ffposy[i], rs->ffposy[i]);
         std::swap(ffprvx[i], rs->ffprvx[i]);
         std::swap(ffprvy[i], rs->ffprvy[i]);
+        std::swap(q30_ffoldx[i], rs->ffoldx[i]);
+        std::swap(q30_ffoldy[i], rs->ffoldy[i]);
+        std::swap(q30_ffsolid[i], rs->ffsolid[i]);
     }
 
     zasm30_screen_state_swap(rs->scripts);
@@ -3196,9 +3209,7 @@ int q30_region_ffcombo_at(int x, int y)
     return 0;
 }
 
-// upstream's solid FFCs block the Hero anywhere in the region (q30_ffc_solid_at in link.cpp does
-// the current screen's)
-bool q30_region_ffc_solid_at(int x, int y, int cnt)
+bool q30_region_find_ffc(const std::function<bool(const mapscr &, int, int, int, int)> &fn)
 {
     if(!g_live || !g_reg.on || g_look_scr >= 0)
         return false;
@@ -3212,21 +3223,8 @@ bool q30_region_ffc_solid_at(int x, int y, int cnt)
         const int ox = ((it->first % 16 - g_reg.ox) - g_reg.dx) * 256, oy = ((it->first / 16 - g_reg.oy) - g_reg.dy) * 176;
 
         for(int i = 0; i < m.ffc_count(); ++i)
-        {
-            if(!(m.ffflags[i] & ffSOLID) || (m.ffflags[i] & ffCHANGER))
-                continue;
-
-            const int fx = m.ffx[i] / 10000 + ox, fy = m.ffy[i] / 10000 + oy;
-            const int fw = (m.ffwidth[i] & 0x3F) + 1, fh = (m.ffheight[i] & 0x3F) + 1;
-
-            for(int k = 0; k < cnt; ++k)
-            {
-                const int px = x + k * 8;
-
-                if(px >= fx && px < fx + fw && y >= fy && y < fy + fh)
-                    return true;
-            }
-        }
+            if((m.ffdata[i] || m.ffflags[i]) && fn(m, i, ox, oy, it->first))
+                return true;
     }
 
     return false;
