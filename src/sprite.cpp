@@ -39,6 +39,7 @@ sprite::sprite()
     uid = uid_lazy ? 0 : getNextUID();
     q30_spawn_spr = -1;
     q30_spawn_clk = q30_spawn_frm = 0;
+    fakez = fakefall = 0;
     x=y=z=tile=shadowtile=cs=flip=c_clk=clk=xofs=yofs=zofs=hxofs=hyofs=fall=0;
     txsz=1;
     tysz=1;
@@ -96,6 +97,8 @@ sprite::sprite(sprite const & other):
     y(other.y),
     z(other.z),
     fall(other.fall),
+    fakez(other.fakez),
+    fakefall(0),
     tile(other.tile),
     shadowtile(other.shadowtile),
     cs(other.cs),
@@ -166,6 +169,7 @@ sprite::sprite(fix X,fix Y,int T,int CS,int F,int Clk,int Yofs):
     uid = uid_lazy ? 0 : getNextUID();
     q30_spawn_spr = -1;
     q30_spawn_clk = q30_spawn_frm = 0;
+    fakez = fakefall = 0;
     hxsz=hysz=16;
     hxofs=hyofs=xofs=0;
     txsz=1;
@@ -382,7 +386,7 @@ bool sprite::hit(sprite *s)
     {
     }
     
-    return hit(s->x+s->hxofs,s->y+s->hyofs,s->z+s->zofs,s->hxsz,s->hysz,s->hzsz);
+    return hit(s->x+s->hxofs,s->y+s->hyofs-s->q30_fz(),s->z+s->zofs,s->hxsz,s->hysz,s->hzsz);
 }
 
 bool sprite::hit(int tx,int ty,int tz,int txsz2,int tysz2,int tzsz2)
@@ -392,11 +396,11 @@ bool sprite::hit(int tx,int ty,int tz,int txsz2,int tysz2,int tzsz2)
     if(id<0 || clk<0) return false;
     
     return tx+txsz2>x+hxofs &&
-           ty+tysz2>y+hyofs &&
+           ty+tysz2>y+hyofs-q30_fz() &&
            tz+tzsz2>z+zofs &&
            
            tx<x+hxofs+hxsz &&
-           ty<y+hyofs+hysz &&
+           ty<y+hyofs+hysz-q30_fz() &&
            tz<z+zofs+hzsz;
 }
 
@@ -405,7 +409,7 @@ int sprite::hitdir(int tx,int ty,int txsz2,int tysz2,int dir2)
     if(!(scriptcoldet&1)) return 0xFF;
     
     int cx1=x+hxofs+(hxsz>>1);
-    int cy1=y+hyofs+(hysz>>1);
+    int cy1=y+hyofs+(hysz>>1)-q30_fz();
     int cx2=tx+(txsz2>>1);
     int cy2=ty+(tysz2>>1);
     

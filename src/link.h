@@ -288,6 +288,8 @@ class LinkClass : public sprite
     bool q30_fallthrough_input();
     bool q30_sideview_solid(int yofs, bool ignore_fallthrough, int misc);
     void q30_handle_termv();
+    void q30_fakez_gravity(int grav, int termv);
+    bool q30_fakez_falls() const;
     int  q30_push_move(int dx, int dy);
     void q30_slope_fall_through();
     void q30_slopes_snap_down();
@@ -434,6 +436,8 @@ public:
     void setXfix(fix new_x);    // 2.55/3.0: a script's Link->X/Y under qr_SPRITEXY_IS_FLOAT
     void setYfix(fix new_y);
     void setZ(int new_Z);
+    void q30_set_fakez(long v);         // 2.55/3.0: Hero->FakeZ and Hero->FakeJump (in 1/10000)
+    void q30_set_fakefall(long v);
     void setZfix(fix new_z);    // 2.55/3.0: a script's Link->Z under qr_SPRITEXY_IS_FLOAT
     void setFall(fix new_fall);
     void setClimbCoverX(int new_x);

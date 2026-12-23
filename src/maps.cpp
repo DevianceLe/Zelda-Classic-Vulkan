@@ -3164,7 +3164,6 @@ void do_walkflags(BITMAP *dest,mapscr* layer,int x, int y, int tempscreen)
 }
 
 static bool q30_classic_drawing_order();
-int q30_sprite_fakez_px(long uid);          // (q30_scripts_live.h: a script's FakeZ, in pixels)
 void q30_draw_script_layer(BITMAP *bmp, int layer);
 
 // A loopy maze in a 3.0 scrolling region: the maze is drawn again all around, and what stands on the
@@ -3247,7 +3246,7 @@ public:
 // air cast the shadow sprite, drawn just before them as upstream's draw() does. Off for 2.53.
 static bool q30_casts_air_shadow(sprite *s, bool items_list)
 {
-    if(double(s->z) + q30_sprite_fakez_px(s->getUID()) <= 0 || !q30_quest_rule(items_list ? 650 : 649))
+    if(double(s->z) + s->q30_fz_px() <= 0 || !q30_quest_rule(items_list ? 650 : 649))
         return false;
 
     return !items_list || !((((item *)s)->pickup & ipNODRAW) || ((item *)s)->tile == 0);
@@ -3266,7 +3265,7 @@ static void q30_draw_air_shadows(sprite_list &list, bool items_list, int behind,
     {
         sprite *s = list.spr(i);
 
-        if(s->z <= 0)
+        if(s->q30_hz() <= 0)
             continue;
 
         if(items_list)
@@ -3331,7 +3330,6 @@ static void q30_draw_air_shadow(BITMAP *dest, sprite *s, bool items_list, bool t
 
 extern long zasm30_ffscript_version;     // ffscript.cpp: 0 for a 2.53 quest
 extern dword q255_compat_rule_version;
-int q30_sprite_fakez_px(long uid);          // (q30_scripts_live.h: a script's FakeZ, in pixels)
 
 void q30_draw_script_layer(BITMAP *bmp, int layer)
 {
@@ -3397,7 +3395,7 @@ static void q30_sort_add(Q30Sorted::Kind kind, sprite *s, bool behind = false)
     e.s = s;
     e.behind = behind;
     e.uid = s ? s->getUID() : 0;
-    e.z = kind == Q30Sorted::SHADOW || !s ? 0 : double(s->z) + q30_sprite_fakez_px(s->getUID());
+    e.z = kind == Q30Sorted::SHADOW || !s ? 0 : double(s->z) + s->q30_fz_px();
     e.y = s ? double(s->y) + (kind == Q30Sorted::SHADOW ? 0 : (double)s->yofs) + s->tysz * 8 : 0;
     q30_sorted.push_back(e);
 }
@@ -3431,7 +3429,7 @@ static void q30_sort_sprites(bool link, bool shadows_now)
             sprite *s = guys.spr(i);
             q30_sort_add(Q30Sorted::ENEMY, s);
 
-            if(enemy_shadows && double(s->z) + q30_sprite_fakez_px(s->getUID()) > 0)
+            if(enemy_shadows && double(s->z) + s->q30_fz_px() > 0)
                 q30_sort_add(Q30Sorted::SHADOW, s);
         }
     }
@@ -3440,7 +3438,7 @@ static void q30_sort_sprites(bool link, bool shadows_now)
     {
         q30_sort_add(Q30Sorted::HERO, &Link);
 
-        if(double(Link.getZ()) + q30_sprite_fakez_px(Link.getUID()) > 0 && shadows_now)
+        if(double(Link.getZ()) + Link.q30_fz_px() > 0 && shadows_now)
             q30_sort_add(Q30Sorted::SHADOW, &Link);
     }
 
@@ -4115,7 +4113,7 @@ void draw_screen(mapscr* this_screen, bool showlink)
 
         if(!Link.isSwimming())
         {
-            if(Link.getZ()>0 &&(!get_bit(quest_rules,qr_SHADOWSFLICKER)||frame&1))
+            if(Link.q30_hz()>0 &&(!get_bit(quest_rules,qr_SHADOWSFLICKER)||frame&1))
             {
                 Link.drawshadow(framebuf,get_bit(quest_rules,qr_TRANSSHADOWS)!=0);
             }
@@ -4148,7 +4146,7 @@ void draw_screen(mapscr* this_screen, bool showlink)
         }
         
         // (2.55/3.0: with the script's FakeZ of each, as upstream)
-        if(q30_active() ? guys.spr(i)->z + q30_sprite_fakez_px(guys.spr(i)->getUID()) > Link.getZ() + q30_sprite_fakez_px(Link.getUID())
+        if(q30_active() ? guys.spr(i)->z + guys.spr(i)->q30_fz_px() > Link.getZ() + Link.q30_fz_px()
                         : guys.spr(i)->z > Link.getZ())
         {
             //Jumping enemies in front of Link.
@@ -4271,7 +4269,7 @@ void draw_screen(mapscr* this_screen, bool showlink)
 
         for(int i=0; i<Lwpns.Count(); i++)
         {
-            if(Lwpns.spr(i)->z > (fix)zinit.jump_link_layer_threshold)
+            if(Lwpns.spr(i)->z + Lwpns.spr(i)->q30_fz() > (fix)zinit.jump_link_layer_threshold)
             {
                 Lwpns.spr(i)->draw(framebuf);
             }
@@ -4284,7 +4282,7 @@ void draw_screen(mapscr* this_screen, bool showlink)
     if(q30_by_height) {}
     else if(!get_bit(quest_rules,qr_ENEMIESZAXIS)) for(int i=0; i<guys.Count(); i++)
         {
-            if((isflier(guys.spr(i)->id)) || guys.spr(i)->z > (fix)zinit.jump_link_layer_threshold)
+            if((isflier(guys.spr(i)->id)) || guys.spr(i)->z + guys.spr(i)->q30_fz() > (fix)zinit.jump_link_layer_threshold)
             {
                 guys.spr(i)->draw(framebuf);
             }
@@ -4293,7 +4291,7 @@ void draw_screen(mapscr* this_screen, bool showlink)
     {
         for(int i=0; i<guys.Count(); i++)
         {
-            if((isflier(guys.spr(i)->id)) || guys.spr(i)->z > 0)
+            if((isflier(guys.spr(i)->id)) || guys.spr(i)->q30_hz() > 0)
             {
                 guys.spr(i)->draw(framebuf);
             }

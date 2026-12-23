@@ -511,7 +511,7 @@ bool dTallGrass::animate(int index)
             return gone != 0;
     }
 
-    return (!isGrassType(COMBOTYPE(LinkX(),LinkY()+15)) || !isGrassType(COMBOTYPE(LinkX()+15,LinkY()+15)) || LinkZ()>8);
+    return (!isGrassType(COMBOTYPE(LinkX(),LinkY()+15)) || !isGrassType(COMBOTYPE(LinkX()+15,LinkY()+15)) || LinkTopZ()>8);
 }
 
 void dTallGrass::draw(BITMAP *dest)
@@ -563,7 +563,7 @@ bool dRipples::animate(int index)
     }
 
     return ((COMBOTYPE(LinkX(),LinkY()+15)!=cSHALLOWWATER)||
-            (COMBOTYPE(LinkX()+15,LinkY()+15)!=cSHALLOWWATER) || LinkZ() != 0);
+            (COMBOTYPE(LinkX()+15,LinkY()+15)!=cSHALLOWWATER) || LinkTopZ() != 0);
 }
 
 void dRipples::draw(BITMAP *dest)
@@ -597,7 +597,7 @@ void dHover::draw(BITMAP *dest)
     cs=wpnsbuf[wpnid].csets&15;
     flip=0;
     x=LinkX();
-    y=LinkY()+10-LinkZ();
+    y=LinkY()+10-LinkZ()-LinkFakeZ();
     tile=t+(((clk/8)%3)*2);
     decoration::draw8(dest);
     x+=8;
@@ -650,7 +650,7 @@ void dNayrusLoveShield::realdraw(BITMAP *dest, int draw_what)
 {
         drawstyle=translucent?1:0;
         x=LinkX()-8;
-        y=LinkY()-8-LinkZ();
+        y=LinkY()-8-LinkZ()-LinkFakeZ();
         tile=t;
         
         if(fr>0&&spd>0)

@@ -120,6 +120,8 @@ void centerLink();
 fix  LinkX();
 fix  LinkY();
 fix  LinkZ();
+fix  LinkFakeZ();     // 2.55/3.0: his second height, and the higher of both
+fix  LinkTopZ();
 int  LinkHClk();
 int  LinkNayrusLoveShieldClk();
 int  LinkHoverClk();

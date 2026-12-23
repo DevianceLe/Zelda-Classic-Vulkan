@@ -70,6 +70,7 @@ extern int q30_item_field[4];   // sprite.cpp: the playing field items live in (
 bool q30_switch_hooked(sprite *s, int ffc);    // q30_triggers.cpp
 bool q30_ambush_item(int id, bool collected, int x, int y);
 bool q30_item_sideview_fall(item *it);         // q30_weapon_fx.h: 2.55/3.0 quests' items in sideview
+bool q30_item_topdown_fall(item *it);          // ... and seen from above
 int q30_item_shown(int item);                  // q30_triggers.cpp: what a 2.55/3.0 progressive item looks like
 #endif
 
@@ -110,7 +111,7 @@ bool item::animate(int)
         if(q30_ambush_item(id, false, (int)x, (int)y))
             return true;        // (it is gone, whatever its pickup flags say)
 
-        if(q30_item_sideview_fall(this))
+        if(q30_item_sideview_fall(this) || q30_item_topdown_fall(this))
             ;   // (upstream's fall, landing and ladder tops)
         else
 #endif

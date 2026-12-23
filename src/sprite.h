@@ -68,6 +68,12 @@ public:
     // engine's subscreen sprites stay, so each of their draws takes one here
     static void q30_temp_draw_uid() { if(uid_lazy && !uid_side) getNextUID(); }
     fix x,y,z,fall;
+    // 2.55/3.0's second height and its fall, in 1/10000 (0 in 2.53 quests): it is drawn and hit that much
+    // higher up on the screen, where z only counts as height
+    long fakez, fakefall;
+    fix q30_fz() const { return fakez ? fix(fakez / 10000.0) : fix(0); }
+    int q30_fz_px() const { return int(fakez / 10000); }
+    fix q30_hz() const { const fix f = q30_fz(); return f > z ? f : z; }    // the higher of the two: above 0 it is in the air
     int tile,shadowtile,cs,flip,c_clk,clk,misc;
     // 2.55/3.0 enemies without qr_HARDCODED_ENEMY_ANIMS: the spawn sprite and its frame (upstream's
     // spr_spawn, spr_spawn_anim_clk / _frm); q30_spawn_spr -1: the 2.53 spawn puff

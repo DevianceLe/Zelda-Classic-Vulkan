@@ -294,6 +294,12 @@ int q30_summon_enemy(enemy *e, int id, int count, int limit, bool random_count)
     return ret;
 }
 
+// the enemy editor's "Use FakeZ instead of Real Z" (upstream's move_use_fake_z): its flying and jumping
+static bool q30_uses_fakez(enemy *e)
+{
+    return q30_active() && (q30_npc_moveflags(e) & 0x400);
+}
+
 // Upstream's enemy::summon_layered_enemies, the same with enemies from the layers of the summoner's
 // own screen, about the screen (the old rule counts every enemy)
 int q30_summon_layered_enemies(enemy *e, int count, int limit, bool random_count)
@@ -331,6 +337,13 @@ int q30_summon_layered_enemies(enemy *e, int count, int limit, bool random_count
                     enemy *m = (enemy*)guys.spr(guys.Count()-1);
                     m->count_enemy = false;
                     m->q30_summoner = e->getUID();
+
+                    if(get_bit(quest_rules,qr_ENEMIESZAXIS) && q30_uses_fakez(m))
+                    {
+                        m->fakez = 640000;
+                        m->z = 0;
+                    }
+
                     ++existing;
                     ++ret;
                 }
@@ -378,6 +391,15 @@ int enemy::q30_eflag(int n) const
 
 // Upstream's enemycanfall(id) || (moveflags & move_obeys_grav) (2.55/3.0): an enemy falls by its move flags,
 // not by whether its type flies; guys with attribute 10 = 1 or 2 always fall.
+void q30_sprite_handle_termv(sprite *s);    // q30_weapon_fx.h
+
+// a shot starts at its enemy's FakeZ (upstream's last_ewpn()->fakez = fakez)
+static void q30_shot_fakez(const sprite *e)
+{
+    if(e->fakez && Ewpns.Count() > 0)
+        Ewpns.spr(Ewpns.Count()-1)->fakez = e->fakez;
+}
+
 static bool q30_enemy_obeys_gravity(enemy *e)
 {
     if(q30_npc_moveflags(e) & 0x01)
@@ -1119,7 +1141,7 @@ static void q30_pit_trace(enemy *e)
     if(on < 0)
         on = getenv("ZC_Q30_PITTRACE") ? 1 : 0;
 
-    if(on && q30_active() && e->z <= 0 && e->clk >= 0 && q30_pitfall_at(int(e->x)+8, int(e->y)+8))
+    if(on && q30_active() && e->q30_hz() <= 0 && e->clk >= 0 && q30_pitfall_at(int(e->x)+8, int(e->y)+8))
         al_trace("q30: frame %d enemy %d (family %d) on a pit at %d,%d\n", frame, e->id & 0xFFF, (int)guysbuf[e->id & 0xFFF].family, int(e->x), int(e->y));
 }
 
@@ -1302,7 +1324,7 @@ static int q30_enemy_fall_hook(sprite_list *list, int index, int phase)
     {
         const dword mf = q30_npc_moveflags(e);
 
-        if(it != g_q30_falls.end() || e->dying || e->hp <= 0 || e->q30_fall_blocked() || e->superman || !(mf & 0x0A) || !((e->z <= 0 && !isflier(e->id)) || (isflier(e->id) && e->stunclk)))
+        if(it != g_q30_falls.end() || e->dying || e->hp <= 0 || e->q30_fall_blocked() || e->superman || !(mf & 0x0A) || !((e->q30_hz() <= 0 && !isflier(e->id)) || (isflier(e->id) && e->stunclk)))
             return 0;
 
         extern int q255_header_version[3];
@@ -1407,13 +1429,14 @@ static void q30_place_carried(enemy *e, sprite *it)
     {
         it->x = e->x;
         it->y = e->y - 2;
+        it->fakez = e->fakez;
         return;
     }
 
     if(q30_quest_rule(321))
     {
         it->x = e->x+e->hxofs+(e->hxsz/2)-8;
-        it->y = e->y+e->hyofs+(e->hysz/2)-10;
+        it->y = e->y+e->hyofs+(e->hysz/2)-10-e->q30_fz();
     }
     else if(e->extend >= 3)
     {
@@ -1427,6 +1450,7 @@ static void q30_place_carried(enemy *e, sprite *it)
     }
 
     it->z = e->z;
+    it->fakez = e->fakez;
 }
 
 // upstream's try_death(true): an item the enemy carries is put where it fell, the enemy is dying
@@ -1503,7 +1527,20 @@ bool enemy::animate(int index)
     {
         if(q30_active() && !(q30_sideview_gravity(tmpscr)))
         {
-            const int grav = q30_link_gravity(), termv = q30_link_terminalv();
+            const int grav = q30_sprite_gravity(this), termv = q30_sprite_terminalv(this);
+
+            if(!(q30_npc_moveflags(this) & 0x100))     // move_no_fake_z
+            {
+                fakez -= fakefall / 100;
+
+                if(fakez < 0)
+                    fakez = fakefall = 0;
+                else if(fakefall <= long(termv) * 10000)
+                    fakefall += long(grav) * 10000;
+
+                if(fakez <= 0 && fakefall > 0 && !q30_quest_rule(316))
+                    fakefall = 0;
+            }
 
             if(!(q30_npc_moveflags(this) & 0x200))     // move_no_real_z
             {
@@ -1550,6 +1587,9 @@ bool enemy::animate(int index)
         }
     }
     
+    if(q30_active())
+        q30_sprite_handle_termv(this);
+
     q30_npc_run_knockback(this);    // a 2.55/3.0 script's npc->Knockback() (upstream's runKnockback)
     
     // clk is incremented here
@@ -1566,7 +1606,7 @@ bool enemy::animate(int index)
     if(q30_frozenclock>0)   // (2.55/3.0: a script's npc->Frozen counts down; the Freeze defence's -1 stays)
         --q30_frozenclock;
         
-    if(ceiling && z<=0)
+    if(ceiling && q30_hz()<=0)
         ceiling = false;
         
     if(!dying && q30_out_of_hp(this) && q30_enemy_death_event(getUID()))
@@ -1821,7 +1861,15 @@ void enemy::FireBreath(bool seeklink)
         wy = y;
     }
     
-    addEwpn(wx,wy,z,wpn,2,wdp,seeklink ? 0xFF : wdir, getUID());
+    if(q30_active())
+    {
+        int xoff = 0, yoff = 0;
+        q30_enemy_shot_offset(this, &xoff, &yoff);
+        wx += xoff;
+        wy += yoff;
+    }
+
+    addEwpn(wx,wy,z,wpn,2,wdp,seeklink ? 0xFF : wdir, getUID(), q30_fz_px());
     sfx(fire_sfx(this,wpn),pan(int(x)));
     
     int i=Ewpns.Count()-1;
@@ -1868,21 +1916,37 @@ void enemy::FireWeapon()
     if(wpn==ewFireTrail && dmisc1>=e1t3SHOTS && dmisc1<=e1t8SHOTS)
         dmisc1 = e1tEACHTILE;
         
+    // (2.55/3.0: from the middle of a hit box of its own size)
+    fix sx=x, sy=y;
+
+    if(q30_active())
+    {
+        int xoff = 0, yoff = 0;
+        q30_enemy_shot_offset(this, &xoff, &yoff);
+        sx += xoff;
+        sy += yoff;
+    }
+
     switch(dmisc1)
     {
     case e1t5SHOTS: //BS-Aquamentus
-        Ewpns.add(new weapon(x,y,z,wpn,2+(((dir^left)+5)<<3),wdp,dir,-1, getUID(),false));
-        Ewpns.add(new weapon(x,y,z,wpn,2+(((dir^right)+5)<<3),wdp,dir,-1, getUID(),false));
+        Ewpns.add(new weapon(sx,sy,z,wpn,2+(((dir^left)+5)<<3),wdp,dir,-1, getUID(),false));
+        q30_shot_fakez(this);
+        Ewpns.add(new weapon(sx,sy,z,wpn,2+(((dir^right)+5)<<3),wdp,dir,-1, getUID(),false));
+        q30_shot_fakez(this);
         
         //fallthrough
     case e1t3SHOTSFAST:
     case e1t3SHOTS: //Aquamentus
-        Ewpns.add(new weapon(x,y,z,wpn,2+(((dir^left)+1)<<3)+(dmisc1==e1t3SHOTSFAST ? 4:0),wdp,dir,-1, getUID(),false));
-        Ewpns.add(new weapon(x,y,z,wpn,2+(((dir^right)+1)<<3)+(dmisc1==e1t3SHOTSFAST ? 4:0),wdp,dir,-1, getUID(),false));
+        Ewpns.add(new weapon(sx,sy,z,wpn,2+(((dir^left)+1)<<3)+(dmisc1==e1t3SHOTSFAST ? 4:0),wdp,dir,-1, getUID(),false));
+        q30_shot_fakez(this);
+        Ewpns.add(new weapon(sx,sy,z,wpn,2+(((dir^right)+1)<<3)+(dmisc1==e1t3SHOTSFAST ? 4:0),wdp,dir,-1, getUID(),false));
+        q30_shot_fakez(this);
         
         //fallthrough
     default:
-        Ewpns.add(new weapon(x,y,z,wpn,2+(dmisc1==e1t3SHOTSFAST || dmisc1==e1tFAST ? 4:0),wdp,wpn==ewFireball2 || wpn==ewFireball ? 0:dir,-1, getUID(),false));
+        Ewpns.add(new weapon(sx,sy,z,wpn,2+(dmisc1==e1t3SHOTSFAST || dmisc1==e1tFAST ? 4:0),wdp,wpn==ewFireball2 || wpn==ewFireball ? 0:dir,-1, getUID(),false));
+        q30_shot_fakez(this);
         sfx(fire_sfx(this,wpn),pan(int(x)));
         break;
         
@@ -1895,23 +1959,32 @@ void enemy::FireWeapon()
         else if(((Link.x-x) > 8 && dir==up) || ((Link.x-x) < -8 && dir==down) || ((Link.y-y) > 8 && dir==left) || ((Link.y-y) < -8 && dir==right))
             slant = right;
             
-        Ewpns.add(new weapon(x,y,z,wpn,2+(((dir^slant)+1)<<3),wdp,wpn==ewFireball2 || wpn==ewFireball ? 0:dir,-1, getUID(),false));
+        Ewpns.add(new weapon(sx,sy,z,wpn,2+(((dir^slant)+1)<<3),wdp,wpn==ewFireball2 || wpn==ewFireball ? 0:dir,-1, getUID(),false));
+        q30_shot_fakez(this);
         sfx(fire_sfx(this,wpn),pan(int(x)));
         break;
     }
     
     case e1t8SHOTS: //Fire Wizzrobe
-        Ewpns.add(new weapon(x,y,z,wpn,0,wdp,l_up,-1, getUID(),false));
-        Ewpns.add(new weapon(x,y,z,wpn,0,wdp,l_down,-1, getUID(),false));
-        Ewpns.add(new weapon(x,y,z,wpn,0,wdp,r_up,-1, getUID(),false));
-        Ewpns.add(new weapon(x,y,z,wpn,0,wdp,r_down,-1, getUID(),false));
+        Ewpns.add(new weapon(sx,sy,z,wpn,0,wdp,l_up,-1, getUID(),false));
+        q30_shot_fakez(this);
+        Ewpns.add(new weapon(sx,sy,z,wpn,0,wdp,l_down,-1, getUID(),false));
+        q30_shot_fakez(this);
+        Ewpns.add(new weapon(sx,sy,z,wpn,0,wdp,r_up,-1, getUID(),false));
+        q30_shot_fakez(this);
+        Ewpns.add(new weapon(sx,sy,z,wpn,0,wdp,r_down,-1, getUID(),false));
+        q30_shot_fakez(this);
         
         //fallthrough
     case e1t4SHOTS: //Stalfos 3
-        Ewpns.add(new weapon(x,y,z,wpn,0,wdp,up,-1, getUID(),false));
-        Ewpns.add(new weapon(x,y,z,wpn,0,wdp,down,-1, getUID(),false));
-        Ewpns.add(new weapon(x,y,z,wpn,0,wdp,left,-1, getUID(),false));
-        Ewpns.add(new weapon(x,y,z,wpn,0,wdp,right,-1, getUID(),false));
+        Ewpns.add(new weapon(sx,sy,z,wpn,0,wdp,up,-1, getUID(),false));
+        q30_shot_fakez(this);
+        Ewpns.add(new weapon(sx,sy,z,wpn,0,wdp,down,-1, getUID(),false));
+        q30_shot_fakez(this);
+        Ewpns.add(new weapon(sx,sy,z,wpn,0,wdp,left,-1, getUID(),false));
+        q30_shot_fakez(this);
+        Ewpns.add(new weapon(sx,sy,z,wpn,0,wdp,right,-1, getUID(),false));
+        q30_shot_fakez(this);
         sfx(fire_sfx(this,wpn),pan(int(x)));
         break;
         
@@ -2102,7 +2175,6 @@ bool enemy::candamage(int power, int edef, int unblockable)
 }
 
 void q30_enemy_explode(sprite *s, int type);         // q30_scripts_live.h: upstream's sprite::explode
-int q30_sprite_fakez_px(long uid);                   // q30_scripts_live.h: a script's FakeZ, in pixels
 void q30_transform_copy_state(long from, long to);   // q30_scripts_live.h: Rotation and Scale
 
 // 2.55/3.0 quests: upstream's 'Transform' defense (enemy::defendNew, edREPLACE, as of 5b68b5dc6, with
@@ -2192,7 +2264,7 @@ int enemy::q30_transform(int *power)
     }
 
     item_set = 0;   // no drop
-    const int fz = q30_sprite_fakez_px(getUID());
+    const int fz = q30_fz_px();
 
     switch(effect_type)
     {
@@ -2470,7 +2542,7 @@ int enemy::q30_defend(int wpnId, int *power, int edef, int unblockable)
     // bomb one can drop an item.
     case 33: case 34: case 41:
     {
-        weapon *ew = new weapon(x, y - q30_sprite_fakez_px(getUID()), z, outcome == 33 ? ewBomb : ewSBomb, 0, dmisc4, dir, -1, getUID(), false);
+        weapon *ew = new weapon(x, y - q30_fz_px(), z, outcome == 33 ? ewBomb : ewSBomb, 0, dmisc4, dir, -1, getUID(), false);
         Ewpns.add(ew);
 
         if(outcome == 41)
@@ -3458,7 +3530,7 @@ void enemy::drawshadow(BITMAP *dest, bool translucent)
             shadowtile = q30_shadow_tile(iwShadow);
             
         // (2.55/3.0: a script's FakeZ lifts it too)
-        if((z>0 || !falls || (q30_active() && q30_sprite_fakez_px(getUID()) > 0)) && !q30_shadow_overpit())
+        if((z>0 || !falls || (q30_active() && q30_fz_px() > 0)) && !q30_shadow_overpit())
             sprite::drawshadow(dest,translucent);
     }
 }
@@ -3645,7 +3717,7 @@ bool enemy::q30_on_sv_platform()
 // The sideview half of upstream's fall in enemy::animate (2.55/3.0).
 void enemy::q30_sv_fall()
 {
-    const int grav = q30_link_gravity(), termv = q30_link_terminalv();
+    const int grav = q30_sprite_gravity(this), termv = q30_sprite_terminalv(this);
     const bool on = q30_on_sv_platform();
 
     if(q30_compat_rule(352))    // qr_OLD_SIDEVIEW_LANDING_CODE
@@ -6541,7 +6613,7 @@ bool eFire::animate(int index)
             superman=0;
             fading=0;
             
-            if(flags2&cmbflag_armos && z==0)
+            if(flags2&cmbflag_armos && q30_hz()==0)
                 removearmos(x,y);
                 
             clk2=0;
@@ -6554,7 +6626,7 @@ bool eFire::animate(int index)
             
             return Dead(index);
         }
-        else if(flags2&cmbflag_armos && z==0 && clk==0)
+        else if(flags2&cmbflag_armos && q30_hz()==0 && clk==0)
             removearmos(x,y);
     }
     
@@ -6635,7 +6707,7 @@ bool eOther::animate(int index)
             superman=0;
             fading=0;
             
-            if(flags2&cmbflag_armos && z==0)
+            if(flags2&cmbflag_armos && q30_hz()==0)
                 removearmos(x,y);
                 
             clk2=0;
@@ -6648,7 +6720,7 @@ bool eOther::animate(int index)
             
             return Dead(index);
         }
-        else if(flags2&cmbflag_armos && z==0 && clk==0)
+        else if(flags2&cmbflag_armos && q30_hz()==0 && clk==0)
             removearmos(x,y);
     }
     
@@ -6985,9 +7057,15 @@ bool eTektite::animate(int index)
     if(get_bit(quest_rules,qr_ENEMIESZAXIS) && misc==2)
     {
         int tempy = floor_y;
-        z=zc_max(0,zc_min(clk2start-clk2,clk2));
+        const int up=zc_max(0,zc_min(clk2start-clk2,clk2));
+
+        if(q30_uses_fakez(this))
+            fakez=long(up)*10000;
+        else
+            z=up;
+
         floor_y = y;
-        y=tempy-z;
+        y=tempy-up;
         old_y = y;
     }
     
@@ -6999,7 +7077,7 @@ bool eTektite::animate(int index)
 
 void eTektite::drawshadow(BITMAP *dest,bool translucent)
 {
-    if(z<1 && get_bit(quest_rules,qr_ENEMIESZAXIS))
+    if(q30_hz()<1 && get_bit(quest_rules,qr_ENEMIESZAXIS))
         return;
         
     int tempy=yofs;
@@ -7118,7 +7196,12 @@ bool ePeahat::animate(int index)
     
     if(get_bit(quest_rules,qr_ENEMIESZAXIS) && !(q30_sideview_gravity(tmpscr)))
     {
-        z=int(step*1.1/(fix)((dstep/1000.0)*1.1));
+        const int up=int(step*1.1/(fix)((dstep/1000.0)*1.1));
+
+        if(q30_uses_fakez(this))
+            fakez=long(up)*10000;
+        else
+            z=up;
     }
     
     if(watch && get_bit(quest_rules,qr_PEAHATCLOCKVULN))
@@ -8859,7 +8942,7 @@ bool eZora::animate(int index)
         
 //    case 35+19: addEwpn(x,y,z,ewFireball,0,d->wdp,0); break;
     case 35+19:
-        addEwpn(x,y,z,wpn,2,wdp,dir,getUID());
+        addEwpn(x,y,z,wpn,2,wdp,dir,getUID(),q30_fz_px());
         sfx(fire_sfx(this,wpn),pan(int(x)));
         break;
         
@@ -8952,6 +9035,7 @@ bool eStalfos::animate(int index)
             // 2.50.0/2.50.1: the death blast does the enemy's weapon damage.
             weapon *ew=new weapon(x,y,z, wpn, 0, quest_250_before_build29() ? wdp : dmisc4, dir,-1,getUID(),false);
             Ewpns.add(ew);
+            q30_shot_fakez(this);
 
             if(wpn==ewSBomb || wpn==ewBomb)
             {
@@ -8978,14 +9062,14 @@ bool eStalfos::animate(int index)
                 const int t = quest_250_before_build29() ? 2 : 0;
                 const int q30_first = Ewpns.Count();
                 dummy_bool[0]=true;
-                addEwpn(x,y,z,wpn2,t,dmisc4,up, getUID());
-                addEwpn(x,y,z,wpn2,t,dmisc4,down, getUID());
-                addEwpn(x,y,z,wpn2,t,dmisc4,left, getUID());
-                addEwpn(x,y,z,wpn2,t,dmisc4,right, getUID());
-                addEwpn(x,y,z,wpn2,t,dmisc4,l_up, getUID());
-                addEwpn(x,y,z,wpn2,t,dmisc4,r_up, getUID());
-                addEwpn(x,y,z,wpn2,t,dmisc4,l_down, getUID());
-                addEwpn(x,y,z,wpn2,t,dmisc4,r_down, getUID());
+                addEwpn(x,y,z,wpn2,t,dmisc4,up, getUID(),q30_fz_px());
+                addEwpn(x,y,z,wpn2,t,dmisc4,down, getUID(),q30_fz_px());
+                addEwpn(x,y,z,wpn2,t,dmisc4,left, getUID(),q30_fz_px());
+                addEwpn(x,y,z,wpn2,t,dmisc4,right, getUID(),q30_fz_px());
+                addEwpn(x,y,z,wpn2,t,dmisc4,l_up, getUID(),q30_fz_px());
+                addEwpn(x,y,z,wpn2,t,dmisc4,r_up, getUID(),q30_fz_px());
+                addEwpn(x,y,z,wpn2,t,dmisc4,l_down, getUID(),q30_fz_px());
+                addEwpn(x,y,z,wpn2,t,dmisc4,r_down, getUID(),q30_fz_px());
 
                 for(int i = q30_first; q30_active() && i < Ewpns.Count(); ++i)
                     q30_weapon_no_pitfall((weapon*)Ewpns.spr(i));     // (2.55/3.0: upstream's never fall in pits)
@@ -9039,7 +9123,7 @@ bool eStalfos::animate(int index)
             superman=0;
             fading=0;
             
-            if(flags2&cmbflag_armos && z==0)
+            if(flags2&cmbflag_armos && q30_hz()==0)
                 removearmos(x,y);
                 
             clk2=0;
@@ -9048,7 +9132,7 @@ bool eStalfos::animate(int index)
         }
         else return enemy::animate(index);
     }
-    else if(flags2&cmbflag_armos && z==0 && clk==0)
+    else if(flags2&cmbflag_armos && q30_hz()==0 && clk==0)
         removearmos(x,y);
         
     if(haslink)
@@ -9135,6 +9219,7 @@ bool eStalfos::animate(int index)
 				    {
 					weapon *ew=new weapon(x,y,z, wpn+dmisc3, 0, dmisc4, dir,-1,getUID());
 					Ewpns.add(ew);
+					q30_shot_fakez(this);
 					
 					if(wpn==ewSBomb || wpn==ewBomb)
 					{
@@ -9150,6 +9235,7 @@ bool eStalfos::animate(int index)
 				    {
 					weapon *ew=new weapon(x,y,z, wpn, 0, dmisc4, dir,-1,getUID());
 					Ewpns.add(ew);
+					q30_shot_fakez(this);
 					
 					if(wpn==ewSBomb || wpn==ewBomb)
 					{
@@ -9175,6 +9261,7 @@ bool eStalfos::animate(int index)
 				    
 				    weapon *ew=new weapon(x,y,z, wpn2, 0, dmisc4, dir,-1,getUID());
 				    Ewpns.add(ew);
+				    q30_shot_fakez(this);
 				    
 				    if(wpn2==ewSBomb || wpn2==ewBomb)
 				    {
@@ -9336,7 +9423,7 @@ bool eStalfos::animate(int index)
     // Fire Zol
     if(wpn && dmisc1==e1tEACHTILE && clk2==1 && !hclk)
     {
-        addEwpn(x,y,z,wpn,0,wdp,dir, getUID());
+        addEwpn(x,y,z,wpn,0,wdp,dir, getUID(),q30_fz_px());
         sfx(fire_sfx(this,wpn),pan(int(x)));
         
         int i=Ewpns.Count()-1;
@@ -9352,7 +9439,7 @@ bool eStalfos::animate(int index)
     else if(wpn==ewBrang && clk2==1 && sclk==0 && !stunclk && !q30_frozenclock && !watch && wpn && !WeaponOut())
     {
         misc=index+100;
-        Ewpns.add(new weapon(x,y,z,wpn,misc,wdp,dir, -1,getUID(),false));
+        Ewpns.add(new weapon(x,y-q30_fz(),z,wpn,misc,wdp,dir, -1,getUID(),false));
         ((weapon*)Ewpns.spr(Ewpns.Count()-1))->dummy_bool[0]=false;
         
         if(dmisc1==2)
@@ -9414,6 +9501,7 @@ bool eStalfos::animate(int index)
                 if(!fired&&(clk5>=38))
                 {
                     Ewpns.add(new weapon(x,y,z, wpn, 0, wdp, dir, -1,getUID(),false));
+                    q30_shot_fakez(this);
                     sfx(fire_sfx(this,wpn),pan(int(x)));
                     fired=true;
                 }
@@ -9735,7 +9823,10 @@ void eStalfos::vire_hop()
         
         if(get_bit(quest_rules,qr_ENEMIESZAXIS) && !(q30_sideview_gravity(tmpscr)))
         {
-            z=h;
+            if(q30_uses_fakez(this))
+                fakez=long(h)*10000;
+            else
+                z=h;
         }
         else
         {
@@ -9910,12 +10001,19 @@ bool eKeese::animate(int index)
     // Keese Tribbles stay on the ground, so there's no problem when they transform.
     else if(get_bit(quest_rules,qr_ENEMIESZAXIS) && !(q30_sideview_gravity(tmpscr)))
     {
+        const fix q30_oz=z;
         z=int(step/(dstep/100.0));
         // Some variance in keese flight heights when away from Link
         if(q30_version_rule(337))   // qr_OLD_KEESE_Z_AXIS
             z+=int(step*zc_max(0,(distance(x,y,LinkX(),LinkY())-128)/10));
         else
             z+=int(step*zc_max(0,(distance(x,y,LinkX(),LinkY())-40)/4));
+
+        if(q30_uses_fakez(this))    // (the same height, as FakeZ)
+        {
+            fakez=long(int(z))*10000;
+            z=q30_oz;
+        }
     }
     
     return enemy::animate(index);
@@ -10174,20 +10272,20 @@ void eWizzrobe::wizzrobe_attack_for_real()
         
     if(dmisc2 == 0)  //normal weapon
     {
-        addEwpn(x,y,z,wpn,0,wdp,dir,getUID());
+        addEwpn(x,y,z,wpn,0,wdp,dir,getUID(),q30_fz_px());
         sfx(fire_sfx_or(this,WAV_WAND),pan(int(x)));
     }
     else if(dmisc2 == 1) // ring of fire
     {
         const int q30_first = Ewpns.Count();
-        addEwpn(x,y,z,wpn,0,wdp,up,getUID());
-        addEwpn(x,y,z,wpn,0,wdp,down,getUID());
-        addEwpn(x,y,z,wpn,0,wdp,left,getUID());
-        addEwpn(x,y,z,wpn,0,wdp,right,getUID());
-        addEwpn(x,y,z,wpn,0,wdp,l_up,getUID());
-        addEwpn(x,y,z,wpn,0,wdp,r_up,getUID());
-        addEwpn(x,y,z,wpn,0,wdp,l_down,getUID());
-        addEwpn(x,y,z,wpn,0,wdp,r_down,getUID());
+        addEwpn(x,y,z,wpn,0,wdp,up,getUID(),q30_fz_px());
+        addEwpn(x,y,z,wpn,0,wdp,down,getUID(),q30_fz_px());
+        addEwpn(x,y,z,wpn,0,wdp,left,getUID(),q30_fz_px());
+        addEwpn(x,y,z,wpn,0,wdp,right,getUID(),q30_fz_px());
+        addEwpn(x,y,z,wpn,0,wdp,l_up,getUID(),q30_fz_px());
+        addEwpn(x,y,z,wpn,0,wdp,r_up,getUID(),q30_fz_px());
+        addEwpn(x,y,z,wpn,0,wdp,l_down,getUID(),q30_fz_px());
+        addEwpn(x,y,z,wpn,0,wdp,r_down,getUID(),q30_fz_px());
 
         for(int i = q30_first; q30_active() && i < Ewpns.Count(); ++i)
             q30_weapon_no_pitfall((weapon*)Ewpns.spr(i));     // (2.55/3.0: upstream's never fall in pits)
@@ -10876,9 +10974,9 @@ bool eAquamentus::animate(int index)
 //    addEwpn(fbx,y,z,ewFireball,0,d->wdp,up+1);
 //    addEwpn(fbx,y,z,ewFireball,0,d->wdp,0);
 //    addEwpn(fbx,y,z,ewFireball,0,d->wdp,down+1);
-        addEwpn(fbx,y,z,wpn,2,wdp,up,getUID());
-        addEwpn(fbx,y,z,wpn,2,wdp,8,getUID());
-        addEwpn(fbx,y,z,wpn,2,wdp,down,getUID());
+        addEwpn(fbx,y,z,wpn,2,wdp,up,getUID(),q30_fz_px());
+        addEwpn(fbx,y,z,wpn,2,wdp,8,getUID(),q30_fz_px());
+        addEwpn(fbx,y,z,wpn,2,wdp,down,getUID(),q30_fz_px());
         sfx(fire_sfx(this,wpn),pan(int(x)));
     }
     
@@ -11087,16 +11185,16 @@ bool eGohma::animate(int index)
         switch(dmisc1)
         {
         case 1:
-            addEwpn(x,y+2,z,wpn,3,wdp,left,getUID());
-            addEwpn(x,y+2,z,wpn,3,wdp,8,getUID());
-            addEwpn(x,y+2,z,wpn,3,wdp,right,getUID());
+            addEwpn(x,y+2,z,wpn,3,wdp,left,getUID(),q30_fz_px());
+            addEwpn(x,y+2,z,wpn,3,wdp,8,getUID(),q30_fz_px());
+            addEwpn(x,y+2,z,wpn,3,wdp,right,getUID(),q30_fz_px());
             sfx(fire_sfx(this,wpn),pan(int(x)));
             break;
             
         default:
             if(dmisc1 != 1 && dmisc1 != 2)
             {
-                addEwpn(x,y+2,z,wpn,3,wdp,8,getUID());
+                addEwpn(x,y+2,z,wpn,3,wdp,8,getUID(),q30_fz_px());
                 sfx(fire_sfx(this,wpn),pan(int(x)));
                 sfx(fire_sfx(this,wpn),pan(int(x)));
             }
@@ -11526,7 +11624,7 @@ bool eGanon::animate(int index)
     case 0:
         if(++clk2>72 && !(zc_game_rand()&3))
         {
-            addEwpn(x,y,z,wpn,3,wdp,dir,getUID());
+            addEwpn(x,y,z,wpn,3,wdp,dir,getUID(),q30_fz_px());
             sfx(fire_sfx(this,wpn),pan(int(x)));
             clk2=0;
         }
@@ -12105,6 +12203,28 @@ void esMoldorm::draw(BITMAP *dest)
         enemy::draw(dest);
 }
 
+// upstream's enemy::m_walkflag_simple: no place for a Lanmola to come out
+static bool q30_walkflag_simple(enemy *e, int dx, int dy)
+{
+    const int nb = get_bit(quest_rules, qr_NOBORDER) ? 16 : 0;
+    int l, t, r, b;
+    q30_region_bounds(&l, &t, &r, &b);
+
+    if(dx < l+16-nb || dy < zc_max(t+16-nb, t) || dx >= r-16+nb || dy >= b-16+nb)
+        return true;
+
+    if(isdungeon() && (dy < t+32 || dy >= b-32 || dx < l+32 || dx >= r-32))
+        return true;
+
+    if(!(q30_npc_moveflags(e) & 0x06) && q30_pit4(dx, dy))     // (neither walks over pits nor falls in)
+        return true;
+
+    if(_walkflag(dx,dy+8,1) || _walkflag(dx+8,dy+8,1) || groundblocked(dx,dy+8) || groundblocked(dx+8,dy+8))
+        return true;
+
+    return !q30_version_rule(177) && (_walkflag(dx,dy,1) || _walkflag(dx+8,dy,1) || groundblocked(dx,dy) || groundblocked(dx+8,dy));
+}
+
 eLanmola::eLanmola(fix X,fix Y,int Id,int Clk) : eBaseLanmola(X,Y,Id,Clk)
 {
     if(!q30_eflag5(Id))     // (2.55/3.0 flag 5: where the screen places it)
@@ -12112,6 +12232,27 @@ eLanmola::eLanmola(fix X,fix Y,int Id,int Clk) : eBaseLanmola(X,Y,Id,Clk)
         x=64;
         y=80;
     }
+
+    // 2.55/3.0: not in a wall or over a pit; the nearest free spot, 16 pixels further each time
+    if(q30_active() && q30_walkflag_simple(this, x, y))
+    {
+        static const signed char spot[8][2] = { {-1,0}, {1,0}, {-1,-1}, {1,-1}, {0,-1}, {0,1}, {-1,1}, {1,1} };
+        bool found = false;
+
+        for(int incr = 16; incr < 240 && !found; incr += 16)
+            for(int q = 0; q < 8 && !found; ++q)
+            {
+                const int nx = int(x) + spot[q][0] * incr, ny = int(y) + spot[q][1] * incr;
+
+                if(!q30_walkflag_simple(this, nx, ny))
+                {
+                    x = nx;
+                    y = ny;
+                    found = true;
+                }
+            }
+    }
+
     dir=up;
     superman=1;
     fading=fade_invisible;
@@ -12783,7 +12924,7 @@ bool esManhandla::animate(int index)
     
     if(!(zc_game_rand()&127))
     {
-        addEwpn(x,y,z,wpn,3,wdp,dir,getUID());
+        addEwpn(x,y,z,wpn,3,wdp,dir,getUID(),q30_fz_px());
         sfx(fire_sfx(this,wpn),pan(int(x)));
     }
     
@@ -12979,7 +13120,7 @@ bool eGleeok::animate(int index)
         {
             int i=zc_game_rand()%misc;
             enemy *head = ((enemy*)guys.spr(index+i+1));
-            addEwpn(head->x,head->y,head->z,wpn,3,wdp,dir,getUID());
+            addEwpn(head->x,head->y,head->z,wpn,3,wdp,dir,getUID(),head->q30_fz_px());
             sfx(fire_sfx(this,wpn),pan(int(x)));
             clk2=0;
         }
@@ -13587,7 +13728,7 @@ bool ePatra::animate(int index)
     {
         if(!(zc_game_rand()&127))
         {
-            addEwpn(x,y,z,wpn,3,wdp,dir,getUID());
+            addEwpn(x,y,z,wpn,3,wdp,dir,getUID(),q30_fz_px());
             sfx(fire_sfx(this,wpn),pan(int(x)));
         }
     }
@@ -13650,7 +13791,7 @@ bool ePatra::animate(int index)
                 {
                     if(!(zc_game_rand()&127))
                     {
-                        addEwpn(guys.spr(i)->x,guys.spr(i)->y,guys.spr(i)->z,wpn,3,wdp,dir,getUID());
+                        addEwpn(guys.spr(i)->x,guys.spr(i)->y,guys.spr(i)->z,wpn,3,wdp,dir,getUID(),guys.spr(i)->q30_fz_px());
                         sfx(fire_sfx(this,wpn),pan(int(x)));
                     }
                 }
@@ -14215,10 +14356,13 @@ void esPatraBS::draw(BITMAP *dest)
 /**********  Misc Code  ***********/
 /**********************************/
 
-void addEwpn(int x,int y,int z,int id,int type,int power,int dir, int parentid)
+void addEwpn(int x,int y,int z,int id,int type,int power,int dir, int parentid, int fakez)
 {
     if(id>wEnemyWeapons || (id >= wScript1 && id <= wScript10))
         Ewpns.add(new weapon((fix)x,(fix)y,(fix)z,id,type,power,dir, -1, parentid));
+
+    if(fakez > 0 && Ewpns.Count() > 0)
+        Ewpns.spr(Ewpns.Count()-1)->fakez = long(fakez) * 10000;
 }
 
 int hit_enemy(int index, int wpnId,int power,int wpnx,int wpny,int dir, int enemyHitWeapon)

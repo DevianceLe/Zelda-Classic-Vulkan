@@ -23,7 +23,7 @@
 #include "port/game/q30_triggers.h"
 
 class item;
-dword q30_item_moveflags(item *i, long *fakez);     // q30_scripts_engine.h: a live item's move flags and FakeZ
+dword q30_item_moveflags(item *i);      // q30_scripts_engine.h: a live item's move flags
 
 /*
 void sprite::check_conveyor()
@@ -206,7 +206,7 @@ bool q30_item_sv_solid(sprite *s)
 
 // upstream sprite::check_conveyor for an item (its hit box unless qr_ITEM_CONVEYORS_IGNORE_HITBOX) or a
 // weapon that obeys conveyors; the combo it is on, or -1
-int q30_sprite_conveyor(sprite *s, bool is_item, dword moveflags, long fakez)
+int q30_sprite_conveyor(sprite *s, bool is_item, dword moveflags)
 {
     bool use_hitbox = !(is_item && q30_quest_rule(577));
     const int hw = s->hxsz, hh = s->hysz;
@@ -254,7 +254,7 @@ int q30_sprite_conveyor(sprite *s, bool is_item, dword moveflags, long fakez)
     const Q30Combo *qc = q30_combo(cid);
     const dword usr = qc ? qc->usrflags : 0;
 
-    if(s->z > 0 || fakez > 0 || !(moveflags & 1))      // in the air (or not obeying gravity)
+    if(s->z > 0 || s->fakez > 0 || !(moveflags & 1))      // in the air (or not obeying gravity)
         if(!(tmpscr->flags2 & fAIRCOMBOS) && !(usr & 0x40))     // flag 7: moves airborne sprites
             return -1;
 
@@ -364,9 +364,7 @@ void sprite::check_conveyor()
     if(q30_active())
     {
         // (only the item list calls this; weapons: q30_weapon_conveyor)
-        long fakez = 0;
-        const dword mf = q30_item_moveflags((item *)this, &fakez);
-        q30_sprite_conveyor(this, true, mf, fakez);
+        q30_sprite_conveyor(this, true, q30_item_moveflags((item *)this));
         return;
     }
 

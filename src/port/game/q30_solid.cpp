@@ -442,7 +442,7 @@ static bool on_platform(const mapscr &m, int i, int ox, int oy, int scr, bool ol
     }
     else
     {
-        if(Link.getZ() != (fix)0)
+        if(Link.q30_hz() != (fix)0)
             return false;
 
         const int64_t T = 3 * Q30_PX, mid = (Link.getBigHitbox() ? 8 : 12) * Q30_PX;

@@ -635,7 +635,7 @@ bool q30_item_quiet(long uid, bool hold);   // q30_scripts_live.h: itemsprite->N
 extern byte q30_newconveyorclk;
 extern int q30_conveyor_stun;
 int q30_get_conveyor(int x, int y, bool check_rates);
-int q30_sprite_conveyor(sprite *s, bool is_item, dword moveflags, long fakez);
+int q30_sprite_conveyor(sprite *s, bool is_item, dword moveflags);
 long q30_item_switch_family(int itemid);    // the family startwpn should treat this item as
 int q30_switchhook_frame(weapon *w);        // 0 carry on, 1 the hook head is done, 2 held for a switch
 bool q30_switchhook_held(const weapon *w);  // the hook, held still while a switch runs (no hits)
@@ -783,6 +783,9 @@ void q30_ffc_push_damage(int i, int cid);               // a damage combo's FFC 
 bool q30_ice_sliding();                     // he is sliding on ice
 int q30_ice_move(bool u, bool d, bool l, bool r);    // 0: not on ice; else Link's move was handled here
 int q30_link_gravity();
+int q30_sprite_gravity(sprite *s);      // ... with the gravity a script gave this sprite (upstream's get_grav_fall)
+int q30_sprite_terminalv(sprite *s);
+void q30_enemy_shot_offset(sprite *e, int *xoff, int *yoff);    // q30_scripts_data.h: from the middle of its own hit box
 void q30_gravity_here(int &gravity, int &terminalv);     // for what has no gravity of its own
 int q30_link_terminalv();
 // The moving push block's side of the triggers (zc_sprite.cpp)

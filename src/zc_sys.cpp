@@ -5228,7 +5228,7 @@ void openscreen(int shape)
     
     if(COOLSCROLL || shape>-1)
     {
-        open_black_opening(LinkX()+8, (LinkY()-LinkZ())+8+playing_field_offset, true, shape);
+        open_black_opening(LinkX()+8, (LinkY()-LinkZ()-Link.q30_fz())+8+playing_field_offset, true, shape);
         return;
     }
     else
@@ -5298,7 +5298,7 @@ void closescreen(int shape)
     
     if(COOLSCROLL || shape>-1)
     {
-        close_black_opening(LinkX()+8, (LinkY()-LinkZ())+8+playing_field_offset, true, shape);
+        close_black_opening(LinkX()+8, (LinkY()-LinkZ()-Link.q30_fz())+8+playing_field_offset, true, shape);
         return;
     }
 

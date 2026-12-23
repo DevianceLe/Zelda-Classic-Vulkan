@@ -91,9 +91,7 @@ static void z30_explode(sprite *s, int type, bool hero)
     unpack_tile(newtilebuf, s->tile, s->flip, true);
     memcpy(buf, unpackbuf, 256);
 
-    const Zasm30SpriteState *st = hero ? NULL : zasm30_sprite_state_if(s->getUID());
-    const int fakez = st ? (int)(st->fakez / 10000) : 0;
-    const int bx = int(s->x), by = int(s->y) - int(s->z) - fakez;
+    const int bx = int(s->x), by = int(s->y) - int(s->z) - s->q30_fz_px();
     // (upstream's layer 6, over everything: this engine's particles go up to layer 5)
     const int layer = 5;
 
@@ -164,12 +162,6 @@ static void z30_explode_command(sprite *s, const char *what, bool hero)
 void q30_enemy_explode(sprite *s, int type)
 {
     z30_explode(s, type, false);
-}
-
-int q30_sprite_fakez_px(long uid)
-{
-    const Zasm30SpriteState *st = zasm30_sprite_state_if(uid);
-    return st ? (int)(st->fakez / 10000) : 0;
 }
 
 void q30_transform_copy_state(long from, long to)
@@ -690,17 +682,25 @@ void q30_weapon_death_fx(weapon *w)
     const long dsfx = z30_lf_get(uid, 1 + Z30W_DSFX, 0, 0);
 
     if(ditem >= 0 && ditem < q30_items_end())
-        items.add(new item(w->x, w->y, w->z, (int)ditem, (int)pflags, 0));
+    {
+        item *it = new item(w->x, w->y, w->z, (int)ditem, (int)pflags, 0);
+        it->fakez = w->fakez;
+        items.add(it);
+    }
 
     if(dset > -1)
     {
         const int itid = select_dropitem((int)dset, x, y);
 
         if(itid >= 0 && itid < q30_items_end())
-            items.add(new item(w->x, w->y, w->z, itid, (int)pflags, 0));
+        {
+            item *it = new item(w->x, w->y, w->z, itid, (int)pflags, 0);
+            it->fakez = w->fakez;
+            items.add(it);
+        }
     }
 
-    q30_combo_sprite_at(x, y - z, (int)dspr);
+    q30_combo_sprite_at(x, y - z - w->q30_fz_px(), (int)dspr);
 
     if(dsfx > 0)
         sfx((int)dsfx, pan(x));
@@ -999,12 +999,12 @@ static bool z30_live_item(const long arg, bool write, long value, long &ret)
         else ret = st->engine_animate ? 10000 : 0;
         return true;
     case Z30R_ITEMFAKEJUMP:
-        if(write) st->fakefall = z30_fake_jump_write(value);
-        else ret = z30_fake_jump_read(st->fakefall);
+        if(write) it->fakefall = z30_fake_jump_write(value);
+        else ret = z30_fake_jump_read(it->fakefall);
         return true;
     case Z30R_ITEMFAKEZ:    // (whole pixels, as upstream's item setter)
-        if(write) st->fakez = zc_max(0L, (value / 10000) * 10000);
-        else ret = q30_quest_rule(644) ? st->fakez : (st->fakez / 10000) * 10000;     // qr_SPRITEXY_IS_FLOAT
+        if(write) it->fakez = zc_max(0L, (value / 10000) * 10000);
+        else ret = q30_quest_rule(644) ? it->fakez : (it->fakez / 10000) * 10000;     // qr_SPRITEXY_IS_FLOAT
         return true;
     case Z30R_ITEMTYPE:     // (upstream's item::type and lvl start as the item's data)
         if(write) z30_lf_set(uid, arg, 0, value / 10000);

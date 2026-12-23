@@ -641,7 +641,6 @@ void q30_slope_audit()
 
 void q30_sprite_values(sprite *s, int *v);
 void q30_weapon_autorotate(sprite *s);      // (q30_scripts_live.h)
-int q30_sprite_fakez_px(long uid);          // (q30_scripts_live.h)
 const Q30GuyData *q30_guy_data(int guy);    // (q30_scripts_data.h)
 extern bool (*q30_sprite_draw_hook)(sprite *, BITMAP *, int, int);
 extern void (*q30_sprite_shadow_hook)(sprite *, int *, int *, int *, int *, int *);
@@ -3340,10 +3339,10 @@ bool conditions(const H &h, size_t idx, bool &hasitem, bool side_effects)
     if(t.req_player_dir && !(t.req_player_dir & (1 << Link.getDir())))
         return false;
 
-    if(t.flags.get(Q30TF_PLAYER_STANDING) && int(Link.getZ()) > 0)
+    if(t.flags.get(Q30TF_PLAYER_STANDING) && Link.q30_hz() > (fix)0)
         return false;
 
-    if(t.flags.get(Q30TF_PLAYER_NOTSTANDING) && int(Link.getZ()) <= 0)
+    if(t.flags.get(Q30TF_PLAYER_NOTSTANDING) && Link.q30_hz() <= (fix)0)
         return false;
 
     if(t.flags.get(Q30TF_COND_DARK) || t.flags.get(Q30TF_COND_NODARK))
@@ -6460,7 +6459,7 @@ static double stand_state()
     if(g_stand_z < 0)
         return g_stand_z;
 
-    double ret = g_stand_z + double(Link.getZ()) * 10000.0;
+    double ret = g_stand_z + double(Link.getZ()) * 10000.0 + Link.fakez;
     return ret > STAND_MAX ? STAND_MAX : ret;
 }
 
@@ -8189,7 +8188,7 @@ static void wpn_wand(weapon *w, bool wand, int bx, int by)
     if(!wand && !matched)
         return;
 
-    if(Link.getZ() > 8)
+    if(Link.q30_hz() > 8)
         return;
 
     bx = tx;
@@ -8215,7 +8214,7 @@ static void wpn_pound_layer(weapon *w, int bx, int by, int layer)
     by = vbound(by, 0, 175);
     const int fx = bx, fy = by;
 
-    if(Link.getZ() > 8)
+    if(Link.q30_hz() > 8)
         return;
 
     bx &= 0xF0;
@@ -8281,7 +8280,7 @@ static void wpn_pound(weapon *w, int bx, int by)
     by = vbound(by, 0, 175);
     const int fx = bx, fy = by;
 
-    if(Link.getZ() > 8)
+    if(Link.q30_hz() > 8)
         return;
 
     bx &= 0xF0;
@@ -8409,7 +8408,7 @@ static void q30_weapon_cuts(weapon *w)
         return;
 
     const int imitated = q30_weapon_imitates(w);
-    const int wx = int(w->x), wy = int(w->y);
+    const int wx = int(w->x), wy = int(w->y) - w->q30_fz_px();
     const int hw = zc_max(1, w->hxsz), hh = zc_max(1, w->hysz);
     g_cut_ffcs.clear();
 
@@ -8465,7 +8464,7 @@ if(!q30_active() || screenscrolling || (w->dead != -1 && w->dead != 0 && w->id !
     }
 
     int layercount= rule(qr30_CUSTOMCOMBOS_EVERY_LAYER) ? 7 : (rule(qr30_CUSTOMCOMBOSLAYERS1AND2) ? 3 : 1);
-    int wx = int(w->x), wy = int(w->y);
+    int wx = int(w->x), wy = int(w->y) - w->q30_fz_px();
 
     // (a burning weapon: lit by a trigger, or its weapon flags)
     const int burn = q30_wpn_trigger_burn(w->getUID()) | q30_weapon_data_burn(w->getUID());
@@ -8836,7 +8835,7 @@ if(g_pending_warp_type >= 0)
         const int tx = x, ty = y;
         int step_rects[4][2] = {{tx + 4, ty + 4}, {tx + 11, ty + 4}, {tx + 4, ty + 11}, {tx + 11, ty + 11}};
         int sens_rects[4][2] = {{tx, ty + 8}, {tx + 15, ty + 8}, {tx, ty + 15}, {tx + 15, ty + 15}};
-        bool z_clear = int(Link.getZ()) <= 0 || (tmpscr[0].flags2 & fAIRCOMBOS);
+        bool z_clear = Link.q30_hz() <= (fix)0 || (tmpscr[0].flags2 & fAIRCOMBOS);
 
         if(z_clear)
         {
@@ -9046,7 +9045,7 @@ static int pit_at(fix x, int dx, fix y, int dy)
 static bool can_pitfall(bool ignore_hover = false)
 {
     int act = Link.getAction();
-    return !((q30_sideview_gravity(&tmpscr[0]) && !ignoreSideview) || act == rafting || act == drowning || Link.getZ() > (fix)0 || Link.getFall() < (fix)0
+    return !((q30_sideview_gravity(&tmpscr[0]) && !ignoreSideview) || act == rafting || act == drowning || Link.q30_hz() > (fix)0 || Link.getFall() < (fix)0 || Link.fakefall < 0
              || (Link.getHoverClk() && !ignore_hover) || Link.getEaten() || Link.getInWallm() || pull_link || toogam
              || Link.getLadderX() || Link.getLadderY() || q30_has_platform());
 }
@@ -9949,7 +9948,7 @@ bool q30_trig_buttons(int d)
     int x = int(Link.getX()), y = int(Link.getY());
     g_prompt_combo = 0;
 
-    if(int(Link.getZ()) > 0)
+    if(Link.q30_hz() > (fix)0)
         return false;
 
     if(q30_new_chests() && !toogam)
@@ -10179,7 +10178,7 @@ void q30_draw_prompt(BITMAP *dest, int sx, int sy)
     if(!g_prompt_combo || !q30_active())
         return;
 
-    overcombo(dest, sx + g_prompt_x, sy + g_prompt_y - q30_sprite_fakez_px(Link.getUID()), g_prompt_combo, g_prompt_cset);
+    overcombo(dest, sx + g_prompt_x, sy + g_prompt_y - Link.q30_fz_px(), g_prompt_combo, g_prompt_cset);
 }
 
 // ---- item and enemy states, misc hooks ----------------------------------------------
@@ -10382,7 +10381,7 @@ int q30_ice_move(bool u, bool d, bool l, bool r)
     int x = int(Link.getX()), y = int(Link.getY());
     // (qr_BROKEN_ICY_FLOOR_SIDEVIEW off: in sideview the ice is what he stands on)
     const bool below = q30_sideview_gravity(tmpscr) && !q30_version_rule(449);
-    bool inair = int(Link.getZ()) > 0 || q30_sprite_fakez_px(Link.getUID()) > 0 || (below && !Link.q30_is_standing());
+    bool inair = int(Link.getZ()) > 0 || Link.q30_fz_px() > 0 || (below && !Link.q30_is_standing());
     int ic = g_ice_combo;
 
     if(!inair)
@@ -11956,6 +11955,7 @@ struct ThrownInfo
     int death_sprite, death_sfx, drop_item, drop_set, drop_flags;
     bool break_solid;
     bool dying;     // upstream's weapon_dying_frame (qr_WEAPONS_EXTRA_DEATH_FRAME)
+    bool by_fakez;  // the glove's flag 1: it flies by FakeZ, its Z stays 0
 };
 
 static std::map<long, ThrownInfo> g_thrown;
@@ -12125,7 +12125,7 @@ static void handle_lift(bool dec)
     g_lift_wpn->z = (fix)lift_round((fix)0, g_lift_height * (1.0 - perc));
 }
 
-static void release_lift(int step_100, int fall)
+static void release_lift(int step_100, int fall, int glove)
 {
     weapon *w = g_lift_wpn;
     ThrownInfo info = g_lift_info;
@@ -12135,11 +12135,13 @@ static void release_lift(int step_100, int fall)
     // thrown right or down starts half a pixel in, so the whole pixels here are the same)
     info.ax = Link.getDir() == right ? 0.5 : 0;
     info.ay = Link.getDir() == down ? 0.5 : 0;
-    info.z = g_lift_height + (double)int(Link.getZ());
+    info.z = g_lift_height + (double)int(Link.getZ()) + Link.fakez / 10000.0;
     info.fall = fall;
     info.step = step_100 / 100.0;
     info.dying = false;
-    w->z = (fix)(int)info.z;
+    info.by_fakez = glove > -1 && (itemsbuf[glove].flags & ITEM_FLAG1) != 0;
+    w->z = info.by_fakez ? fix(0) : (fix)(int)info.z;
+    w->fakez = info.by_fakez ? (long)(int)info.z * 10000 : 0;
     w->dir = Link.getDir();
     Lwpns.add(w);
     g_thrown[w->getUID()] = info;
@@ -12151,7 +12153,7 @@ void q30_drop_lift()
         return;
 
     handle_lift(false);
-    release_lift(0, 0);
+    release_lift(0, 0, q30_current_item(Q30_ITYPE_LIFTGLOVE));
 }
 
 void q30_lift_on_hit()
@@ -12493,7 +12495,7 @@ void q30_do_liftglove(int liftid, bool passive)
         if(!g_lift_clk)
         {
             handle_lift(false);
-            release_lift(itemsbuf[liftid].misc2, -itemsbuf[liftid].misc3);
+            release_lift(itemsbuf[liftid].misc2, -itemsbuf[liftid].misc3, liftid);
             g_last_lift_id = -1;
 
             if(itemsbuf[liftid].usesound)
@@ -13374,7 +13376,9 @@ static void thrown_tick(weapon *w)
             t.fall = q30_link_terminalv();
     }
 
-    w->z = (fix)(int)(t.z < 0 ? 0 : floor(t.z + 0.5));
+    const int up = (int)(t.z < 0 ? 0 : floor(t.z + 0.5));
+    w->z = t.by_fakez ? fix(0) : (fix)up;
+    w->fakez = t.by_fakez ? (long)up * 10000 : 0;
 
     bool solid = t.break_solid && _walkflag(x + 8, y + 8, 1);
     bool gone = x < -16 || y < -16 || x > 256 || y > 176;
@@ -13410,10 +13414,13 @@ void q30_draw_lift(BITMAP *dest)
     if(!g_lift_wpn || !q30_active())
         return;
 
-    fix oz = g_lift_wpn->z;
+    const fix oz = g_lift_wpn->z;
+    const long ofz = g_lift_wpn->fakez;
     g_lift_wpn->z = oz + Link.getZ();
+    g_lift_wpn->fakez = ofz + Link.fakez;
     g_lift_wpn->draw(dest);
     g_lift_wpn->z = oz;
+    g_lift_wpn->fakez = ofz;
 }
 
 // ---- new dark rooms ------------------------------------------------------------------
@@ -14325,7 +14332,7 @@ static bool q30_check_bunny(int itemid);
 
 static void do_mirror(int id)
 {
-    if(int(Link.getZ()) > 0 || q30_on_cooldown(id))
+    if(Link.q30_hz() > (fix)0 || q30_on_cooldown(id))
         return;     // no mirror in the air (nor on cooldown)
 
     if((tmpscr->flags9 & Q30_FDISABLE_MIRROR) || !q30_check_bunny(id) || !checkmagiccost(id))
@@ -15182,7 +15189,7 @@ static void position_net(int attackclk)
     // upstream's does in dungeons that raise Link 2 pixels
     const wpndata &w = wpnsbuf[itemsbuf[id].wpn];
     g_net_x = int(Link.getX()) + wx;
-    g_net_y = int(Link.getY()) + wy - (54 - int(Link.yofs));
+    g_net_y = int(Link.getY()) + wy - (54 - int(Link.yofs)) - 2 * Link.q30_fz_px();    // (upstream takes it off its y and gives it the FakeZ too)
     g_net_z = int(Link.getZ());
     g_net_tile = w.tile + tiledir;
     g_net_cs = w.csets & 0xF;

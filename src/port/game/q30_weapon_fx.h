@@ -54,7 +54,6 @@ void q30_weapon_copy_data(long from, long to)
     if(const Zasm30SpriteState *a = zasm30_sprite_state_if(from))
     {
         Zasm30SpriteState &b = zasm30_sprite_state(to);
-        b.fakez = a->fakez;
         b.move_flags = a->move_flags;
         b.weapon_flags = a->weapon_flags;
         b.weap_timeout = a->weap_timeout;
@@ -284,6 +283,80 @@ static long z30_wbounce(long fall, long uid)
 static long z30_wgrav(const Zasm30SpriteState &st) { return st.gravity_strength ? st.gravity_strength / 100 * 10000 : (long)q30_link_gravity() * 10000; }
 static long z30_wtermv(const Zasm30SpriteState &st) { return st.terminal_v ? st.terminal_v / 100 * 10000 : (long)q30_link_terminalv() * 10000; }
 
+dword q30_item_moveflags(item *i);              // q30_scripts_engine.h
+
+int q30_sprite_gravity(sprite *s)
+{
+    const Zasm30SpriteState *st = zasm30_sprite_state_if(s->getUID());
+    return st && st->gravity_strength ? (int)(st->gravity_strength / 100) : q30_link_gravity();
+}
+
+int q30_sprite_terminalv(sprite *s)
+{
+    const Zasm30SpriteState *st = zasm30_sprite_state_if(s->getUID());
+    return st && st->terminal_v ? (int)(st->terminal_v / 100) : q30_link_terminalv();
+}
+
+// upstream's handle_termv for an enemy or an item: none falls faster (but with qr_OLD_TERMINAL_VELOCITY)
+void q30_sprite_handle_termv(sprite *s)
+{
+    if(q30_quest_rule(463))
+        return;
+
+    const int termv = q30_sprite_terminalv(s);
+
+    if(s->fall > termv)
+        s->fall = termv;
+
+    if(s->fakefall > (long)termv * 10000)
+        s->fakefall = (long)termv * 10000;
+}
+
+// upstream's item::animate seen from above, in zfix steps: each height falls by its own speed and
+// bounces back at half of it. False for older quests: items.cpp's 2.53 fall.
+static void z30_ifall_axis(long &z, long &fall, long grav, long termv)
+{
+    z -= fall / 100;
+
+    if(z < 0)
+    {
+        z = 0;
+        fall = -fall / 2;
+    }
+    else if(z <= 10000 && labs(fall) < grav)
+        z = fall = 0;
+    else if(fall <= termv)
+        fall += grav;
+}
+
+bool q30_item_topdown_fall(item *it)
+{
+    if(!q30_active() || q30_sideview_gravity(tmpscr))
+        return false;
+
+    q30_sprite_handle_termv(it);
+    const dword mf = q30_item_moveflags(it);
+
+    if(mf & Z30MV_OBEYS_GRAV)
+    {
+        const long grav = (long)q30_sprite_gravity(it) * 10000, termv = (long)q30_sprite_terminalv(it) * 10000;
+
+        if(!(mf & Z30MV_NO_FAKE_Z))
+            z30_ifall_axis(it->fakez, it->fakefall, grav, termv);
+
+        if(!(mf & Z30MV_NO_REAL_Z))
+        {
+            long z = z30_wz(it->z), fall = z30_wz(it->fall);
+            z30_ifall_axis(z, fall, grav, termv);
+            it->z = z30_wfix(z);
+            it->fall = z30_wfix(fall);
+        }
+    }
+
+    q30_sprite_handle_termv(it);
+    return true;
+}
+
 static void z30_wtermv_clamp(weapon *w, Zasm30SpriteState &st)
 {
     if(q30_quest_rule(463))     // qr_OLD_TERMINAL_VELOCITY
@@ -294,8 +367,8 @@ static void z30_wtermv_clamp(weapon *w, Zasm30SpriteState &st)
     if(z30_wz(w->fall) > termv)
         w->fall = z30_wfix(termv);
 
-    if(st.fakefall > termv)
-        st.fakefall = termv;
+    if(w->fakefall > termv)
+        w->fakefall = termv;
 }
 
 // WFLAG_BREAK_WHEN_LANDING / WFLAG_STOP_WHEN_LANDING: it hits what it lands on first (upstream's
@@ -384,7 +457,7 @@ void q30_weapon_fall(weapon *w)
 
     if(st.weapon_flags & Z30WF_OBEY_CONVEYORS)  // (upstream weapon::check_conveyor: flag 1, "stunned while moving", stops it)
     {
-        const int cid = q30_sprite_conveyor(w, false, (dword)st.move_flags, st.fakez);
+        const int cid = q30_sprite_conveyor(w, false, (dword)st.move_flags);
         const Q30Combo *c = cid >= 0 ? q30_combo(cid) : NULL;
 
         if(c && (c->usrflags & 0x1))
@@ -433,7 +506,7 @@ void q30_weapon_fall(weapon *w)
         else
         {
             if(!(st.move_flags & Z30MV_NO_FAKE_Z))
-                z30_wfall_axis(w, st, st.fakez, st.fakefall);
+                z30_wfall_axis(w, st, w->fakez, w->fakefall);
 
             if(!(st.move_flags & Z30MV_NO_REAL_Z))
             {
@@ -451,7 +524,6 @@ w->z = z30_wfix(z);
 // ---- an item's fall in sideview (upstream item::animate) -----------------------------------------
 
 bool q30_item_sv_solid(sprite *s);              // zc_sprite.cpp: upstream sprite::on_sideview_solid
-dword q30_item_moveflags(item *i, long *fakez); // q30_scripts_engine.h
 
 // A 2.55/3.0 quest's item on a screen with sideview gravity, in zfix steps as upstream: it falls
 // while nothing holds it up (can_drop), stops on a platform or ladder top it falls onto, and lands
@@ -465,8 +537,7 @@ bool q30_item_sideview_fall(item *it)
     static const Zasm30SpriteState none = Zasm30SpriteState();
     const Zasm30SpriteState *pst = zasm30_sprite_state_if(it->getUID());
     const Zasm30SpriteState &st = pst ? *pst : none;
-    long fakez = 0;
-    const dword mf = q30_item_moveflags(it, &fakez);
+    const dword mf = q30_item_moveflags(it);
     const bool hardcoded = q30_quest_rule(578);     // qr_ITEMS_HARDCODED_SIDEVIEW_HITBOX
     const bool platforms = !q30_quest_rule(179);    // qr_ITEMS_IGNORE_SIDEVIEW_PLATFORMS
     const int foot = hardcoded ? 16 : it->hyofs + it->hysz;
@@ -645,7 +716,7 @@ void q30_weapon_pits(weapon *w)
         return;
     }
 
-    if(w->z > 0 || st->fakez > 0)
+    if(w->z > 0 || w->fakez > 0)
         return;
 
     const bool old = z30_wfall_old_rule();

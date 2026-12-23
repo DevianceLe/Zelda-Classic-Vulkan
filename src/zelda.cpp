@@ -1255,6 +1255,14 @@ fix  LinkZ()
 {
     return Link.getZ();
 }
+fix  LinkFakeZ()
+{
+    return Link.q30_fz();
+}
+fix  LinkTopZ()
+{
+    return Link.q30_hz();
+}
 int  LinkHClk()
 {
     return Link.getHClk();
@@ -1337,12 +1345,12 @@ void StunGuy(int j,int stun)
 {
     if(stun<=0) return;
     
-    if(((enemy*)guys.spr(j))->z==0 && canfall(((enemy*)guys.spr(j))->id))
+    if(((enemy*)guys.spr(j))->q30_hz()==0 && canfall(((enemy*)guys.spr(j))->id))
     {
         ((enemy*)guys.spr(j))->stunclk=zc_min(360,stun*4);
         ((enemy*)guys.spr(j))->fall=-zc_min(FEATHERJUMP,(stun*8)+zc_game_rand()%5);
     }
-    else if(((enemy*)guys.spr(j))->z==0 && ((enemy*)guys.spr(j))->family == eeLEV && q30_quest_rule(324))    // qr_QUAKE_STUNS_LEEVERS
+    else if(((enemy*)guys.spr(j))->q30_hz()==0 && ((enemy*)guys.spr(j))->family == eeLEV && q30_quest_rule(324))    // qr_QUAKE_STUNS_LEEVERS
         ((enemy*)guys.spr(j))->stunclk=zc_min(360,stun*4);
 }
 
@@ -3036,6 +3044,7 @@ void do_magic_casting()
         if(magiccastclk==0)
         {
             Lwpns.add(new weapon(LinkX(),LinkY(),LinkZ(),wPhantom,pDINSFIREROCKET,0,up, magicitem, Link.getUID()));
+            Lwpns.spr(Lwpns.Count()-1)->fakez=Link.fakez;
             weapon *w1 = (weapon*)(Lwpns.spr(Lwpns.Count()-1));
             w1->step=4;
             //          Link.tile=(BSZ)?32:29;
@@ -3052,6 +3061,7 @@ void do_magic_casting()
         if(magiccastclk==64)
         {
             Lwpns.add(new weapon((fix)LinkX(),(fix)(-32),(fix)LinkZ(),wPhantom,pDINSFIREROCKETRETURN,0,down, magicitem, Link.getUID()));
+            Lwpns.spr(Lwpns.Count()-1)->fakez=Link.fakez;
             weapon *w1 = (weapon*)(Lwpns.spr(Lwpns.Count()-1));
             w1->step=4;
             //          Link.tile=29;
@@ -3084,6 +3094,7 @@ void do_magic_casting()
             {
                 Lwpns.add(new weapon((fix)LinkX(),(fix)LinkY(),(fix)LinkZ(),wFire,3,itemsbuf[magicitem].power*zc_hero_dmgmult(),
                                      (q30_sideview_gravity(tmpscr)) ? (flamecounter<flamemax ? left : right) : 0, magicitem, Link.getUID()));
+                Lwpns.spr(Lwpns.Count()-1)->fakez=Link.fakez;
                 weapon *w = (weapon*)(Lwpns.spr(Lwpns.Count()-1));
                 w->step=(itemsbuf[magicitem].misc2/100.0);
                 w->angular=true;
@@ -3243,9 +3254,11 @@ void do_magic_casting()
             
             int d=zc_max(LinkX(),256-LinkX())+32;
             Lwpns.add(new weapon((fix)(LinkX()-d),(fix)LinkY(),(fix)LinkZ(),wPhantom,pNAYRUSLOVEROCKETRETURN1,0,right, magicitem,Link.getUID()));
+            Lwpns.spr(Lwpns.Count()-1)->fakez=Link.fakez;
             weapon *w1 = (weapon*)(Lwpns.spr(Lwpns.Count()-1));
             w1->step=4;
             Lwpns.add(new weapon((fix)(LinkX()+d),(fix)LinkY(),(fix)LinkZ(),wPhantom,pNAYRUSLOVEROCKETRETURN2,0,left, magicitem,Link.getUID()));
+            Lwpns.spr(Lwpns.Count()-1)->fakez=Link.fakez;
             w1 = (weapon*)(Lwpns.spr(Lwpns.Count()-1));
             w1->step=4;
             //          Link.tile=29;

@@ -23,7 +23,7 @@ struct Zasm30SpriteState
     word script;
     long initd[8];
     long misc2[16];       // Misc[16..31]
-    long fakez, fakefall, script_flip, script_tile, rotation, scale, gravity_strength, terminal_v;
+    long script_flip, script_tile, rotation, scale, gravity_strength, terminal_v;
     long no_colldet, shadow_spr, shadow_xofs, shadow_yofs, invis_clk, move_flags, fall_clk, drown_clk;
     long glow_rad, glow_shape, glow_ofs;
     long spawn_spr, death_spr;
@@ -32,12 +32,11 @@ struct Zasm30SpriteState
     bool engine_animate, script_started, auto_rotate, no_slide, no_script_kb;
     // an FFC's (it is no sprite here): what a script reads and sets of upstream's sprite on it
     bool is_ffc;
-    long ffc_xofs, ffc_yofs, ffc_drawstyle, ffc_dir, ffc_hxofs, ffc_hyofs;
+    long ffc_xofs, ffc_yofs, ffc_drawstyle, ffc_dir, ffc_hxofs, ffc_hyofs, ffc_fakez, ffc_fakefall;
 
     Zasm30SpriteState()
     {
         memset(this, 0, sizeof(*this));
-        fakez = 0;
         script_tile = -1;
         script_flip = -1;
         shadow_spr = -1;    // (none set: the sprite's own, see z30_shadow_spr)
@@ -902,26 +901,6 @@ static void zasm30_items_init()
     }
 }
 
-// ---- FakeZ -------------------------------------------------------------------------------------
-
-// Gravity on a sprite's FakeZ, the way a real Z falls. FakeZ and its jump are in the script's numbers,
-// the jump scaled by 100 as z's is.
-static void zasm30_fake_gravity(Zasm30SpriteState &st)
-{
-    if(!st.fakez && !st.fakefall)
-        return;
-
-    st.fakez -= st.fakefall / 100;
-
-    if(st.fakez < 0)
-        st.fakez = st.fakefall = 0;
-    else if(st.fakefall <= (long)zinit.terminalv * 10 * 10000)
-        st.fakefall += (long)zinit.gravity * 10000;
-
-    if(st.fakez <= 0 && st.fakefall > 0)
-        st.fakefall = 0;
-}
-
 // ---- sprite scripts ---------------------------------------------------------------------------
 
 // Fills a new sprite's script in from the data it was made from, once.
@@ -983,10 +962,9 @@ int q30_npc_knockback(sprite *e, bool *no_slide)
 }
 
 // a live item's move flags and FakeZ (its conveyor move: zc_sprite.cpp)
-dword q30_item_moveflags(item *i, long *fakez)
+dword q30_item_moveflags(item *i)
 {
     const Zasm30SpriteState *st = zasm30_sprite_state_if(i->getUID());
-    *fakez = st ? st->fakez : 0;
     return (st && st->script_started) ? (dword)st->move_flags : (dword)q30_item_moveflags_of(i->id & 0xFFF);
 }
 
@@ -1068,9 +1046,6 @@ bool q30_run_npc_script(sprite *spr)
     enemy *e = (enemy *)spr;
     long uid = spr->getUID();
     Zasm30SpriteState *st = zasm30_npc_state(spr);
-
-    if((canfall(spr->id) || (st->move_flags & 1)) && e->fading != fade_flicker && e->clk >= 0 && !(st->move_flags & (1 << 8)))    // move_no_fake_z
-        zasm30_fake_gravity(*st);
 
     if(!st->script)
         return false;
@@ -1246,9 +1221,6 @@ void q30_run_hero_active()
 {
     if(zasm30_ffscript_version)
     {
-        if(Zasm30SpriteState *hero = zasm30_sprite_state_if(Link.getUID()))
-            zasm30_fake_gravity(*hero);
-
         if(!q30_game_suspended(Z30SUS_HEROACTIVE))
             zasm30_run_hero(2);
     }

@@ -214,7 +214,7 @@ int q30_grass_gone()
         g2 = g2 || isGrassType(combobuf[MAPCOMBO2(q-1, x+15, y+15)].type);
     }
 
-    return (LinkZ() > 8 || !(g1 && g2)) ? 1 : 0;
+    return (Link.q30_hz() > 8 || !(g1 && g2)) ? 1 : 0;
 }
 
 // 2.55+ movement rules: no snap to the half-tile grid while walking.
@@ -717,7 +717,7 @@ int q30_ripples_gone()
     const int act = Link.getAction();
     const int lx = int(Link.getX()), ly = int(Link.getY());
 
-    if(Link.getZ() != 0 || act == swimming || act == isdiving || (q30_ss && (act == swimhit || act == attacking))
+    if(Link.q30_hz() != 0 || act == swimming || act == isdiving || (q30_ss && (act == swimhit || act == attacking))
        || (act == drowning && !q30_ss_drown && !q30_lava_drowning()))
         return 1;
 
@@ -1319,6 +1319,8 @@ static int q30_grav_boots()
 
 // upstream's HeroClass::get_gravity and get_terminalv, in 1/100 px a frame: a held feather's own, else
 // the Gravity Boots', else the screen's, the DMap's or the init data's
+long q30_hero_moveflags();          // q30_scripts_regs.h: Hero->MoveFlags
+
 static int q30_hero_gravity(double vfall)
 {
     if(q30_rocs_held > -1)
@@ -1378,6 +1380,7 @@ bool LinkClass::q30_try_hover()
     else
     {
         fall = jumping = 0;
+        fakefall = 0;
         hoverclk = id > -1 && itemsbuf[id].misc1 ? itemsbuf[id].misc1 : -1;
 
         if(id > -1)
@@ -1714,6 +1717,7 @@ void LinkClass::Drown(int clk)
     reset_swordcharge();
     drownclk=clk;
     z=fall=0;
+    fakez=fakefall=0;
 }
 
 void LinkClass::finishedmsg()
@@ -1962,6 +1966,146 @@ void LinkClass::setZfix(fix new_z)
 
     z=(new_z>0 ? new_z : fix(0));
 }
+
+// 2.55/3.0 (upstream's setFakeZ and setFakeFall)
+void LinkClass::q30_set_fakez(long v)
+{
+    if(isSideview())
+        return;
+
+    if(!fakez && v > 0)     // leaves the water or the charge as setZ does
+    {
+        const fix oz = z;
+        z = 0;
+        setZ(1);
+        z = oz;
+    }
+
+    fakez = v > 0 ? v : 0;
+}
+
+void LinkClass::q30_set_fakefall(long v)
+{
+    fakefall = v;
+
+    if((!jumping && v) || !q30_quest_rule(464))
+        jumping = -1;
+}
+
+// upstream's fall seen from above with a FakeZ, or with a move flag that stops one of the two heights:
+// each falls at its own speed, and he has landed once neither holds him up. (Without both, animate()'s
+// own fall comes to the same.)
+bool LinkClass::q30_fakez_falls() const
+{
+    return q30_active() && (fakez || fakefall || (q30_hero_moveflags() & 0x300));
+}
+
+void LinkClass::q30_fakez_gravity(int grav, int termv)
+{
+    const bool no_fake = (q30_hero_moveflags() & 0x100) != 0, no_real = (q30_hero_moveflags() & 0x200) != 0;
+    const long g = long(grav) * 10000, tv = long(termv) * 10000;
+    const auto put_boots_on = [&]()     // over the top of the jump his hover boots hold him
+    {
+        return ((fall + grav > 0 && fall <= 0 && !no_real && z > 0) || (fakefall + g > 0 && fakefall <= 0 && !no_fake && fakez > 0))
+               && q30_try_hover();
+    };
+    const auto step = [&]()
+    {
+        if(!no_real && z > 0 && fall <= termv)
+            fall += grav;
+
+        if(!no_fake && fakez > 0 && fakefall <= tv)
+            fakefall += g;
+    };
+
+    if(!no_fake)
+        fakez -= fakefall / (spins && fakefall > 0 ? 200 : 100);
+
+    if(!no_real)
+        z -= fall / (spins && fall > 0 ? 200 : 100);
+
+    if(z > 0 || fakez > 0)
+    {
+        switch(action)
+        {
+        case swimming: diveclk = 0; action = walking; break;
+        case waterhold1: action = landhold1; break;
+        case waterhold2: action = landhold2; break;
+        default: break;
+        }
+    }
+
+    for(int j = 0; j < chainlinks.Count(); j++)
+    {
+        chainlinks.spr(j)->z = z;
+        chainlinks.spr(j)->fakez = fakez;
+    }
+
+    static const int hooks[2] = { wHookshot, wHSHandle };
+
+    for(int k = 0; k < 2; ++k)
+        if(Lwpns.idFirst(hooks[k]) > -1)
+        {
+            Lwpns.spr(Lwpns.idFirst(hooks[k]))->z = z;
+            Lwpns.spr(Lwpns.idFirst(hooks[k]))->fakez = fakez;
+        }
+
+    const bool real_down = z <= 0 && !no_real;
+
+    if(real_down || (fakez <= 0 && !no_fake))
+    {
+        const bool fell = real_down ? fall > 0 : fakefall > 0;
+
+        if(real_down)
+            z = fall = 0;
+        else
+            fakez = fakefall = 0;
+
+        if(real_down ? (fakez <= 0 || no_fake) : (z <= 0 || no_real))
+        {
+            if(fell)
+            {
+                if(q30_version_rule(444) && ((iswater(MAPCOMBO(x,y+8)) && ladderx<=0 && laddery<=0) || COMBOTYPE(x,y+8)==cSHALLOWWATER))
+                    sfx(WAV_ZN1SPLASH,int(x));
+
+                stomping = true;
+                q30_trig_land();
+            }
+
+            jumping = 0;
+            q30_tick_pit_hover();
+        }
+    }
+
+    if((fall <= termv && !no_real && z > 0) || (fakefall <= tv && !no_fake && fakez > 0))
+    {
+        if(fall != 0 || fakefall || hoverclk > 0)
+            jumping++;
+
+        if(hoverclk)
+        {
+            if(hoverclk > 0 && !q30_aw_on && !--hoverclk)
+            {
+                q30_hover_out = q30_hover_land_only();
+                q30_pit_hover_out = true;
+                step();
+            }
+        }
+        else if(!put_boots_on())
+            step();
+    }
+
+    if(q30_quest_rule(464) && ((fall > termv && !no_real && z > 0) || (fakefall > tv && !no_fake && fakez > 0))
+       && (fall != 0 || fakefall || hoverclk > 0))
+        jumping++;
+
+    if(fakez < 0)
+        fakez = 0;
+
+    if(z < 0)
+        z = 0;
+}
+
 void LinkClass::setFall(fix new_fall)
 {
     fall=new_fall;
@@ -2423,6 +2567,7 @@ void LinkClass::init()
     }
     
     z=fall=0;
+    fakez=fakefall=0;
     hzsz = 12; // So that flying peahats can still hit him.
     
     if(x==0)   dir=right;
@@ -2880,7 +3025,7 @@ void LinkClass::positionSword(weapon *w, int itemid)
       wy+=2;
     }*/
     w->x = x+wx;
-    w->y = y+wy-(original_playing_field_offset-2-(yofs+slashyofs));  // (54 but in a 2.55/3.0 extended height view, upstream)
+    w->y = y+wy-(original_playing_field_offset-2-(yofs+slashyofs))-q30_fz();  // (54 but in a 2.55/3.0 extended height view, upstream)
     w->z = (z+zofs);
     w->tile = t;
     w->flip = f;
@@ -3422,7 +3567,7 @@ attack:
             }
             
             w->x = x+wx;
-            w->y = y+wy-(original_playing_field_offset-2-yofs);   // (54 but in an extended height view)
+            w->y = y+wy-(original_playing_field_offset-2-yofs)-q30_fz();   // (54 but in an extended height view)
             w->z = (z+zofs);
             w->tile = t;
             w->flip = f;
@@ -3441,7 +3586,7 @@ attack:
             
             w->power = weaponattackpower();
             
-            if(attackclk==15 && z==0 && (sideviewhammerpound() || !isSideview()))
+            if(attackclk==15 && q30_hz()==0 && (sideviewhammerpound() || !isSideview()))
             {
                 sfx(((iswater(MAPCOMBO(x+wx+8,y+wy)) || COMBOTYPE(x+wx+8,y+wy)==cSHALLOWWATER) && get_bit(quest_rules,qr_MORESOUNDS)) ? WAV_ZN1SPLASH : itemsbuf[itemid].usesound,pan(int(x)));
             }
@@ -3517,7 +3662,7 @@ attack:
             tile += (zc_max(0, 70 - fclk) / 10) * (extend == 2 ? 2 : 1);
         }
         else if(!q30_quest_rule(351) && q30_lift_anim(&q30_liftclk, &q30_tliftclk)
-                && !((z > 0 || isSideview()) && jumping2 > 0 && jumping2 < 24 && game->get_life() > 0))
+                && !((q30_hz() > 0 || isSideview()) && jumping2 > 0 && jumping2 < 24 && game->get_life() > 0))
         {
             q255_herotile(&tile, &flip, &extend, Q255HS_LIFTING, dir);
             const int frames = q255_hero_lift_frames(dir);
@@ -3594,7 +3739,7 @@ attack:
                     }
                 }
             }
-            else if((z>0 || isSideview()) && jumping2>0 && jumping2<24 && game->get_life()>0 && action!=rafting)
+            else if((q30_hz()>0 || isSideview()) && jumping2>0 && jumping2<24 && game->get_life()>0 && action!=rafting)
             {
                 linktile(&tile, &flip, &extend, ls_jump, dir, zinit.linkanimationstyle);
                 tile+=((int)jumping2/8)*(extend==2?2:1);
@@ -3676,7 +3821,7 @@ attack:
                 linktile(&tile, &flip, &extend, ls_charge, dir, zinit.linkanimationstyle);
                 tile += anim_3_4(lstep,7)*(extend==2?2:1);
             }
-            else if((z>0 || isSideview()) && jumping2>0 && jumping2<24 && game->get_life()>0)
+            else if((q30_hz()>0 || isSideview()) && jumping2>0 && jumping2<24 && game->get_life()>0)
             {
                 linktile(&tile, &flip, &extend, ls_jump, dir, zinit.linkanimationstyle);
                 tile+=((int)jumping2/8)*(extend==2?2:1);
@@ -3753,7 +3898,7 @@ attack:
                 l-=((l>3)?1:0)+((l>12)?1:0);
                 tile+=(l/2)*(extend==2?2:1);
             }
-            else if((z>0 || isSideview()) && jumping2>0 && jumping2<24 && game->get_life()>0)
+            else if((q30_hz()>0 || isSideview()) && jumping2>0 && jumping2<24 && game->get_life()>0)
             {
                 linktile(&tile, &flip, &extend, ls_jump, dir, zinit.linkanimationstyle);
                 tile+=((int)jumping2/8)*(extend==2?2:1);
@@ -3844,11 +3989,11 @@ attack:
         {
             if(get_bit(quest_rules,qr_HOLDITEMANIMATION))
             {
-                putitem2(dest,x-((action==landhold1)?4:0),y+yofs-16-(get_bit(quest_rules, qr_NOITEMOFFSET)),holditem,lens_hint_item[holditem][0], lens_hint_item[holditem][1], 0);
+                putitem2(dest,x-((action==landhold1)?4:0),y+yofs-16-(get_bit(quest_rules, qr_NOITEMOFFSET))-q30_fz_px(),holditem,lens_hint_item[holditem][0], lens_hint_item[holditem][1], 0);
             }
             else
             {
-                putitem(dest,x-((action==landhold1)?4:0),y+yofs-16-(get_bit(quest_rules, qr_NOITEMOFFSET)),holditem);
+                putitem(dest,x-((action==landhold1)?4:0),y+yofs-16-(get_bit(quest_rules, qr_NOITEMOFFSET))-q30_fz_px(),holditem);
             }
         }
     }
@@ -4025,7 +4170,7 @@ void LinkClass::checkstab()
                 break;
             }
             
-            if(attackclk==12 && z==0 && sideviewhammerpound())
+            if(attackclk==12 && q30_hz()==0 && sideviewhammerpound())
             {
 		//decorations.add(new dHammerSmack((fix)wx, (fix)wy, dHAMMERSMACK, 0));
                    
@@ -4135,6 +4280,7 @@ void LinkClass::checkstab()
     
     wx+=w->hxofs;
     wy+=w->hyofs;
+    wy-=w->q30_fz_px();
 
     // 2.55/3.0 (upstream checkstab): the melee item's own flags replace qr_NOWANDMELEE and
     // qr_NOITEMMELEE: flag 3 of a wand, hammer or Cane of Byrna means no contact damage, flag 7
@@ -4194,7 +4340,7 @@ void LinkClass::checkstab()
             
             if(h && hclk==0 && inlikelike != 1 && !q30_quest_rule(300))     // (qr_DYING_ENEMIES_IGNORE_STUN)
             {
-                if(GuyHit(i,x+7,y+7,z,2,2,hzsz)!=-1)
+                if(GuyHit(i,x+7,y+7-q30_fz(),z,2,2,hzsz)!=-1)
                 {
                     hitlink(i);
                 }
@@ -4218,8 +4364,8 @@ void LinkClass::checkstab()
                     if(q30_item_family(items.spr(j)->id) == 271 && q30_active() && !q30_has_bottle(0))
                         continue;
 
-                    if(items.spr(j)->hit(wx,wy,z,wxsz,wysz,1) || (attack==wWand && items.spr(j)->hit(x,y-8,z,wxsz,wysz,1))
-                            || (attack==wHammer && items.spr(j)->hit(x,y-8,z,wxsz,wysz,1)))
+                    if(items.spr(j)->hit(wx,wy,z,wxsz,wysz,1) || (attack==wWand && items.spr(j)->hit(x,y-8-q30_fz(),z,wxsz,wysz,1))
+                            || (attack==wHammer && items.spr(j)->hit(x,y-8-q30_fz(),z,wxsz,wysz,1)))
                     {
                         int pickup = ((item*)items.spr(j))->pickup;
                         Q30PickupString q30_pstr = q30_item_string(items.spr(j)->id, items.spr(j)->getUID());
@@ -4493,7 +4639,7 @@ void LinkClass::check_slash_block(int bx, int by)
     if(attack!=wSword)
         return;
         
-    if(z>8 || attackclk==SWORDCHARGEFRAME  // is not charging>0, as tapping a wall reduces attackclk but retains charging
+    if(q30_hz()>8 || attackclk==SWORDCHARGEFRAME  // is not charging>0, as tapping a wall reduces attackclk but retains charging
             || (attackclk>SWORDTAPFRAME && tapping))
         return;
         
@@ -4776,7 +4922,7 @@ void LinkClass::check_wand_block(int bx, int by)
     int fy=vbound(by, 0, 176);
     
     //first things first
-    if(z>8) return;
+    if(q30_hz()>8) return;
     
     //find out which combo row/column the coordinates are in
     bx &= 0xF0;
@@ -4836,7 +4982,7 @@ void LinkClass::check_pound_block(int bx, int by)
     int fy=vbound(by, 0, 176);
     
     //first things first
-    if(z>8) return;
+    if(q30_hz()>8) return;
     
     //find out which combo row/column the coordinates are in
     bx &= 0xF0;
@@ -5047,7 +5193,7 @@ int LinkClass::EwpnHit()
 {
     for(int i=0; i<Ewpns.Count(); i++)
     {
-        if(Ewpns.spr(i)->hit(x+7,y+7,z,2,2,1))
+        if(Ewpns.spr(i)->hit(x+7,y+7-q30_fz(),z,2,2,1))
         {
             weapon *ew = (weapon*)(Ewpns.spr(i));
             bool hitshield=false;
@@ -5059,7 +5205,7 @@ int LinkClass::EwpnHit()
             {
                 const int stomp = current_item_id(itype_stompboots);
 
-                if(stomp > -1 && (stomping || z > ew->z || (isSideview() && (y+16)-(ew->y)<=14 && falling_oldy<y))
+                if(stomp > -1 && (stomping || z + q30_fz() > ew->z + ew->q30_fz() || (isSideview() && (y+16)-(ew->y)<=14 && falling_oldy<y))
                    && q30_stomp_breaks(itemsbuf[stomp].misc2, ew))
                 {
                     ew->onhit(false);
@@ -5279,7 +5425,7 @@ int LinkClass::EwpnHit()
 int LinkClass::LwpnHit()                                    //only here to check magic hits
 {
     for(int i=0; i<Lwpns.Count(); i++)
-        if(Lwpns.spr(i)->hit(x+7,y+7,z,2,2,1))
+        if(Lwpns.spr(i)->hit(x+7,y+7-q30_fz(),z,2,2,1))
         {
             weapon *lw = (weapon*)(Lwpns.spr(i));
             bool hitshield=false;
@@ -5505,7 +5651,7 @@ void LinkClass::checkhit()
         {
             int itemid = ((weapon*)(Lwpns.spr(i)))->parentitem;
             
-            if(s->id==wFire && (superman ? ((diagonalMovement||q30_no_gridlock())?s->hit(x+4,y+4,z,7,7,1):s->hit(x+7,y+7,z,2,2,1)) : s->hit(this))&&
+            if(s->id==wFire && (superman ? ((diagonalMovement||q30_no_gridlock())?s->hit(x+4,y+4-q30_fz(),z,7,7,1):s->hit(x+7,y+7-q30_fz(),z,2,2,1)) : s->hit(this))&&
                         (itemid < 0 || itemsbuf[itemid].family!=itype_dinsfire))
             {
                 int q30_hdir = s->hitdir(x,y,16,16,dir), q30_iframes = 48;
@@ -5729,7 +5875,7 @@ killweapon:
             }
         }
 
-        if(hclk==0 && s->id==wWind && s->hit(x+7,y+7,z,2,2,1) && !fairyclk)
+        if(hclk==0 && s->id==wWind && s->hit(x+7,y+7-q30_fz(),z,2,2,1) && !fairyclk)
         {
             if(q30_active())    // (upstream: scripts see it as a hit without damage)
             {
@@ -5787,7 +5933,7 @@ killweapon:
                 hitlink(i);
     }
 
-    int hit2 = (diagonalMovement||q30_no_gridlock())?GuyHit(x+4,y+4,z,8,8,hzsz):GuyHit(x+7,y+7,z,2,2,hzsz);
+    int hit2 = (diagonalMovement||q30_no_gridlock())?GuyHit(x+4,y+4-q30_fz(),z,8,8,hzsz):GuyHit(x+7,y+7-q30_fz(),z,2,2,hzsz);
     
     if(hit2!=-1)
     {
@@ -5917,7 +6063,7 @@ if(q30_hit < 0 && !q30_invincible(false))
     }
     
     // The rest of this method deals with damage combos, which can be jumped over.
-    if(z>0 && !(tmpscr->flags2&fAIRCOMBOS)) return;
+    if(q30_hz()>0 && !(tmpscr->flags2&fAIRCOMBOS)) return;
     
     int dx1 = (int)x+8-(tmpscr->csensitive);
     int dx2 = (int)x+8+(tmpscr->csensitive-1);
@@ -6458,12 +6604,12 @@ void LinkClass::addsparkle(int wpn)
         {
             const int sx = itemtype==itype_cbyrna ? 2 : zc_game_rand()%4;
             const int sy = itemtype==itype_cbyrna ? 2 : zc_game_rand()%4;
-            Lwpns.add(new weapon((fix)(w->x+sx+(h*4)), (fix)(w->y+sy+(v*4)),
+            Lwpns.add(new weapon((fix)(w->x+sx+(h*4)), (fix)(w->y+sy+(v*4)-w->q30_fz()),
                                  w->z,sparkle_type==wpn3 ? wFSparkle : wSSparkle,sparkle_type,0,direction,itemid,getUID()));
         }
         else
         Lwpns.add(new weapon((fix)(w->x+(itemtype==itype_cbyrna ? 2 : zc_game_rand()%4)+(h*4)),
-                             (fix)(w->y+(itemtype==itype_cbyrna ? 2 : zc_game_rand()%4)+(v*4)),
+                             (fix)(w->y+(itemtype==itype_cbyrna ? 2 : zc_game_rand()%4)+(v*4)-w->q30_fz()),
                              w->z,sparkle_type==wpn3 ? wFSparkle : wSSparkle,sparkle_type,0,direction,itemid,getUID()));
     }
 }
@@ -6495,12 +6641,12 @@ void LinkClass::addsparkle2(int type1, int type2)
     {
         const int sx = zc_game_rand()%7;
         const int sy = zc_game_rand()%7;
-        Lwpns.add(new weapon((fix)((Lwpns.spr(arrow)->x-3)+sx), (fix)((Lwpns.spr(arrow)->y-3)+sy),
+        Lwpns.add(new weapon((fix)((Lwpns.spr(arrow)->x-3)+sx), (fix)((Lwpns.spr(arrow)->y-3)+sy-Lwpns.spr(arrow)->q30_fz()),
                              Lwpns.spr(arrow)->z, wPhantom, type2,0,0,((weapon*)Lwpns.spr(arrow))->parentitem,-1));
     }
     else
     Lwpns.add(new weapon((fix)((Lwpns.spr(arrow)->x-3)+(zc_game_rand()%7)),
-                         (fix)((Lwpns.spr(arrow)->y-3)+(zc_game_rand()%7)),
+                         (fix)((Lwpns.spr(arrow)->y-3)+(zc_game_rand()%7)-Lwpns.spr(arrow)->q30_fz()),
                          Lwpns.spr(arrow)->z, wPhantom, type2,0,0,((weapon*)Lwpns.spr(arrow))->parentitem,-1));
 }
 
@@ -6582,7 +6728,7 @@ bool LinkClass::animate(int)
     if(q30_active())
     {
         // 2.55/3.0: the grass as upstream finds it; the sprite comes from that grass combo
-        const int gc = z<=8 ? q30_tall_grass(int(x), int(y)) : 0;
+        const int gc = q30_hz()<=8 ? q30_tall_grass(int(x), int(y)) : 0;
         const Q30Combo *gq = gc ? q30_combo(gc) : NULL;
 
         if(gc && decorations.idCount(dTALLGRASS)==0)
@@ -6591,7 +6737,7 @@ bool LinkClass::animate(int)
         if(gq && action==walking)
             q30_sfx_no_repeat(int(gq->attributes[11] / 10000), int(x));
     }
-    else if(isGrassType(COMBOTYPE(x,y+15)) && isGrassType(COMBOTYPE(x+15,y+15))&& z<=8)
+    else if(isGrassType(COMBOTYPE(x,y+15)) && isGrassType(COMBOTYPE(x+15,y+15))&& q30_hz()<=8)
     {
         if(decorations.idCount(dTALLGRASS)==0)
         {
@@ -6604,7 +6750,7 @@ bool LinkClass::animate(int)
         // 2.55/3.0 (qr_SHALLOW_SENSITIVE): ripples wherever Link stands in water, shallow or deep
         // (upstream: FFCs over the water count, and the water at Link's middle is asked only
         // where the FFC or screen combo there is not combo 0; q30_ripple_water)
-        if(z==0 && action!=swimming && action!=isdiving && action!=drowning && action!=rafting && action!=inwind && !q30_is_side_swim()
+        if(q30_hz()==0 && action!=swimming && action!=isdiving && action!=drowning && action!=rafting && action!=inwind && !q30_is_side_swim()
            && !(ladderx+laddery) && !pull_link && !toogam
            && q30_ripple_corner(x+11,y+15) && q30_ripple_corner(x+4,y+15) && q30_ripple_corner(x+11,y+9) && q30_ripple_corner(x+4,y+9))
         {
@@ -6622,7 +6768,7 @@ bool LinkClass::animate(int)
         }
     }
     // (2.55/3.0: a whirlwind carries Link above it, upstream's 558779cf9)
-    else if((COMBOTYPE(x,y+15)==cSHALLOWWATER)&&(COMBOTYPE(x+15,y+15)==cSHALLOWWATER) && z==0 && !(q30_active() && action==inwind))
+    else if((COMBOTYPE(x,y+15)==cSHALLOWWATER)&&(COMBOTYPE(x+15,y+15)==cSHALLOWWATER) && q30_hz()==0 && !(q30_active() && action==inwind))
     {
         if(decorations.idCount(dRIPPLES)==0)
         {
@@ -6644,7 +6790,7 @@ bool LinkClass::animate(int)
     }
 
     // 2.55/3.0: the sounds and sprites of the combos he walks or stands on
-    if(q30_active() && z==0)
+    if(q30_active() && q30_hz()==0)
         q30_stand_effects(action==walking, isSideview() && !toogam);
     
     if(stomping)
@@ -6663,6 +6809,9 @@ bool LinkClass::animate(int)
 
     if(((q30_rocs_held > -1 && (itemsbuf[q30_rocs_held].flags & ITEM_FLAG5)) || q30_grav_boots_id > -1) && fall > herotermv)
         fall = herotermv;       // (a held feather's or the boots', under qr_OLD_TERMINAL_VELOCITY too)
+
+    if(((q30_rocs_held > -1 && (itemsbuf[q30_rocs_held].flags & ITEM_FLAG5)) || q30_grav_boots_id > -1) && fakefall > long(herotermv) * 10000)
+        fakefall = long(herotermv) * 10000;
 
     if(q30_aw_on && isSideview())   // (3.0: walking by himself, he doesn't fall)
     {
@@ -6837,6 +6986,8 @@ bool LinkClass::animate(int)
         else if(q30_active() && q30_quest_rule(464) && (fall != 0 || hoverclk > 0))
             jumping++;      // (at full speed too)
     }
+    else if(q30_fakez_falls())
+        q30_fakez_gravity(herograv, herotermv);
     else // Topdown gravity
     {
         z-=fall/(spins && fall>0 ? 200:100);
@@ -6944,7 +7095,7 @@ bool LinkClass::animate(int)
     q30_handle_termv();
 
     // (Gravity Boots are paid for in each frame they changed his fall)
-    if(q30_grav_boots_id > -1 && (isSideview() || z>0) && (fall != 0 || q30_fall_before < 0))
+    if(q30_grav_boots_id > -1 && (isSideview() || z>0 || fakez>0) && (fall != 0 || q30_fall_before < 0 || fakefall))
         paymagiccost(q30_grav_boots_id);
 
     q30_cooldowns_tick();       // 2.55/3.0 item cooldowns
@@ -6957,7 +7108,7 @@ bool LinkClass::animate(int)
     if(q30_stun_frame())        // 2.55/3.0 (Hero->Stun, a trigger's stun): counts down here, and ends his attack
         attackclk = 0;
         
-    if(!is_on_conveyor && !diagonalMovement && !q30_no_gridlock() && (fall==0 || z>0) && charging==0 && spins<=5
+    if(!is_on_conveyor && !diagonalMovement && !q30_no_gridlock() && (fall==0 || z>0) && (!fakefall || fakez>0) && charging==0 && spins<=5
             && action != gothit && !q30_aw_on)
     {
         switch(dir)
@@ -7200,7 +7351,7 @@ bool LinkClass::animate(int)
         else paymagiccost(itemid);
     }
     
-    q30_standing_update(double(x), double(y), z == 0, isSideview(), &yofs);    // what Link stands on (2.55+)
+    q30_standing_update(double(x), double(y), q30_hz() == 0, isSideview(), &yofs);    // what Link stands on (2.55+)
     q30_hero_hit_clear();
     checkhit();
 
@@ -7924,7 +8075,7 @@ bool LinkClass::animate(int)
     //Try to time the hammer pound so that Link can;t change direction while it occurs. 
     if(attack==wHammer)
     {
-        if(attackclk==12 && z==0 && sideviewhammerpound())
+        if(attackclk==12 && q30_hz()==0 && sideviewhammerpound())
 	{
 		switch(dir) //Link's dir
 		{
@@ -8296,7 +8447,7 @@ bool LinkClass::startwpn(int itemid)
         return false;
         
     int wx=x;
-    int wy=y;
+    int wy=y-q30_fz();
     int wz=z;
     bool ret = true;
     
@@ -8363,7 +8514,7 @@ bool LinkClass::startwpn(int itemid)
             if(!q30_do_jump(itemid, false))
                 return false;
         }
-        else if(!inlikelike && z==0 && charging==0 && !(isSideview() && !ON_SIDEPLATFORM && !ladderx && !laddery) && hoverclk==0)
+        else if(!inlikelike && q30_hz()==0 && charging==0 && !(isSideview() && !ON_SIDEPLATFORM && !ladderx && !laddery) && hoverclk==0)
         {
             if(!checkmagiccost(itemid))
                 return false;
@@ -8436,7 +8587,7 @@ bool LinkClass::startwpn(int itemid)
                 return false;
         }
         
-        Lwpns.add(new weapon(x,y,z,wWhistle,0,0,dir,itemid,getUID()));
+        Lwpns.add(new weapon(x,y-q30_fz(),z,wWhistle,0,0,dir,itemid,getUID()));
         
         if(whistleflag=findentrance(x,y,mfWHISTLE,q30_quest_rule(Q30_QR_PERMANENT_WHISTLE_SECRETS)))
             didstuff |= did_whistle;
@@ -9060,7 +9211,7 @@ bool LinkClass::startwpn(int itemid)
         break;
         
     case itype_dinsfire:
-        if(z!=0 || (isSideview() && !ON_SIDEPLATFORM && !q30_is_side_swim() && !q30_on_svladder))
+        if(q30_hz()!=0 || (isSideview() && !ON_SIDEPLATFORM && !q30_is_side_swim() && !q30_on_svladder))
             return false;
             
         if(!checkmagiccost(itemid))
@@ -9076,7 +9227,7 @@ bool LinkClass::startwpn(int itemid)
         break;
         
     case itype_faroreswind:
-        if(z!=0 || (isSideview() && !ON_SIDEPLATFORM && !q30_is_side_swim() && !q30_on_svladder))
+        if(q30_hz()!=0 || (isSideview() && !ON_SIDEPLATFORM && !q30_is_side_swim() && !q30_on_svladder))
             return false;
             
         if(!checkmagiccost(itemid))
@@ -9092,7 +9243,7 @@ bool LinkClass::startwpn(int itemid)
         break;
         
     case itype_nayruslove:
-        if(z!=0 || (isSideview() && !ON_SIDEPLATFORM && !q30_is_side_swim() && !q30_on_svladder))
+        if(q30_hz()!=0 || (isSideview() && !ON_SIDEPLATFORM && !q30_is_side_swim() && !q30_on_svladder))
             return false;
             
         if(!checkmagiccost(itemid))
@@ -9374,7 +9525,7 @@ bool LinkClass::doattack()
     }
     else if(attack==wHammer)
     {
-        if(q30_active() && attackclk==HAMMERCHARGEFRAME && charging>=normalcharge && z>0 && !q30_version_rule(591))
+        if(q30_active() && attackclk==HAMMERCHARGEFRAME && charging>=normalcharge && q30_hz()>0 && !q30_version_rule(591))
             ;   // 2.55/3.0: let go in the air, the hammer waits for the ground (qr_QUAKE_HAMMER_IN_AIR off)
         else if(!(attackclk==HAMMERCHARGEFRAME && isWpnPressed(itype_hammer)))
             doCharge=false;
@@ -10380,7 +10531,7 @@ void LinkClass::movelink()
     }
     
     int wx=x;
-    int wy=y;
+    int wy=y-q30_fz();
     
     switch(dir)
     {
@@ -10951,7 +11102,7 @@ void LinkClass::movelink()
                                 !_walkflag(x+8, y+(bigHitbox?0:8)-1,1) &&
                                 _walkflag(x+15,y+(bigHitbox?0:8)-1,1))
                         {
-                            if(hclk || (z>0 && !(tmpscr->flags2&fAIRCOMBOS)) || !checkdamagecombos(x+15,y+(bigHitbox?0:8)-1))
+                            if(hclk || (q30_hz()>0 && !(tmpscr->flags2&fAIRCOMBOS)) || !checkdamagecombos(x+15,y+(bigHitbox?0:8)-1))
                                 sprite::move((fix)-1,(fix)0);
                         }
                         else
@@ -10960,7 +11111,7 @@ void LinkClass::movelink()
                                     !_walkflag(x+7, y+(bigHitbox?0:8)-1,1) &&
                                     !_walkflag(x+15,y+(bigHitbox?0:8)-1,1))
                             {
-                                if(hclk || (z>0 && !(tmpscr->flags2&fAIRCOMBOS)) || !checkdamagecombos(x,y+(bigHitbox?0:8)-1))
+                                if(hclk || (q30_hz()>0 && !(tmpscr->flags2&fAIRCOMBOS)) || !checkdamagecombos(x,y+(bigHitbox?0:8)-1))
                                     sprite::move((fix)1,(fix)0);
                             }
                             else
@@ -11120,14 +11271,14 @@ void LinkClass::movelink()
                                 !_walkflag(x+8, y+15+1,1)&&
                                 _walkflag(x+15,y+15+1,1))
                         {
-                            if(hclk || (z>0 && !(tmpscr->flags2&fAIRCOMBOS)) || !checkdamagecombos(x+15,y+15+1))
+                            if(hclk || (q30_hz()>0 && !(tmpscr->flags2&fAIRCOMBOS)) || !checkdamagecombos(x+15,y+15+1))
                                 sprite::move((fix)-1,(fix)0);
                         }
                         else if(_walkflag(x,   y+15+1,1)&&
                                 !_walkflag(x+7, y+15+1,1)&&
                                 !_walkflag(x+15,y+15+1,1))
                         {
-                            if(hclk || (z>0 && !(tmpscr->flags2&fAIRCOMBOS)) || !checkdamagecombos(x,y+15+1))
+                            if(hclk || (q30_hz()>0 && !(tmpscr->flags2&fAIRCOMBOS)) || !checkdamagecombos(x,y+15+1))
                                 sprite::move((fix)1,(fix)0);
                         }
                         else //if(shiftdir==-1)
@@ -11287,14 +11438,14 @@ void LinkClass::movelink()
                                 !_walkflag(x-1,y+v2,1)&&
                                 _walkflag(x-1,y+15,1))
                         {
-                            if(hclk || (z>0 && !(tmpscr->flags2&fAIRCOMBOS)) || !checkdamagecombos(x-1,y+15))
+                            if(hclk || (q30_hz()>0 && !(tmpscr->flags2&fAIRCOMBOS)) || !checkdamagecombos(x-1,y+15))
                                 sprite::move((fix)0,(fix)-1);
                         }
                         else if(_walkflag(x-1,y+v1,  1)&&
                                 !_walkflag(x-1,y+v2-1,1)&&
                                 !_walkflag(x-1,y+15,  1))
                         {
-                            if(hclk || (z>0 && !(tmpscr->flags2&fAIRCOMBOS)) || !checkdamagecombos(x-1,y+v1))
+                            if(hclk || (q30_hz()>0 && !(tmpscr->flags2&fAIRCOMBOS)) || !checkdamagecombos(x-1,y+v1))
                                 sprite::move((fix)0,(fix)1);
                         }
                         else //if(shiftdir==-1)
@@ -11457,7 +11608,7 @@ void LinkClass::movelink()
                         //do NOT execute these
                         if(info.isUnwalkable())
                         {
-                            if(hclk || (z>0 && !(tmpscr->flags2&fAIRCOMBOS)) || !checkdamagecombos(x+16,y+15))
+                            if(hclk || (q30_hz()>0 && !(tmpscr->flags2&fAIRCOMBOS)) || !checkdamagecombos(x+16,y+15))
                                 sprite::move((fix)0,(fix)-1);
                         }
                         else
@@ -11468,7 +11619,7 @@ void LinkClass::movelink()
                                    
                             if(info.isUnwalkable())
                             {
-                                if(hclk || (z>0 && !(tmpscr->flags2&fAIRCOMBOS)) || !checkdamagecombos(x+16,y+v1))
+                                if(hclk || (q30_hz()>0 && !(tmpscr->flags2&fAIRCOMBOS)) || !checkdamagecombos(x+16,y+v1))
                                     sprite::move((fix)0,(fix)1);
                             }
                             else //if(shiftdir==-1)
@@ -11505,7 +11656,7 @@ void LinkClass::movelink()
         bool wtrx = iswater(MAPCOMBO(x,y+(bigHitbox?0:8)));
         bool wtrx8 = iswater(MAPCOMBO(x+15,y+(bigHitbox?0:8)));
         
-        if(can_use_item(itype_flippers,i_flippers)&&!(ladderx+laddery)&&z==0)
+        if(can_use_item(itype_flippers,i_flippers)&&!(ladderx+laddery)&&q30_hz()==0)
         {
             if(wtrx&&wtrx8&&wtry&&wtry8 && !DRIEDLAKE)
             {
@@ -12140,7 +12291,7 @@ void LinkClass::q30_stop_step(double d, bool horiz)
 // upstream's onWater(drownonly): the water Link stands in (and would drown in) (0 for none)
 int LinkClass::q30_drown_water(bool drownonly)
 {
-    if(action == inwind || ladderx || laddery || hoverclk || action == rafting || inlikelike || DRIEDLAKE || z != 0 || fall < 0
+    if(action == inwind || ladderx || laddery || hoverclk || action == rafting || inlikelike || DRIEDLAKE || q30_hz() != 0 || fall < 0 || fakefall < 0
        || (q30_has_platform() && !isSideview()))
         return 0;
 
@@ -12232,7 +12383,7 @@ bool LinkClass::q30_move_xy(double dx, double dy, bool shove)
 
     const double shove_offset = q30_hero_shove / 10000.0;     // (Hero->ShoveOffset, upstream's 6.5 to start)
     bool sensitive = q30_quest_rule(Q30_QR_SENSITIVE_SOLID_DAMAGE);
-    bool skipdmg = q30_move_test || hclk || (z > 0 && !(tmpscr->flags2 & fAIRCOMBOS)) ||
+    bool skipdmg = q30_move_test || hclk || (q30_hz() > 0 && !(tmpscr->flags2 & fAIRCOMBOS)) ||
                    q30_quest_rule(Q30_QR_LENIENT_SOLID_DAMAGE) || get_bit(quest_rules, qr_NOSOLIDDAMAGECOMBOS);
 
     if(dx != 0)
@@ -12514,7 +12665,7 @@ bool LinkClass::q30_water_hop(double dx, double dy)
         if(!in_solid && (q30_quest_rule(Q30_QR_NO_HOPPING) || q30_can_side_swim()))
             return false;
     }
-    else if(!current_item(itype_flippers) || z != 0 || ladderx || laddery)
+    else if(!current_item(itype_flippers) || q30_hz() != 0 || ladderx || laddery)
         return false;
 
     int bl, bt, br, bb;
@@ -12616,7 +12767,7 @@ bool LinkClass::q30_water_hop(double dx, double dy)
 // upstream's slow_movement combos (mod_steps, moveheroOld and moveOld2)
 bool LinkClass::q30_slow_combo(bool new_movement)
 {
-    bool slowcombo = (combo_class_buf[combobuf[MAPCOMBO(x+7,y+8)].type].slow_movement && (z == 0 || (tmpscr->flags2 & fAIRCOMBOS))) ||
+    bool slowcombo = (combo_class_buf[combobuf[MAPCOMBO(x+7,y+8)].type].slow_movement && (q30_hz() == 0 || (tmpscr->flags2 & fAIRCOMBOS))) ||
                      (isSideview() && (ON_SIDEPLATFORM || q30_on_svladder) && combo_class_buf[combobuf[MAPCOMBO(x+7,y+8)].type].slow_movement);
 
     // (the new movement rules' walk, upstream's mod_steps and moveOld2: only on the combo's effect square)
@@ -12706,7 +12857,7 @@ bool LinkClass::q30_autowalk_frame()
     {
         linkstep();
 
-        if(charging == 0 && spins == 0 && z == 0 && !(isSideview() && !ON_SIDEPLATFORM && !q30_on_svladder))
+        if(charging == 0 && spins == 0 && q30_hz() == 0 && !(isSideview() && !ON_SIDEPLATFORM && !q30_on_svladder))
             action = walking;
 
         if(++link_count > (16 * link_animation_speed))
@@ -12960,7 +13111,7 @@ void LinkClass::q30_free_walk(int push)
     {
         linkstep();
 
-        if(charging == 0 && spins == 0 && z == 0 && !(isSideview() && !ON_SIDEPLATFORM && !q30_on_svladder))
+        if(charging == 0 && spins == 0 && q30_hz() == 0 && !(isSideview() && !ON_SIDEPLATFORM && !q30_on_svladder))
             action = walking;
 
         if(++link_count > (16 * link_animation_speed))
@@ -13190,7 +13341,7 @@ void LinkClass::q30_side_swim_step(int d2)
     steps[right] = q30_ss_side / 100.0;
 
     // (a top-down swim's 2/3 or 1/2 speed isn't this swim's; charging and slow combos still slow it)
-    const bool slowcombo = (combo_class_buf[combobuf[MAPCOMBO(x+7,y+8)].type].slow_movement && (z == 0 || (tmpscr->flags2 & fAIRCOMBOS))) ||
+    const bool slowcombo = (combo_class_buf[combobuf[MAPCOMBO(x+7,y+8)].type].slow_movement && (q30_hz() == 0 || (tmpscr->flags2 & fAIRCOMBOS))) ||
                            (isSideview() && (ON_SIDEPLATFORM || q30_on_svladder) && combo_class_buf[combobuf[MAPCOMBO(x+7,y+8)].type].slow_movement);
     const bool slowcharging = charging > 0 &&
         q30_slow_charging((directWpn>-1 && itemsbuf[directWpn].family==itype_sword) ? directWpn : current_item_id(itype_sword));
@@ -13332,7 +13483,7 @@ void LinkClass::q30_side_swim_blocked(int d, int push, bool shove)
     const int ix = int(x), iy = int(y), top = bigHitbox ? 0 : 8;
     const bool sensitive = q30_quest_rule(Q30_QR_SENSITIVE_SOLID_DAMAGE);
     const bool no_damage = hclk || q30_quest_rule(Q30_QR_LENIENT_SOLID_DAMAGE) || get_bit(quest_rules, qr_NOSOLIDDAMAGECOMBOS) ||
-                           (z > 0 && !(tmpscr->flags2 & fAIRCOMBOS));
+                           (q30_hz() > 0 && !(tmpscr->flags2 & fAIRCOMBOS));
 
     if(d == up || d == down)
     {
@@ -13899,7 +14050,7 @@ bool LinkClass::q30_sideview_solid(int yofs, bool ignore_fallthrough, int misc)
 // holds Link still (upstream's nomove_action; a pit's fall is a drowning here).
 bool LinkClass::q30_is_standing()
 {
-    if(z != 0)
+    if(q30_hz() != 0)
         return false;
 
     if(isSideview() && !q30_sideview_solid(0, false, 0) && !ladderx && !laddery && !q30_on_svladder && !q30_on_platform())
@@ -14069,6 +14220,9 @@ void LinkClass::q30_handle_termv()
 
     if(fall > termv)
         fall = termv;
+
+    if(fakefall > long(termv) * 10000)
+        fakefall = long(termv) * 10000;
 }
 
 // upstream's push_move: a pixel at a time, stopping at solid combos. Bit 1: x was blocked, 2: y.
@@ -14296,7 +14450,7 @@ static bool q30_just_landed(int x, int y)
 // qr_BETTER_RAFT_2: a dock counts by two points in the lower part of Link's box
 void LinkClass::q30_dock(int tx, int ty)
 {
-    if(!current_item(itype_raft) || action==rafting || action==swimhit || action==gothit || z!=0
+    if(!current_item(itype_raft) || action==rafting || action==swimhit || action==gothit || q30_hz()!=0
             || (!combo_class_buf[COMBOTYPE(tx+8,ty+11)].dock && !combo_class_buf[combobuf[MAPFFCOMBO(tx+8,ty+11)].type].dock))
         return;
 
@@ -14347,7 +14501,7 @@ void LinkClass::q30_slash_layer(int bx, int by, int layer)
     if(!q30_quest_rule(Q30_QR_BUSHESONLAYERS1AND2) || attack != wSword)
         return;
 
-    if(z > 8 || attackclk == SWORDCHARGEFRAME || (attackclk > SWORDTAPFRAME && tapping))
+    if(q30_hz() > 8 || attackclk == SWORDCHARGEFRAME || (attackclk > SWORDTAPFRAME && tapping))
         return;
 
     bx = vbound(bx, 0, 255);
@@ -14399,7 +14553,7 @@ void LinkClass::q30_slash_layer(int bx, int by, int layer)
 // qr_POUNDLAYERS1AND2: the hammer pounds stakes on layers 1 and 2.
 void LinkClass::q30_pound_layer(int bx, int by, int layer)
 {
-    if(!q30_quest_rule(Q30_QR_POUNDLAYERS1AND2) || z > 8)
+    if(!q30_quest_rule(Q30_QR_POUNDLAYERS1AND2) || q30_hz() > 8)
         return;
 
     bx = vbound(bx, 0, 255) & 0xF0;
@@ -14434,7 +14588,7 @@ void LinkClass::move(int d2)
     int ystep=lsteps[int(y)&7];
     int z3skip=0;
     int z3diagskip=0;
-    bool slowcombo = (combo_class_buf[combobuf[MAPCOMBO(x+7,y+8)].type].slow_movement && (z==0 || tmpscr->flags2&fAIRCOMBOS)) ||
+    bool slowcombo = (combo_class_buf[combobuf[MAPCOMBO(x+7,y+8)].type].slow_movement && (q30_hz()==0 || tmpscr->flags2&fAIRCOMBOS)) ||
                      (isSideview() && (ON_SIDEPLATFORM || q30_on_svladder) && combo_class_buf[combobuf[MAPCOMBO(x+7,y+8)].type].slow_movement);
     bool slowcharging = charging>0 &&       // (2.55/3.0: the sword's flag 10)
         q30_slow_charging((directWpn>-1 && itemsbuf[directWpn].family==itype_sword) ? directWpn : current_item_id(itype_sword));
@@ -14704,7 +14858,7 @@ void LinkClass::move(int d2)
         linkstep();
         
         //ack... don't walk if in midair! -DD
-        if(charging==0 && spins==0 && z==0 && !(isSideview() && !ON_SIDEPLATFORM && !q30_on_svladder))
+        if(charging==0 && spins==0 && q30_hz()==0 && !(isSideview() && !ON_SIDEPLATFORM && !q30_on_svladder))
             action = walking;
             
         if(++link_count > (16*link_animation_speed))
@@ -15028,7 +15182,7 @@ LinkClass::WalkflagInfo LinkClass::walkflag(int wx,int wy,int cnt,byte d2)
         }
         
         // check if he can swim
-        if(current_item(itype_flippers) && z==0)
+        if(current_item(itype_flippers) && q30_hz()==0)
         {
             bool wtrx  = iswater(MAPCOMBO(wx,wy));
             bool wtrx8 = iswater(MAPCOMBO(x+8,wy));
@@ -15127,7 +15281,7 @@ LinkClass::WalkflagInfo LinkClass::walkflag(int wx,int wy,int cnt,byte d2)
                             // to make big changes to this stuff.
                             bool deployLadder=true;
                             int lx=wx&0xF0;
-                            if(current_item(itype_flippers) && z==0)
+                            if(current_item(itype_flippers) && q30_hz()==0)
                             {
                                 if(iswater(MAPCOMBO(lx, y)) && iswater(MAPCOMBO(lx+15, y)) &&
                                   iswater(MAPCOMBO(lx, y+15)) && iswater(MAPCOMBO(lx+15, y+15)))
@@ -15220,7 +15374,7 @@ void LinkClass::checkpushblock()
 {
     if(toogam) return;
     
-    if(z!=0) return;
+    if(q30_hz()!=0) return;
     
     // Return early in some cases..
     bool earlyReturn=false;
@@ -15735,7 +15889,7 @@ void LinkClass::checkbosslockblock()
 void LinkClass::checkchest(int type)
 {
     // chests aren't affected by tmpscr->flags2&fAIRCOMBOS
-    if(toogam || z>0) return;
+    if(toogam || q30_hz()>0) return;
     if(q30_new_chests()) return;    // (2.55/3.0: upstream's collision, in q30_trig_buttons)
     
     int bx = int(x)&0xF0;
@@ -17543,7 +17697,7 @@ void LinkClass::checkspecial2(int *ls)
         return;
     }
     
-    if(z>0 && !(tmpscr->flags2&fAIRCOMBOS))
+    if(q30_hz()>0 && !(tmpscr->flags2&fAIRCOMBOS))
         return;
         
     if((type==cTRIGNOFLAG || type==cTRIGFLAG))
@@ -17582,7 +17736,7 @@ void LinkClass::checkspecial2(int *ls)
     // * Not a dried lake.
     // (2.55/3.0, upstream: a swimming Link drowns too, in water his flippers aren't good for or
     // without them, e.g. one put to swimming by a warp into water)
-    if(water && (get_bit(quest_rules,qr_DROWN) || q30_can_side_swim()) && z==0  && fall>=0 && !ladderx && !hoverclk && action!=rafting
+    if(water && (get_bit(quest_rules,qr_DROWN) || q30_can_side_swim()) && q30_hz()==0  && fall>=0 && !ladderx && !hoverclk && action!=rafting
        && (q30_active() || !isSwimming()) && !inlikelike && !DRIEDLAKE)
     {
         // (2.55/3.0 sideview swimming: upstream's drown_check, by the water Link is in)
@@ -17658,7 +17812,7 @@ void LinkClass::checkspecial2(int *ls)
     detail_int[0]=tx;
     detail_int[1]=ty;
     
-    if(!((type==cCAVE || type==cCAVE2) && z==0) && type!=cSTAIR &&
+    if(!((type==cCAVE || type==cCAVE2) && q30_hz()==0) && type!=cSTAIR &&
             type!=cPIT && type!=cSWIMWARP && type!=cRESET &&
             !(type==cDIVEWARP && diveclk>30))
     {
@@ -17681,7 +17835,7 @@ void LinkClass::checkspecial2(int *ls)
         case mfRAFT_BRANCH:
         
             //        if(current_item(itype_raft) && action!=rafting && action!=swimhit && action!=gothit && type==cOLD_DOCK)
-            if(!low_dock && current_item(itype_raft) && action!=rafting && action!=swimhit && action!=gothit && z==0 && combo_class_buf[type].dock)
+            if(!low_dock && current_item(itype_raft) && action!=rafting && action!=swimhit && action!=gothit && q30_hz()==0 && combo_class_buf[type].dock)
             {
                 if(isRaftFlag(nextflag(tx,ty,dir,false))||isRaftFlag(nextflag(tx,ty,dir,true)))
                 {
@@ -17717,7 +17871,7 @@ void LinkClass::checkspecial2(int *ls)
         case mfRAFT_BRANCH:
         
             //        if(current_item(itype_raft) && action!=rafting && action!=swimhit && action!=gothit && type==cOLD_DOCK)
-            if(!low_dock && current_item(itype_raft) && action!=rafting && action!=swimhit && action!=gothit && z==0 && combo_class_buf[type].dock)
+            if(!low_dock && current_item(itype_raft) && action!=rafting && action!=swimhit && action!=gothit && q30_hz()==0 && combo_class_buf[type].dock)
             {
                 if((isRaftFlag(nextflag(tx,ty,dir,false))||isRaftFlag(nextflag(tx,ty,dir,true))))
                 {
@@ -17753,7 +17907,7 @@ void LinkClass::checkspecial2(int *ls)
         case mfRAFT_BRANCH:
         
             //      if(current_item(itype_raft) && action!=rafting && action!=swimhit && action!=gothit && type==cOLD_DOCK)
-            if(!low_dock && current_item(itype_raft) && action!=rafting && action!=swimhit && action!=gothit && z==0 && combo_class_buf[type].dock)
+            if(!low_dock && current_item(itype_raft) && action!=rafting && action!=swimhit && action!=gothit && q30_hz()==0 && combo_class_buf[type].dock)
             {
                 if((isRaftFlag(nextflag(tx,ty,dir,false))||isRaftFlag(nextflag(tx,ty,dir,true))))
                 {
@@ -17993,7 +18147,7 @@ void LinkClass::q30_keep_respawn_point()
         y = (fix)(((int)floor(double(y)) + 4) & ~7);
     }
 
-    bool safe = !(z > 0 || hoverclk || (ladderx + laddery) || inlikelike || pull_link || is_on_conveyor || q30_aw_on);
+    bool safe = !(q30_hz() > 0 || hoverclk || (ladderx + laddery) || inlikelike || pull_link || is_on_conveyor || q30_aw_on);
 
     if(safe && isSideview() && !q30_sideview_solid(0, true, 0))    // in the air
         safe = false;
@@ -19077,14 +19231,17 @@ bool LinkClass::dowarp(int type, int index, int q30_sfx, bool q30_trig)
     loadside=dir^1;
     whistleclk=-1;
     
-    if(z>0 && isSideview())
+    if((z>0 || fakez>0) && isSideview())
     {
         y-=z;
+        y-=q30_fz();
         z=0;
+        fakez=0;
     }
     else if(!isSideview())
     {
         fall=0;
+        fakefall=0;
     }
     
     // If warping between top-down and sideview screens,
@@ -19095,10 +19252,12 @@ bool LinkClass::dowarp(int type, int index, int q30_sfx, bool q30_trig)
     {
         for(int i=0; i<guys.Count(); i++)
         {
-            if(guys.spr(i)->z > 0)
+            if(guys.spr(i)->z > 0 || guys.spr(i)->fakez > 0)
             {
                 guys.spr(i)->y -= guys.spr(i)->z;
+                guys.spr(i)->y -= guys.spr(i)->q30_fz();
                 guys.spr(i)->z = 0;
+                guys.spr(i)->fakez = 0;
             }
             
             if(((enemy*)guys.spr(i))->family!=eeTRAP && ((enemy*)guys.spr(i))->family!=eeSPINTILE)
@@ -19367,7 +19526,7 @@ void LinkClass::stepforward(int steps, bool adjust)
                 {
                     linkstep();
                     
-                    if(charging==0 && spins==0 && z==0 && !(isSideview() && !ON_SIDEPLATFORM))
+                    if(charging==0 && spins==0 && q30_hz()==0 && !(isSideview() && !ON_SIDEPLATFORM))
                         action = walking;
                         
                     if(++link_count > (16*link_animation_speed))
@@ -19608,6 +19767,7 @@ void LinkClass::walkdown2(bool opening) //exiting cave 2
     // Fix Link's position to the grid
     y=int(y)&0xF0;
     z=fall=0;
+    fakez=fakefall=0;
     
     if(opening)
     {
@@ -19662,6 +19822,7 @@ void LinkClass::walkup(bool opening) //exiting cave
     // Fix Link's position to the grid
     y=int(y)&0xF0;
     z=fall=0;
+    fakez=fakefall=0;
     
     if(opening)
     {
@@ -20495,7 +20656,7 @@ void LinkClass::checkscroll()
     
     if(y<0 && !q30_region_has_neighbour(up))
     {
-        bool doit=!(q30_quest_rule(Q30_QR_NO_SCROLL_WHILE_IN_AIR) && (z>0 || stomping)) && !q30_lift_no_scroll();
+        bool doit=!(q30_quest_rule(Q30_QR_NO_SCROLL_WHILE_IN_AIR) && (q30_hz()>0 || stomping)) && !q30_lift_no_scroll();
         y=0;
         
         if(nextcombo_wf(up))
@@ -20554,7 +20715,7 @@ void LinkClass::checkscroll()
     
     if(y>160 && !q30_region_has_neighbour(down))
     {
-        bool doit=!(q30_quest_rule(Q30_QR_NO_SCROLL_WHILE_IN_AIR) && (z>0 || stomping)) && !q30_lift_no_scroll();
+        bool doit=!(q30_quest_rule(Q30_QR_NO_SCROLL_WHILE_IN_AIR) && (q30_hz()>0 || stomping)) && !q30_lift_no_scroll();
         y=160;
         
         if(nextcombo_wf(down))
@@ -20613,7 +20774,7 @@ void LinkClass::checkscroll()
     
     if(x<0 && !q30_region_has_neighbour(left))
     {
-        bool doit=!(q30_quest_rule(Q30_QR_NO_SCROLL_WHILE_IN_AIR) && (z>0 || stomping)) && !q30_lift_no_scroll();
+        bool doit=!(q30_quest_rule(Q30_QR_NO_SCROLL_WHILE_IN_AIR) && (q30_hz()>0 || stomping)) && !q30_lift_no_scroll();
         x=0;
         
         if(nextcombo_wf(left))
@@ -20680,7 +20841,7 @@ void LinkClass::checkscroll()
     
     if(x>240 && !q30_region_has_neighbour(right))
     {
-        bool doit=!(q30_quest_rule(Q30_QR_NO_SCROLL_WHILE_IN_AIR) && (z>0 || stomping)) && !q30_lift_no_scroll();
+        bool doit=!(q30_quest_rule(Q30_QR_NO_SCROLL_WHILE_IN_AIR) && (q30_hz()>0 || stomping)) && !q30_lift_no_scroll();
         x=240;
         
         if(nextcombo_wf(right))
@@ -21928,7 +22089,7 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
         q30_draw_cam_x = q30ox;
         q30_draw_cam_y = q30oy - q30_scroll_pfo_shift();   // (sprites keep the old offset)
 
-        if(z > 0 && (!get_bit(quest_rules,qr_SHADOWSFLICKER) || frame&1))
+        if(q30_hz() > 0 && (!get_bit(quest_rules,qr_SHADOWSFLICKER) || frame&1))
         {
             drawshadow(framebuf, get_bit(quest_rules, qr_TRANSSHADOWS) != 0);
         }
@@ -22075,10 +22236,12 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
         }
     }
     
-    if(z > 0 && isSideview())
+    if((z > 0 || fakez > 0) && isSideview())
     {
         y -= z;
+        y -= q30_fz();
         z = 0;
+        fakez = 0;
     }
     
     // 2.55/3.0 with the newer respawn points: upstream's set_respawn_point(false) keeps the
@@ -24637,13 +24800,13 @@ void LinkClass::checkitems(int index)
 
         if(q30_item_box(bigHitbox, &ibx, &iby, &ibw, &ibh))     // newer quests: Link's item box
         {
-            index=items.hit(x+ibx,y+iby,z,ibw,ibh,1);
+            index=items.hit(x+ibx,y-q30_fz()+iby,z,ibw,ibh,1);
         }
         else if(diagonalMovement)
         {
-            index=items.hit(x,y+(bigHitbox?0:8),z,6,6,1);
+            index=items.hit(x,y+(bigHitbox?0:8)-q30_fz(),z,6,6,1);
         }
-        else index=items.hit(x,y+(bigHitbox?0:8),z,1,1,1);
+        else index=items.hit(x,y+(bigHitbox?0:8)-q30_fz(),z,1,1,1);
     }
     
     if(index==-1)
@@ -25980,6 +26143,7 @@ void LinkClass::ganon_intro()
     {
 	fall = 0; //Fix midair glitch on holding triforce. -Z
 	z = 0;
+	fakez = fakefall = 0;
     }
     action=landhold2;
     holditem=getItemID(itemsbuf,itype_triforcepiece, 1);
@@ -26115,7 +26279,7 @@ bool LinkClass::can_deploy_ladder()
 {
     bool ladderallowed = ((!get_bit(quest_rules,qr_LADDERANYWHERE) && tmpscr->flags&fLADDER) || isdungeon()
                           || (get_bit(quest_rules,qr_LADDERANYWHERE) && !(tmpscr->flags&fLADDER)));
-    return (current_item_id(itype_ladder)>-1 && ladderallowed && !ilswim && z==0 &&
+    return (current_item_id(itype_ladder)>-1 && ladderallowed && !ilswim && q30_hz()==0 &&
             (!isSideview() || ON_SIDEPLATFORM));
 }
 
@@ -26191,7 +26355,7 @@ void LinkClass::q30_check_conveyor()
     const Q30Combo *qc = q30_combo(cid);
     dword usr = qc ? qc->usrflags : 0;
 
-    if(z > 0 && !((tmpscr->flags2 & fAIRCOMBOS) || (usr & 0x40)))
+    if(q30_hz() > 0 && !((tmpscr->flags2 & fAIRCOMBOS) || (usr & 0x40)))
     {
         q30_conv_on = 0;
         q30_conv_forcedir = -1;
@@ -26498,7 +26662,7 @@ void LinkClass::check_conveyor()
         return;
     }
 
-    if(action==casting||action==drowning||inlikelike||pull_link||(z>0 && !(tmpscr->flags2&fAIRCOMBOS)))
+    if(action==casting||action==drowning||inlikelike||pull_link||(q30_hz()>0 && !(tmpscr->flags2&fAIRCOMBOS)))
     {
         return;
     }

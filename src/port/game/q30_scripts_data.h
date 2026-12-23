@@ -2915,6 +2915,20 @@ static Q30WeaponData *z30d_guy_weap_view(bool npc, long index)
     return &it->second;
 }
 
+// upstream's enemy::FireWeapon and FireBreath: an enemy with a hit box of its own size fires from its middle
+void q30_enemy_shot_offset(sprite *s, int *xoff, int *yoff)
+{
+    enemy *e = (enemy *)s;
+    std::map<long, Q30WeaponData>::const_iterator it = zasm30_npc_weapdata.find(e->getUID());
+    const Q30WeaponData *d = it == zasm30_npc_weapdata.end() ? NULL : &it->second;
+
+    if(e->q30_sizeflags & 0x4)      // OVERRIDE_HIT_WIDTH
+        *xoff += e->hxofs + e->hxsz / 2 - ((d && (d->override_flags & 0x4)) ? (int)d->tilew * 8 : 8);
+
+    if(e->q30_sizeflags & 0x8)      // OVERRIDE_HIT_HEIGHT
+        *yoff += e->hyofs + e->hysz / 2 - ((d && (d->override_flags & 0x8)) ? (int)d->tileh * 8 : 8);
+}
+
 // upstream weapon::load_weap_data for a weapon an enemy fires (the weapon constructor's
 // get_weapon_data_for_id), as far as this engine's weapons have the fields. The weapon's
 // script comes from the guy's weapon script table (zasm30_eweapon_state), which is the same data.

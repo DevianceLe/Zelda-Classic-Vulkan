@@ -86,7 +86,7 @@ public:
     bool add_ewpn(int ax, int ay, int az, int adir)
     {
         const int before = Ewpns.Count();
-        addEwpn(ax, ay, az, wpn, 3, wdp, adir, getUID());
+        addEwpn(ax, ay, az, wpn, 3, wdp, adir, getUID(), q30_fz_px());
         return Ewpns.Count() > before;
     }
 };
@@ -666,6 +666,7 @@ void ePatra30::FirePatraWeapon()
             for(int q = 0; q < 4; ++q)
             {
                 Ewpns.add(new weapon((fix)wx,(fix)wy,(fix)wz,wpn,1,wdp,dd[q],-1,getUID()));
+                q30_shot_fakez(this);
                 if(wpn != ewFlame && wpn != ewFlame2) last_ewpn()->step *= .707;
             }
 
@@ -677,7 +678,10 @@ void ePatra30::FirePatraWeapon()
         const int dd[4] = { up, down, left, right };
 
         for(int q = 0; q < 4; ++q)
+        {
             Ewpns.add(new weapon((fix)wx,(fix)wy,(fix)wz,wpn,1,wdp,dd[q],-1,getUID()));
+            q30_shot_fakez(this);
+        }
 
         break;
     }

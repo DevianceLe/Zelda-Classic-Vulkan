@@ -138,7 +138,6 @@ int q30_weapon_pierce(weapon *w, int set); // its PierceCount (set >= -1 writes 
 void q30_weapon_clear_lift(weapon *w);
 void q30_weapon_burn_frame(weapon *w);     // the burning sprite for the fire it burns with
 void q30_weapon_copy_data(long from, long to); // q30_weapon_fx.h: a copied weapon's weapon data goes with it
-int q30_sprite_fakez_px(long uid);         // q30_scripts_live.h: a script's FakeZ, in pixels
 void q30_weapon_clear_script(weapon *w);   // its script ends (qr_BOMB_BOOMS_CLEAR_SCRIPTS)
 void q30_weapon_default_moveflags(weapon *w);  // q30_weapon_fx.h: 3.0 height, gravity, landing and solids
 void q30_weapon_fall(weapon *w);
@@ -149,7 +148,6 @@ void q30_weapon_blast_flags(weapon *w, int how);
 void q30_weapon_pits(weapon *w);          // q30_weapon_fx.h: falling into pits and drowning
 int q30_weapon_falling(weapon *w);
 int q30_weapon_fall_draw(weapon *w);
-int q30_sprite_fakez_px(long uid);        // q30_scripts_live.h: a script's FakeZ, in pixels
 
 // ---- 2.55/3.0 bomb blasts without qr_OLD_BOMB_HITBOXES (411) --------------------------
 // A blast is 7 squares of 16 pixels about the bomb, 17 for a super bomb's, or a circle when its
@@ -173,7 +171,7 @@ static int q30_blast_radius(const weapon *w)
 // The blast against a box at tx, ty whose middle is cx, cy (the heights are looked at before)
 static bool q30_blast_hits(weapon *w, fix tx, fix ty, int tw, int th, int cx, int cy)
 {
-    const int bx = int(w->x), by = int(w->y) - q30_sprite_fakez_px(w->getUID());
+    const int bx = int(w->x), by = int(w->y) - w->q30_fz_px();
     const int rad = q30_blast_radius(w);
 
     if(rad >= 1)
@@ -196,7 +194,7 @@ static bool q30_blast_hits(weapon *w, fix tx, fix ty, int tw, int th, int cx, in
 // 3.0 scrolling region
 void q30_blast_combos(weapon *w, std::set<std::pair<int, int> > &out)
 {
-    const int bx = int(w->x), by = int(w->y) - q30_sprite_fakez_px(w->getUID());
+    const int bx = int(w->x), by = int(w->y) - w->q30_fz_px();
     const int rad = q30_blast_radius(w);
     int l, t, r, b;
     q30_region_bounds(&l, &t, &r, &b);
@@ -302,6 +300,7 @@ void getdraggeditem(int j)
     it->x = LinkX();
     it->y = LinkY();
     it->z = LinkZ();
+    it->fakez = Link.fakez;
     LinkCheckItems();
 }
 
@@ -321,6 +320,9 @@ void weapon::seekLink()
     
     if(z>LinkZ()) z--;
     else if(z<LinkZ()) z++;
+
+    if(fakez>Link.fakez) fakez-=10000;
+    else if(fakez<Link.fakez) fakez+=10000;
 }
 
 void weapon::seekEnemy(int j)
@@ -2134,7 +2136,7 @@ static void q30_do_mirror(weapon *w)
     // the point of the weapon that has to be on the mirror: 2.53's, or with
     // qr_MIRRORS_USE_WEAPON_CENTER the middle of its hitbox
     const double wx = double(w->x), wy = double(w->y);
-    const int fakez = q30_sprite_fakez_px(w->getUID());
+    const int fakez = w->q30_fz_px();
     double cx = wx, cy = wy, ox = 8, oy = 8;
 
     if(q30_quest_rule(196))
@@ -2549,6 +2551,7 @@ bool weapon::animate_body(int)
         x = (fix)((double)LinkX() + xdiff);
         y = (fix)((double)LinkY() + ydiff);
         z = LinkZ();
+        fakez = Link.fakez;
         
         if(parentitem>-1 && dead != 1) //Perhaps don't play the sound if the weapon is dead?
             sfx(itemsbuf[parentitem].usesound,pan(int(x)),true,false);
@@ -4862,7 +4865,7 @@ offscreenCheck:
 			if(((id==wMagic && current_item(itype_book) &&
 				(q30_item_data(current_item_id(itype_book)).flags&ITEM_FLAG1))) && Lwpns.idCount(wFire)<2)
 			{
-				Lwpns.add(new weapon(x,y,z,wFire,2,q30_book_fire_power(current_item_id(itype_book))*zc_hero_dmgmult(),0,current_item_id(itype_book),-1));
+				Lwpns.add(new weapon(x,y-q30_fz(),z,wFire,2,q30_book_fire_power(current_item_id(itype_book))*zc_hero_dmgmult(),0,current_item_id(itype_book),-1));
 				//if ( quest_header_zelda_version < 0x250 || ( quest_header_zelda_version == 0x250 && quest_header_zelda_build < 32 ) )
 				//{
 					sfx(q30_book_fire_sound(linkedItem),pan(x));
@@ -4878,7 +4881,7 @@ offscreenCheck:
 			if(((id==wMagic && linkedItem && q30_item_data(linkedItem).family==itype_book &&
 				(q30_item_data(linkedItem).flags&ITEM_FLAG1))) && Lwpns.idCount(wFire)<2)
 			{
-				Lwpns.add(new weapon(x,y,z,wFire,2,q30_book_fire_power(linkedItem)*zc_hero_dmgmult(),0,linkedItem,-1));
+				Lwpns.add(new weapon(x,y-q30_fz(),z,wFire,2,q30_book_fire_power(linkedItem)*zc_hero_dmgmult(),0,linkedItem,-1));
 				sfx(q30_book_fire_sound(linkedItem),pan(x));
 				//sfx(itemsbuf[linkedItem].usesound > 0 ? itemsbuf[linkedItem].usesound : WAV_FIRE,pan(x));
 			}
@@ -5177,18 +5180,18 @@ void weapon::draw(BITMAP *dest)
             //update_weapon_frame(1,tile);
         }
         
-        overtile16(dest,tile,x-q30_draw_cam_x+((clk&1)?7:-7),y+yofs-q30_draw_cam_y-13-(z+zofs),cs,0);
-        overtile16(dest,tile,x-q30_draw_cam_x,y+yofs-q30_draw_cam_y-(z+zofs),cs,0);
-        overtile16(dest,tile,x-q30_draw_cam_x+((clk&1)?-14:14),y+yofs-q30_draw_cam_y-(z+zofs),cs,0);
-        overtile16(dest,tile,x-q30_draw_cam_x+((clk&1)?-7:7),y+yofs-q30_draw_cam_y+14-(z+zofs),cs,0);
+        overtile16(dest,tile,x-q30_draw_cam_x+((clk&1)?7:-7),y+yofs-q30_draw_cam_y-13-(z+zofs)-q30_fz(),cs,0);
+        overtile16(dest,tile,x-q30_draw_cam_x,y+yofs-q30_draw_cam_y-(z+zofs)-q30_fz(),cs,0);
+        overtile16(dest,tile,x-q30_draw_cam_x+((clk&1)?-14:14),y+yofs-q30_draw_cam_y-(z+zofs)-q30_fz(),cs,0);
+        overtile16(dest,tile,x-q30_draw_cam_x+((clk&1)?-7:7),y+yofs-q30_draw_cam_y+14-(z+zofs)-q30_fz(),cs,0);
         
         if(id==wSBomb||id==ewSBomb)
         {
-            overtile16(dest,tile,x-q30_draw_cam_x+((clk&1)?7:-7),y+yofs-q30_draw_cam_y-27-(z+zofs),cs,0);
-            overtile16(dest,tile,x-q30_draw_cam_x+((clk&1)?-21:21),y+yofs-q30_draw_cam_y-13-(z+zofs),cs,0);
-            overtile16(dest,tile,x-q30_draw_cam_x+((clk&1)?-28:28),y+yofs-q30_draw_cam_y-(z+zofs),cs,0);
-            overtile16(dest,tile,x-q30_draw_cam_x+((clk&1)?21:-21),y+yofs-q30_draw_cam_y+14-(z+zofs),cs,0);
-            overtile16(dest,tile,x-q30_draw_cam_x+((clk&1)?-7:7),y+yofs-q30_draw_cam_y+28-(z+zofs),cs,0);
+            overtile16(dest,tile,x-q30_draw_cam_x+((clk&1)?7:-7),y+yofs-q30_draw_cam_y-27-(z+zofs)-q30_fz(),cs,0);
+            overtile16(dest,tile,x-q30_draw_cam_x+((clk&1)?-21:21),y+yofs-q30_draw_cam_y-13-(z+zofs)-q30_fz(),cs,0);
+            overtile16(dest,tile,x-q30_draw_cam_x+((clk&1)?-28:28),y+yofs-q30_draw_cam_y-(z+zofs)-q30_fz(),cs,0);
+            overtile16(dest,tile,x-q30_draw_cam_x+((clk&1)?21:-21),y+yofs-q30_draw_cam_y+14-(z+zofs)-q30_fz(),cs,0);
+            overtile16(dest,tile,x-q30_draw_cam_x+((clk&1)?-7:7),y+yofs-q30_draw_cam_y+28-(z+zofs)-q30_fz(),cs,0);
         }
         else
         {
@@ -5196,8 +5199,8 @@ void weapon::draw(BITMAP *dest)
         }
         
         if(get_debug() && key[KEY_O])
-            rectfill(dest,x+hxofs,y+hyofs+yofs-(z+zofs),
-                     x+hxofs+hxsz-1,y+hyofs+hysz-1+yofs,vc(id));
+            rectfill(dest,x+hxofs,y+hyofs+yofs-(z+zofs)-q30_fz(),
+                     x+hxofs+hxsz-1,y+hyofs+hysz-1+yofs-q30_fz(),vc(id));
                      
         return;                                               // don't draw bomb
     }
