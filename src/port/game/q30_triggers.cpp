@@ -659,6 +659,38 @@ static bool sprite_values(sprite *s, int *v)
     return true;
 }
 
+// upstream's draw_cloaked_sprite (past the right edge only its first 16 columns, all from the same two, as there)
+static void sprite_blit_cloaked(BITMAP *dest, BITMAP *src, int x, int y)
+{
+    const int w = src->w, h = src->h;
+
+    if(x + w < 0 || y + h < 0 || y > dest->h || (y == dest->h && x > dest->w))
+        return;
+
+    const bool inside = x + w - 1 < dest->w;
+    int c = 0, r = y < 0 ? -y : 0;
+
+    for(int dy = r; dy < h && dy + y < dest->h; ++dy)
+    {
+        if(inside && x < 0)
+            c = -x;
+
+        for(int i = inside ? (x < 0 ? -x : 0) : 0; i < (inside ? w : 16); ++i)
+        {
+            const int px = x + i, bx = inside ? (px ^ 1) : (x ^ 1), by = (y + dy) ^ 1;
+
+            if(px >= 0 && px < dest->w && r < h && src->line[r][c] && bx >= 0 && bx < dest->w && by < dest->h)
+                dest->line[y + dy][px] = dest->line[by][bx];
+
+            if(++c >= w)
+            {
+                c = 0;
+                ++r;
+            }
+        }
+    }
+}
+
 // upstream's doSpriteDraw
 static void sprite_blit(int drawstyle, BITMAP *dest, BITMAP *src, int x, int y)
 {
@@ -668,8 +700,20 @@ static void sprite_blit(int drawstyle, BITMAP *dest, BITMAP *src, int x, int y)
         draw_trans_sprite(dest, src, x, y);
         color_map = &trans_table;
     }
+    else if(drawstyle == 2)
+        sprite_blit_cloaked(dest, src, x, y);
     else
         draw_sprite(dest, src, x, y);
+}
+
+static void sprite_tile(int drawstyle, BITMAP *dest, int tile, int x, int y, int cs, int flip)
+{
+    if(drawstyle == 1)
+        overtiletranslucent16(dest, tile, x, y, cs, flip, 128);
+    else if(drawstyle == 2)
+        overtilecloaked16(dest, tile, x, y, flip);
+    else
+        overtile16(dest, tile, x, y, cs, flip);
 }
 
 // upstream's sprdrawflagALWAYSOLDDRAWS: the enemy editor's ENEMY_FLAG12
@@ -680,6 +724,55 @@ static bool sprite_flag12(sprite *s)
     return g && (g->editorflags & 0x800);
 }
 
+extern int q30_draw_base_flip;      // sprite.cpp: the sprite's own flip, whatever a script's ScriptFlip says
+
+// a sprite of more tiles: the tile that goes to column j, row i
+static int sprite_block_tile(int t, int i, int j, int rows)
+{
+    const int td = t + i * TILES_PER_ROW + j;
+    return td % TILES_PER_ROW < j ? td + TILES_PER_ROW * (rows - 1) : td;
+}
+
+// upstream's old way (drawzcboss) where it isn't sprite::draw's: a script's flip turns each tile where
+// it is, the sprite's own places them (4-7 none), and the first tile is drawn over them once more
+static void q30_sprite_draw_old(sprite *s, BITMAP *dest, int sx, int sy, int e, int fl)
+{
+    const int st = s->drawstyle, t = s->tile, cs = s->cs, d = fl ? -1 : 1;
+
+    if(e == 1)
+    {
+        sprite_tile(st, dest, t - TILES_PER_ROW, sx, sy - 16, cs, fl);
+        sprite_tile(st, dest, t, sx, sy, cs, fl);
+        return;
+    }
+
+    if(e == 2)
+    {
+        BITMAP *tmp = create_bitmap_ex(8, 48, 32);
+        clear_bitmap(tmp);
+        blit(dest, tmp, sx - 16, sy - 16, 0, 0, 48, 32);
+
+        for(int r = 0; r < 2; ++r)
+        {
+            sprite_tile(st, tmp, t - (r ? 0 : TILES_PER_ROW), 16, r * 16, cs, fl);
+            sprite_tile(st, tmp, t - (r ? 0 : TILES_PER_ROW) - d, 0, r * 16, cs, fl);
+            sprite_tile(st, tmp, t - (r ? 0 : TILES_PER_ROW) + d, 32, r * 16, cs, fl);
+        }
+
+        masked_blit(tmp, dest, 8, 0, sx - 8, sy - 16, 32, 32);
+        destroy_bitmap(tmp);
+        return;
+    }
+
+    if(e == 3 && q30_draw_base_flip >= 0 && q30_draw_base_flip < 4)
+        for(int i = 0; i < s->tysz; ++i)
+            for(int j = 0; j < s->txsz; ++j)
+                sprite_tile(st, dest, sprite_block_tile(t, i, j, s->tysz), sx + ((q30_draw_base_flip & 1) ? s->txsz - j - 1 : j) * 16,
+                            sy + ((q30_draw_base_flip & 2) ? s->tysz - i - 1 : i) * 16, cs, fl);
+
+    sprite_tile(st, dest, t, sx, sy, cs, fl);
+}
+
 static bool q30_sprite_draw(sprite *s, BITMAP *dest, int sx, int sy)
 {
     int v[6];
@@ -687,25 +780,26 @@ static bool q30_sprite_draw(sprite *s, BITMAP *dest, int sx, int sy)
     if(!sprite_values(s, v))
         return false;
 
-    int rot = v[0] % 360, scale = v[1], fl = v[2];
-    bool scaled = scale != 0 && scale != 100, quarter = fl >= 4;
-
-    if(!rot && !scaled && !quarter && s->drawstyle != 1)
-        return false;
+    const int rot = v[0] % 360, scale = v[1], e = s->extend >= 3 ? 3 : s->extend;
+    const int fl = v[2] > -1 ? v[2] : s->flip;      // (upstream's scriptflip > -1 ? scriptflip : flip)
+    const bool scaled = scale != 0 && scale != 100, turned = v[2] >= 4;
 
     // upstream's sprite::draw: quests before 2.55 build 42, those with qr_OLDSPRITEDRAWS and enemies
     // with the editor's flag 12 draw sprites the old way (drawzcboss), never turned or scaled
     if(quest_header_zelda_version < 0x255 || (quest_header_zelda_version == 0x255 && q255_header_build < 42) || q30_quest_rule(648) || sprite_flag12(s))
     {
-        rot = 0;
-        scaled = false;
-
-        if(!quarter)
+        if(!turned && !(e == 3 && fl != q30_draw_base_flip))
             return false;
+
+        q30_sprite_draw_old(s, dest, sx, sy, e, fl);
+        return true;
     }
 
-    // (otherwise a translucent sprite goes on from here even when it isn't turned: upstream blends
-    // it with draw_trans_sprite, which can choose another colour than overtiletranslucent16)
+    // (a translucent sprite goes on from here even when it isn't turned: upstream blends it with
+    // draw_trans_sprite, which can choose another colour than overtiletranslucent16; and one of more
+    // tiles does when it's flipped or cloaked: the old way draws its first tile twice)
+    if(!rot && !scaled && !turned && s->drawstyle != 1 && !(e == 3 && (fl || s->drawstyle == 2)))
+        return false;
 
     static int trace_left = getenv("ZC_Q30_TRACE_SPRITES") ? 40 : 0;   // diagnostics: which sprites draw turned
 
@@ -715,98 +809,51 @@ static bool q30_sprite_draw(sprite *s, BITMAP *dest, int sx, int sy)
         al_trace("q30 sprite draw frame %d uid %d id %d rot %d scale %d flip %d at %d,%d\n", frame, (int)s->getUID(), s->id, rot, scale, fl, sx, sy);
     }
 
-    int e = s->extend >= 3 ? 3 : s->extend;
-    int w = 16, h = 16, ox = sx, oy = sy;
+    if(e == 3 && (fl < 0 || fl > 3))    // (upstream has no way to place the tiles then, and draws nothing)
+        return true;
 
-    if(e == 1)
-    {
-        h = 32;
-        oy = sy - 16;
-    }
-    else if(e == 2)
-    {
-        w = 48;
-        h = 32;
-        ox = sx - 16;
-        oy = sy - 16;
-    }
-    else if(e == 3)
-    {
-        w = zc_max(1, s->txsz) * 16;
-        h = zc_max(1, s->tysz) * 16;
-    }
+    const int w = e == 1 ? 16 : e == 2 ? 48 : zc_max(1, s->txsz) * 16, h = e == 1 || e == 2 ? 32 : zc_max(1, s->tysz) * 16;
+    const int t = s->tile, cs = s->cs, d = fl ? -1 : 1;
 
     if(w > 256 || h > 256)
         return false;
 
     BITMAP *tmp = create_bitmap_ex(8, w, h);
     clear_bitmap(tmp);
-    int f = quarter ? 0 : (s->flip & 3), t = s->tile, cs = s->cs;
 
     switch(e)
     {
-    case 1:
-        overtile16(tmp, t - TILES_PER_ROW, 0, 0, cs, f);
-        overtile16(tmp, t, 0, 16, cs, f);
+    case 1:     // (these two are drawn over what is behind them, which goes along)
+        blit(dest, tmp, sx, sy - 16, 0, 0, 16, 32);
+        overtile16(tmp, t - TILES_PER_ROW, 0, 0, cs, fl);
+        overtile16(tmp, t, 0, 16, cs, fl);
         break;
 
     case 2:
-    {
-        int d = f ? -1 : 1;
-        overtile16(tmp, t - TILES_PER_ROW, 16, 0, cs, f);
-        overtile16(tmp, t - TILES_PER_ROW - d, 0, 0, cs, f);
-        overtile16(tmp, t - TILES_PER_ROW + d, 32, 0, cs, f);
-        overtile16(tmp, t, 16, 16, cs, f);
-        overtile16(tmp, t - d, 0, 16, cs, f);
-        overtile16(tmp, t + d, 32, 16, cs, f);
+        blit(dest, tmp, sx - 16, sy - 16, 0, 0, 48, 32);
+        overtile16(tmp, t - TILES_PER_ROW, 16, 0, cs, fl);
+        overtile16(tmp, t - TILES_PER_ROW - d, 0, 0, cs, fl);
+        overtile16(tmp, t - TILES_PER_ROW + d, 32, 0, cs, fl);
+        overtile16(tmp, t, 16, 16, cs, fl);
+        overtile16(tmp, t - d, 0, 16, cs, fl);
+        overtile16(tmp, t + d, 32, 16, cs, fl);
         break;
-    }
 
     case 3:
         for(int i = 0; i < h / 16; ++i)
             for(int j = 0; j < w / 16; ++j)
-            {
-                int td = t + i * TILES_PER_ROW + j;
-
-                if(td % TILES_PER_ROW < j)
-                    td += TILES_PER_ROW * (h / 16 - 1);
-
-                int dx = (f & 1) ? (w / 16 - j - 1) : j, dy = (f & 2) ? (h / 16 - i - 1) : i;
-                overtile16(tmp, td, dx * 16, dy * 16, cs, f);
-            }
+                overtile16(tmp, sprite_block_tile(t, i, j, h / 16), ((fl & 1) ? w / 16 - j - 1 : j) * 16, ((fl & 2) ? h / 16 - i - 1 : i) * 16, cs, fl);
         break;
 
     default:
-        overtile16(tmp, t, 0, 0, cs, f);
+        overtile16(tmp, t, 0, 0, cs, fl);
         break;
-    }
-
-    // upstream's flips 4-7: a quarter turn clockwise, then its horizontal and vertical flips
-    if(quarter && w == h)
-    {
-        BITMAP *turned = create_bitmap_ex(8, w, h);
-
-        for(int r = 0; r < h; ++r)
-            for(int c = 0; c < w; ++c)
-            {
-                int tr = r, tc = c;
-
-                if(fl & 1)
-                    tc = w - 1 - tc;
-
-                if(fl & 2)
-                    tr = h - 1 - tr;
-
-                turned->line[tr][tc] = tmp->line[h - 1 - c][r];
-            }
-
-        destroy_bitmap(tmp);
-        tmp = turned;
     }
 
     if(rot || scaled)
     {
-        // as upstream: turned into a scratch bitmap at 0,0, which is then drawn at the sprite
+        // as upstream: turned into a scratch bitmap at 0,0, which is then drawn at the sprite (the
+        // taller ones 16 pixels lower than when they aren't turned)
         static BITMAP *scratch = NULL;
 
         if(!scratch)
@@ -814,7 +861,7 @@ static bool q30_sprite_draw(sprite *s, BITMAP *dest, int sx, int sy)
 
         clear_bitmap(scratch);
         rotate_scaled_sprite(scratch, tmp, 0, 0, ftofix(rot * 0.7111111111111), ftofix(scaled ? scale / 100.0 : 1.0));
-        sprite_blit(s->drawstyle, dest, scratch, ox, oy);
+        sprite_blit(s->drawstyle, dest, scratch, sx, sy);
     }
     else if(e == 2)
     {
@@ -825,7 +872,7 @@ static bool q30_sprite_draw(sprite *s, BITMAP *dest, int sx, int sy)
         destroy_bitmap(mid);
     }
     else
-        sprite_blit(s->drawstyle, dest, tmp, ox, oy);
+        sprite_blit(s->drawstyle, dest, tmp, sx, e == 1 ? sy - 16 : sy);
 
     destroy_bitmap(tmp);
     return true;
@@ -8431,8 +8478,6 @@ static void trig_weapon_frame(weapon *w)
 {
     if(q30_active())
     {
-        q30_thrown_frame(w);
-
         if(switch_weapon_check(w))
             return;
 
@@ -11949,18 +11994,7 @@ int q30_item_shown(int item)
 static const long Q30_ITYPE_LIFTGLOVE = 279, Q30_ITYPE_LANTERN = 268;
 enum { LIFT_DIS_SHIELD = 1, LIFT_DIS_ITEMS = 2, LIFT_DIS_SWIM = 4, LIFT_DROP_HIT = 8 };
 
-struct ThrownInfo
-{
-    double ax, ay, z, fall, step;
-    int death_sprite, death_sfx, drop_item, drop_set, drop_flags;
-    bool break_solid;
-    bool dying;     // upstream's weapon_dying_frame (qr_WEAPONS_EXTRA_DEATH_FRAME)
-    bool by_fakez;  // the glove's flag 1: it flies by FakeZ, its Z stays 0
-};
-
-static std::map<long, ThrownInfo> g_thrown;
 static weapon *g_lift_wpn = NULL;
-static ThrownInfo g_lift_info;
 static int g_lift_clk = 0, g_lift_tclk = 0, g_lift_flags = 0, g_last_lift_id = -1;
 static double g_lift_height = 0;
 
@@ -11990,7 +12024,6 @@ void q30_lift_reset()
     g_lift_wpn = NULL;
     g_lift_clk = g_lift_tclk = 0;
     g_last_lift_id = -1;
-    g_thrown.clear();
 }
 
 weapon *q30_lifted_weapon(long uid)
@@ -12024,12 +12057,6 @@ void q30_set_lifted_weapon(weapon *w)
         return;
 
     g_lift_wpn = w;
-    g_lift_info.ax = g_lift_info.ay = g_lift_info.z = g_lift_info.fall = g_lift_info.step = 0;
-    g_lift_info.death_sprite = g_lift_info.death_sfx = 0;
-    g_lift_info.drop_item = g_lift_info.drop_set = -1;
-    g_lift_info.drop_flags = 0;
-    g_lift_info.break_solid = false;
-    g_lift_info.dying = false;
 }
 
 // upstream's HEROLIFTRELEASE: the weapon held goes back to the lweapons as it is, not thrown; its uid, 0 for none
@@ -12054,18 +12081,16 @@ static void set_lift_flags(int liftid)
                    | ((fl & ITEM_FLAG4) ? LIFT_DIS_ITEMS : 0) | ((fl & ITEM_FLAG5) ? LIFT_DROP_HIT : 0);
 }
 
-// base + d as upstream's zfix holds it (1/10000 pixel, the offset cut off there), rounded to the
-// pixel its sprites draw on
-static int lift_round(fix base, double d)
+// base + d as upstream's zfix holds it (1/10000 pixel, the offset cut off there)
+static fix lift_at(fix base, double d)
 {
-    const long raw = (long)floor(double(base) * 10000 + 0.5) + (long)(d * 10000);
-    return (int)floor((raw + 5000) / 10000.0);
+    return fix(((long)floor(double(base) * 10000 + 0.5) + (long)(d * 10000)) / 10000.0);
 }
 
-static void break_object(weapon *w, ThrownInfo &t, int x, int y, double z);
 void q30_run_held_weapon_script(weapon *w);     // q30_scripts_engine.h
 bool q30_weapon_crosses_screens(weapon *w);
-void q30_lifted_combo_weapon(weapon *w, const Q30WeaponData &d);
+void q30_lifted_combo_weapon(weapon *w, const Q30WeaponData &d, int ditem, int dset, int pflags, int dsprite, int dsfx);
+void q30_lift_released(weapon *w, bool by_fakez);
 void q30_weapon_death_fx(weapon *w);
 
 static void handle_lift(bool dec)
@@ -12076,18 +12101,23 @@ static void handle_lift(bool dec)
         return;
     }
 
-    // Upstream's HeroClass::handle_lift: the object follows Link's exact position, and the pixel
-    // it draws on is the sum rounded (zfix's getInt), a large one centred on him.
+    // Upstream's HeroClass::handle_lift: the object follows Link's exact position, a large one
+    // centred on him; where gravity pulls down the screen, it is held up there rather than by its Z.
+    const bool side = q30_sideview_gravity(tmpscr) != 0;
     const fix x = Link.getX(), y = Link.getY();
     const int d = Link.getDir(), tw = g_lift_wpn->txsz, th = g_lift_wpn->tysz;
     g_lift_wpn->dir = d;
+    g_lift_wpn->fakez = 0;
 
     if(g_lift_clk <= (dec ? 1 : 0))
     {
         g_lift_clk = g_lift_tclk = 0;
-        g_lift_wpn->x = (fix)lift_round(x, (tw > 1 || th > 1) ? 8 - tw * 8 : 0);
-        g_lift_wpn->y = (fix)lift_round(y, (tw > 1 || th > 1) ? 8 - th * 8 : 0);
-        g_lift_wpn->z = (fix)lift_round((fix)0, g_lift_height);
+        g_lift_wpn->x = lift_at(x, (tw > 1 || th > 1) ? 8 - tw * 8 : 0);
+        g_lift_wpn->y = lift_at(y, ((tw > 1 || th > 1) ? 8 - th * 8 : 0) - (side ? g_lift_height : 0));
+
+        if(!side)
+            g_lift_wpn->z = lift_at((fix)0, g_lift_height);
+
         return;
     }
 
@@ -12120,31 +12150,86 @@ static void handle_lift(bool dec)
         break;
     }
 
-    g_lift_wpn->x = (fix)lift_round(x, xd);
-    g_lift_wpn->y = (fix)lift_round(y, yd);
-    g_lift_wpn->z = (fix)lift_round((fix)0, g_lift_height * (1.0 - perc));
+    g_lift_wpn->x = lift_at(x, xd);
+    g_lift_wpn->y = lift_at(y, yd);
+
+    if(side)
+        g_lift_wpn->y = lift_at(g_lift_wpn->y, -(g_lift_height * (1.0 - perc)));
+    else
+        g_lift_wpn->z = lift_at((fix)0, g_lift_height * (1.0 - perc));
 }
 
-static void release_lift(int step_100, int fall, int glove)
+// The object leaves his hands and is a weapon like any other from then on: thrown with the glove's speeds
+// (upstream's do_liftglove), or only dropped (drop_liftwpn)
+static void release_lift(int glove, bool thrown)
 {
     weapon *w = g_lift_wpn;
-    ThrownInfo info = g_lift_info;
     g_lift_wpn = NULL;
     g_lift_clk = g_lift_tclk = 0;
-    // (upstream's position is exact and draws on the nearest pixel, a half going up: an object
-    // thrown right or down starts half a pixel in, so the whole pixels here are the same)
-    info.ax = Link.getDir() == right ? 0.5 : 0;
-    info.ay = Link.getDir() == down ? 0.5 : 0;
-    info.z = g_lift_height + (double)int(Link.getZ()) + Link.fakez / 10000.0;
-    info.fall = fall;
-    info.step = step_100 / 100.0;
-    info.dying = false;
-    info.by_fakez = glove > -1 && (itemsbuf[glove].flags & ITEM_FLAG1) != 0;
-    w->z = info.by_fakez ? fix(0) : (fix)(int)info.z;
-    w->fakez = info.by_fakez ? (long)(int)info.z * 10000 : 0;
+    const bool side = q30_sideview_gravity(tmpscr) != 0;
+    const bool by_fakez = !side && glove > -1 && (itemsbuf[glove].flags & ITEM_FLAG1) != 0;
+    const int step = thrown && glove > -1 ? itemsbuf[glove].misc2 : 0, up_speed = thrown && glove > -1 ? itemsbuf[glove].misc3 : 0;
     w->dir = Link.getDir();
+
+    if(thrown)
+    {
+        if(w->angular)
+        {
+            static const double rad[8] = { -PI/2, PI/2, PI, 0, -3*PI/4, -PI/4, 3*PI/4, PI/4 };
+            w->angle = rad[w->dir & 7];
+        }
+
+        q30_weapon_turn(w, false, true);
+    }
+    else
+    {
+        w->fall = 0;
+        w->fakefall = 0;
+    }
+
+    w->step = fix(step / 100.0);
+
+    if(side)
+    {
+        if(thrown)
+        {
+            w->fall = -up_speed;
+
+            if(w->dir == up)            // (the throw's speed goes up, or straight down)
+            {
+                w->fall = -up_speed - step;
+                w->step = 0;
+            }
+            else if(w->dir == down)
+            {
+                w->fall = zc_min(step, q30_sprite_terminalv(w));
+                w->step = 0;
+            }
+        }
+    }
+    else
+    {
+        const long height = (long)floor((g_lift_height + double(Link.getZ())) * 10000 + 0.5) + Link.fakez;
+
+        if(by_fakez)
+        {
+            w->z = 0;
+            w->fakez = height;
+
+            if(thrown)
+                w->fakefall = -(long)up_speed * 10000;
+        }
+        else
+        {
+            w->z = fix(height / 10000.0);
+
+            if(thrown)
+                w->fall = -up_speed;
+        }
+    }
+
+    q30_lift_released(w, by_fakez);
     Lwpns.add(w);
-    g_thrown[w->getUID()] = info;
 }
 
 void q30_drop_lift()
@@ -12153,7 +12238,7 @@ void q30_drop_lift()
         return;
 
     handle_lift(false);
-    release_lift(0, 0, q30_current_item(Q30_ITYPE_LIFTGLOVE));
+    release_lift(g_last_lift_id > -1 ? g_last_lift_id : q30_current_item(Q30_ITYPE_LIFTGLOVE), false);
 }
 
 void q30_lift_on_hit()
@@ -12246,11 +12331,7 @@ static void held_weapon_frame()
 
     if(w->dead == 0)
     {
-        if(w->id == Q30W_THROWN)
-            break_object(w, g_lift_info, int(w->x), int(w->y), double(w->z));
-        else
-            q30_weapon_death_fx(w);
-
+        q30_weapon_death_fx(w);
         delete_lift();
     }
 }
@@ -12317,6 +12398,9 @@ static bool lift_combo(const H &base, int glove)
     if(!c || !(c->liftflags & 0x1) || c->liftlvl > itemsbuf[glove].fam_type)
         return false;
 
+    if(Q30Combo *own = q30_combo_for_write(h_data(main_h)))
+        q30_lift_weap_default(*own);
+
     int left_x = 256, top_y = 176, right_x = 0, bottom_y = 0;
 
     for(size_t q = 0; q < handles.size(); ++q)
@@ -12366,27 +12450,35 @@ static bool lift_combo(const H &base, int glove)
     }
 
     int cid = h_data(main_h), cset = h_cset(main_h);
-    weapon *w = new weapon((fix)left_x, (fix)top_y, (fix)0, Q30W_THROWN, itemsbuf[glove].fam_type,
-                           c->liftdmg * zc_hero_dmgmult(), Link.getDir() ^ 1, glove, Link.getUID());
-    w->xofs = 0;
-    w->yofs = playing_field_offset - 2;     // (upstream leaves the weapon's own offset: 2 pixels up)
-    w->hxofs = w->hyofs = 0;
-    w->hxsz = zc_max(1, right_x - left_x);
-    w->hysz = zc_max(1, bottom_y - top_y);
-    w->hzsz = 8;
-    w->txsz = zc_max(1, (right_x - left_x) / 16);
-    w->tysz = zc_max(1, (bottom_y - top_y) / 16);
+    // (a combo whose parent item is a bomb gives a lit one)
+    const int parent = c->lift_parent_item, family = parent > 0 && parent < q30_items_end() ? itemsbuf[parent].family : 0;
+    const bool bomb = family == itype_bomb || family == itype_sbomb;
+    weapon *w = new weapon((fix)left_x, (fix)top_y, (fix)0, !bomb ? Q30W_THROWN : family == itype_bomb ? wLitBomb : wLitSBomb,
+                           bomb ? itemsbuf[parent].fam_type : 0, c->liftdmg * zc_hero_dmgmult(), Link.getDir() ^ 1,
+                           bomb ? parent : glove, Link.getUID());
+
+    if(!bomb)
+    {
+        w->xofs = 0;
+        w->yofs = playing_field_offset - 2;     // (upstream leaves the weapon's own offset: 2 pixels up)
+        w->hxofs = w->hyofs = 0;
+        w->hxsz = w->hysz = 16;
+        w->hzsz = 8;
+        w->txsz = w->tysz = 1;
+    }
+
+    if(first->liftflags & 0x80)
+    {
+        w->txsz = (w->hxsz = zc_max(16, right_x - left_x)) / 16;
+        w->tysz = (w->hysz = zc_max(16, bottom_y - top_y)) / 16;
+    }
+
+    if(w->txsz > 1 || w->tysz > 1)
+        w->extend = 3;
+
     set_lift_gfx(w, c, cid, cset);
 
-    g_lift_info.ax = g_lift_info.ay = g_lift_info.z = g_lift_info.fall = g_lift_info.step = 0;
-    g_lift_info.death_sprite = c->liftbreaksprite;
-    g_lift_info.death_sfx = c->liftbreaksfx;
-    g_lift_info.drop_item = dropitem;
-    g_lift_info.drop_set = dropset;
-    g_lift_info.drop_flags = pflags;
-    g_lift_info.break_solid = (c->liftflags & 0x40) || (c->lift_weap.wflags & 0x4);
-
-    q30_lifted_combo_weapon(w, c->lift_weap);
+    q30_lifted_combo_weapon(w, c->lift_weap, dropitem, dropset, pflags, c->liftbreaksprite, c->liftbreaksfx);
 
     g_lift_wpn = w;
     g_lift_clk = g_lift_tclk = c->lifttime;
@@ -12495,11 +12587,11 @@ void q30_do_liftglove(int liftid, bool passive)
         if(!g_lift_clk)
         {
             handle_lift(false);
-            release_lift(itemsbuf[liftid].misc2, -itemsbuf[liftid].misc3, liftid);
+            release_lift(liftid, true);
             g_last_lift_id = -1;
 
-            if(itemsbuf[liftid].usesound)
-                sfx(itemsbuf[liftid].usesound, pan(int(Link.getX())));
+            if(q30_item_usesound2(liftid) > 0)
+                sfx(q30_item_usesound2(liftid), pan(int(Link.getX())));
         }
         else
             g_last_lift_id = liftid;
@@ -13294,6 +13386,43 @@ static void lift_frame()
     }
 }
 
+// upstream's readcombo_loop for quests from before a combo had its own weapon data, and its defaults for a combo
+// with none: the lifted object is what its parent item makes when that is a bomb, else one that breaks as it lands
+void q30_lift_weap_default(Q30Combo &c)
+{
+    Q30WeaponData &d = c.lift_weap;
+
+    if(d.data_version >= 0)
+        return;
+
+    const int parent = c.lift_parent_item, family = parent > 0 && parent < q30_items_end() ? itemsbuf[parent].family : 0;
+    const Q30ItemRec *r = family == itype_bomb || family == itype_sbomb ? q30_item_rec(parent) : NULL;
+
+    if(r)
+    {
+        const byte glow = d.light_rads[0];
+        d = r->weap;
+
+        if(!(d.wflags & 0x200))     // (WFLAG_UPDATE_IGNITE_SPRITE)
+        {
+            d.flags |= 0x1;         // (wdata_glow_rad)
+            d.light_rads[0] = glow;
+        }
+    }
+    else
+    {
+        d.wflags |= 0x2;            // (WFLAG_BREAK_WHEN_LANDING)
+        d.flags |= 0x1;
+    }
+
+    d.moveflags |= 0x3;             // (it falls, into pits too)
+
+    if(c.liftflags & 0x40)
+        d.wflags |= 0x4;            // (WFLAG_BREAK_ON_SOLID)
+
+    d.data_version = 0;
+}
+
 // upstream's handle_passive_buttons, early in Link's frame (before his items read the buttons)
 void q30_passive_buttons()
 {
@@ -13305,109 +13434,6 @@ void q30_passive_buttons()
 }
 
 static void q30_add_combo_sprite(int x, int y, int spr);
-
-static void break_object(weapon *w, ThrownInfo &t, int x, int y, double z)
-{
-    if(t.drop_set > -1)
-        t.drop_item = select_dropitem(t.drop_set, x, y);
-
-    if(t.drop_item >= 0 && t.drop_item < q30_items_end())
-        items.add(new item((fix)x, (fix)y, (fix)0, t.drop_item, t.drop_flags, 0));
-
-    switch(t.death_sprite)
-    {
-    case -2: decorations.add(new dBushLeaves((fix)x, (fix)y, dBUSHLEAVES, 0)); break;
-    case -3: decorations.add(new dFlowerClippings((fix)x, (fix)y, dFLOWERCLIPPINGS, 0)); break;
-    case -4: decorations.add(new dGrassClippings((fix)x, (fix)y, dGRASSCLIPPINGS, 0)); break;
-
-    default:    // a sprite of the quest's, played once where the object broke (upstream weapon::do_death_fx's comboSprite)
-        if(t.death_sprite >= 0 && t.death_sprite < MAXWPNS)
-            q30_add_combo_sprite(x, (int)floor(y - (z > 0 ? z : 0) + 0.5), t.death_sprite);
-        break;
-    }
-
-    if(t.death_sfx > 0)
-        sfx(t.death_sfx, pan(x));
-}
-
-static void thrown_tick(weapon *w)
-{
-    std::map<long, ThrownInfo>::iterator it = g_thrown.find(w->getUID());
-
-    if(it == g_thrown.end())
-        return;
-
-    ThrownInfo &t = it->second;
-    int x = int(w->x), y = int(w->y);
-
-    // As upstream's weapon::animate, a weapon that is dying (dead 0) falls but no longer moves:
-    // the frame it lands on, and its extra frame under qr_WEAPONS_EXTRA_DEATH_FRAME.
-    const bool lands = t.z > 0 && t.z - t.fall / 100.0 <= 0;
-
-    if(!t.dying && !lands)
-    {
-        switch(w->dir)
-        {
-        case up: t.ay -= t.step; break;
-        case down: t.ay += t.step; break;
-        case left: t.ax -= t.step; break;
-        case right: t.ax += t.step; break;
-        }
-
-        int sx = (int)t.ax, sy = (int)t.ay;
-        t.ax -= sx;
-        t.ay -= sy;
-        x += sx;
-        y += sy;
-        w->x = (fix)x;
-        w->y = (fix)y;
-    }
-
-    // The height changes by the fall speed first, and only an object still in the air speeds
-    // up after that; it draws on the nearest pixel (zfix's getInt).
-    t.z -= t.fall / 100.0;
-
-    if(t.z > 0)
-    {
-        if(t.fall <= q30_link_terminalv())
-            t.fall += q30_link_gravity();
-
-        if(t.fall > q30_link_terminalv())
-            t.fall = q30_link_terminalv();
-    }
-
-    const int up = (int)(t.z < 0 ? 0 : floor(t.z + 0.5));
-    w->z = t.by_fakez ? fix(0) : (fix)up;
-    w->fakez = t.by_fakez ? (long)up * 10000 : 0;
-
-    bool solid = t.break_solid && _walkflag(x + 8, y + 8, 1);
-    bool gone = x < -16 || y < -16 || x > 256 || y > 176;
-
-    if(t.z > 0 && !solid && !gone && !t.dying)
-        return;
-
-    // qr_WEAPONS_EXTRA_DEATH_FRAME: the weapon lives one more frame before its death effects
-    if(!gone && !t.dying && q30_quest_rule(Q30_QR_WEAPONS_EXTRA_DEATH_FRAME))
-    {
-        t.dying = true;
-        w->xofs = (fix)(-1000);     // (upstream draws neither a dying weapon nor its shadow)
-        return;
-    }
-
-    if(!gone)
-    {
-        break_object(w, t, x, y, t.z);
-    }
-
-    w->dead = 0;
-    g_thrown.erase(it);
-}
-
-void q30_thrown_frame(weapon *w)
-{
-    if(w->id == Q30W_THROWN)
-        thrown_tick(w);
-}
 
 void q30_draw_lift(BITMAP *dest)
 {
@@ -16217,11 +16243,13 @@ static void sw_shift_hook(int tx, int ty)
     w->x = hw->x + dx;
     w->y = hw->y + dy;
     w->dir = oppositeDir[w->dir & 7];
+    q30_weapon_turn(w, true, false);
     const int hflip = w->dir > 3 ? 3 : ((w->dir & 2) ? 1 : 2);
     w->flip ^= hflip;
     hw->x = lx - (int(hw->x) - tx);
     hw->y = ly - (int(hw->y) - ty);
     hw->dir = oppositeDir[hw->dir & 7];
+    q30_weapon_turn(hw, true, false);
     hw->flip ^= hflip;
 
     for(int j = 0; j < chainlinks.Count(); ++j)

@@ -308,6 +308,7 @@ void weapon::seekLink()
 {
     angular = true;
     angle = zc_atan2(double(LinkY()-y),double(LinkX()-x));
+    q30_weapon_turn(this, false, false);
     
     if(angle==-PI || angle==PI) dir=left;
     else if(angle==-PI/2) dir=up;
@@ -395,6 +396,7 @@ int weapon::seekEnemy2(int j)
     
     //al_trace("Guy: %d, gx: %f, gy: %f, x: %f, y: %f\n", j, float(GuyX(j)), float(GuyY(j)), float(dummy_fix[0]), float(dummy_fix[1]));
     angle = zc_atan2(double(GuyY(j)-dummy_fix[1]),double(GuyX(j)-dummy_fix[0]));
+    q30_weapon_turn(this, false, false);
     
     if(angle==-PI || angle==PI) dir=left;
     else if(angle==-PI/2) dir=up;
@@ -1930,6 +1932,7 @@ static bool q30_prism_copy(weapon *o, int x, int y, int key, int ffc, int tdir)
     q30_weapon_copy_data(o->q30_uid(), w->getUID());
     q30_mirror_place(w, x, y, key, ffc);
     w->dir = tdir;
+    q30_weapon_turn(w, true, false);
 
     if(o->angular && q30_quest_rule(195))   // qr_ANGULAR_REFLECTED_WEAPONS: at a right angle to the weapon's own
     {
@@ -1942,6 +1945,7 @@ static bool q30_prism_copy(weapon *o, int x, int y, int key, int ffc, int tdir)
         {
             static const int dirs[8] = { right, r_down, down, l_down, left, l_up, up, r_up };
             w->dir = dirs[(int)ceil(w->angle/(PI/4) - 0.5) & 7];
+            q30_weapon_turn(w, false, false);
         }
     }
 
@@ -2009,6 +2013,7 @@ static bool q30_mirror_turn(weapon *o, int cid, int x, int y, int key, int ffc)
             return false;
 
         q30_weapon_copy_data(o->q30_uid(), w->getUID());
+        q30_weapon_turn(w, true, false);
     }
 
     q30_mirror_place(w, x, y, key, ffc);
@@ -2033,6 +2038,8 @@ static bool q30_mirror_turn(weapon *o, int cid, int x, int y, int key, int ffc)
             w->dir = 3-w->dir;
         else
             w->dir ^= 2;
+
+        q30_weapon_turn(w, true, false);
 
         if(shot)
         {
@@ -2308,6 +2315,7 @@ bool weapon::q30_aim_hookshot_part(int frame)
     const int ld = Link.getDir();
     LOADGFX(id == wHookshot ? itemsbuf[item].wpn5 : id == wHSHandle ? itemsbuf[item].wpn6 : itemsbuf[item].wpn7);
     dir = upwards ? (toleft ? l_up : r_up) : (toleft ? l_down : r_down);
+    q30_weapon_turn(this, true, false);
     update_weapon_frame(((frames>1)?frames:0),o_tile);
 
     if(q30_horiz_base())
@@ -2547,7 +2555,8 @@ bool weapon::animate_body(int)
             dir=l_up;
         else
             dir=up;
-            
+
+        q30_weapon_turn(this, true, false);
         x = (fix)((double)LinkX() + xdiff);
         y = (fix)((double)LinkY() + ydiff);
         z = LinkZ();
@@ -3416,6 +3425,8 @@ bool weapon::animate_body(int)
             {
                 dir=right;
             }
+
+            q30_weapon_turn(this, true, false);
         }
         
         if(dead==1)
@@ -4656,7 +4667,9 @@ void weapon::onhit(bool clipped, int special, int linkdir)
             ignoreLink=true;
 reflect:
 
-            if(angular) switch(linkdir)
+            if(angular)
+            {
+                switch(linkdir)
                 {
                 case up:
                     angle += (PI - angle) * 2.0;
@@ -4678,6 +4691,9 @@ reflect:
                     angle += PI;
                     break;
                 }
+
+                q30_weapon_turn(this, false, false);
+            }
             else
             {
                 dir ^= 1;

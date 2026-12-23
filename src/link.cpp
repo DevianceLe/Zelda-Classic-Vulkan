@@ -1111,6 +1111,7 @@ static int q30_raft_clk = 0;            // upstream's raftclk: frames on the raf
 
 // 2.55/3.0: the hit that q30_hit_events looked at last doesn't knock Link back (upstream's divprot_kb)
 static bool q30_hit_nokb = false;
+static bool q30_hit_safe = false;       // nor does it hurt him (upstream's divineprot)
 
 // 2.55/3.0: whether Stomp Boots landing on the enemy weapon break it: their attribute 2 has the
 // shields' bits, one for each kind of weapon (upstream's sh_check in EwpnHit)
@@ -3040,6 +3041,7 @@ void LinkClass::positionSword(weapon *w, int itemid)
     w->flip = f;
     w->power = weaponattackpower();
     w->dir = dir;
+    q30_weapon_turn(w, true, false);
 }
 
 // 2.55/3.0 scripts' drawing just under Link and just over him (upstream SPLAYER_UNDER_PLAYER_DRAW
@@ -5931,22 +5933,24 @@ killweapon:
             action==casting || action==drowning || superman || !(scriptcoldet&1))
         return;
         
-    // 2.55/3.0: an enemy with the flag "No Contact Damage" doesn't hit Link (GuyHit skips it), but he
-    // can still stomp on it (upstream's hithero)
-    if(q30_active() && current_item(itype_stompboots))
+    // 2.55/3.0 (upstream's checkhit): every enemy Link touches, the harmless and stunned ones too: he may
+    // stomp on several, and the first that hurts him is the last looked at
+    if(q30_active())
     {
         const int o = (diagonalMovement||q30_no_gridlock()) ? 4 : 7, sz = o == 4 ? 8 : 2;
 
         for(int i = 0; i < guys.Count(); ++i)
-            if((((enemy*)guys.spr(i))->flags & Q30_GUY_NO_CONTACT) && guys.spr(i)->hit(x+o,y+o,z,sz,sz,hzsz))
-                hitlink(i);
+            if(guys.spr(i)->hit(x+o,y+o-q30_fz(),z,sz,sz,hzsz) && hitlink(i))
+                return;
+
+        if(superman || !(scriptcoldet&1) || q30_pit_falling())
+            return;
     }
 
-    int hit2 = (diagonalMovement||q30_no_gridlock())?GuyHit(x+4,y+4-q30_fz(),z,8,8,hzsz):GuyHit(x+7,y+7-q30_fz(),z,2,2,hzsz);
+    int hit2 = q30_active() ? -1 : (diagonalMovement||q30_no_gridlock())?GuyHit(x+4,y+4-q30_fz(),z,8,8,hzsz):GuyHit(x+7,y+7-q30_fz(),z,2,2,hzsz);
     
     if(hit2!=-1)
     {
-        q30_hero_hit(0, hit2, guys.spr(hit2));
         hitlink(hit2);
         return;
     }
@@ -5974,12 +5978,15 @@ killweapon:
             hitdir = q30_hdir;
             action = (action==swimming || hopclk==0xFF || q30_is_side_swim()) ? swimhit : gothit;
             hclk = q30_iframes;
+            q30_lift_on_hit();
             sfx(q30_hero_hurt_sfx(),pan(int(x)));
             return;
         }
 
-        q30_hero_hit(2, hit2, Lwpns.spr(hit2));
-if(q30_hit < 0 && !q30_invincible(false))
+        if(!q30_hit_safe)
+            q30_hero_hit(2, hit2, Lwpns.spr(hit2));
+
+        if(q30_hit < 0 && !q30_invincible(false))
         {
             int ringpow = ringpower(lwpn_dp(hit2));
             game->set_life(zc_max(game->get_life()-ringpow,0));
@@ -5999,6 +6006,7 @@ if(q30_hit < 0 && !q30_invincible(false))
             action=gothit;
             
         hclk=q30_iframes;
+        q30_lift_on_hit();
         
         if(charging > 0 || spins > 0 || attack == wSword || attack == wHammer)
         {
@@ -6034,12 +6042,15 @@ if(q30_hit < 0 && !q30_invincible(false))
             hitdir = q30_hdir;
             action = (action==swimming || hopclk==0xFF || q30_is_side_swim()) ? swimhit : gothit;
             hclk = q30_iframes;
+            q30_lift_on_hit();
             sfx(q30_hero_hurt_sfx(),pan(int(x)));
             return;
         }
 
-        q30_hero_hit(1, hit2, Ewpns.spr(hit2));
-if(q30_hit < 0 && !q30_invincible(false))
+        if(!q30_hit_safe)
+            q30_hero_hit(1, hit2, Ewpns.spr(hit2));
+
+        if(q30_hit < 0 && !q30_invincible(false))
         {
             int ringpow = ringpower(ewpn_dp(hit2));
             game->set_life(zc_max(game->get_life()-ringpow,0));
@@ -6059,6 +6070,7 @@ if(q30_hit < 0 && !q30_invincible(false))
             action=gothit;
             
         hclk=q30_iframes;
+        q30_lift_on_hit();
         
         if(charging > 0 || spins > 0 || attack == wSword || attack == wHammer)
         {
@@ -6398,19 +6410,20 @@ void LinkClass::q30_step_damage(int dmg)
     q30_do_hit(-1, 48);
 }
 
-void LinkClass::hitlink(int hit2)
+// (2.55/3.0, upstream's hithero: whether the enemy hurt him, and no other needs a look this frame)
+bool LinkClass::hitlink(int hit2)
 {
-    const bool harmless = q30_active() && (((enemy*)guys.spr(hit2))->flags & Q30_GUY_NO_CONTACT);   // (2.55/3.0)
-
-    if(!harmless)
-        q30_lift_on_hit();
+    enemy *const e30 = (enemy*)guys.spr(hit2);
+    const bool harmless = q30_active() && ((e30->flags & Q30_GUY_NO_CONTACT) || e30->stunclk || e30->q30_frozenclock
+                                           || (get_bit(quest_rules, qr_SAFEENEMYFADE) && e30->fading == fade_flicker)
+                                           || (e30->d->family == eeGUY && !e30->dmisc1));
 
 //printf("Stomp check: %d <= 12, %d < %d\n", int((y+16)-(((enemy*)guys.spr(hit2))->y)), (int)falling_oldy, (int)y);
     // (2.55/3.0: the boots' own cost)
     const int q30_stomp = q30_active() ? current_item_id(itype_stompboots) : -1;
 
     if((q30_active() ? q30_stomp > -1 : current_item(itype_stompboots) && checkmagiccost(current_item(itype_stompboots))) && (stomping ||
-            (z > (((enemy*)guys.spr(hit2))->z)) ||
+            (z + q30_fz() > e30->z + e30->q30_fz()) ||
             ((isSideview() && (y+16)-(((enemy*)guys.spr(hit2))->y)<=14) && falling_oldy<y)))
     {
         int itemid = q30_active() ? q30_stomp : current_item_id(itype_stompboots);
@@ -6429,17 +6442,22 @@ void LinkClass::hitlink(int hit2)
             q30_use_item_script(itemid);
         }
         
-        return;
+        return false;
     }
-    else if(superman || !(scriptcoldet&1) || harmless)
-        return;
+    else if(superman || !(scriptcoldet&1))
+        return true;
+    else if(harmless)
+        return false;
 
     int q30_hdir = guys.spr(hit2)->hitdir(x,y,16,16,dir), q30_iframes = 48;
     const long q30_hit_uid = guys.spr(hit2)->getUID();
     const int q30_hit = q30_hit_events(enemy_dp(hit2), true, q30_hdir, q30_iframes, 0, q30_hit_uid);
 
     if(q30_hit == 0)    // a script nullified the hit
-        return;
+        return false;
+
+    if(!q30_hit_safe)
+        q30_hero_hit(0, hit2, e30);
 
     if(q30_hit < 0 && !q30_invincible(false))
     {
@@ -6457,11 +6475,12 @@ void LinkClass::hitlink(int hit2)
         action=gothit;
         
     hclk=q30_iframes;
+    q30_lift_on_hit();
     sfx(q30_hero_hurt_sfx(),pan(int(x)));
     }
 
     if(q30_hit > 0 && (hit2 = q30_sprite_index(guys, hit2, q30_hit_uid)) < 0)
-        return;     // a script that saw the hit removed the enemy
+        return true;    // a script that saw the hit removed the enemy
     
     if(!q30_hit_nokb && (charging > 0 || spins > 0 || attack == wSword || attack == wHammer))
     {
@@ -6551,6 +6570,8 @@ void LinkClass::hitlink(int hit2)
         }
     }
     }
+
+    return true;
 }
 
 void LinkClass::addsparkle(int wpn)
@@ -22412,6 +22433,7 @@ static int q30_sprite_index(sprite_list &list, int index, long uid)
 int LinkClass::q30_hit_events(int dmg, bool ring, int &hdir, int &iframes, int objtype, long objuid, int peril)
 {
     q30_hit_nokb = q30_invincible(true);
+    q30_hit_safe = q30_invincible(false);
 
     if(!q30_generic_listening(Z30EV_HERO_HIT_1) && !q30_generic_listening(Z30EV_HERO_HIT_2))
         return -1;
@@ -22443,6 +22465,7 @@ int LinkClass::q30_hit_events(int dmg, bool ring, int &hdir, int &iframes, int o
     hdir = ev[1] / 10000;
     iframes = ev[4] / 10000;
     q30_hit_nokb = ev[9] != 0;
+    q30_hit_safe = ev[3] != 0;
     return 1;
 }
 

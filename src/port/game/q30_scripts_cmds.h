@@ -4723,6 +4723,8 @@ static bool zasm30_command(word cmd)
         }
         return true;
     }
+    case Z30C_BREAKPOINT:       // (nothing yet in upstream either)
+        return true;
     case Z30C_HEROLIFTRELEASE:  // Hero->ReleaseLiftWeapon(): back among the lweapons, where it is
         ri->d[2] = q30_release_lifted_weapon();
         return true;
@@ -5403,6 +5405,7 @@ static bool zasm30_command(word cmd)
             w->angular = true;
             w->angle = zc_atan2(vy, vx);
             w->step = fix(sqrt(vx * vx + vy * vy));
+            q30_weapon_turn(w, false, false);
         }
         else if(w->angular)
         {
@@ -5413,6 +5416,7 @@ static bool zasm30_command(word cmd)
             static const int dirs[8] = { right, r_down, down, l_down, left, l_up, up, r_up };
             w->dir = dirs[(int)floor(a / (PI / 4) + 0.5) & 7];
             w->angular = false;
+            q30_weapon_turn(w, true, false);
         }
         return true;
     }

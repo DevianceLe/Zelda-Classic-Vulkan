@@ -6983,7 +6983,10 @@ void set_register(const long arg, const long value)
         
     case LWPNDIR:
         if(0!=(s=checkLWpn(ri->lwpn,"Dir")))
+        {
             ((weapon*)s)->dir=(value/10000);
+            q30_weapon_turn((weapon*)s, true, false);     // 2.55/3.0: AutoRotate
+        }
             
         break;
         
@@ -6995,13 +6998,19 @@ void set_register(const long arg, const long value)
         
     case LWPNANGLE:
         if(0!=(s=checkLWpn(ri->lwpn,"Angle")))
+        {
             ((weapon*)s)->angle=zc_script_num(value);
+            q30_weapon_turn((weapon*)s, false, false);     // 2.55/3.0: AutoRotate
+        }
             
         break;
         
     case LWPNANGULAR:
         if(0!=(s=checkLWpn(ri->lwpn,"Angular")))
+        {
             ((weapon*)s)->angular=(value/10000) != 0;
+            q30_weapon_turn((weapon*)s, false, true);     // 2.55/3.0: AutoRotate
+        }
             
         break;
         
@@ -7204,7 +7213,10 @@ void set_register(const long arg, const long value)
         
     case EWPNDIR:
         if(0!=(s=checkEWpn(ri->ewpn,"Dir")))
+        {
             ((weapon*)s)->dir=(value/10000);
+            q30_weapon_turn((weapon*)s, true, false);     // 2.55/3.0: AutoRotate
+        }
             
         break;
         
@@ -7216,13 +7228,19 @@ void set_register(const long arg, const long value)
         
     case EWPNANGLE:
         if(0!=(s=checkEWpn(ri->ewpn,"Angle")))
+        {
             ((weapon*)s)->angle=zc_script_num(value);
+            q30_weapon_turn((weapon*)s, false, false);     // 2.55/3.0: AutoRotate
+        }
             
         break;
         
     case EWPNANGULAR:
         if(0!=(s=checkEWpn(ri->ewpn,"Angular")))
+        {
             ((weapon*)s)->angular=(value/10000) != 0;
+            q30_weapon_turn((weapon*)s, false, true);     // 2.55/3.0: AutoRotate
+        }
             
         break;
         

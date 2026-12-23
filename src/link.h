@@ -241,7 +241,7 @@ class LinkClass : public sprite
     // Methods below here.
     void movelink();
     void move(int d);
-    void hitlink(int hit);
+    bool hitlink(int hit);
     int  nextcombo(int cx,int cy,int cdir);
     int  nextflag(int cx,int cy,int cdir, bool comboflag);
     bool nextcombo_wf(int d);

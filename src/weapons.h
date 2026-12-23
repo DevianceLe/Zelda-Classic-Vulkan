@@ -77,6 +77,9 @@ public:
     virtual void update_weapon_frame(int change, int orig);
 };
 
+// 2.55/3.0: an auto-rotating weapon turned (upstream's weapon::doAutoRotate; q30_scripts_live.h)
+void q30_weapon_turn(weapon *w, bool by_dir, bool both);
+
 void putweapon(BITMAP *dest,int x,int y,int weapon_id, int type, int dir, int &aclk, int &aframe,
                int parentid);
 #endif

@@ -454,26 +454,33 @@ void zasm30_live_owned_released(long uid)
         zasm30_ref_dec(gone[n]);
 }
 
-// Auto-rotating weapons (lweapon->AutoRotate, eweapon->AutoRotate): drawn turned to their angle,
-// or their direction (upstream's weapon::doAutoRotate, which runs as they turn).
+// Auto-rotating weapons (lweapon->AutoRotate, eweapon->AutoRotate): their Rotation is set to their
+// angle or direction as they turn (upstream's weapon::doAutoRotate, called where upstream calls it:
+// a mirror that sends one straight back doesn't turn it, and a Rotation a script writes stays till then).
 static double z30_dir_degrees(int d)
 {
     static const short deg[8] = { 270, 90, 180, 0, 225, 315, 135, 45 };
     return (d >= 0 && d < 8) ? deg[d] : 0;
 }
 
-void q30_auto_rotate(sprite *s, Zasm30SpriteState *st)
+void q30_weapon_turn(weapon *w, bool by_dir, bool both)
 {
-    if(st->auto_rotate && (Lwpns.getByUID(s->getUID()) || Ewpns.getByUID(s->getUID())))
-        st->rotation = s->angular ? (long)(int)(s->angle * (180.0 / PI)) : (long)z30_dir_degrees(s->dir);
+    Zasm30SpriteState *st = w ? zasm30_sprite_state_if(w->getUID()) : NULL;
+
+    if(!st || !st->auto_rotate)
+        return;
+
+    if(w->angular && (!by_dir || both))
+        st->rotation = (long)(int)(w->angle * (180.0 / PI));
+    else if(by_dir || both)
+        st->rotation = (long)z30_dir_degrees(w->dir);
 }
 
 // A shooter combo's auto-rotating weapon (upstream's fire_shooter_wpn), once it is in its list
 void q30_weapon_autorotate(sprite *s)
 {
-    Zasm30SpriteState &st = zasm30_sprite_state(s->getUID());
-    st.auto_rotate = true;
-    q30_auto_rotate(s, &st);
+    zasm30_sprite_state(s->getUID()).auto_rotate = true;
+    q30_weapon_turn((weapon *)s, false, true);
 }
 
 // lweapon->Vx / Vy (upstream's LWPNVX / LWPNVY)
@@ -518,8 +525,7 @@ static void z30_wpn_set_v(weapon *w, bool vx, long value)
     volatile double xx = nvx * nvx, yy = nvy * nvy;     // (upstream's Distance(), in 1/10000ths)
     w->step = fix(int(sqrt((xx + yy) * 1000000.0) * 10) / 10000.0);
 
-    if(Zasm30SpriteState *st = zasm30_sprite_state_if(w->getUID()))
-        q30_auto_rotate(w, st);
+    q30_weapon_turn(w, false, false);
 }
 
 // a weapon's FallClk / Drowning write (upstream's: the tile and CSet it had come back as it ends)
@@ -1865,7 +1871,7 @@ static bool zasm30_live_set(const long arg, const long value)
         {
             Zasm30SpriteState *st = z30_state_of(w);
             st->auto_rotate = value != 0;
-            q30_auto_rotate(w, st);
+            q30_weapon_turn(w, false, true);
         }
         return true;
     case Z30R_LWPNGRAVITY:

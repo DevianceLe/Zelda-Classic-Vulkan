@@ -54,13 +54,14 @@ void q30_weapon_copy_data(long from, long to)
     if(const Zasm30SpriteState *a = zasm30_sprite_state_if(from))
     {
         Zasm30SpriteState &b = zasm30_sprite_state(to);
-        b.move_flags = a->move_flags;
-        b.weapon_flags = a->weapon_flags;
-        b.weap_timeout = a->weap_timeout;
-        b.unblockable = a->unblockable;
-        b.glow_rad = a->glow_rad;
-        b.glow_shape = a->glow_shape;
-        b.glow_ofs = a->glow_ofs;
+        b = *a;         // (its script too: the copy starts it anew)
+        b.sw_hooked = 0;
+
+        if(Ewpns.getByUID(from))    // (it is Link's now: weapon::setIsLWeapon drops an eweapon script's number)
+        {
+            b.script = 0;
+            b.script_started = true;
+        }
     }
 
     std::map<long, std::map<long, long> >::const_iterator f = zasm30_live_fields.find(from);
@@ -71,9 +72,9 @@ void q30_weapon_copy_data(long from, long to)
         zasm30_live_fields[to] = fields;
     }
 
-    static const long regs[] = { Z30R_LWPNUSEWEAPON, Z30R_LWPNUSEDEFENCE };
+    static const long regs[] = { Z30R_LWPNUSEWEAPON, Z30R_LWPNUSEDEFENCE, Z30R_LWPNLIFTLEVEL, Z30R_LWPNLIFTTIME, Z30R_LWPNLIFTHEIGHT };
 
-    for(int n = 0; n < 2; ++n)
+    for(int n = 0; n < 5; ++n)
         if(const long v = zasm30_store_get(regs[n], from, 0))
             zasm30_store_set(regs[n], to, 0, v);
 }
@@ -453,9 +454,6 @@ static bool z30_wsv_solid(weapon *w)
 // and FakeZ, or sideview's), the bounce, and the landing flags
 void q30_weapon_fall(weapon *w)
 {
-    if(w->id == Q30W_THROWN)    // (a thrown object falls its own way: q30_triggers.cpp)
-        return;
-
     Zasm30SpriteState *pst = zasm30_sprite_state_if(w->getUID());
 
     if(!pst)
@@ -747,6 +745,24 @@ void q30_weapon_pits(weapon *w)
         }
 }
 
+// what an object lifted off a combo leaves where it breaks
+void q30_lifted_death(weapon *w, int ditem, int dset, int pflags, int dsprite, int dsfx)
+{
+    const long uid = w->getUID();
+    zasm30_sprite_state(uid).script_started = true;     // (its script is the combo's, not the glove's)
+    z30_lf_set(uid, 1 + Z30W_DITEM, 0, ditem);
+    z30_lf_set(uid, 1 + Z30W_DROPSET, 0, dset);
+    z30_lf_set(uid, 1 + Z30W_IPICKUP, 0, pflags);
+    z30_lf_set(uid, 1 + Z30W_DSPR, 0, dsprite);
+    z30_lf_set(uid, 1 + Z30W_DSFX, 0, dsfx);
+}
+
+// Link let go of what he held: it falls by its FakeZ (the glove's flag 1) or its Z from now on, not both
+void q30_lift_released(weapon *w, bool by_fakez)
+{
+    zasm30_sprite_state(w->getUID()).move_flags |= by_fakez ? Z30MV_NO_REAL_Z : Z30MV_NO_FAKE_Z;
+}
+
 // upstream weapon::animate while it falls or drowns: 0 not falling; 1 it falls on, drawn with the
 // quest's fall (drown, lava drown) sprite, touching nothing; 2 it is gone, with no death effects
 // (qr_WEAPONS_EXTRA_DEATH_FRAME: one more frame first, not drawn)
@@ -847,7 +863,7 @@ static bool z30_wcollide_solid(weapon *w)
 // a solid (WFLAG_TEMP_IGNORE_SOLID: not until it has left the solids it is in)
 void q30_weapon_solid(weapon *w)
 {
-    Zasm30SpriteState *st = w->id == Q30W_THROWN ? NULL : zasm30_sprite_state_if(w->getUID());   // (a thrown object breaks its own way)
+    Zasm30SpriteState *st = zasm30_sprite_state_if(w->getUID());
 
     if(!st || w->dead != -1 || !(st->weapon_flags & (Z30WF_BREAK_ON_SOLID | Z30WF_STOP_WHEN_HIT_SOLID | Z30WF_TEMP_IGNORE_SOLID)))
         return;

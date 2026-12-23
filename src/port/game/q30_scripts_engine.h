@@ -1153,18 +1153,6 @@ bool q30_weapon_crosses_screens(weapon *w)
     return zasm30_ffscript_version && (zasm30_lweapon_state(w)->weapon_flags & Z30WF_CARRYABLE_CROSS_SCREEN) != 0;
 }
 
-// An object lifted off a combo has the combo's weapon data: its script, and whether it may leave the screen
-void q30_lifted_combo_weapon(weapon *w, const Q30WeaponData &d)
-{
-    if(!zasm30_ffscript_version)
-        return;
-
-    Zasm30SpriteState *st = zasm30_lweapon_state(w);
-    st->weapon_flags |= d.wflags & Z30WF_CARRYABLE_CROSS_SCREEN;
-    st->script = d.script;
-    memcpy(st->initd, d.initd, sizeof(st->initd));
-}
-
 void q30_run_eweapon_scripts(bool waitdraw)
 {
     if(!zasm30_ffscript_version)

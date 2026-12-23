@@ -221,6 +221,7 @@ void (*q30_sprite_appearance_hook)(sprite *, int *, int *, fix *) = NULL;
 // sprite a script has rotated, scaled or quarter-turned, returning true if it did; and moves or
 // swaps the tile of a sprite's shadow.
 bool (*q30_sprite_draw_hook)(sprite *, BITMAP *, int, int) = NULL;
+int q30_draw_base_flip = 0;     // (for the hook: the drawn sprite's own flip, under a script's)
 void (*q30_sprite_shadow_hook)(sprite *, int *, int *, int *, int *, int *) = NULL;
 
 // 2.55+ quests only (q30_triggers.cpp installs it): a sprite taking part in a switch hook
@@ -257,6 +258,7 @@ namespace
                     s->yofs -= rise;
             }
         }
+        int own_flip() const { return flip; }
         ~Q30DrawScope()
         {
             s->tile = tile;
@@ -525,6 +527,8 @@ void sprite::draw(BITMAP* dest)
         return;
         
     int e = extend>=3 ? 3 : extend;
+
+    q30_draw_base_flip = q30_scope.own_flip();
 
     if(q30_sprite_draw_hook && clk>=0 && q30_sprite_draw_hook(this, dest, sx, sy))
         return;

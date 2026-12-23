@@ -1786,20 +1786,14 @@ static bool z30d_weapdata_reg(const long arg, long &ret, const long value, const
     return true;
 }
 
+void q30_lifted_death(weapon *w, int ditem, int dset, int pflags, int dsprite, int dsfx);   // q30_weapon_fx.h
 void q30_weapon_seed_data(weapon *w, const Q30WeaponData &d, bool lw);    // q30_weapon_fx.h: pierce, bounce, lifting, burning sprites
 
 // upstream weapon::load_weap_data, for what this engine's weapons have
-static void z30d_apply_weapdata(const Q30WeaponData &d, long uid, bool lweapon)
+static void z30d_load_weapdata(weapon *w, const Q30WeaponData &d, bool lweapon)
 {
-    weapon *w = (weapon *)(lweapon ? Lwpns : Ewpns).getByUID(uid);
-
-    if(!w)
-    {
-        Z_scripterrlog("Invalid %s using UID = %ld\n", lweapon ? "lweapon" : "eweapon", uid);
-        return;
-    }
-
     const int id = w->id;
+    const long uid = w->getUID();
     // (the melee and special weapons keep their move flags; these and the bug net keep their step)
     const bool melee = id == wSword || id == wHammer || id == wWand || id == wBomb || id == wSBomb || id == wWhistle || id == wCatching
                        || id == wHookshot || id == wHSHandle || id == wHSChain || id == wSSparkle || id == wFSparkle || id == wSmack
@@ -1853,6 +1847,22 @@ static void z30d_apply_weapdata(const Q30WeaponData &d, long uid, bool lweapon)
     st.script = d.script;
     memcpy(st.initd, d.initd, sizeof(st.initd));
     q30_weapon_seed_data(w, d, lweapon);
+}
+
+static void z30d_apply_weapdata(const Q30WeaponData &d, long uid, bool lweapon)
+{
+    if(weapon *w = (weapon *)(lweapon ? Lwpns : Ewpns).getByUID(uid))
+        z30d_load_weapdata(w, d, lweapon);
+    else
+        Z_scripterrlog("Invalid %s using UID = %ld\n", lweapon ? "lweapon" : "eweapon", uid);
+}
+
+// An object lifted off a combo (q30_triggers.cpp) is what the combo's weapon data says, and leaves the
+// combo's item, picture and sound where it breaks
+void q30_lifted_combo_weapon(weapon *w, const Q30WeaponData &d, int ditem, int dset, int pflags, int dsprite, int dsfx)
+{
+    z30d_load_weapdata(w, d, true);
+    q30_lifted_death(w, ditem, dset, pflags, dsprite, dsfx);
 }
 
 static bool z30d_free_weapdata(long id)
@@ -1962,7 +1972,11 @@ static Q30WeaponData *z30d_weapdata_view_data(long ref)
     if(!c)
         return NULL;
 
-    return it->second.first == Z30D_WDV_COMBO_MISC ? &c->misc_weap : &c->lift_weap;
+    if(it->second.first == Z30D_WDV_COMBO_MISC)
+        return &c->misc_weap;
+
+    q30_lift_weap_default(*c);
+    return &c->lift_weap;
 }
 
 static bool z30d_combo_lift_reg(const long arg, long &ret, const long value, const bool write)
@@ -1994,6 +2008,10 @@ static bool z30d_combo_lift_reg(const long arg, long &ret, const long value, con
 
     const long v = value / 10000;
     long n;
+
+    if(arg == Z30R_COMBODLIFTFLAGS || arg == Z30R_COMBODLIFTLIGHTRAD || arg == Z30R_COMBODLIFTLIGHTSHAPE || (write && arg == Z30R_COMBODLIFTWEAPONITEM))
+        if(Q30Combo *own = write || q30_combo((int)id) ? q30_combo_for_write((int)id) : NULL)
+            q30_lift_weap_default(*own);
 
     if(!write)
     {

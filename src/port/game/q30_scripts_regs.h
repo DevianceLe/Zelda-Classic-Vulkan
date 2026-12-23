@@ -631,7 +631,13 @@ static bool zasm30_sprite_write(const long arg, const long value, const Z30Sprit
     case Z30R_SPRITE_SCALE: if(st) st->scale = value / 100; return true;
     case Z30R_SPRITE_DIR:
         if(ishero) Link.setDir(value / 10000);
-        else if(s) s->dir = value / 10000;
+        else if(s)
+        {
+            s->dir = value / 10000;
+
+            if(Lwpns.getByUID(s->getUID()) || Ewpns.getByUID(s->getUID()))
+                q30_weapon_turn((weapon *)s, true, false);
+        }
         else st->ffc_dir = value / 10000;
         return true;
     case Z30R_SPRITE_INVIS_CLK: if(st) st->invis_clk = value / 10000; return true;
@@ -1132,7 +1138,6 @@ static bool zasm30_scrdata_get(const long arg, long &ret);   // q30_scripts_save
 static bool zasm30_live_get(const long arg, long &ret);      // q30_scripts_live.h
 static bool zasm30_live_set(const long arg, const long value);
 static void zasm30_live_reset();
-void q30_auto_rotate(sprite *s, Zasm30SpriteState *st);
 static bool zasm30_scrdata_set(const long arg, const long value);
 static bool zasm30_data_reg(const long arg, long &ret, const long value, const bool write);  // q30_scripts_data.h
 static bool zasm30_sub_set(const long arg, const long value);
@@ -3547,13 +3552,13 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_LWPNDEGANGLE:
     {
         weapon *w = z30_lwpn_ref();
-        if(w) { w->angular = true; w->angle = zc_script_radians(value); }
+        if(w) { w->angle = zc_script_radians(value); q30_weapon_turn(w, false, false); }    // (it is Angular that makes it fly that way)
         return true;
     }
     case Z30R_EWPNDEGANGLE:
     {
         weapon *w = (weapon *)Ewpns.getByUID(ri->ewpn);
-        if(w) { w->angular = true; w->angle = zc_script_radians(value); }
+        if(w) { w->angle = zc_script_radians(value); q30_weapon_turn(w, false, false); }
         return true;
     }
 
@@ -4458,7 +4463,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_LWPNFAKEJUMP: { weapon *w = z30_lwpn_ref(); if(w) w->fakefall = z30_fake_jump_write(value); return true; }
     case Z30R_EWPNMOVEFLAGS: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); if(st) z30_flag_set(st->move_flags, Z30_INDEX, 32, value != 0); return true; }
     case Z30R_EWPNFLAGS: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); if(st) z30_flag_set(st->weapon_flags, Z30_INDEX, 32, value != 0); return true; }
-    case Z30R_EWPNAUTOROTATE: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); if(st) st->auto_rotate = value != 0; return true; }
+    case Z30R_EWPNAUTOROTATE: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); if(st) { st->auto_rotate = value != 0; q30_weapon_turn(z30_ewpn_ref(), false, true); } return true; }
     case Z30R_EWPNGRAVITY: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); if(st) z30_flag_set(st->move_flags, 0, 32, value != 0); return true; }
     case Z30R_EWPNLEVEL: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); if(st) st->level = value / 10000; return true; }
     case Z30R_LWPNLEVEL: { Zasm30SpriteState *st = z30_state_of(z30_lwpn_ref()); if(st) st->level = value / 10000; return true; }
@@ -4741,7 +4746,6 @@ void q30_sprite_values(sprite *s, int *v)
 
     if(Zasm30SpriteState *st = zasm30_sprite_state_if(s->getUID()))
     {
-        q30_auto_rotate(s, st);     // (q30_scripts_live.h)
         v[0] = (int)st->rotation;
         v[1] = (int)st->scale;
 

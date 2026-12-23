@@ -693,7 +693,7 @@ void q30_lift_on_hit();
 void q30_do_liftglove(int liftid, bool passive);
 void q30_passive_buttons();                 // LinkClass::animate, before the item buttons
 int q30_startwpn(int itemid);               // -1: not handled, 2: the bug net, else startwpn's return
-void q30_thrown_frame(weapon *w);
+void q30_lift_weap_default(Q30Combo &c);
 void q30_draw_lift(BITMAP *dest);
 // Link's lift animation (upstream's action lifting): true while a lift plays; clk/tclk are
 // upstream's liftclk/tliftclk for picking the frame.
