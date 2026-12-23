@@ -16318,6 +16318,7 @@ static void q30_set_version_rules()
         { 655, 46 },            // qr_CLEARINITDONSCRIPTCHANGE
         { 683, 52 },            // qr_OLD_PRINTF_ARGS
         { 211, 54 },            // qr_BROKEN_RING_POWER
+        { 230, 59 },            // qr_ALLOW_EDITING_COMBO_0
         { 663, 47 }             // qr_DISALLOW_SETTING_RAFTING
     };
 

@@ -2250,7 +2250,9 @@ int init_game()
     if(q30_early_init && firstplay)
     {
         memset(game->screen_d, 0, MAXDMAPS * 64 * 8 * sizeof(long));
+        q30_init_arrays(true);
         ZScriptVersion::RunScript(SCRIPT_GLOBAL, GLOBAL_SCRIPT_INIT);
+        q30_init_arrays(false);
         q30_run_hero_script(1); // the hero's init script
     }
 
@@ -2392,7 +2394,11 @@ int init_game()
     if(q30_early_init)
     {
         if(!firstplay)
+        {
+            q30_init_arrays(true);
             ZScriptVersion::RunScript(SCRIPT_GLOBAL, GLOBAL_SCRIPT_CONTINUE);
+            q30_init_arrays(false);
+        }
 
         initZScriptGlobalRAM();
     }
@@ -2483,6 +2489,8 @@ int init_game()
         
     if(!q30_early_init)
     {
+        q30_init_arrays(true);
+
         if(firstplay)
         {
             memset(game->screen_d, 0, MAXDMAPS * 64 * 8 * sizeof(long));
@@ -2491,6 +2499,9 @@ int init_game()
                 q30_run_global_aside(GLOBAL_SCRIPT_INIT);
             else
                 ZScriptVersion::RunScript(SCRIPT_GLOBAL, GLOBAL_SCRIPT_INIT);
+
+            if(!q30_quest_rule(677))
+                q30_init_arrays(false);
 
             if(!q30_generic_first)
                 q30_run_hero_script(1); // the hero's init script (2.53 quests: none)
@@ -2501,6 +2512,9 @@ int init_game()
         {
             ZScriptVersion::RunScript(SCRIPT_GLOBAL, GLOBAL_SCRIPT_CONTINUE); //Do this after global arrays have been loaded
         }
+
+        if(!firstplay && !q30_quest_rule(677))
+            q30_init_arrays(false);
 
         if(!q30_generic_first)  // (newer quests: the active script was set up before the opening)
             initZScriptGlobalRAM(); //Call again so we're set up for GLOBAL_SCRIPT_GAME

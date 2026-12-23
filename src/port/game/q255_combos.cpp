@@ -37,6 +37,8 @@
 
 extern combo_alias combo_aliases[MAXCOMBOALIASES];
 int init_combo_classes(); // in qst.cpp, not in a header
+extern word quest_header_zelda_version;   // qst.cpp
+extern int q255_header_build;             // q255_core.cpp
 
 // What a v33+ combo has in the file (upstream's CHAS_ flags).
 enum
@@ -1050,6 +1052,20 @@ int q255_read_combos(Q255Section &s)
 
         c.flag = map_combo_flag(c.flag);
         apply_load_fixes(v, *x, post_v14_patch);
+
+        // Combo 0 is never solid and has no type or flag, unless qr_ALLOW_EDITING_COMBO_0 (230) is on,
+        // as it is for quests saved before 2.55 build 59 (upstream's readcombos). ZQuest keeps what the
+        // file has: it doesn't look the rule up here
+        if(i == 0 && !q255_keep_for_editor && !q30_quest_rule(230) && (quest_header_zelda_version > 0x255
+                || (quest_header_zelda_version == 0x255 && q255_header_build >= 59)))
+        {
+            c.walk = 0;
+            c.type = cNONE;
+            c.flag = mfNONE;
+            x->walk = 0xF0;
+            x->type = 0;
+            x->flag = 0;
+        }
 
         if(s.keep && i < MAXCOMBOS)
         {

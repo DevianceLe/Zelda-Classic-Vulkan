@@ -53,6 +53,14 @@ bool q30_screen_music_is_playing(int dmap, int scr);   // q30_audio.cpp
 // combos with a Z height, crystal switch blocks walked on); plain _walkflag for a 2.53 quest.
 #define _walkflag(x,y,cnt) q30_hero_walkflag((x),(y),(cnt))
 extern byte zc_192b163_compatibility;
+bool q30_quest_rule(int id);
+
+// Wavy and Cancel Warps change places, as in 1.92 beta 163: the player's setting for the old quests,
+// and qr_192b163_WARP (280) for 2.55/3.0 ones (upstream has only the rule)
+static inline bool q30_192b163_warps()
+{
+    return q30_active() ? q30_quest_rule(280) : zc_192b163_compatibility != 0;
+}
 extern word quest_header_zelda_version;
 extern word quest_header_zelda_build; 
 extern  zquestheader QHeader;
@@ -17892,7 +17900,7 @@ bool LinkClass::dowarp(int type, int index, int q30_sfx, bool q30_trig)
     // A 3.0 quest's warp to a screen off either edge of its map is cancelled, on any map (upstream
     // 001bfee44); a 2.55 quest's only when it would read past the last map. Cancel Warps never
     // use the screen (unless they are 1.92-style insta-warps).
-    if(q30_active() && wtype != wtCAVE && (wtype != wtNOWARP || zc_192b163_compatibility) && wdmap < MAXDMAPS)
+    if(q30_active() && wtype != wtCAVE && (wtype != wtNOWARP || q30_192b163_warps()) && wdmap < MAXDMAPS)
     {
         const int dest_screen = wscr + DMaps[wdmap].xoff;
 
@@ -18398,7 +18406,7 @@ bool LinkClass::dowarp(int type, int index, int q30_sfx, bool q30_trig)
     case wtIWARPWAVE:                                       // insta-warps
     {
 	bool old_192 = false;
-	if ( zc_192b163_compatibility )
+	if ( q30_192b163_warps() )
 	{
 		if ( wtype == wtIWARPWAVE )
 		{
@@ -18563,7 +18571,7 @@ bool LinkClass::dowarp(int type, int index, int q30_sfx, bool q30_trig)
     case wtNOWARP:
     {
 	bool old_192 = false;
-	if ( zc_192b163_compatibility )
+	if ( q30_192b163_warps() )
 	{
 		wtype = wtIWARPWAVE;
 		old_192 = true;

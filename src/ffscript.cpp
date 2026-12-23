@@ -2650,6 +2650,31 @@ void zasm30_clear_heap()
     memset(zasm30_array_destroyed, 0, sizeof(zasm30_array_destroyed));
 }
 
+// The local arrays an Init or onSaveLoad script leaves behind (it quit inside their scope, or owned
+// them) go once it has run: upstream's deallocateAllScriptOwned. true before the script, false after it.
+// Under qr_OLD_INIT_SCRIPT_TIMING, qr_DO_NOT_DEALLOCATE_INIT_AND_SAVELOAD_ARRAYS (677) keeps them.
+// Version 28's arrays are counted objects, which the collector frees. Nothing for 2.53 quests.
+void q30_init_arrays(bool before)
+{
+    static bool had[MAX_ZCARRAY_SIZE];
+
+    if(!q30_active() || zasm30_gc_arrays())
+        return;
+
+    for(long p = 1; p < MAX_ZCARRAY_SIZE; ++p)
+    {
+        const bool used = localRAM[p].Size() != 0 || zasm30_empty_array[p];
+
+        if(before)
+            had[p] = used;
+        else if(used && !had[p] && !zasm30_gc_array[p] && !zasm30_array_inst[p] && arrayOwner[p] == 255)
+        {
+            zasm30_free_array(p);
+            zasm30_array_owned[p] = zasm30_array_destroyed[p] = false;
+        }
+    }
+}
+
 void clear_ffc_stack(const byte i)
 {
     memset(ffc_stack[i], 0, sizeof(ffc_stack[i]));
