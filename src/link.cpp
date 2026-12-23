@@ -822,7 +822,7 @@ bool q30_item_jinx_immune(int item); // q30_scripts_data.h: false for every 2.53
 // Upstream's checkitem_jinx (2.55/3.0): an item immune to jinxes always works; one flagged "flip jinx"
 // is held back by the other jinx (a sword by the item jinx, other items by the sword jinx).
 // 2.53 quests: the sword by the sword jinx, the rest by the item jinx.
-static bool q30_item_jinx_ok(int item, bool sword)
+bool q30_item_jinx_ok(int item, bool sword)
 {
     if(!q30_active())
         return sword ? LinkSwordClk() == 0 : LinkItemClk() == 0;

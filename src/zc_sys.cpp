@@ -2322,6 +2322,32 @@ void flushItemCache()
     }
 }
 
+bool q30_shield_jinxed();                       // q30_scripts_regs.h
+bool q30_item_jinx_ok(int item, bool sword);    // link.cpp: upstream's checkitem_jinx
+
+// Upstream's jinx-immune-only check: while Link is jinxed (his sword or his items), the best item of the class
+// that can be used all the same, before better ones that can't; -1 if the jinx doesn't matter or there is none
+static int q30_jinx_immune_item(int itemtype, bool checkmagic)
+{
+    if(!LinkSwordClk() && !LinkItemClk())
+        return -1;
+
+    if(itemtype == itype_shield && !q30_shield_jinxed())
+        return -1;
+
+    int best = -1, level = -1;
+
+    for(int i = 0; i < q30_items_end(); ++i)
+        if(game->get_item(i) && itemsbuf[i].family == itemtype && !item_disabled(i) && itemsbuf[i].fam_type >= level && q30_item_jinx_ok(i, false)
+           && (((!checkmagic && itemtype != itype_ring) || itemtype == itype_magicring) || checkmagiccost(i)))
+        {
+            level = itemsbuf[i].fam_type;
+            best = i;
+        }
+
+    return best;
+}
+
 // This is used often, so it should be as direct as possible.
 int current_item_id(int itemtype, bool checkmagic)
 {
@@ -2335,6 +2361,11 @@ int current_item_id(int itemtype, bool checkmagic)
 
         if(over >= 0 && q30_item_family(over) == itemtype)
             return (itemtype == itype_ring || (checkmagic && itemtype != itype_magicring)) && !checkmagiccost(over) ? -1 : over;
+
+        const int immune = q30_jinx_immune_item(itemtype, checkmagic);
+
+        if(immune >= 0)
+            return immune;
     }
     
     // 2.55/3.0, as a bunny: not cached (checkmagiccost leaves out what a bunny can't use, and

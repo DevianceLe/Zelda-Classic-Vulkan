@@ -1254,6 +1254,9 @@ void q30_run_hero_script(int slot)
 
     zasm30_drop_instance(SCRIPT_LINK, slot);
     zasm30_run_hero(slot);
+
+    if(slot == 1)       // (upstream's HeroClass::init: what its init script sets there doesn't last)
+        q30_hero_nostep = false;
 }
 
 // A script run from a menu loop: runs until it quits, a frame at a time, drawing only what it draws.
