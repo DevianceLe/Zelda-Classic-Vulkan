@@ -45,6 +45,11 @@ PROC_ACTIONS = {
     'onMiscSFX': ('@misc255_sfx', 0x255),
     'onGridToggle': ('View/Show Grid', 0),
     'onShowDarkness': ('@zq255_darkness', 0),
+    'onRedo': ('@redo', 0),
+    'onToggleShowFFCs': ('@show_ffcs', 0),
+    'onLayer2BG': ('@layer2_bg', 0),
+    'onLayer3BG': ('@layer3_bg', 0),
+    'onToggleHighlightLayer': ('@highlight_layer', 0),
     'onDrawingModePool': ('@pool', 0x255),
     'onDrawingModeAuto': ('@auto', 0x255),
     'onRoom': ('@room255_data', 0),
@@ -60,7 +65,8 @@ PROC_ACTIONS = {
     'onExport_MsgsText': ('File/Export/Text Dump', 0),
     'do_OpenQuestFile': ('File/Open', 0),
     'onMenuSnapshot': ('Etc/Take Snapshot', 0),
-    'onScreenNotes': ('Screen/2.55/3.0 Screen Data...', 0x255),
+    'onScreenNotes': ('@screen_notes', 0x255),
+    'browse_screen_notes': ('@browse_notes', 0x255),
     # 2.55.12 on: the alias, pool and autocombo pages (lambdas calling call_*_pages)
     'lambda:call_alias_pages': ('Quest/Graphics/Combo Aliases', 0),
     'lambda:call_cpool_pages': ('Quest/Graphics/Combo Pools...', 0x255),
@@ -73,10 +79,9 @@ NO_FUNCTION = set('''
 onTileset onImport_StringsTSV onExport_StringsTSV onImport_Tilepack onImport_Tilepack_To
 onImport_Combopack onImport_Combopack_To onImport_Comboaliaspack onImport_Comboaliaspack_To
 onImport_Doorset onExport_Package onExport_Tilepack onExport_Combopack onExport_Comboaliaspack
-onExport_Doorset onTestQst onQMiscValues onRedo onToggleShowFFCs onLayer2BG onLayer3BG
-onToggleHighlightLayer onWaterSolidity onEffectFix onPalFix onPitFix onStrFix
+onExport_Doorset onQMiscValues onWaterSolidity onEffectFix onPalFix onPitFix onStrFix
 onBuggedNextComboLocationReport onImportZASM onZstringshelp do_zq_hotkey_dialog
-do_zq_list_hotkeys_dialog toggleConsole onMapscrSnapshot browse_screen_notes onDMapLevelsReport std::bind
+do_zq_list_hotkeys_dialog toggleConsole onMapscrSnapshot onDMapLevelsReport std::bind
 '''.split())
 
 LAYOUT_NOTE = ("2.55's screen is 912x684. Its expanded mode (2.53's Large one grown: the map, its page "
@@ -124,6 +129,8 @@ KEYS = [
     ('Ctrl+S', 'File/Save', 0),                 # ZQKEY_SAVE's second key
     ('Ctrl+O', 'File/Open', 0),                 # ZQKEY_OPEN's second key
     ('Ctrl+Z', 'Edit/Undo', 0),                 # ZQKEY_UNDO's first key
+    ('Ctrl+Y', '@redo', 0),                     # ZQKEY_REDO
+    ('Ctrl+Shift+Z', '@redo', 0),
     ('Shift+V', 'Edit/Paste All', 0),           # ZQKEY_PASTEALL
     ('Ctrl+V', 'Edit/Adv. Paste/Paste To All', 0),          # ZQKEY_PASTETOALL
     ('Ctrl+Shift+V', 'Edit/Adv. Paste/Paste All To All', 0),    # ZQKEY_PASTEALLTOALL

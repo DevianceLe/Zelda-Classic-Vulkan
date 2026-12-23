@@ -21,6 +21,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <memory>
 #include <vector>
 
 #include "zdefs.h"
@@ -5031,6 +5032,91 @@ void zq255_screen_undo_swap(int slot, int index)
     state_take(index, now);
     state_put(index, g_undo[slot]);
     g_undo[slot] = now;
+}
+
+// undo in steps (zq_undo.cpp)
+struct ZqScreenRecord
+{
+    UndoScreen u;
+};
+
+struct ZqScreenArrays
+{
+    std::map<int, Zq255Store::ScreenData> init;
+};
+
+uint64_t zq255_screen_hash(const mapscr &m)
+{
+    return screen_hash(m);
+}
+
+std::shared_ptr<ZqScreenRecord> zq255_screen_record_take(int index)
+{
+    std::shared_ptr<ZqScreenRecord> r(new ZqScreenRecord);
+
+    if(ops_version())
+        state_take(index, r->u);
+
+    return r;
+}
+
+bool zq255_screen_record_same(int index, const ZqScreenRecord &r)
+{
+    if(!ops_version())
+        return true;
+
+    UndoScreen now;
+    state_take(index, now);
+    const UndoScreen &u = r.u;
+
+    if(now.rec_on != u.rec_on || now.fields_on != u.fields_on || now.music_on != u.music_on || now.rec != u.rec ||
+       now.music != u.music || now.fields.size() != u.fields.size())
+        return false;
+
+    std::map<std::string, TapeField>::const_iterator a = now.fields.begin(), b = u.fields.begin();
+
+    for(; a != now.fields.end(); ++a, ++b)
+        if(a->first != b->first || a->second.value != b->second.value || a->second.only != b->second.only || a->second.bytes != b->second.bytes)
+            return false;
+
+    return true;
+}
+
+void zq255_screen_record_put(int index, const ZqScreenRecord &r)
+{
+    if(ops_version())
+        state_put(index, r.u);
+}
+
+std::shared_ptr<ZqScreenArrays> zq255_screen_arrays_take()
+{
+    std::shared_ptr<ZqScreenArrays> a(new ZqScreenArrays);
+    a->init = zq255.screen_data_init;
+    return a;
+}
+
+bool zq255_screen_arrays_same(const ZqScreenArrays &a)
+{
+    if(a.init.size() != zq255.screen_data_init.size())
+        return false;
+
+    std::map<int, Zq255Store::ScreenData>::const_iterator x = a.init.begin(), y = zq255.screen_data_init.begin();
+
+    for(; x != a.init.end(); ++x, ++y)
+        if(x->first != y->first || x->second.size != y->second.size || x->second.values != y->second.values)
+            return false;
+
+    return true;
+}
+
+void zq255_screen_arrays_put(const ZqScreenArrays &a)
+{
+    zq255.screen_data_init = a.init;
+}
+
+bool zq255_screen_arrays_pasted()
+{
+    return g_data_undo.kind != 0;
 }
 
 void zq255_maps_counted(int old_count, int new_count, int from_map)

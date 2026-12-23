@@ -234,6 +234,9 @@ extern char     palnames[MAXLEVELS][17];
 extern bool is_large;
 
 extern bool standalone_mode;
+extern bool zc_test_mode;             // -test: ZQuest's Quest > Test (nothing is saved)
+extern std::string zc_test_init_file; // -test-init-data: the init data it plays with
+void zc_test_restart_tick();
 extern char *standalone_quest;
 extern bool skip_title;
 

@@ -1671,7 +1671,7 @@ int load_savedgames()
 
     // ZC_TEST_START (test runs only): always a new game, as upstream's test mode, never the
     // save a run before left in the folder (which made it a continue: onSaveLoad, not Init)
-    if(standalone_mode && getenv("ZC_TEST_START"))
+    if(standalone_mode && (getenv("ZC_TEST_START") || zc_test_mode))
     {
         goto init;
     }
@@ -2079,6 +2079,9 @@ int save_savedgames()
 {
     if(saves==NULL)
         return 1;
+
+    if(zc_test_mode)    // (ZQuest's Test: never over the player's saves)
+        return 0;
     
     // Not sure why this happens, but apparently it does...
     for(int i=0; i<MAXSAVES; i++)
@@ -3524,7 +3527,8 @@ void titlescreen(int lsave)
     // program or load the last save again. Dying without a continue screen loads it at once.
     // Never in a replay or a test start (upstream stops its replay first, and its test mode,
     // which ZC_TEST_START's standalone runs stand for, starts the game again).
-    if(standalone_mode && q==qQUIT && title_game_loaded && q30_active() && !replay_active() && !getenv("ZC_TEST_START"))
+    if(standalone_mode && q==qQUIT && title_game_loaded && q30_active() && !replay_active() && !getenv("ZC_TEST_START")
+       && !zc_test_mode)
     {
         const bool load_last = q30_standalone_quit_screen();
 

@@ -128,6 +128,45 @@ extern "C" void zcport_place_window_on_display(int display);
 #endif
 bool standalone_mode=false;
 char *standalone_quest=NULL;
+
+// -test quest dmap screen [return square] [-test-init-data file] [-test-auto-restart]: ZQuest's Quest >
+// Test, as upstream's switches of the same names (its data is a file here: the init data section of the
+// quest's own version). A new game that starts at that DMap and screen of its map, with cheats, and
+// never touches the save file.
+bool zc_test_mode=false;
+std::string zc_test_init_file;
+static bool zc_test_auto_restart=false;
+static int zc_test_dmap=0, zc_test_screen=0, zc_test_square=0;
+
+// Restarts the test when ZQuest has saved the quest again (once the file has stopped changing).
+void zc_test_restart_tick()
+{
+    if(!zc_test_mode || !zc_test_auto_restart || Quit)
+        return;
+
+    static int64_t known = -1, seen = -1;
+    static int clock = 0;
+
+    if(++clock < 15)
+        return;
+
+    clock = 0;
+    const int64_t now = exists(standalone_quest) ? (int64_t)file_time(standalone_quest) : -1;
+
+    if(known < 0)
+        known = seen = now;
+    else if(now > 0 && now != known)
+    {
+        if(now == seen)
+        {
+            known = now;
+            al_trace("test: the quest was saved: starting again\n");
+            Quit = qRESET;
+        }
+        
+        seen = now;
+    }
+}
 bool skip_title=false;
 
 int favorite_combos[MAXFAVORITECOMBOS];
@@ -1997,7 +2036,7 @@ int init_game()
 
     // ZC_TEST_START (test runs only) is upstream's test mode, which gives a 2.55/3.0 quest's
     // game cheat level 4 (init_game: "Cheats enabled: Test Mode active"; Game->MaxCheat reads 4)
-    if(q30_active() && getenv("ZC_TEST_START") && *getenv("ZC_TEST_START"))
+    if((q30_active() && getenv("ZC_TEST_START") && *getenv("ZC_TEST_START")) || zc_test_mode)
         cheat=4;
 
     bool firstplay = (game->get_hasplayed() == 0);
@@ -2160,6 +2199,18 @@ int init_game()
         }
     }
 
+    if(zc_test_mode && !game_reloading)
+    {
+        currdmap = warpscr = worldscr = zc_test_dmap;
+        init_dmap();
+        homescr = currscr = zc_test_screen;
+        game->set_continue_dmap(currdmap);
+        al_trace("Test mode: \"%s\", %d, %d\n", standalone_quest, zc_test_dmap, zc_test_screen);
+
+        char hero[] = "Hero";
+        game->set_name(hero);
+    }
+
     lastentrance = currscr;
     game->set_continue_scrn(lastentrance);
     lastentrance_dmap = currdmap;
@@ -2235,6 +2286,14 @@ int init_game()
     Link.init();
     q30_reset_step_statics();    // link.cpp: upstream's HeroClass::reset_step_statics (2.55+ walking only)
     Link.resetflags(true);
+
+    // (upstream's test mode: on the return square picked, or in the middle if it isn't set)
+    if(zc_test_mode && currdmap == zc_test_dmap && currscr == zc_test_screen)
+    {
+        const int x = tmpscr->warpreturnx[zc_test_square], y = tmpscr->warpreturny[zc_test_square];
+        Link.setX(x || y ? x : 16*8);
+        Link.setY(x || y ? y : 16*5);
+    }
 
     // ZC_TEST_START=dmap,screen,x,y: test runs only, Link starts at x,y there
     if(const char *test_start = getenv("ZC_TEST_START"))
@@ -2776,6 +2835,12 @@ int cont_game()
             Link.setX(tmpscr->warpreturnx[0]);
             Link.setY(tmpscr->warpreturny[0]);
         }
+    }
+    
+    if(zc_test_mode && currdmap == zc_test_dmap && currscr == zc_test_screen)
+    {
+        Link.setX(tmpscr->warpreturnx[zc_test_square]);
+        Link.setY(tmpscr->warpreturny[zc_test_square]);
     }
     
     wavy=quakeclk=0;
@@ -4324,11 +4389,43 @@ int main(int argc, char* argv[])
         Z_title("Zelda Classic %s (Build %d)",VerStr(ZELDA_VERSION), VERSION_BUILD);
     }
     
-    if(used_switch(argc, argv, "-standalone"))
+    const int test_arg = used_switch(argc, argv, "-test");
+
+    if(test_arg)
+    {
+        if(test_arg+3 >= argc)
+        {
+            Z_error("-test missing parameters:\n-test \"quest_file_path\" test_dmap test_screen\n");
+            exit(1);
+        }
+
+        zc_test_dmap = atoi(argv[test_arg+2]);
+        zc_test_screen = atoi(argv[test_arg+3]);
+        zc_test_square = test_arg+4 < argc ? atoi(argv[test_arg+4]) : 0;
+
+        if(!exists(argv[test_arg+1]) || zc_test_dmap < 0 || zc_test_dmap >= MAXDMAPS || zc_test_screen < 0 || zc_test_screen >= 0x80)
+        {
+            Z_error("-test: \"%s\" can't be tested at DMap %d, screen %d.\n", argv[test_arg+1], zc_test_dmap, zc_test_screen);
+            exit(1);
+        }
+
+        if(zc_test_square < 0 || zc_test_square > 3)
+            zc_test_square = 0;
+
+        const int init_arg = used_switch(argc, argv, "-test-init-data");
+
+        if(init_arg && init_arg+1 < argc)
+            zc_test_init_file = argv[init_arg+1];
+
+        zc_test_auto_restart = used_switch(argc, argv, "-test-auto-restart") > 0;
+        zc_test_mode = true;
+    }
+
+    if(used_switch(argc, argv, "-standalone") || zc_test_mode)
     {
         standalone_mode=true;
         
-        int arg=used_switch(argc, argv, "-standalone");
+        int arg=zc_test_mode ? test_arg : used_switch(argc, argv, "-standalone");
         
         if(arg==argc-1)
         {
@@ -4695,7 +4792,7 @@ int main(int argc, char* argv[])
     }
     
     int fast_start = debug_enabled || used_switch(argc,argv,"-fast") || (!standalone_mode && (load_save || (slot_arg && (argc>(slot_arg+1)))));
-    skip_title = used_switch(argc, argv, "-notitle") > 0;
+    skip_title = used_switch(argc, argv, "-notitle") > 0 || zc_test_mode;
     int save_arg = used_switch(argc,argv,"-savefile");
     
     //if ( !strcmp(get_config_string("zeldadx","debug",""),"") )
@@ -5171,8 +5268,8 @@ int main(int argc, char* argv[])
     set_display_switch_callback(SWITCH_OUT,switch_out_callback);
 #endif
     
-    // AG logo
-    if(!fast_start && !replay_active())
+    // AG logo (not before one of ZQuest's tests)
+    if(!fast_start && !zc_test_mode && !replay_active())
     {
         set_volume(240,-1);
         aglogo(tmp_scr, scrollbuf, resx, resy);
@@ -5261,6 +5358,7 @@ int main(int argc, char* argv[])
 
             advanceframe(true);
             test_save_reload_tick();
+            zc_test_restart_tick();
         }
         
         q30_cutscene_clear();

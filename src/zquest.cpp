@@ -724,6 +724,36 @@ int onMiscDataNewer()
     return D_O_K;
 }
 
+int zq255_map_version();                    // port/zqeditor/zqw_maps.cpp
+bool zq_edit_screen_notes(int index);       // port/zqeditor/zq_record_editor.cpp
+void zq_browse_screen_notes(bool *shown);   // port/zqeditor/zq_screen_notes.cpp
+
+// Screen > Notes: the screen data editor at the notes.
+int onScreenNotes()
+{
+    if(zq255_map_version()<30)
+        return newer_feature_refused("Screen Notes","notes for its screens",needs_255_or_30);
+
+    if(!(Map.CurrScr()->valid&mVALID))      // (as upstream: a screen with notes is a used one)
+        Map.CurrScr()->valid |= mVALID;
+
+    if(zq_edit_screen_notes(Map.getCurrMap()*MAPSCRS+Map.getCurrScr()))
+        saved = false;
+
+    return D_O_K;
+}
+
+int onBrowseNotes()
+{
+    bool shown = false;
+    zq_browse_screen_notes(&shown);
+
+    if(!shown)
+        return newer_feature_refused("Browse Notes","notes for its screens",needs_255_or_30);
+
+    return D_O_K;
+}
+
 bool zq_edit_save_menus(bool *shown);       // port/zqeditor/zq_save_menus.cpp
 bool zq_edit_global_initd(bool *shown);     // port/zqeditor/zq_record_editor.cpp
 
@@ -924,6 +954,8 @@ static MENU rules_menu[] =
     {  NULL,                                NULL,                      NULL,                     0,            NULL   }
 };
 
+int onTestQst();     // port/zqeditor/zq_test_quest.cpp
+
 static MENU quest_menu[] =
 {
     { (char *)"&Header",                    onHeader,                  NULL,                     0,            NULL   },
@@ -945,6 +977,8 @@ static MENU quest_menu[] =
     { (char *)"",                           NULL,                      NULL,                     0,            NULL   },
     { (char *)"&Template",                  onTemplates,               NULL,                     0,            NULL   },
     { (char *)"De&faults\t ",               NULL,                      defs_menu,                0,            NULL   },
+    { (char *)"",                           NULL,                      NULL,                     0,            NULL   },
+    { (char *)"Test...",                    onTestQst,                 NULL,                     0,            NULL   },
     {  NULL,                                NULL,                      NULL,                     0,            NULL   }
 };
 
@@ -1398,6 +1432,65 @@ int onToggleShowInfo()
 {
     ShowInfo=!ShowInfo;
     return D_O_K;
+}
+
+// 2.55 and 3.0's View options, shown in their interfaces only (under upstream's setting names).
+int ShowFFCs=0, ActiveLayerHighlight=0;
+bool NoHighlightLayer0=false;
+byte ViewLayer2BG=0, ViewLayer3BG=0;
+extern int zq_view_highlight, zq_view_dither;   // zq_class.cpp
+int zq_ui_profile_gen();                        // port/zqeditor/zq_ui_profile.cpp
+
+bool zq_newer_view()
+{
+    return zq_ui_profile_gen()>=0x255;
+}
+
+void zq_history_poll();                         // port/zqeditor/zq_undo.cpp
+
+int onToggleShowFFCs()
+{
+    ShowFFCs=!ShowFFCs;
+    set_config_int("zquest","showffcs",ShowFFCs);
+    refresh(rALL);
+    return D_O_K;
+}
+
+int onLayer2BG()
+{
+    ViewLayer2BG=ViewLayer2BG?0:1;
+    set_config_int("zquest","layer2_bg",ViewLayer2BG);
+    refresh(rALL);
+    return D_O_K;
+}
+
+int onLayer3BG()
+{
+    ViewLayer3BG=ViewLayer3BG?0:1;
+    set_config_int("zquest","layer3_bg",ViewLayer3BG);
+    refresh(rALL);
+    return D_O_K;
+}
+
+int onToggleHighlightLayer()
+{
+    ActiveLayerHighlight=ActiveLayerHighlight?0:1;
+    set_config_int("zquest","hl_active_lyr",ActiveLayerHighlight);
+    refresh(rALL);
+    return D_O_K;
+}
+
+bool zq_view_state(int which)       // for the menus' marks
+{
+    switch(which)
+    {
+    case 0: return ShowFFCs!=0;
+    case 1: return ViewLayer2BG!=0;
+    case 2: return ViewLayer3BG!=0;
+    case 3: return ActiveLayerHighlight!=0;
+    }
+    
+    return false;
 }
 
 void onSKey()
@@ -2201,9 +2294,32 @@ int onReTemplate()
     return D_O_K;
 }
 
+bool zq_undo_in_steps();     // port/zqeditor/zq_undo.cpp
+
 int onUndo()
 {
-    Map.Uhuilai();
+    if(zq_undo_in_steps())
+    {
+        if(Map.UndoStep(false))
+            saved=false;
+    }
+    else
+        Map.Uhuilai();
+        
+    refresh(rALL);
+    return D_O_K;
+}
+
+// Edit > Redo (2.55 and 3.0's interfaces). In 2.53's, where Undo pressed again makes the change
+// again, that.
+int onRedo()
+{
+    if(!zq_undo_in_steps())
+        return onUndo();
+        
+    if(Map.UndoStep(true))
+        saved=false;
+        
     refresh(rALL);
     return D_O_K;
 }
@@ -4423,6 +4539,8 @@ void refresh(int flags)
         
     if(flags&rMAP)
     {
+        zq_view_highlight = ActiveLayerHighlight && zq_newer_view() && !(NoHighlightLayer0 && CurrentLayer==0) ? CurrentLayer : -1;
+        
         if(!layers_valid(Map.CurrScr()))
             fix_layers(Map.CurrScr(), true);
             
@@ -4517,6 +4635,8 @@ void refresh(int flags)
             }
         }
         
+        zq_view_highlight = -1;
+        
         if(showxypos_icon)
         {
             if(showxypos_color==vc(15))
@@ -4572,6 +4692,21 @@ void refresh(int flags)
                   }
             */
             
+        }
+        
+        // (upstream: the FFCs on the current layer and above, and overlay ones)
+        if(ShowFFCs && zq_newer_view())
+        {
+            const mapscr &fs = prv_mode ? *Map.get_prvscr() : *Map.CurrScr();
+            
+            for(int i=fs.ffc_count()-1; i>=0; i--)
+            {
+                if(fs.ffdata[i] && (CurrentLayer<=1 || (fs.ffflags[i]&ffOVERLAY)))
+                {
+                    const int x1 = fs.ffx[i]/10000+(showedges?16:0), y1 = fs.ffy[i]/10000+(showedges?16:0);
+                    safe_rect(mapscreenbmp,x1,y1,x1+16*(1+(fs.ffwidth[i]>>6))-1,y1+16*(1+(fs.ffheight[i]>>6))-1,vc(12));
+                }
+            }
         }
         
         if(mapscreensize==1)
@@ -23564,6 +23699,12 @@ int main(int argc,char **argv)
     EnableTooltips                 = get_config_int("zquest","enable_tooltips",1);
     ShowFFScripts                  = get_config_int("zquest","showffscripts",1);
     ShowSquares                    = get_config_int("zquest","showsquares",1);
+    ShowFFCs                       = get_config_int("zquest","showffcs",0);
+    ViewLayer2BG                   = get_config_int("zquest","layer2_bg",0)?1:0;
+    ViewLayer3BG                   = get_config_int("zquest","layer3_bg",0)?1:0;
+    ActiveLayerHighlight           = get_config_int("zquest","hl_active_lyr",0);
+    NoHighlightLayer0              = get_config_int("zquest","no_highlight_layer0",0)!=0;
+    zq_view_dither                 = vbound(get_config_int("zquest","layer_dither_sz",3),0,16);
     ShowInfo                       = get_config_int("zquest","showinfo",1);
     
     OpenLastQuest                  = get_config_int("zquest","open_last_quest",0);
@@ -24664,6 +24805,39 @@ int main(int argc,char **argv)
             exit(ret == 0 ? 0 : 3);
         }
 
+        // -qst-undo-test in.qst report.txt: undo and redo in steps, and the init data for tests
+        int undotest_arg = used_switch(argc,argv,"-qst-undo-test");
+
+        if(undotest_arg && argc>undotest_arg+2)
+        {
+            extern bool skip_quest_password;
+            extern bool zq_batch_load;
+            extern int zq_undo_test(FILE *out);
+            extern int zq_test_init_check(FILE *out);
+            skip_quest_password = true;
+            zq_batch_load = true;
+            int ret = load_quest(argv[undotest_arg+1],true,true);
+            FILE *out = fopen(argv[undotest_arg+2], "w");
+
+            if(ret == qe_OK && !out)
+                ret = 9;
+
+            if(ret == qe_OK)
+            {
+                const int a = zq_undo_test(out), b = zq_test_init_check(out);
+                ret = a ? a : b;
+            }
+
+            if(out)
+            {
+                fprintf(out, "result %d\n", ret);
+                fclose(out);
+            }
+
+            al_trace("-qst-undo-test result: %d\n", ret);
+            exit(ret == 0 ? 0 : 3);
+        }
+
         // -qst-maze-edit-test in.qst out.qst index flags wipe exit p1 p2 p3 p4: the Maze Path dialogs'
         // settings on one 3.0 screen (onPath, onMazeOptions; flags 1 lost, 2 loopy), then a save in its
         // own version
@@ -25294,6 +25468,7 @@ int main(int argc,char **argv)
         check_autosave();
 #ifdef ZC_ZQEDITOR
         zq_audit_poll();        // a test driver's menu entry, if one was asked for
+        zq_history_poll();      // 3.0's Go Back and Go Forward
 #endif
         
         

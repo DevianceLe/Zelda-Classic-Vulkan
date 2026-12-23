@@ -40,6 +40,14 @@ bool zq_edit_rules_newer(int category, bool *shown);
 bool zq_edit_misc_newer(const char *tab, bool *shown);
 int onSaveMenus();          // zquest.cpp
 int onGlobalInitD();
+int onRedo();
+int onScreenNotes();
+int onBrowseNotes();
+int onToggleShowFFCs();
+int onLayer2BG();
+int onLayer3BG();
+int onToggleHighlightLayer();
+bool zq_view_state(int which);
 int onShowDarkness();
 long zq30_order_of_prerelease(int n);       // zq_builds_30.cpp: a 3.0 build's place in the catalog
 
@@ -309,6 +317,8 @@ int rules_tab(int category)
 int q30_script_rules() { return rules_tab(10); }        // "ZS: Script"
 int q30_compiler_settings() { return rules_tab(15); }   // "Compiler Settings"
 
+template<int N> bool view_on() { return zq_view_state(N); }
+
 int q30_darkness()
 {
     return onShowDarkness();
@@ -373,6 +383,14 @@ void add()
     zq_ui_add_action("@q30_save_menus", onSaveMenus, 0x300);
     zq_ui_add_action("@q30_global_initd", onGlobalInitD, 0x300);
     zq_ui_add_action("@q30_darkness", q30_darkness, 0);
+    // (2.55's menus have these too)
+    zq_ui_add_action("@redo", onRedo, 0);
+    zq_ui_add_action("@screen_notes", onScreenNotes, 0x255);
+    zq_ui_add_action("@browse_notes", onBrowseNotes, 0x255);
+    zq_ui_add_action("@show_ffcs", onToggleShowFFCs, 0, view_on<0>);
+    zq_ui_add_action("@layer2_bg", onLayer2BG, 0, view_on<1>);
+    zq_ui_add_action("@layer3_bg", onLayer3BG, 0, view_on<2>);
+    zq_ui_add_action("@highlight_layer", onToggleHighlightLayer, 0, view_on<3>);
 }
 
 zq_ui_registrar reg(add);

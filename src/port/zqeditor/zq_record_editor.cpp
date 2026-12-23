@@ -109,6 +109,15 @@ std::map<std::string, TapeField> &keyed_store(int kind)
 
 typedef bool (*Schema)(TapeParser &, int);
 
+// init data for ZQuest's Test in place of the quest's (zq_edit_init_for_tests)
+std::vector<byte> *g_test_init = NULL;
+
+bool zq255_init_record_version(int *v)
+{
+    std::vector<byte> own;
+    return zq255_init_record(own, v);
+}
+
 // one subscreen widget, every field shown (keys "x", "genflags"...)
 bool subwidget_schema(TapeParser &p, int v)
 {
@@ -166,13 +175,14 @@ struct RecEditor
     bool name_in_tape;
     std::string error;
     std::string start_group;    // the tab to show first
+    bool focus_notes;           // the cursor goes into the notes
     std::map<std::string, int> picked;  // list tabs: the entry shown
     std::map<std::string, size_t> keys; // where each key is in the tape (rebuilt when its size changes)
     std::map<std::string, TapeField> dropped;   // fields a cleared flag has dropped: back with it
     uint64_t flags_seen;        // subscreens: the flags the tape is laid out for (0: not looked yet)
 
     RecEditor() : open(false), close(false), want_ok(false), focus(false), busy(false), want_music(false), music_at(0), kind(0), id(0), v(0), is30(false),
-                  name_in_tape(false), flags_seen(0)
+                  name_in_tape(false), focus_notes(false), flags_seen(0)
     {
         name[0] = 0;
     }
@@ -1302,6 +1312,12 @@ void notes_field(const char *label, TapeField &f)
     buf[f.bytes.size()] = 0;
     ImGui::TextUnformatted(f.label.c_str());
 
+    if(g_re.focus_notes)        // (opened to write some)
+    {
+        ImGui::SetKeyboardFocusHere();
+        g_re.focus_notes = false;
+    }
+
     if(ImGui::InputTextMultiline(label, buf, sizeof(buf), ImVec2(-FLT_MIN, 200.0f * zcui::scale())))
         f.bytes.assign(buf, buf + strlen(buf));
 }
@@ -2098,7 +2114,7 @@ void editor_layer(void *)
     else if(e.kind == KIND_DMAP)
         snprintf(title, sizeof(title), "DMap %d: %s (%s, DMap format %d)###zqrecord", e.id, e.name, gen, e.v);
     else if(e.kind == KIND_INIT)
-        snprintf(title, sizeof(title), "Init Data (%s, init data format %d)###zqrecord", gen, e.v);
+        snprintf(title, sizeof(title), "Init Data%s (%s, init data format %d)###zqrecord", g_test_init ? " for tests" : "", gen, e.v);
     else if(e.kind == KIND_MISC)
         snprintf(title, sizeof(title), "Misc Data: what 2.53 doesn't have (%s, misc data format %d)###zqrecord", gen, e.v);
     else if(e.kind == KIND_STRINGS)
@@ -2440,6 +2456,12 @@ bool commit(RecEditor &e)
         name_now = e.name;
     }
 
+    if(e.kind == KIND_INIT && g_test_init)     // (ZQuest's Test: never into the quest)
+    {
+        *g_test_init = rec;
+        return true;
+    }
+
     if(e.kind == KIND_DMAP || e.kind == KIND_INIT)
     {
         if(rec == e.original)
@@ -2489,10 +2511,18 @@ bool record_of(int kind, int id, std::vector<byte> &rec, int *v)
 {
     switch(kind)
     {
+    case KIND_INIT:
+        if(g_test_init)
+        {
+            rec = *g_test_init;
+            return zq255_init_record_version(v);
+        }
+
+        return zq255_init_record(rec, v);
+
     case KIND_ITEM: return zq255_item_record(id, rec, v);
     case KIND_GUY: return zq255_guy_record(id, rec, v);
     case KIND_DMAP: return zq255_dmap_record(id, rec, v);
-    case KIND_INIT: return zq255_init_record(rec, v);
     case KIND_MISC: return zq255_misc_record(rec, v);
     case KIND_STRINGS: return zq255_strings_record(rec, v);
     case KIND_SUBS: return zq255_subs_record(rec, v);
@@ -2616,6 +2646,7 @@ bool run(int kind, int id)
         g_re.original = rec;
         g_re.error.clear();
         g_re.start_group = g_start_group;
+        g_re.focus_notes = g_start_group == "Notes";
         g_re.picked.clear();
         g_re.keys.clear();
         g_re.dropped.clear();
@@ -2715,6 +2746,30 @@ bool zq_edit_init_newer(bool *shown)
     std::vector<byte> rec;
     *shown = zq255_init_record(rec, NULL);
     return *shown && run(KIND_INIT, 0);
+}
+
+// The screen data editor at a screen's notes (Screen > Notes, Browse Notes).
+bool zq_edit_screen_notes(int index)
+{
+    g_start_group = "Notes";
+    const bool ok = run(KIND_SCREEN, index);
+    g_start_group.clear();
+    return ok;
+}
+
+// The init data editor over init data for tests (Quest > Test): the bytes of a whole record of the
+// quest's version. True: changed (or OK as it was).
+bool zq_edit_init_for_tests(std::vector<byte> &rec)
+{
+    std::vector<byte> work = rec;
+    g_test_init = &work;
+    const bool ok = run(KIND_INIT, 0);
+    g_test_init = NULL;
+
+    if(ok)
+        rec = work;
+
+    return ok;
 }
 
 // The same at the global and Hero scripts' InitD and variables (3.0's ZScript > Global InitD), for

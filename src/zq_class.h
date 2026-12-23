@@ -55,6 +55,16 @@ public:
     int  getCopyFFC();
     void Ugo();
     void Uhuilai();
+#ifdef ZC_ZQEDITOR
+    // undo in steps (port/zqeditor/zq_undo.cpp)
+    void UndoForget();
+    void UndoOpen();
+    void UndoClose();
+    void UndoSwapped();
+    bool UndoStep(bool redo);
+    bool CanUndoStep();
+    bool CanRedoStep();
+#endif
     void Copy();
     void CopyFFC(int n);
     void Paste();

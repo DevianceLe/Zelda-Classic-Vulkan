@@ -30,6 +30,8 @@
 
 #define ZQ_UI_KEEP (-9999)          // a layout value left as the mode has it
 
+#include <stddef.h>
+
 struct zq_ui_menu_row
 {
     int depth;              // 0: a menu on the bar; 1: its entries; 2: a submenu's entries; ...
@@ -121,7 +123,8 @@ struct zq_ui_profile
 // data must stay (static tables). A build listed twice: the later registration wins.
 void zq_ui_add_profile(const zq_ui_profile *p);
 // An extra action "@name" for menu rows: proc as a menu entry's; needs as zq_ui_menu_row::needs.
-void zq_ui_add_action(const char *name, int (*proc)(), int needs);
+// on: whether the entry has a mark now (a view option that is on).
+void zq_ui_add_action(const char *name, int (*proc)(), int needs, bool (*on)() = NULL);
 
 struct zq_ui_registrar
 {

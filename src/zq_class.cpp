@@ -48,6 +48,7 @@
 #include "port/zqeditor/zq_sections.h"
 #include "port/zqeditor/zq_tile_refs.h"
 #include "port/zqeditor/zq_zinfo.h"
+bool zq_undo_in_steps();     // port/zqeditor/zq_undo.cpp
 #include "port/game/quest_version.h"
 #endif
 
@@ -134,6 +135,10 @@ zmap::~zmap()
 
 bool zmap::CanUndo()
 {
+#ifdef ZC_ZQEDITOR
+    if(zq_undo_in_steps())
+        return CanUndoStep();
+#endif
     return can_undo;
 }
 bool zmap::CanPaste()
@@ -574,6 +579,10 @@ bool zmap::isDark()
 void zmap::setCurrMap(int index)
 {
     int oldmap=currmap;
+#ifdef ZC_ZQEDITOR
+    if(index!=currmap)
+        UndoClose();
+#endif
     scrpos[currmap]=currscr;
     // (the last map is map_count-1: upstream b7224da50. One past it was drawn from memory past
     // the quest's maps, as when a map tab left from a quest with more maps was clicked.)
@@ -599,6 +608,9 @@ void zmap::setCurrScr(int scr)
 {
     if(scr==currscr) return;
     
+#ifdef ZC_ZQEDITOR
+    UndoClose();
+#endif
     int oldscr=currscr;
     int oldcolor=getcolor();
     
@@ -2195,6 +2207,80 @@ int zmap::MAPCOMBO(int x,int y, int map, int scr) //map=-1,scr=-1
     return screen1->data[combo];
 }
 
+// 2.55 and 3.0's View options (zquest.cpp): layers 2 and 3 drawn as background whatever the screen says,
+// and the layers other than the current one dithered (upstream's drawcombo with dither, _zmap_drawlayer).
+#ifdef ZC_ZQEDITOR
+extern byte ViewLayer2BG, ViewLayer3BG;
+bool zq_newer_view();
+#define VIEW_LAYER2BG(l) ((((l)->flags7&fLAYER2BG)!=0) != (ViewLayer2BG && zq_newer_view()))
+#define VIEW_LAYER3BG(l) ((((l)->flags7&fLAYER3BG)!=0) != (ViewLayer3BG && zq_newer_view()))
+#else
+#define VIEW_LAYER2BG(l) (((l)->flags7&fLAYER2BG)!=0)
+#define VIEW_LAYER3BG(l) (((l)->flags7&fLAYER3BG)!=0)
+#endif
+
+int zq_view_highlight=-1;       // the layer that isn't dithered, while the map panel is drawn (-1: none is)
+int zq_view_dither=3;           // the pattern's squares (upstream's layer_dither_sz; 0: the others don't show)
+static bool view_dithered=false;
+
+static void view_layer_is(int layer)
+{
+    view_dithered = zq_view_highlight>-1 && !prv_mode && zq_view_highlight!=layer;
+}
+
+static void view_put_dithered(BITMAP *dest, int x, int y, int cmbdat, int cset, int opacity)
+{
+    if(zq_view_dither<1)
+        return;
+        
+    BITMAP *b = create_bitmap_ex(8,16,16);
+    clear_bitmap(b);
+    overcombo(b,0,0,cmbdat,cset);
+    
+    for(int j=0; j<16; j++)
+        for(int i=0; i<16; i++)
+            if(((x+i)/zq_view_dither+(y+j)/zq_view_dither)&1)
+                putpixel(b,i,j,0);
+                
+    if(opacity<255)
+    {
+        color_map = &trans_table2;
+        draw_trans_sprite(dest,b,x,y);
+        color_map = &trans_table;
+    }
+    else
+        masked_blit(b,dest,0,0,x,y,16,16);
+        
+    destroy_bitmap(b);
+}
+
+static void view_overcombo(BITMAP *dest, int x, int y, int cmbdat, int cset)
+{
+    if(view_dithered)
+        view_put_dithered(dest,x,y,cmbdat,cset,255);
+    else
+        overcombo(dest,x,y,cmbdat,cset);
+}
+
+static void view_overcombotranslucent(BITMAP *dest, int x, int y, int cmbdat, int cset, int opacity)
+{
+    if(view_dithered)
+        view_put_dithered(dest,x,y,cmbdat,cset,opacity);
+    else
+        overcombotranslucent(dest,x,y,cmbdat,cset,opacity);
+}
+
+static void view_put_combo(BITMAP *dest, int x, int y, int cmbdat, int cset, int flags, int sflag)
+{
+    if(view_dithered)
+    {
+        rectfill(dest,x,y,x+15,y+15,0);
+        view_put_dithered(dest,x,y,cmbdat,cset,255);
+    }
+    else
+        put_combo(dest,x,y,cmbdat,cset,flags,sflag);
+}
+
 void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
 {
     int antiflags=flags&~cFLAGS;
@@ -2241,7 +2327,9 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
     
     for(int k=1; k<3; k++)
     {
-        if(k==1&&layer->flags7&fLAYER2BG)
+        view_layer_is(k+1);
+
+        if(k==1&&VIEW_LAYER2BG(layer))
         {
             if(LayerMaskInt[k+1]!=0)
             {
@@ -2255,21 +2343,21 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
                     {
                         for(int i=0; i<176; i++)
                         {
-                            put_combo(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i],antiflags,0);
+                            view_put_combo(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i],antiflags,0);
                         }
                     }
                     else
                     {
                         for(int i=0; i<176; i++)
                         {
-                            put_combo(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i],antiflags,0);
+                            view_put_combo(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i],antiflags,0);
                         }
                     }
                 }
             }
         }
         
-        if(k==2&&layer->flags7&fLAYER3BG)
+        if(k==2&&VIEW_LAYER3BG(layer))
         {
             if(LayerMaskInt[k+1]!=0)
             {
@@ -2283,18 +2371,18 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
                     {
                         for(int i=0; i<176; i++)
                         {
-                            if(!(layer->flags7&fLAYER2BG))
-                                put_combo(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i],antiflags,0);
-                            else overcombo(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i]);
+                            if(!(VIEW_LAYER2BG(layer)))
+                                view_put_combo(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i],antiflags,0);
+                            else view_overcombo(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i]);
                         }
                     }
                     else
                     {
                         for(int i=0; i<176; i++)
                         {
-                            if(!(layer->flags7&fLAYER2BG))
-                                put_combo(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i],antiflags,0);
-                            else overcombotranslucent(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
+                            if(!(VIEW_LAYER2BG(layer)))
+                                view_put_combo(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i],antiflags,0);
+                            else view_overcombotranslucent(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
                         }
                     }
                 }
@@ -2302,6 +2390,8 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
         }
     }
     
+    view_layer_is(0);
+
     if(LayerMaskInt[0]!=0)
     {
         for(int i=0; i<176; i++)
@@ -2310,9 +2400,9 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
             byte cmbcset = layer->cset[i];
             int cmbflag = layer->sflag[i];
             
-            if(layer->flags7&fLAYER3BG||layer->flags7&fLAYER2BG)
-                overcombo(dest,((i&15)<<4)+x,(i&0xF0)+y,cmbdat,cmbcset);
-            else put_combo(dest,((i&15)<<4)+x,(i&0xF0)+y,cmbdat,cmbcset,antiflags,cmbflag);
+            if(VIEW_LAYER3BG(layer)||VIEW_LAYER2BG(layer))
+                view_overcombo(dest,((i&15)<<4)+x,(i&0xF0)+y,cmbdat,cmbcset);
+            else view_put_combo(dest,((i&15)<<4)+x,(i&0xF0)+y,cmbdat,cmbcset,antiflags,cmbflag);
         }
     }
     else
@@ -2324,7 +2414,9 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
     
     for(int k=0; k<2; k++)
     {
-        if(k==1&&layer->flags7&fLAYER2BG) continue;
+        view_layer_is(k+1);
+
+        if(k==1&&VIEW_LAYER2BG(layer)) continue;
         
         if(LayerMaskInt[k+1]!=0)
         {
@@ -2338,14 +2430,14 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
                 {
                     for(int i=0; i<176; i++)
                     {
-                        overcombo(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i]);
+                        view_overcombo(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i]);
                     }
                 }
                 else
                 {
                     for(int i=0; i<176; i++)
                     {
-                        overcombotranslucent(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
+                        view_overcombotranslucent(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
                     }
                 }
             }
@@ -2385,6 +2477,7 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
     
     for(int i=0; i<4; i++)
     {
+        view_layer_is(0);
         switch(layer->door[i])
         {
         case dOPEN:
@@ -2410,6 +2503,7 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
         }
     }
     
+    view_layer_is(0);
     switch(layer->door[up])
     {
     case dBOMB:
@@ -2426,14 +2520,14 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
     case dWALK:
         if(get_bit(DoorComboSets[screens[currscr].door_combo_set].flags,df_walktrans))
         {
-            overcombo(dest,((23&15)<<4)+8+x,(23&0xF0)+y,
+            view_overcombo(dest,((23&15)<<4)+8+x,(23&0xF0)+y,
                       DoorComboSets[screens[currscr].door_combo_set].walkthroughcombo[0],
                       DoorComboSets[screens[currscr].door_combo_set].walkthroughcset[0]);
         }
         else
         
         {
-            put_combo(dest,((23&15)<<4)+8+x,(23&0xF0)+y,
+            view_put_combo(dest,((23&15)<<4)+8+x,(23&0xF0)+y,
                       DoorComboSets[screens[currscr].door_combo_set].walkthroughcombo[0],
                       DoorComboSets[screens[currscr].door_combo_set].walkthroughcset[0],0,0);
         }
@@ -2441,6 +2535,7 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
         break;
     }
     
+    view_layer_is(0);
     switch(layer->door[down])
     {
     case dBOMB:
@@ -2457,13 +2552,13 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
     case dWALK:
         if(get_bit(DoorComboSets[screens[currscr].door_combo_set].flags,df_walktrans))
         {
-            overcombo(dest,((151&15)<<4)+8+x,(151&0xF0)+y,
+            view_overcombo(dest,((151&15)<<4)+8+x,(151&0xF0)+y,
                       DoorComboSets[screens[currscr].door_combo_set].walkthroughcombo[1],
                       DoorComboSets[screens[currscr].door_combo_set].walkthroughcset[1]);
         }
         else
         {
-            put_combo(dest,((151&15)<<4)+8+x,(151&0xF0)+y,
+            view_put_combo(dest,((151&15)<<4)+8+x,(151&0xF0)+y,
                       DoorComboSets[screens[currscr].door_combo_set].walkthroughcombo[1],
                       DoorComboSets[screens[currscr].door_combo_set].walkthroughcset[1],0,0);
         }
@@ -2471,6 +2566,7 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
         break;
     }
     
+    view_layer_is(0);
     switch(layer->door[left])
     {
     case dBOMB:
@@ -2487,13 +2583,13 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
     case dWALK:
         if(get_bit(DoorComboSets[screens[currscr].door_combo_set].flags,df_walktrans))
         {
-            overcombo(dest,((81&15)<<4)+x,(81&0xF0)+y,
+            view_overcombo(dest,((81&15)<<4)+x,(81&0xF0)+y,
                       DoorComboSets[screens[currscr].door_combo_set].walkthroughcombo[2],
                       DoorComboSets[screens[currscr].door_combo_set].walkthroughcset[2]);
         }
         else
         {
-            put_combo(dest,((81&15)<<4)+x,(81&0xF0)+y,
+            view_put_combo(dest,((81&15)<<4)+x,(81&0xF0)+y,
                       DoorComboSets[screens[currscr].door_combo_set].walkthroughcombo[2],
                       DoorComboSets[screens[currscr].door_combo_set].walkthroughcset[2],0,0);
         }
@@ -2501,6 +2597,7 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
         break;
     }
     
+    view_layer_is(0);
     switch(layer->door[right])
     {
     
@@ -2518,13 +2615,13 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
     case dWALK:
         if(get_bit(DoorComboSets[screens[currscr].door_combo_set].flags,df_walktrans))
         {
-            overcombo(dest,((94&15)<<4)+x,(94&0xF0)+y,
+            view_overcombo(dest,((94&15)<<4)+x,(94&0xF0)+y,
                       DoorComboSets[screens[currscr].door_combo_set].walkthroughcombo[3],
                       DoorComboSets[screens[currscr].door_combo_set].walkthroughcset[3]);
         }
         else
         {
-            put_combo(dest,((94&15)<<4)+x,(94&0xF0)+y,
+            view_put_combo(dest,((94&15)<<4)+x,(94&0xF0)+y,
                       DoorComboSets[screens[currscr].door_combo_set].walkthroughcombo[3],
                       DoorComboSets[screens[currscr].door_combo_set].walkthroughcset[3],0,0);
         }
@@ -2540,7 +2637,9 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
     
     for(int k=2; k<4; k++)
     {
-        if(k==2&&layer->flags7&fLAYER3BG) continue;
+        view_layer_is(k+1);
+
+        if(k==2&&VIEW_LAYER3BG(layer)) continue;
         
         if(LayerMaskInt[k+1]!=0)
         {
@@ -2554,20 +2653,22 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
                 {
                     for(int i=0; i<176; i++)
                     {
-                        overcombo(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i]);
+                        view_overcombo(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i]);
                     }
                 }
                 else
                 {
                     for(int i=0; i<176; i++)
                     {
-                        overcombotranslucent(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
+                        view_overcombotranslucent(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
                     }
                 }
             }
         }
     }
     
+    view_layer_is(0);
+
     if(LayerMaskInt[0]!=0)
     {
         for(int i=0; i<176; i++)
@@ -2579,13 +2680,15 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
 //      if (ct3==cOLD_OVERHEAD)
             if(combo_class_buf[ct3].overhead)
             {
-                overcombo(dest,((i&15)<<4)+x,(i&0xF0)+y,layer->data[i],layer->cset[i]);
+                view_overcombo(dest,((i&15)<<4)+x,(i&0xF0)+y,layer->data[i],layer->cset[i]);
             }
         }
     }
     
     for(int k=4; k<6; k++)
     {
+        view_layer_is(k+1);
+
         if(LayerMaskInt[k+1]!=0)
         {
             layermap=layer->layermap[k]-1;
@@ -2598,14 +2701,14 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
                 {
                     for(int i=0; i<176; i++)
                     {
-                        overcombo(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i]);
+                        view_overcombo(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i]);
                     }
                 }
                 else
                 {
                     for(int i=0; i<176; i++)
                     {
-                        overcombotranslucent(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
+                        view_overcombotranslucent(dest,((i&15)<<4)+x,(i&0xF0)+y,prv_mode?prvlayers[k].data[i]:TheMaps[layerscreen].data[i],prv_mode?prvlayers[k].cset[i]:TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
                     }
                 }
             }
@@ -2766,6 +2869,8 @@ void zmap::drawrow(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
     
     resize_mouse_pos=true;
     
+    view_layer_is(0);
+
     if(LayerMaskInt[0]!=0)
     {
         for(int i=c; i<(c&0xF0)+16; i++)
@@ -2773,7 +2878,7 @@ void zmap::drawrow(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
             word cmbdat = (i < (int)layer->data.size() ? layer->data[i] : 0);
             byte cmbcset = (i < (int)layer->data.size() ? layer->cset[i] : 0);
             int cmbflag = (i < (int)layer->data.size() ? layer->sflag[i] : 0);
-            put_combo(dest,((i&15)<<4)+x,y,cmbdat,cmbcset,flags|dark,cmbflag);
+            view_put_combo(dest,((i&15)<<4)+x,y,cmbdat,cmbcset,flags|dark,cmbflag);
         }
     }
     else
@@ -2785,7 +2890,9 @@ void zmap::drawrow(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
     
     for(int k=1; k<3; k++)
     {
-        if(LayerMaskInt[k+1]!=0 && (k==1)?(layer->flags7&fLAYER2BG):(layer->flags7&fLAYER3BG))
+        view_layer_is(k+1);
+
+        if(LayerMaskInt[k+1]!=0 && (k==1)?(VIEW_LAYER2BG(layer)):(VIEW_LAYER3BG(layer)))
         {
             layermap=layer->layermap[k]-1;
             
@@ -2797,11 +2904,11 @@ void zmap::drawrow(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
                 {
                     if(layer->layeropacity[k]<255)
                     {
-                        overcombotranslucent(dest,((i&15)<<4)+x,y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
+                        view_overcombotranslucent(dest,((i&15)<<4)+x,y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
                     }
                     else
                     {
-                        overcombo(dest,((i&15)<<4)+x,y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i]);
+                        view_overcombo(dest,((i&15)<<4)+x,y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i]);
                     }
                 }
             }
@@ -2810,7 +2917,9 @@ void zmap::drawrow(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
     
     for(int k=0; k<2; k++)
     {
-        if(LayerMaskInt[k+1]!=0 && !(k==1 && layer->flags7&fLAYER2BG))
+        view_layer_is(k+1);
+
+        if(LayerMaskInt[k+1]!=0 && !(k==1 && VIEW_LAYER2BG(layer)))
         {
             layermap=layer->layermap[k]-1;
             
@@ -2822,11 +2931,11 @@ void zmap::drawrow(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
                 {
                     if(layer->layeropacity[k]<255)
                     {
-                        overcombotranslucent(dest,((i&15)<<4)+x,y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
+                        view_overcombotranslucent(dest,((i&15)<<4)+x,y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
                     }
                     else
                     {
-                        overcombo(dest,((i&15)<<4)+x,y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i]);
+                        view_overcombo(dest,((i&15)<<4)+x,y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i]);
                     }
                 }
             }
@@ -2837,6 +2946,7 @@ void zmap::drawrow(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
     
     for(int i=0; i<4; i++)
     {
+        view_layer_is(0);
         switch(layer->door[i])
         {
         case dOPEN:
@@ -2864,6 +2974,7 @@ void zmap::drawrow(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
     
     if(c<16)
     {
+        view_layer_is(0);
         switch(layer->door[up])
         {
         case dBOMB:
@@ -2878,6 +2989,7 @@ void zmap::drawrow(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
     }
     else if(c>159)
     {
+        view_layer_is(0);
         switch(layer->door[down])
         {
         case dBOMB:
@@ -2893,7 +3005,9 @@ void zmap::drawrow(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
     
     for(int k=2; k<4; k++)
     {
-        if(LayerMaskInt[k+1]!=0 && !(k==2 && layer->flags7&fLAYER3BG))
+        view_layer_is(k+1);
+
+        if(LayerMaskInt[k+1]!=0 && !(k==2 && VIEW_LAYER3BG(layer)))
         {
             layermap=layer->layermap[k]-1;
             
@@ -2905,17 +3019,19 @@ void zmap::drawrow(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
                 {
                     if(layer->layeropacity[k]<255)
                     {
-                        overcombotranslucent(dest,((i&15)<<4)+x,y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
+                        view_overcombotranslucent(dest,((i&15)<<4)+x,y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
                     }
                     else
                     {
-                        overcombo(dest,((i&15)<<4)+x,y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i]);
+                        view_overcombo(dest,((i&15)<<4)+x,y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i]);
                     }
                 }
             }
         }
     }
     
+    view_layer_is(0);
+
     if(LayerMaskInt[0]!=0)
     {
         for(int i=c; i<(c&0xF0)+16; i++)
@@ -2927,13 +3043,15 @@ void zmap::drawrow(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
 //      if (ct3==cOLD_OVERHEAD)
             if(combo_class_buf[ct3].overhead)
             {
-                overcombo(dest,((i&15)<<4)+x,y,layer->data[i],layer->cset[i]);
+                view_overcombo(dest,((i&15)<<4)+x,y,layer->data[i],layer->cset[i]);
             }
         }
     }
     
     for(int k=4; k<6; k++)
     {
+        view_layer_is(k+1);
+
         if(LayerMaskInt[k+1]!=0)
         {
             layermap=layer->layermap[k]-1;
@@ -2946,11 +3064,11 @@ void zmap::drawrow(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
                 {
                     if(layer->layeropacity[k]<255)
                     {
-                        overcombotranslucent(dest,((i&15)<<4)+x,y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
+                        view_overcombotranslucent(dest,((i&15)<<4)+x,y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
                     }
                     else
                     {
-                        overcombo(dest,((i&15)<<4)+x,y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i]);
+                        view_overcombo(dest,((i&15)<<4)+x,y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i]);
                     }
                 }
             }
@@ -3066,6 +3184,8 @@ void zmap::drawcolumn(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
     resize_mouse_pos=true;
     
     
+    view_layer_is(0);
+
     if(LayerMaskInt[0]!=0)
     {
         for(int i=c; i<176; i+=16)
@@ -3073,7 +3193,7 @@ void zmap::drawcolumn(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
             word cmbdat = layer->data[i];
             byte cmbcset = layer->cset[i];
             int cmbflag = layer->sflag[i];
-            put_combo(dest,x,(i&0xF0)+y,cmbdat,cmbcset,flags|dark,cmbflag);
+            view_put_combo(dest,x,(i&0xF0)+y,cmbdat,cmbcset,flags|dark,cmbflag);
         }
     }
     else
@@ -3085,7 +3205,9 @@ void zmap::drawcolumn(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
     
     for(int k=1; k<3; k++)
     {
-        if(LayerMaskInt[k+1]!=0 && (k==1)?(layer->flags7&fLAYER2BG):(layer->flags7&fLAYER3BG))
+        view_layer_is(k+1);
+
+        if(LayerMaskInt[k+1]!=0 && (k==1)?(VIEW_LAYER2BG(layer)):(VIEW_LAYER3BG(layer)))
         {
             layermap=layer->layermap[k]-1;
             
@@ -3097,11 +3219,11 @@ void zmap::drawcolumn(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
                 {
                     if(layer->layeropacity[k]<255)
                     {
-                        overcombotranslucent(dest,x,(i&0xF0)+y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
+                        view_overcombotranslucent(dest,x,(i&0xF0)+y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
                     }
                     else
                     {
-                        overcombo(dest,x,(i&0xF0)+y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i]);
+                        view_overcombo(dest,x,(i&0xF0)+y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i]);
                     }
                 }
             }
@@ -3111,7 +3233,9 @@ void zmap::drawcolumn(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
     
     for(int k=0; k<2; k++)
     {
-        if(LayerMaskInt[k+1]!=0 && !(k==1 && layer->flags7&fLAYER2BG))
+        view_layer_is(k+1);
+
+        if(LayerMaskInt[k+1]!=0 && !(k==1 && VIEW_LAYER2BG(layer)))
         {
             layermap=layer->layermap[k]-1;
             
@@ -3123,11 +3247,11 @@ void zmap::drawcolumn(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
                 {
                     if(layer->layeropacity[k]<255)
                     {
-                        overcombotranslucent(dest,x,(i&0xF0)+y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
+                        view_overcombotranslucent(dest,x,(i&0xF0)+y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
                     }
                     else
                     {
-                        overcombo(dest,x,(i&0xF0)+y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i]);
+                        view_overcombo(dest,x,(i&0xF0)+y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i]);
                     }
                 }
             }
@@ -3138,6 +3262,7 @@ void zmap::drawcolumn(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
     
     for(int i=0; i<4; i++)
     {
+        view_layer_is(0);
         switch(layer->door[i])
         {
         case dOPEN:
@@ -3165,6 +3290,7 @@ void zmap::drawcolumn(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
     
     if((c&0x0F)==0)
     {
+        view_layer_is(0);
         switch(layer->door[left])
         {
         
@@ -3181,6 +3307,7 @@ void zmap::drawcolumn(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
     }
     else if((c&0x0F)==15)
     {
+        view_layer_is(0);
         switch(layer->door[right])
         {
         case dBOMB:
@@ -3196,7 +3323,9 @@ void zmap::drawcolumn(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
     
     for(int k=2; k<4; k++)
     {
-        if(LayerMaskInt[k+1]!=0 && !(k==2 && layer->flags7&fLAYER3BG))
+        view_layer_is(k+1);
+
+        if(LayerMaskInt[k+1]!=0 && !(k==2 && VIEW_LAYER3BG(layer)))
         {
             layermap=layer->layermap[k]-1;
             
@@ -3208,17 +3337,19 @@ void zmap::drawcolumn(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
                 {
                     if(layer->layeropacity[k]<255)
                     {
-                        overcombotranslucent(dest,x,(i&0xF0)+y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
+                        view_overcombotranslucent(dest,x,(i&0xF0)+y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
                     }
                     else
                     {
-                        overcombo(dest,x,(i&0xF0)+y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i]);
+                        view_overcombo(dest,x,(i&0xF0)+y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i]);
                     }
                 }
             }
         }
     }
     
+    view_layer_is(0);
+
     if(LayerMaskInt[0]!=0)
     {
         for(int i=c; i<176; i+=16)
@@ -3230,13 +3361,15 @@ void zmap::drawcolumn(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
 //      if (ct3==cOLD_OVERHEAD)
             if(combo_class_buf[ct3].overhead)
             {
-                overcombo(dest,x,(i&0xF0)+y,layer->data[i],layer->cset[i]);
+                view_overcombo(dest,x,(i&0xF0)+y,layer->data[i],layer->cset[i]);
             }
         }
     }
     
     for(int k=4; k<6; k++)
     {
+        view_layer_is(k+1);
+
         if(LayerMaskInt[k+1]!=0)
         {
             layermap=layer->layermap[k]-1;
@@ -3249,12 +3382,12 @@ void zmap::drawcolumn(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
                 {
                     if(layer->layeropacity[k]<255)
                     {
-                        overcombotranslucent(dest,x,(i&0xF0)+y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
+                        view_overcombotranslucent(dest,x,(i&0xF0)+y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i],layer->layeropacity[k]);
                     }
                     
                     else
                     {
-                        overcombo(dest,x,(i&0xF0)+y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i]);
+                        view_overcombo(dest,x,(i&0xF0)+y,TheMaps[layerscreen].data[i],TheMaps[layerscreen].cset[i]);
                     }
                 }
             }
@@ -3362,12 +3495,14 @@ void zmap::drawblock(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
     
     resize_mouse_pos=true;
     
+    view_layer_is(0);
+
     if(LayerMaskInt[0]!=0)
     {
         word cmbdat = layer->data[c];
         byte cmbcset = layer->cset[c];
         int cmbflag = layer->sflag[c];
-        put_combo(dest,x,y,cmbdat,cmbcset,flags|dark,cmbflag);
+        view_put_combo(dest,x,y,cmbdat,cmbcset,flags|dark,cmbflag);
     }
     else
     {
@@ -3378,6 +3513,8 @@ void zmap::drawblock(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
     
     for(int k=0; k<2; k++)
     {
+        view_layer_is(k+1);
+
         if(LayerMaskInt[k+1]!=0)
         {
             layermap=layer->layermap[k]-1;
@@ -3388,11 +3525,11 @@ void zmap::drawblock(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
                 
                 if(layer->layeropacity[k]<255)
                 {
-                    overcombotranslucent(dest,x,y,TheMaps[layerscreen].data[c],TheMaps[layerscreen].cset[c],layer->layeropacity[k]);
+                    view_overcombotranslucent(dest,x,y,TheMaps[layerscreen].data[c],TheMaps[layerscreen].cset[c],layer->layeropacity[k]);
                 }
                 else
                 {
-                    overcombo(dest,x,y,TheMaps[layerscreen].data[c],TheMaps[layerscreen].cset[c]);
+                    view_overcombo(dest,x,y,TheMaps[layerscreen].data[c],TheMaps[layerscreen].cset[c]);
                 }
             }
         }
@@ -3400,6 +3537,8 @@ void zmap::drawblock(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
     
     for(int k=2; k<4; k++)
     {
+        view_layer_is(k+1);
+
         if(LayerMaskInt[k+1]!=0)
         {
             layermap=layer->layermap[k]-1;
@@ -3410,16 +3549,18 @@ void zmap::drawblock(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
                 
                 if(layer->layeropacity[k]<255)
                 {
-                    overcombotranslucent(dest,x,y,TheMaps[layerscreen].data[c],TheMaps[layerscreen].cset[c],layer->layeropacity[k]);
+                    view_overcombotranslucent(dest,x,y,TheMaps[layerscreen].data[c],TheMaps[layerscreen].cset[c],layer->layeropacity[k]);
                 }
                 else
                 {
-                    overcombo(dest,x,y,TheMaps[layerscreen].data[c],TheMaps[layerscreen].cset[c]);
+                    view_overcombo(dest,x,y,TheMaps[layerscreen].data[c],TheMaps[layerscreen].cset[c]);
                 }
             }
         }
     }
     
+    view_layer_is(0);
+
     if(LayerMaskInt[0]!=0)
     {
         int ct1=layer->data[c];
@@ -3428,12 +3569,14 @@ void zmap::drawblock(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
 //    if (ct3==cOLD_OVERHEAD)
         if(combo_class_buf[ct3].overhead)
         {
-            overcombo(dest,x,y,layer->data[c],layer->cset[c]);
+            view_overcombo(dest,x,y,layer->data[c],layer->cset[c]);
         }
     }
     
     for(int k=4; k<6; k++)
     {
+        view_layer_is(k+1);
+
         if(LayerMaskInt[k+1]!=0)
         {
             layermap=layer->layermap[k]-1;
@@ -3444,11 +3587,11 @@ void zmap::drawblock(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
                 
                 if(layer->layeropacity[k]<255)
                 {
-                    overcombotranslucent(dest,x,y,TheMaps[layerscreen].data[c],TheMaps[layerscreen].cset[c],layer->layeropacity[k]);
+                    view_overcombotranslucent(dest,x,y,TheMaps[layerscreen].data[c],TheMaps[layerscreen].cset[c],layer->layeropacity[k]);
                 }
                 else
                 {
-                    overcombo(dest,x,y,TheMaps[layerscreen].data[c],TheMaps[layerscreen].cset[c]);
+                    view_overcombo(dest,x,y,TheMaps[layerscreen].data[c],TheMaps[layerscreen].cset[c]);
                 }
             }
         }
@@ -3848,6 +3991,9 @@ void zmap::putdoor(int scr,int side,int door)
 
 void zmap::Ugo()
 {
+#ifdef ZC_ZQEDITOR
+    UndoClose();
+#endif
     mapscr *layer;
     int layermap, layerscreen;
     layer=AbsoluteScr(currmap,currscr);
@@ -3873,6 +4019,9 @@ void zmap::Ugo()
     }
     
     can_undo=true;
+#ifdef ZC_ZQEDITOR
+    UndoOpen();
+#endif
 }
 
 void zmap::Uhuilai()
@@ -3900,6 +4049,9 @@ void zmap::Uhuilai()
                 ZQ255_UNDO_SWAP(MAPSCRS+k, layermap*MAPSCRS+layerscreen);
             }
         }
+#ifdef ZC_ZQEDITOR
+        UndoSwapped();
+#endif
     }
 }
 
@@ -4409,11 +4561,19 @@ void zmap::PasteEnemies()
 void zmap::setCanUndo(bool _set)
 {
     can_paste=can_paste_map=_set;
+#ifdef ZC_ZQEDITOR
+    if(!_set)
+        UndoForget();
+#endif
 }
 
 void zmap::setCanPaste(bool _set)
 {
     can_undo=can_undo_map=_set;
+#ifdef ZC_ZQEDITOR
+    if(!_set)
+        UndoForget();
+#endif
 }
 
 void zmap::update_combo_cycling()

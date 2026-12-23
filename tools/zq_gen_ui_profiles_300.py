@@ -82,9 +82,10 @@ MAP = {
     'onImportGScript': 'Quest/Scripts/Import ASM Global Script',
     'onCompileScript': 'Quest/Scripts/Compile ZScript...',
     'onZScriptSettings': '@q30_script_rules', 'onZScriptCompilerSettings': '@q30_compiler_settings',
+    'onTestQst': 'Quest/Test...',
     'onSaveMenus': '@q30_save_menus', 'onGlobalInitD': '@q30_global_initd',
     # Edit
-    'onUndo': 'Edit/Undo', 'onCopy': 'Edit/Copy', 'onPaste': 'Edit/Paste', 'onPasteAll': 'Edit/Paste All',
+    'onUndo': 'Edit/Undo', 'onRedo': '@redo', 'onCopy': 'Edit/Copy', 'onPaste': 'Edit/Paste', 'onPasteAll': 'Edit/Paste All',
     'onPasteToAll': 'Edit/Adv. Paste/Paste To All', 'onPasteAllToAll': 'Edit/Adv. Paste/Paste All To All',
     'onPasteUnderCombo': 'Edit/Paste Spec./Undercombo', 'onPasteSecretCombos': 'Edit/Paste Spec./Secret Combos',
     'onPasteFFCombos': 'Edit/Paste Spec./Freeform Combos', 'onPasteScreenData': 'Edit/Paste Spec./Screen Data',
@@ -103,6 +104,8 @@ MAP = {
     'onToggleShowScripts': 'View/Show Script Names',
     'onToggleGrid': 'View/Show Grid', 'onGridToggle': 'View/Show Grid',
     'onShowDarkness': '@q30_darkness',
+    'onToggleShowFFCs': '@show_ffcs', 'onLayer2BG': '@layer2_bg', 'onLayer3BG': '@layer3_bg',
+    'onToggleHighlightLayer': '@highlight_layer',
     # Tools
     'onFlags': 'Tools/Combo Flags', 'onCSetFix': 'Tools/Color Set Fix',
     'onTemplate': 'Tools/NES Dungeon Template', 'onReTemplate': 'Tools/Apply Template to All',
@@ -127,7 +130,7 @@ MAP = {
     'onItem': 'Screen/Item', 'onEnemies': 'Screen/Enemies', 'onScreenPalette': 'Screen/Palette',
     'onRoom': '@q30_room', 'onGuy': 'Screen/Guy', 'onString': 'Screen/Message String',
     'onRType': 'Screen/Room Type', 'onCatchall': 'Screen/Catch All',
-    'onScreenNotes': 'Screen/2.55/3.0 Screen Data...', 'lambda:edit_screen_notes': 'Screen/2.55/3.0 Screen Data...',
+    'onScreenNotes': '@screen_notes', 'lambda:edit_screen_notes': '@screen_notes', 'browse_screen_notes': '@browse_notes',
     # Etc
     'onHelp': 'Etc/Help', 'onOldHelp': 'Etc/Help', 'onAbout': 'Etc/About',
     'onZQVidMode': 'Etc/Video Settings...', 'onOptions': 'Etc/Options...', 'onFullScreen': 'Etc/Fullscreen',
@@ -148,17 +151,17 @@ ACTION_NEEDS = {
     '@q30_bottle_types': 0x255, '@q30_bottle_shops': 0x255, '@q30_misc_sprites': 0x255,
     '@q30_misc_sfx': 0x255, '@q30_script_rules': 0x255, '@q30_compiler_settings': 0x255,
     '@q30_save_menus': 0x300, '@q30_global_initd': 0x300,
+    '@screen_notes': 0x255, '@browse_notes': 0x255,
 }
 # known procedures with no editor here (so they aren't reported as unmapped)
-NONE = set('''onTestQst onRedo onQMiscValues onSlotAssign onImportZASM onExportZASM
+NONE = set('''onQMiscValues onSlotAssign onImportZASM onExportZASM
 onImport_Tilepack onImport_Tilepack_To onImport_Combopack onImport_Combopack_To onImport_Comboaliaspack
 onImport_Comboaliaspack_To onImport_Doorset onImport_StringsTSV onExport_Tilepack onExport_Combopack
 onExport_Comboaliaspack onExport_Doorset onExport_StringsTSV onExport_Package onZstringshelp
 do_zq_hotkey_dialog do_zq_list_hotkeys_dialog toggleConsole onMapscrSnapshot playZCForever
 onBuggedNextComboLocationReport onDMapLevelsReport onWaterSolidity onEffectFix onPalFix onPitFix onStrFix
-onRemoveOldArrivalSquare std std::bind call_screen_triggers_dialog browse_screen_notes onToggleShowFFCs
-onToggleScreenGrid onToggleRegionGrid onToggleCurrentScreenOutline onLayer2BG onLayer3BG
-onToggleHighlightLayer onToggleHighQualityScreenRendering'''.split())
+onRemoveOldArrivalSquare std std::bind call_screen_triggers_dialog
+onToggleScreenGrid onToggleRegionGrid onToggleCurrentScreenOutline onToggleHighQualityScreenRendering'''.split())
 
 
 def paths_253():

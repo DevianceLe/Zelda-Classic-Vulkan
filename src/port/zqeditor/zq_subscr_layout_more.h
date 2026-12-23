@@ -2219,7 +2219,8 @@ void wizard_tile_grid_ui()
         ImGui::SetItemTooltip("The map whose screens the conditions check.");
         ImGui::SameLine();
         ImGui::SetNextItemWidth(110 * sc);
-        ImGui::InputInt("Top-left screen (hex)", &z.tg_scr, 1, 16, ImGuiInputTextFlags_CharsHexadecimal);
+        const int one = 1, row = 16;
+        ImGui::InputScalar("Top-left screen (hex)", ImGuiDataType_S32, &z.tg_scr, &one, &row, "%02X", ImGuiInputTextFlags_CharsHexadecimal);
         ui_mark("Top-left screen (hex)");
         z.tg_scr = (std::max)(0, (std::min)(0x7F, z.tg_scr));
         m_int("Level", &z.tg_level, -1, MAXLEVELS - 1);

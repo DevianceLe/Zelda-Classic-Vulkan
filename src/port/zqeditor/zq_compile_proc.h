@@ -20,6 +20,12 @@ int zq_run_linked_compiler(const std::string &exe, const std::vector<std::string
 // The folder ZQuest's program is in (with a separator at the end), the system's folder for
 // temporary files (likewise), and this process's id.
 std::string zq_program_dir();
+std::string zq_full_path(const char *name);     // (a relative name: from the current folder)
+void zq_make_dir(const std::string &dir);
+
+// Starts the player (beside ZQuest) with args and goes on without waiting for it; one it started
+// before is closed first.
+bool zq_start_player(const std::vector<std::string> &args, std::string &why);
 std::string zq_temp_dir();
 long zq_process_id();
 

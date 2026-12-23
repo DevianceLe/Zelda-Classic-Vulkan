@@ -935,8 +935,54 @@ static void read_init_new(Q255Section &s, zinitdata &temp)
     temp.super_bombs = clamp_byte(counter[6]);
 }
 
+#ifdef ZC_PLAYER_BUILD
+// ZQuest's Test with init data of its own (-test-init-data): the section it wrote, "ZCTI", the section
+// version and the bytes, in place of the quest's own (only for the same version).
+extern std::string zc_test_init_file;    // zelda.cpp
+
+static void test_initdata(Q255Section &s)
+{
+    static std::vector<byte> data;
+
+    if(!s.keep || zc_test_init_file.empty())
+        return;
+
+    FILE *f = fopen(zc_test_init_file.c_str(), "rb");
+
+    if(!f)
+        return;
+
+    byte head[6] = { 0 };
+    data.clear();
+
+    if(fread(head, 1, 6, f) == 6 && !memcmp(head, "ZCTI", 4) && head[4] + head[5]*256 == s.version)
+    {
+        byte part[4096];
+        size_t n;
+
+        while((n = fread(part, 1, sizeof(part), f)) > 0)
+            data.insert(data.end(), part, part + n);
+
+        if(!data.empty())
+        {
+            s.data = &data[0];
+            s.size = (dword)data.size();
+            al_trace("test: init data from %s (%d bytes)\n", zc_test_init_file.c_str(), (int)data.size());
+        }
+    }
+    else
+        al_trace("test: %s is no init data of version %d\n", zc_test_init_file.c_str(), (int)s.version);
+
+    fclose(f);
+}
+#endif
+
 int q255_read_initdata(Q255Section &s)
 {
+#ifdef ZC_PLAYER_BUILD
+    test_initdata(s);
+#endif
+
     if(s.keep)  // (upstream's values for a section that has none)
     {
         q255_set_hearts(16, 32, 2, 4);

@@ -3051,7 +3051,7 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     case Z30R_NOACTIVESUBSC: ret = zasm30_no_active_subscreen ? 10000 : 0; return true;
     case Z30R_DEBUGTESTING:     // (upstream: use_testingst_start, its test mode; ours: a ZC_TEST_START run)
     {
-        static const bool testing = getenv("ZC_TEST_START") && *getenv("ZC_TEST_START");
+        static const bool testing = zc_test_mode || (getenv("ZC_TEST_START") && *getenv("ZC_TEST_START"));
         ret = testing ? 10000 : 0;
         return true;
     }

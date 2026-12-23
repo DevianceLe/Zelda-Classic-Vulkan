@@ -4,6 +4,8 @@
 #ifndef ZQ_Q255_H
 #define ZQ_Q255_H
 
+#include <memory>
+
 // Every quest load and File > New: forgets the last 2.55 or 3.0 Nightly quest.
 void zq255_store_clear();
 
@@ -48,6 +50,18 @@ void zq255_screen_cleared(int index);               // after clearscr
 void zq255_screen_templated(int index, int tmpl);   // after Template (tmpl: the template screen)
 void zq255_screen_undo_note(int slot, int index);   // Ugo: undo slot `slot` takes the screen's (-1: none)
 void zq255_screen_undo_swap(int slot, int index);   // Uhuilai
+
+// The same for undo in steps (zq_undo.cpp): a screen's record and edits, and 3.0's screen data arrays,
+// taken, compared and put back.
+struct ZqScreenRecord;
+struct ZqScreenArrays;
+std::shared_ptr<ZqScreenRecord> zq255_screen_record_take(int index);
+bool zq255_screen_record_same(int index, const ZqScreenRecord &r);
+void zq255_screen_record_put(int index, const ZqScreenRecord &r);
+std::shared_ptr<ZqScreenArrays> zq255_screen_arrays_take();
+bool zq255_screen_arrays_same(const ZqScreenArrays &a);
+void zq255_screen_arrays_put(const ZqScreenArrays &a);
+bool zq255_screen_arrays_pasted();      // the change since Ugo pasted them
 void zq255_maps_counted(int old_count, int new_count, int from_map);   // setMapCount2, before it clears new maps
 
 // The editor names (ZInfo, the ZINF section) of the open 2.55/3.0 quest: its own name, help or

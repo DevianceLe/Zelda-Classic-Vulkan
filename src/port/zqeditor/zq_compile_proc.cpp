@@ -19,7 +19,9 @@
 #include <cstring>
 #include <thread>
 
+#include <SDL3/SDL_error.h>
 #include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_process.h>
 #include <SDL3/SDL_stdinc.h>
 
 #ifdef _WIN32
@@ -534,6 +536,76 @@ std::string zq_program_dir()
 {
     const char *base = SDL_GetBasePath();
     return base ? std::string(base) : std::string();
+}
+
+std::string zq_full_path(const char *name)
+{
+    std::string s = name ? name : "";
+
+    if(s.empty() || s[0] == '/' || s[0] == '\\' || (s.size() > 1 && s[1] == ':'))
+        return s;
+
+    char *here = SDL_GetCurrentDirectory();
+
+    if(here)
+    {
+        s = std::string(here) + s;
+        SDL_free(here);
+    }
+
+    return s;
+}
+
+void zq_make_dir(const std::string &dir)
+{
+    SDL_CreateDirectory(dir.c_str());
+}
+
+bool zq_start_player(const std::vector<std::string> &args, std::string &why)
+{
+    static SDL_Process *running = NULL;
+
+    if(running)
+    {
+        int code = 0;
+
+        if(!SDL_WaitProcess(running, false, &code))
+        {
+            SDL_KillProcess(running, false);
+
+            for(int k = 0; k < 100 && !SDL_WaitProcess(running, false, &code); ++k)
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+
+        SDL_DestroyProcess(running);
+        running = NULL;
+    }
+
+#ifdef _WIN32
+    const std::string exe = zq_program_dir() + "zplayer.exe";
+#else
+    const std::string exe = zq_program_dir() + "zplayer";
+#endif
+
+    if(!SDL_GetPathInfo(exe.c_str(), NULL))
+    {
+        why = exe + " isn't there.";
+        return false;
+    }
+
+    std::vector<const char *> list;
+    list.push_back(exe.c_str());
+
+    for(size_t i = 0; i < args.size(); ++i)
+        list.push_back(args[i].c_str());
+
+    list.push_back(NULL);
+    running = SDL_CreateProcess(&list[0], false);
+
+    if(!running)
+        why = SDL_GetError();
+
+    return running != NULL;
 }
 
 std::string zq_temp_dir()

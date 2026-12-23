@@ -62,6 +62,7 @@ struct Extra
 {
     int (*proc)();
     int needs;
+    bool (*on)();       // whether its entry has a mark (NULL: never)
 };
 
 std::map<std::string, Extra> &extras()
@@ -207,10 +208,10 @@ void prepare()
         return older(a.gen, a.order, b.gen, b.order);
     });
 
-    extras()["@interface"] = Extra{ onInterfaceOptions, 0 };
-    extras()["@enemy_flags"] = Extra{ onEnemyFlags, 0 };
-    extras()["@pool"] = Extra{ onDrawingModePool, 0x255 };
-    extras()["@auto"] = Extra{ onDrawingModeAuto, 0x255 };
+    extras()["@interface"] = Extra{ onInterfaceOptions, 0, NULL };
+    extras()["@enemy_flags"] = Extra{ onEnemyFlags, 0, NULL };
+    extras()["@pool"] = Extra{ onDrawingModePool, 0x255, NULL };
+    extras()["@auto"] = Extra{ onDrawingModeAuto, 0x255, NULL };
 }
 
 const Known *default_profile()
@@ -315,6 +316,7 @@ struct Item
     MENU *src;          // today's entry it runs (its state shown), or NULL
     int needs;
     bool none;          // no function here
+    bool (*on)();       // an extra action's mark
 };
 
 struct Bar
@@ -357,7 +359,7 @@ MENU *build_level(const zq_ui_profile *p, size_t &i, int depth, Bar &bar, bool t
         memset(&m, 0, sizeof(m));
         m.text = keep_text(r.text);
         ++i;
-        Item it = { NULL, NULL, r.needs, false };
+        Item it = { NULL, NULL, r.needs, false, NULL };
 
         if(!r.action)
         {
@@ -371,6 +373,7 @@ MENU *build_level(const zq_ui_profile *p, size_t &i, int depth, Bar &bar, bool t
             if(e != extras().end())
             {
                 m.proc = e->second.proc;
+                it.on = e->second.on;
                 it.needs = (std::max)(it.needs, e->second.needs);
             }
             else
@@ -486,7 +489,7 @@ void before_view(MENU *menu)
         if(!it.item)
             continue;
 
-        int f = it.src ? it.src->flags : 0;
+        int f = it.src ? it.src->flags : it.on && it.on() ? D_SELECTED : 0;
 
         if(it.none || (it.needs && g_quest_gen < it.needs))
             f |= D_DISABLED;
@@ -1140,10 +1143,10 @@ void zq_ui_add_profile(const zq_ui_profile *p)
         registered().push_back(p);
 }
 
-void zq_ui_add_action(const char *name, int (*proc)(), int needs)
+void zq_ui_add_action(const char *name, int (*proc)(), int needs, bool (*on)())
 {
     if(name && name[0] == '@' && proc)
-        extras()[name] = Extra{ proc, needs };
+        extras()[name] = Extra{ proc, needs, on };
 }
 
 void zq_ui_follow_quest()
@@ -1187,6 +1190,12 @@ void zq_ui_capture_user_look()
         g_user_jc[i] = jwin_pal[i];
 
     g_user_captured = true;
+}
+
+// the generation of the interface shown (zq_ui_profile::gen)
+int zq_ui_profile_gen()
+{
+    return g_shown ? g_shown->p->gen : 0x250;
 }
 
 const char *zq_ui_profile_name()
