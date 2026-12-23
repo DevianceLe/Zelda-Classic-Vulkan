@@ -4679,11 +4679,8 @@ long get_register(const long arg)
 ///----------------------------------------------------------------------------------------------------//
 //Itemdata Variables
     case IDATAFAMILY:
-        ret=(Q30_IDATA(ri->idata).family)*10000;
-
-        if(q30_active() && q30_item_family(ri->idata) >= itype_max)     // (custom weapon items and the like)
-            ret=q30_item_family(ri->idata)*10000;
-
+        // (2.55/3.0: the classes past 254 too, which itemdata's byte can't hold)
+        ret=(q30_active() ? (int)q30_item_family(ri->idata) : Q30_IDATA(ri->idata).family)*10000;
         break;
         
     case IDATALEVEL:
@@ -6883,13 +6880,10 @@ void set_register(const long arg, const long value)
 ///----------------------------------------------------------------------------------------------------//
 //Itemdata Variables
     case IDATAFAMILY:
-        (Q30_IDATA(ri->idata).family)=value/10000;
-
-        if(q30_active())    // (upstream's bounds: a script can't make an item a class past 254)
-        {
-            (Q30_IDATA(ri->idata).family)=vbound(value/10000, 0, 254);
-            q30_forget_item_family(ri->idata);
-        }
+        if(q30_active())
+            q30_script_item_family(ri->idata, value/10000);
+        else
+            (Q30_IDATA(ri->idata).family)=value/10000;
 
         flushItemCache();
         break;

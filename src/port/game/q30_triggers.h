@@ -510,10 +510,21 @@ void q30_set_item_cost(int item, int ctr0, int amt0, int ctr1, int amt1);  // -1
 int q30_item_cost_counter(int item, int which);
 int q30_item_cost_value(int item, int slot);    // slot: counter 0, amount 0, counter 1, amount 1 (scripts)
 void q30_set_item_cost_value(int item, int slot, int v);
-// whether Link can pay both of the item's costs, from any counter (upstream's checkmagiccost
-// without its timers; the player only)
-bool q30_item_costs_payable(int item);
-void q30_pay_item_costs(int item);           // upstream paymagiccost: both costs, any counters
+// whether Link can pay both of the item's costs, from any counter (upstream's checkmagiccost; with
+// check_time a cost with a timer is only asked for on its frames; the player only)
+bool q30_item_costs_payable(int item, bool check_time = false);
+// upstream paymagiccost: both costs, any counters. A cost with a timer is paid on every so many
+// frames, unless ignore_timer; only_timer pays just the costs that have one.
+void q30_pay_item_costs(int item, bool ignore_timer = false, bool only_timer = false);
+// Progressive items (2.55/3.0, class 276): the item it gives now, the first of its ten Link hasn't
+// got (last_owned: the last one looked at, which takeitem takes away); -1 none, or a loop
+int q30_progressive_item(int item, bool last_owned = false);
+int q30_item_shown(int item);   // the item a progressive one looks like now (itself: none to give), -1: not one
+int q30_current_item_paid(long family);     // q30_current_item, of those whose costs Link can pay
+// itemsbuf[item]; in a 2.55/3.0 quest a blank one if there is none (upstream's get_item_data), as
+// current_item_id gives when Link can't pay for any of the class
+const itemdata &q30_item_data(int item);
+bool q30_play_combo_string(int str);        // upstream play_combo_string (-1, -2, -10 to -17: the screen's); true: shown
 // upstream's check_bomb / check_sbomb (q30_scripts_subscr.h): whether a subscreen slot naming the
 // bomb or super bomb item iid (-1: naming the class) can be shown and chosen; the player only
 bool q30_bomb_slot_usable(int iid, bool super);
@@ -624,7 +635,7 @@ bool q30_heavy_boots();                 // link.cpp: whether Link has heavy (iro
 long q30_item_family(int item);             // upstream's family number for any item
 void q30_clear_item_families();
 void q30_set_item_family(int item, long family);   // families 2.53 can't hold; reader only
-void q30_forget_item_family(int item);             // a script gave the item another (itemdata->Type)
+void q30_script_item_family(int item, int family);  // itemdata->Type set by a script (upstream: 0 to 254)
 int q30_current_item(long family);          // owned item of such a family, or -1
 bool q30_lifting();
 bool q30_lift_busy();

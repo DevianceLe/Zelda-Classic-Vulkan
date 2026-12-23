@@ -3122,8 +3122,8 @@ void do_weapon_fx(weapon *w, const Q30Trigger &t)
     }
 }
 
-// Upstream's trigger_string
-void play_string(int str)
+// Upstream's trigger_string (true: a string was shown)
+bool play_string(int str)
 {
     switch(str)
     {
@@ -3143,8 +3143,11 @@ void play_string(int str)
         }
     }
 
-    if(str > 0 && str < msg_count)
-        donewmsg(str);
+    if(str <= 0 || str >= msg_count)
+        return false;
+
+    donewmsg(str);
+    return true;
 }
 
 void trigger_string(const Q30Trigger &t, bool success)
@@ -11210,9 +11213,13 @@ void q30_set_item_family(int item, long family)
         g_item_family[item] = family;
 }
 
-void q30_forget_item_family(int item)
+void q30_script_item_family(int item, int family)
 {
+    if(item < 0 || item >= Q30_MAX_ITEMS)
+        return;
+
     g_item_family.erase(item);
+    itemsbuf[item].family = (byte)vbound(family, 0, 254);
 }
 
 long q30_item_family(int item)
@@ -11242,6 +11249,156 @@ int q30_current_item(long family)
     }
 
     return best;
+}
+
+// The same, of those Link can pay for and use as he is (upstream's current_item_id with its cost
+// and bunny checks); as there, the last one of the best level.
+int q30_current_item_paid(long family)
+{
+    if(!q30_active() || !game)
+        return -1;
+
+    int best = -1;
+
+    for(std::map<int, long>::const_iterator it = g_item_family.begin(); it != g_item_family.end(); ++it)
+    {
+        if(it->second != family || !game->get_item(it->first) || item_disabled(it->first) || !checkmagiccost(it->first))
+            continue;
+
+        if(best < 0 || itemsbuf[it->first].fam_type >= itemsbuf[best].fam_type)
+            best = it->first;
+    }
+
+    return best;
+}
+
+const itemdata &q30_item_data(int item)
+{
+    static itemdata none;       // (all zeros)
+    return (q30_active() && (item < 0 || item >= q30_items_end())) ? none : itemsbuf[item];
+}
+
+// upstream's _get_progressive_item and _check_itembundle_recursive (items.cpp). seen: the items on
+// the way here, as a list that comes back to itself gives nothing.
+static bool progressive_bundle_safe(int item, std::set<int> &seen);
+
+static bool progressive_step(int item, std::set<int> &seen, int *last, int *give)
+{
+    if(!seen.insert(item).second)
+        return false;
+
+    const itemdata &it = itemsbuf[item];
+    const long ids[10] = { it.misc1, it.misc2, it.misc3, it.misc4, it.misc5, it.misc6, it.misc7, it.misc8, it.misc9, it.misc10 };
+
+    for(int q = 0; q < 10; ++q)
+    {
+        if(ids[q] < 0 || ids[q] >= q30_items_end())
+            continue;
+
+        const int id = (int)ids[q];
+        const long family = q30_item_family(id);
+        *last = id;
+
+        if(game->get_item(id))
+            continue;
+
+        // an item that would raise a counter's maximum past its 'but not above' is no use any more
+        if((short)itemsbuf[id].setmax > 0 && itemsbuf[id].count >= 0 && game->get_maxcounter(itemsbuf[id].count) >= itemsbuf[id].max)
+            continue;
+
+        if(family == itype_heartpiece)
+        {
+            int hc = 0;
+
+            while(hc < q30_items_end() && itemsbuf[hc].family != itype_heartcontainer)
+                ++hc;
+
+            if(hc >= q30_items_end())
+                continue;
+
+            if((short)itemsbuf[hc].setmax > 0 && itemsbuf[hc].count >= 0 && game->get_maxcounter(itemsbuf[hc].count) >= itemsbuf[hc].max)
+                continue;
+        }
+        else if(family == 276)      // itype_progressive_itm: one in another
+        {
+            int sub_last = -1, sub_give = -1;
+
+            if(!progressive_step(id, seen, &sub_last, &sub_give))
+                return false;
+
+            *last = sub_last;
+
+            if(sub_give < 0)
+                continue;
+
+            *give = sub_give;
+            break;
+        }
+        else if(family == 275 && !progressive_bundle_safe(id, seen))    // itype_itmbundle
+            return false;
+
+        *give = id;
+        break;
+    }
+
+    seen.erase(item);
+    return true;
+}
+
+static bool progressive_bundle_safe(int item, std::set<int> &seen)
+{
+    if(!seen.insert(item).second)
+        return false;
+
+    const itemdata &it = itemsbuf[item];
+    const long ids[10] = { it.misc1, it.misc2, it.misc3, it.misc4, it.misc5, it.misc6, it.misc7, it.misc8, it.misc9, it.misc10 };
+
+    for(int q = 0; q < 10; ++q)
+    {
+        if(ids[q] < 0 || ids[q] >= q30_items_end())
+            continue;
+
+        int last = -1, give = -1;
+        const long family = q30_item_family((int)ids[q]);
+
+        if((family == 275 && !progressive_bundle_safe((int)ids[q], seen))
+           || (family == 276 && !progressive_step((int)ids[q], seen, &last, &give)))
+            return false;
+    }
+
+    seen.erase(item);
+    return true;
+}
+
+bool q30_play_combo_string(int str)
+{
+    return play_string(str);
+}
+
+int q30_progressive_item(int item, bool last_owned)
+{
+    if(!q30_active() || !game || item < 0 || item >= q30_items_end() || q30_item_family(item) != 276)
+        return -1;
+
+    std::set<int> seen;
+    int last = -1, give = -1;
+
+    if(!progressive_step(item, seen, &last, &give))
+    {
+        Z_error("Failed to parse progressive item '%d'; infinite loop!\n", item);
+        return -1;
+    }
+
+    return last_owned ? last : give;
+}
+
+int q30_item_shown(int item)
+{
+    if(!q30_active() || q30_item_family(item) != 276)
+        return -1;
+
+    const int give = q30_progressive_item(item);
+    return give > -1 ? give : item;
 }
 
 // ---- lifting -----------------------------------------------------------------------
@@ -12841,10 +12998,12 @@ static void draw_darkness_view(BITMAP *dest, const Q30ViewScreen *view, int n, c
         }
     }
 
-    int lamp = q30_current_item(Q30_ITYPE_LANTERN);
+    int lamp = q30_current_item_paid(Q30_ITYPE_LANTERN);
 
-    if(lamp >= 0 && checkmagiccost(lamp))
+    if(lamp >= 0)
     {
+        q30_pay_item_costs(lamp, false, true);  // (it takes its costs that have a timer, each so many frames)
+
         int hx = lx + 8, hy = ly + 8;
         dark_offset(hx, hy, Link.getDir(), itemsbuf[lamp].misc3);
         // (a lantern with its first flag set doesn't follow the light wave)
@@ -13918,16 +14077,28 @@ static bool item_cost_payable(int ctr, int amnt)
     return game->get_counter((byte)ctr) + game->get_dcounter((byte)ctr) >= amnt;
 }
 
-// upstream's checkmagiccost (without its cost timers): whether Link can pay both of the item's
-// costs, whichever counters they use (2.53's checkmagiccost knows only magic and rupees, as the
-// reader leaves them in itemdata)
-bool q30_item_costs_payable(int item)
+// upstream's magiccosttimer: how many frames there are between a cost's payments (0: each time)
+static int item_cost_timer(int item, int which)
+{
+    const Q30ItemRec *r = q30_item_rec(item);
+    return r ? (int)r->magiccosttimer[which] : 0;
+}
+
+// upstream's checkmagiccost: whether Link can pay both of the item's costs, whichever counters
+// they use (2.53's checkmagiccost knows only magic and rupees, as the reader leaves them in
+// itemdata)
+bool q30_item_costs_payable(int item, bool check_time)
 {
     if(item < 0 || item >= Q30_MAX_ITEMS)
         return false;
 
     for(int q = 0; q < 2; ++q)
     {
+        const int timer = check_time ? item_cost_timer(item, q) : 0;
+
+        if(timer && q30_global_frame() % timer)
+            continue;
+
         if(!item_cost_payable(g_item_cost[item * 4 + q * 2], g_item_cost[item * 4 + q * 2 + 1]))
             return false;
     }
@@ -13935,7 +14106,7 @@ bool q30_item_costs_payable(int item)
     return true;
 }
 
-// upstream's payCost (zc/zelda.cpp), without its cost timers: Link pays amnt from counter ctr, which
+// upstream's payCost (zc/zelda.cpp), after its timer: Link pays amnt from counter ctr, which
 // the wallet, quiver, bomb bags and magic ring can make free (rule 160, qr_OLDINFMAGIC: the magic
 // ring frees rupees too)
 static void item_cost_pay(int ctr, int amnt)
@@ -13997,18 +14168,26 @@ static void item_cost_pay(int ctr, int amnt)
     game->change_counter(-amnt, (byte)ctr);
 }
 
-// upstream's paymagiccost (without its cost timers): Link pays both of the item's costs, whichever
-// counters they use, but not a cost the item only checks (item flags 24 and 27, "validate only")
-void q30_pay_item_costs(int item)
+// upstream's paymagiccost: Link pays both of the item's costs, whichever counters they use, but not
+// a cost the item only checks (item flags 24 and 27, "validate only"), nor one between the frames
+// of its timer
+void q30_pay_item_costs(int item, bool ignore_timer, bool only_timer)
 {
     if(item < 0 || item >= Q30_MAX_ITEMS)
         return;
 
-    if(!q30_item_flag(item, 1u << 24))
-        item_cost_pay(g_item_cost[item * 4], g_item_cost[item * 4 + 1]);
+    for(int q = 0; q < 2; ++q)
+    {
+        const int timer = item_cost_timer(item, q);
 
-    if(!q30_item_flag(item, 1u << 27))
-        item_cost_pay(g_item_cost[item * 4 + 2], g_item_cost[item * 4 + 3]);
+        if(q30_item_flag(item, q ? (1u << 27) : (1u << 24)) || (only_timer && !timer))
+            continue;
+
+        if(timer > 0 && !ignore_timer && q30_global_frame() % timer)
+            continue;
+
+        item_cost_pay(g_item_cost[item * 4 + q * 2], g_item_cost[item * 4 + q * 2 + 1]);
+    }
 }
 
 // Rules that became item flags in 2.55 (upstream reads the item; 2.53 quests the rule)
@@ -14422,6 +14601,7 @@ static std::vector<bool> g_item_bunny(Q30_MAX_ITEMS, false);
 static int g_bunny_check_off = 0;   // the subscreen is drawing or choosing
 
 extern std::map<int, int> itemcache;    // zc_sys.cpp: current_item_id's
+void q30_flush_item_cost_cache();
 
 static void set_bunny_clock(int v)
 {
@@ -14431,6 +14611,7 @@ static void set_bunny_clock(int v)
     if(was != (g_bunny_clock != 0))
     {
         itemcache.clear();      // the items Link has changed
+        q30_flush_item_cost_cache();
 
         if(getenv("ZC_EVENTLOG"))
             al_trace("q30 bunny: %s (clock %d, tile modifier %ld)\n", g_bunny_clock ? "Link is a bunny" : "Link is himself", g_bunny_clock, g_bunny_ltm);

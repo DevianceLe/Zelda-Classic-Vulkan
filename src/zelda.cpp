@@ -3531,6 +3531,13 @@ void do_dcounters()
     }
 }
 
+// Whether Link has an item of the class (current_item), and in a 2.55/3.0 quest one he can pay for:
+// without one upstream's ring, wallet, bag or quiver has nothing to give (get_item_data's blank item)
+static bool q30_has_current(int family)
+{
+    return current_item(family) && (!q30_active() || current_item_id(family) > -1);
+}
+
 void game_loop()
 {
 #ifdef ZC_PORT
@@ -3866,7 +3873,7 @@ void game_loop()
         
         do_dcounters();
         
-        if(!freezemsg && current_item(itype_heartring))
+        if(!freezemsg && q30_has_current(itype_heartring))
         {
             int itemid = current_item_id(itype_heartring);
             int fskip = itemsbuf[itemid].misc2;
@@ -3875,7 +3882,7 @@ void game_loop()
                 game->set_life(zc_min(game->get_life() + itemsbuf[itemid].misc1, game->get_maxlife()));
         }
         
-        if(!freezemsg && current_item(itype_magicring))
+        if(!freezemsg && q30_has_current(itype_magicring))
         {
             int itemid = current_item_id(itype_magicring);
             int fskip = itemsbuf[itemid].misc2;
@@ -3886,7 +3893,7 @@ void game_loop()
             }
         }
         
-        if(!freezemsg && current_item(itype_wallet))
+        if(!freezemsg && q30_has_current(itype_wallet))
         {
             int itemid = current_item_id(itype_wallet);
             int fskip = itemsbuf[itemid].misc2;
@@ -3897,7 +3904,7 @@ void game_loop()
             }
         }
         
-        if(!freezemsg && current_item(itype_bombbag))
+        if(!freezemsg && q30_has_current(itype_bombbag))
         {
             int itemid = current_item_id(itype_bombbag);
             
@@ -3924,7 +3931,7 @@ void game_loop()
             }
         }
         
-        if(!freezemsg && current_item(itype_quiver) && game->get_arrows() != game->get_maxarrows())
+        if(!freezemsg && q30_has_current(itype_quiver) && game->get_arrows() != game->get_maxarrows())
         {
             int itemid = current_item_id(itype_quiver);
             int fskip = itemsbuf[itemid].misc2;

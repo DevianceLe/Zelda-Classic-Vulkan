@@ -255,6 +255,8 @@ class LinkClass : public sprite
     bool q30_check_prescroll();
     void q30_water_passive_damage(int waterid, int px, int py, int compat);
     bool q30_do_jump(int jumpid, bool passive);     // upstream's do_jump: a Roc's Feather's jump
+    bool q30_use_note_refill(int itemid);   // 2.55/3.0's Note and Refill items, used from a button
+    void q30_charged_attack(bool super, int scroll, int scroll2);   // 2.55/3.0: a spin attack or quake hammer let go
     void q30_jump_frame();              // ... its air jumps, coyote time and held button, each frame
     void q30_stop_step(double d, bool horiz);
     bool q30_solid_coord(double tx, double ty, int sdir, int mdir, double earlyterm, double &out);
@@ -364,8 +366,10 @@ private:
     bool q30_conv_walk();           // 2.55/3.0: a flag 6 conveyor walks Link (qr_NEW_HERO_MOVEMENT2)
     bool sideviewhammerpound();
     bool agonyflag(int flag);
-    int ringpower(int dmg);
-    int q30_hit_events(int dmg, bool ring, int &hdir, int &iframes, int objtype, long objuid);
+    int ringpower(int dmg, bool no_peril = false, bool no_ring = false);
+    int q30_hit_events(int dmg, bool ring, int &hdir, int &iframes, int objtype, long objuid, int peril = -1);
+    void q30_handle_triforce(int id, int depth);
+    bool q30_invincible(bool knockback);    // Nayru's Love, or a 2.55/3.0 Cane of Byrna that protects
     void addsparkle(int wpn);
     void addsparkle2(int type1, int type2);
     void PhantomsCleanup();
@@ -527,7 +531,7 @@ int enemy_dp(int index);
 int ewpn_dp(int index);
 int lwpn_dp(int index);
 bool checkmagiccost(int itemid);
-void paymagiccost(int itemid);
+void paymagiccost(int itemid, bool ignore_timer = false);   // (ignore_timer: 2.55/3.0's cost timers)
 int Bweapon(int pos);
 void stopCaneOfByrna();
 //void selectWpn(int xstep, int ystep, bool b);

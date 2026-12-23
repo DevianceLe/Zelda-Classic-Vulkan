@@ -651,8 +651,8 @@ static bool z30d_dmap_command(word cmd)
 
 enum { Z30D_ITEM_JINX_IMMUNE = 1u << 28 };
 
-// 2.53's own cost fields, which most items' use still asks (checkmagiccost): the reader's
-// item_apply_cost_counter, again after a script changed the first cost
+// 2.53's own cost fields (checkmagiccost goes by q30_item_costs_payable now, but some code and the
+// subscreens still look at them): the reader's item_apply_cost_counter, again after a script changed the first cost
 static void z30d_item_cost_sync(long id)
 {
     itemdata &it = Q30_IDATA(id);

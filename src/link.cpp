@@ -1031,10 +1031,73 @@ void q30_cooldown_text(int k, bool alt, char *buf, int size)
         snprintf(buf, size, alt ? "%d.%02ds" : "%d.%02d", seconds, frames);
 }
 
+// 2.55/3.0 (upstream's LF_PAID_SWORD_COST, LF_PAID_WAND_COST and LF_PAID_CBYRNA_COST): a sword or wand
+// with flag 6 has been paid for as it was swung, so its beam or magic isn't paid for again. (The
+// cane's is set by its first swing and nothing takes it back, so later swings are free there.)
+enum { Q30_PAID_SWORD = 1, Q30_PAID_WAND = 2, Q30_PAID_BYRNA = 4 };
+static int q30_paid_swing = 0;
+
+// 2.55/3.0: the scroll the current spin attack or quake hammer was made with (upstream's
+// currentscroll; -1 none): its power counts to the end, whatever Link can still pay for
+static int q30_spin_scroll = -1;
+
+static int q30_raft_clk = 0;            // upstream's raftclk: frames on the raft, for slow ones
+
+// 2.55/3.0: the hit that q30_hit_events looked at last doesn't knock Link back (upstream's divprot_kb)
+static bool q30_hit_nokb = false;
+
+// 2.55/3.0: whether Stomp Boots landing on the enemy weapon break it: their attribute 2 has the
+// shields' bits, one for each kind of weapon (upstream's sh_check in EwpnHit)
+static bool q30_stomp_breaks(long bits, const weapon *w)
+{
+    switch(w->id)
+    {
+    case ewRock: return (bits & shROCK) != 0;
+    case ewArrow: return (bits & shARROW) != 0;
+    case ewBrang: return (bits & shBRANG) != 0;
+    case ewSword: return (bits & shSWORD) != 0;
+    case ewMagic: return (bits & shMAGIC) != 0;
+    case ewFlame: return (bits & shFLAME) != 0;
+    case ewFlame2: return q30_version_rule(438) || (bits & 0x100000) != 0;     // qr_BROKEN_FLAME_ARROW_REFLECTING
+    case ewFireball: case ewFireball2: return (bits & ((w->type & 1) ? shFIREBALL2 : shFIREBALL)) != 0;
+    case ewWind: return (bits & 0x200000) != 0;
+    case ewLitBomb: case ewLitSBomb: return true;
+    }
+
+    return w->id >= wScript1 && w->id <= wScript10 && (bits & (shSCRIPT | (0x400 << (w->id - wScript1)))) != 0;
+}
+
+// 2.55/3.0: whether the sword, wand or cane can't be swung (upstream's movehero): not by a bunny it
+// isn't for, nor, with its flag 6 ("Magic Cost: Melee"), when Link can't pay for it; it sounds the
+// error sound. Otherwise he pays for the swing here, if the flag asks for it.
+static bool q30_swing_refused(int item, int paid)
+{
+    if(!q30_active())
+        return false;
+
+    const bool melee_cost = item >= 0 && (itemsbuf[item].flags & Q30_ITEM_FLAG6) != 0;
+
+    if(item < 0 || !q30_bunny_allows(item) || (melee_cost && !checkmagiccost(item)))
+    {
+        if(item >= 0 || paid != Q30_PAID_SWORD)
+            q30_item_error();
+
+        return true;
+    }
+
+    if(melee_cost && !(q30_paid_swing & paid))
+    {
+        paymagiccost(item, true);
+        q30_paid_swing |= paid;
+    }
+
+    return false;
+}
+
 // startwpn's default case (upstream's cases for these families): a passive shield starts its
 // cooldown as it is used (an active one when raised), the lens none (it starts as the lens goes
-// off); a clock, Kill All Enemies, note or refill none (this engine doesn't use them from a
-// button). Any other item starts it.
+// off), a scripted weapon item or ice rod only if Link can pay for it; a clock, Kill All Enemies,
+// note or refill none (they start it as they do something). Any other item starts it.
 static bool q30_used_cooldown(int itemid)
 {
     const long fam = q30_item_family(itemid);
@@ -1157,8 +1220,41 @@ static int q30_rocs_pressed()
     return -1;
 }
 
+// upstream's get_grav_boots_id: 3.0's Gravity Boots (280), in sideview the Up (281) or Down (282) ones
+// while that direction is held. Those of a frame are kept until its fall is done (-1: look again).
+static int q30_grav_boots_id = -1;
+
+static int q30_grav_boots()
+{
+    if(!q30_active())
+        return -1;
+
+    if(q30_grav_boots_id > -1)
+        return q30_grav_boots_id;
+
+    int id = -1;
+
+    if(isSideview())
+    {
+        if(DrunkDown())
+            id = q30_current_item_paid(282);
+        if(id < 0 && DrunkUp())
+            id = q30_current_item_paid(281);
+    }
+
+    if(id < 0)
+    {
+        id = q30_current_item_paid(280);
+
+        if(id > -1 && (itemsbuf[id].flags & ITEM_FLAG1) && !isSideview())     // "Sideview only"
+            id = -1;
+    }
+
+    return q30_grav_boots_id = id;
+}
+
 // upstream's HeroClass::get_gravity and get_terminalv, in 1/100 px a frame: a held feather's own, else
-// the screen's, the DMap's or the init data's
+// the Gravity Boots', else the screen's, the DMap's or the init data's
 static int q30_hero_gravity(double vfall)
 {
     if(q30_rocs_held > -1)
@@ -1169,6 +1265,11 @@ static int q30_hero_gravity(double vfall)
             return (int)itm.misc3;
     }
 
+    const int boots = q30_grav_boots();
+
+    if(boots > -1)
+        return (int)(itemsbuf[boots].misc1 / 100);
+
     return q30_link_gravity();
 }
 
@@ -1176,6 +1277,11 @@ static int q30_hero_terminalv()
 {
     if(q30_rocs_held > -1 && (itemsbuf[q30_rocs_held].flags & ITEM_FLAG5))
         return (int)itemsbuf[q30_rocs_held].misc4;
+
+    const int boots = q30_grav_boots();
+
+    if(boots > -1)
+        return (int)(itemsbuf[boots].misc2 / 100);
 
     return q30_link_terminalv();
 }
@@ -2237,6 +2343,8 @@ void LinkClass::init()
     q30_respawn_here();
     falling_oldy = y;
     magiccastclk=0;
+    q30_paid_swing = 0;
+    q30_spin_scroll = -1;
     magicitem = nayruitem = -1;
 	last_lens_id = 0; //should also init at -1, @Venrob. -Z
 	last_cane_of_byrna_item_id = -1; 
@@ -2337,6 +2445,32 @@ bool LinkClass::agonyflag(int flag)
 // The Whimsical Ring is applied on a target-by-target basis.
 int LinkClass::weaponattackpower()
 {
+    // 2.55/3.0 (upstream): a Cane of Byrna's stab has its attribute 4 as its power, and a spin attack
+    // or quake hammer multiplies by the scroll it was made with
+    if(q30_active())
+    {
+        const int type = attack==wCByrna ? itype_cbyrna : attack==wWand ? itype_wand : attack==wHammer ? itype_hammer : itype_sword;
+        const int item = (directWpn>-1 && itemsbuf[directWpn].family==type) ? directWpn : current_item_id(type);
+
+        if(item < 0)
+            return 0;
+
+        int p = attack==wCByrna ? (int)itemsbuf[item].misc4 : itemsbuf[item].power;
+
+        if(spins > 0)
+        {
+            const int scroll = q30_spin_scroll > -1 ? q30_spin_scroll : current_item_id(attack==wHammer ? itype_quakescroll
+                               : (spins>5 || current_item_id(itype_spinscroll) < 0) ? itype_spinscroll2 : itype_spinscroll);
+
+            if(scroll > -1)
+                p *= itemsbuf[scroll].power;
+        }
+        else
+            q30_spin_scroll = -1;
+
+        return p;
+    }
+
     int power = directWpn>-1 ? itemsbuf[directWpn].power : (current_item_power(attack==wWand ? itype_wand : attack==wHammer ? itype_hammer : itype_sword));
     
     // Multiply it by the power of the spin attack/quake hammer, if applicable.
@@ -2868,7 +3002,7 @@ void LinkClass::draw(BITMAP* dest)
         {
             cs += (((~frame)>>1)&3);
         }
-        else if(hclk&&(NayrusLoveShieldClk<=0))
+        else if(hclk&&!q30_invincible(false))
         {
             cs += ((hclk>>1)&3);
         }
@@ -3896,7 +4030,13 @@ void LinkClass::checkstab()
                               0 : current_item_power(itype_whimsicalring);
             }
             
-            int h = hit_enemy(i,attack,(weaponattackpower() + whimsypower)*zc_hero_dmgmult(),wx,wy,dir,directWpn);
+            int q30_dmg = weaponattackpower() + whimsypower;
+            const int q30_atkring = q30_current_item_paid(267);     // 2.55/3.0: the Attack Ring (-1 for 2.53)
+
+            if(q30_atkring > -1)
+                q30_dmg = q30_dmg * itemsbuf[q30_atkring].misc2 + itemsbuf[q30_atkring].misc1;
+
+            int h = hit_enemy(i,attack,q30_dmg*zc_hero_dmgmult(),wx,wy,dir,directWpn);
             
             if(h<0 && whimsypower)
             {
@@ -4760,6 +4900,19 @@ int LinkClass::EwpnHit()
             if((ew->ignoreLink)==true)
                 break;
                 
+            if(q30_active())
+            {
+                const int stomp = current_item_id(itype_stompboots);
+
+                if(stomp > -1 && (stomping || z > ew->z || (isSideview() && (y+16)-(ew->y)<=14 && falling_oldy<y))
+                   && q30_stomp_breaks(itemsbuf[stomp].misc2, ew))
+                {
+                    ew->onhit(false);
+                    sfx(WAV_CHINK,pan(int(x)));
+                    continue;
+                }
+            }
+
             if(ew->id==ewWind)
             {
                 xofs=1000;
@@ -4916,11 +5069,17 @@ int LinkClass::EwpnHit()
             default: // Just throw the script weapons in here...
                 if(ew->id>=wScript1 && ew->id<=wScript10)
                 {
-                    if(!(itemsbuf[itemid].misc1 & shSCRIPT))
+                    // (2.55/3.0: each kind has a bit of its own too)
+                    const long bits = shSCRIPT | (q30_active() ? 0x400 << (ew->id - wScript1) : 0);
+
+                    if(!(itemsbuf[itemid].misc1 & bits))
                         return i;
                         
-                    reflect = ((itemsbuf[itemid].misc2 & shSCRIPT) != 0);
+                    reflect = ((itemsbuf[itemid].misc2 & bits) != 0);
                 }
+                // (2.55/3.0: so has the second flame, without qr_BROKEN_FLAME_ARROW_REFLECTING)
+                else if(ew->id==ewFlame2 && !q30_version_rule(438) && !(itemsbuf[itemid].misc1 & 0x100000))
+                    return i;
                 
                 break;
             }
@@ -5188,7 +5347,7 @@ void LinkClass::checkhit()
                 int q30_hdir = s->hitdir(x,y,16,16,dir), q30_iframes = 48;
                 const int q30_hit = q30_hit_events(lwpn_dp(i), true, q30_hdir, q30_iframes, 1, s->getUID());
 
-                if(q30_hit < 0 && NayrusLoveShieldClk<=0)
+                if(q30_hit < 0 && !q30_invincible(false))
                 {
                     int ringpow = ringpower(lwpn_dp(i));
                     game->set_life(zc_max(game->get_life()-ringpow,0));
@@ -5198,6 +5357,9 @@ void LinkClass::checkhit()
                 {
                 if(!q30_version_rule(356))      // (qr_BROKENHITBY: Hero->HitBy[] misses his own weapons)
                     q30_hero_hit(2, i, s);
+
+                if(q30_hit_nokb)    // (2.55/3.0)
+                    return;
 
                 hitdir = q30_hdir;
 
@@ -5365,7 +5527,7 @@ killweapon:
                 const int q30_hit = q30_hit_events((((weapon*)s)->parentitem>-1 ? itemsbuf[((weapon*)s)->parentitem].misc3 : ((weapon*)s)->power) *zc_hp_per_heart(),
                                                    true, q30_hdir, q30_iframes, 1, s->getUID());
 
-                if(q30_hit < 0 && NayrusLoveShieldClk<=0)
+                if(q30_hit < 0 && !q30_invincible(false))
                 {
                     int ringpow = ringpower(((((weapon*)s)->parentitem>-1 ? itemsbuf[((weapon*)s)->parentitem].misc3 : ((weapon*)s)->power) *zc_hp_per_heart()));
                     game->set_life(zc_min(game->get_maxlife(), zc_max(game->get_life()-ringpow,0)));
@@ -5375,6 +5537,9 @@ killweapon:
                 {
                 if(!q30_version_rule(356))      // (qr_BROKENHITBY: Hero->HitBy[] misses his own weapons)
                     q30_hero_hit(2, i, s);
+
+                if(q30_hit_nokb)    // (2.55/3.0)
+                    return;
 
                 hitdir = q30_hdir;
 
@@ -5472,6 +5637,9 @@ killweapon:
 
         if(hit2 < 0)
         {
+            if(q30_hit_nokb)
+                return;
+
             // the weapon was removed by the script that saw the hit: the hit itself stands
             hitdir = q30_hdir;
             action = (action==swimming || hopclk==0xFF || q30_is_side_swim()) ? swimhit : gothit;
@@ -5481,14 +5649,19 @@ killweapon:
         }
 
         q30_hero_hit(2, hit2, Lwpns.spr(hit2));
-if(q30_hit < 0 && NayrusLoveShieldClk<=0)
+if(q30_hit < 0 && !q30_invincible(false))
         {
             int ringpow = ringpower(lwpn_dp(hit2));
             game->set_life(zc_max(game->get_life()-ringpow,0));
         }
         
-        hitdir = q30_hdir;
+        if(!q30_hit_nokb)
+            hitdir = q30_hdir;
+
         ((weapon*)Lwpns.spr(hit2))->q30_hit_pierce(true);  // (2.53: onhit)
+
+        if(q30_hit_nokb)    // (2.55/3.0)
+            return;
         
         if(action==swimming || hopclk==0xFF || q30_is_side_swim())
             action=swimhit;
@@ -5524,6 +5697,9 @@ if(q30_hit < 0 && NayrusLoveShieldClk<=0)
 
         if(hit2 < 0)
         {
+            if(q30_hit_nokb)
+                return;
+
             // the weapon was removed by the script that saw the hit: the hit itself stands
             hitdir = q30_hdir;
             action = (action==swimming || hopclk==0xFF || q30_is_side_swim()) ? swimhit : gothit;
@@ -5533,14 +5709,19 @@ if(q30_hit < 0 && NayrusLoveShieldClk<=0)
         }
 
         q30_hero_hit(1, hit2, Ewpns.spr(hit2));
-if(q30_hit < 0 && NayrusLoveShieldClk<=0)
+if(q30_hit < 0 && !q30_invincible(false))
         {
             int ringpow = ringpower(ewpn_dp(hit2));
             game->set_life(zc_max(game->get_life()-ringpow,0));
         }
         
-        hitdir = q30_hdir;
+        if(!q30_hit_nokb)
+            hitdir = q30_hdir;
+
         ((weapon*)Ewpns.spr(hit2))->q30_hit_pierce(true);  // (2.53: onhit)
+
+        if(q30_hit_nokb)    // (2.55/3.0)
+            return;
         
         if(action==swimming || hopclk==0xFF || q30_is_side_swim())
             action=swimhit;
@@ -5751,6 +5932,16 @@ bool LinkClass::checkdamagecombos(int dx1, int dx2, int dy1, int dy2, int layer,
     int itemid = current_item_id(itype_boots);
     
     bool bootsnosolid = itemid >= 0 && 0 != (itemsbuf[itemid].flags & ITEM_FLAG1);
+
+    // 2.55/3.0: whether the ring and the Peril Ring help here are their own flag 1 (the screen's
+    // flag turns both around)
+    bool q30_ring = global_ring != current_ring, q30_peril = q30_ring;
+
+    if(q30_active())
+    {
+        q30_ring = ((q30_item_data(current_item_id(itype_ring)).flags & ITEM_FLAG1) != 0) != current_ring;
+        q30_peril = ((q30_item_data(current_item_id(itype_perilring)).flags & ITEM_FLAG1) != 0) != current_ring;
+    }
     
     if(hp_modmin<0)
     {
@@ -5762,16 +5953,19 @@ bool LinkClass::checkdamagecombos(int dx1, int dx2, int dy1, int dy2, int layer,
                 return true;
 
             int q30_hdir = q30_kb ? dir^1 : -1, q30_iframes = 48;   // (-1: no knockback)
-            const int q30_hit = q30_hit_events(-hp_modmin, global_ring!=current_ring, q30_hdir, q30_iframes, 4, q30_best);
+            const int q30_hit = q30_hit_events(-hp_modmin, q30_ring, q30_hdir, q30_iframes, 4, q30_best, q30_peril ? 1 : 0);
 
             if(q30_hit == 0)    // a script nullified the hit
                 return false;
 
-            if(q30_hit < 0 && NayrusLoveShieldClk<=0)
+            if(q30_hit < 0 && !q30_invincible(false))
             {
-                int ringpow = ringpower(-hp_modmin);
-                game->set_life(zc_max(game->get_life()-(global_ring!=current_ring ? ringpow:-hp_modmin),0));
+                int ringpow = ringpower(-hp_modmin, !q30_peril, !q30_ring);
+                game->set_life(zc_max(game->get_life()-((q30_active() || global_ring!=current_ring) ? ringpow:-hp_modmin),0));
             }
+
+            if(q30_hit_nokb)    // (2.55/3.0)
+                return true;
             
             hitdir = q30_hdir;
             
@@ -5846,17 +6040,21 @@ bool LinkClass::q30_trigger_damage(int cid)
         return false;
     }
 
-    const bool ring = (get_bit(quest_rules,qr_RINGAFFECTDAMAGE) != 0) != ((tmpscr->flags6&fTOGGLERINGDAMAGE) != 0);
+    const bool turned = (tmpscr->flags6&fTOGGLERINGDAMAGE) != 0;
+    const bool ring = q30_item_flag(current_item_id(itype_ring), ITEM_FLAG1) != turned;
+    const bool peril = q30_item_flag(current_item_id(itype_perilring), ITEM_FLAG1) != turned;
     int hdir = -1, iframes = 48;
-    const int hit = q30_hit_events(hurt, ring, hdir, iframes, 4, cid);
+    const int hit = q30_hit_events(hurt, ring, hdir, iframes, 4, cid, peril ? 1 : 0);
 
     if(hit == 0)    // a script nullified the hit
         return false;
 
-    if(hit < 0 && NayrusLoveShieldClk<=0)
-        game->set_life(zc_max(game->get_life()-(ring ? ringpower(hurt) : hurt),0));
+    if(hit < 0 && !q30_invincible(false))
+        game->set_life(zc_max(game->get_life()-ringpower(hurt, !peril, !ring),0));
 
-    q30_do_hit(hdir, iframes);
+    if(!q30_hit_nokb)
+        q30_do_hit(hdir, iframes);
+
     return true;
 }
 
@@ -5875,13 +6073,19 @@ void LinkClass::hitlink(int hit2)
     q30_lift_on_hit();
 
 //printf("Stomp check: %d <= 12, %d < %d\n", int((y+16)-(((enemy*)guys.spr(hit2))->y)), (int)falling_oldy, (int)y);
-    if(current_item(itype_stompboots) && checkmagiccost(current_item(itype_stompboots)) && (stomping ||
+    // (2.55/3.0: the boots' own cost)
+    const int q30_stomp = q30_active() ? current_item_id(itype_stompboots) : -1;
+
+    if((q30_active() ? q30_stomp > -1 : current_item(itype_stompboots) && checkmagiccost(current_item(itype_stompboots))) && (stomping ||
             (z > (((enemy*)guys.spr(hit2))->z)) ||
             ((isSideview() && (y+16)-(((enemy*)guys.spr(hit2))->y)<=14) && falling_oldy<y)))
     {
-        int itemid = current_item_id(itype_stompboots);
+        int itemid = q30_active() ? q30_stomp : current_item_id(itype_stompboots);
         paymagiccost(itemid);
         hit_enemy(hit2,wStomp,itemsbuf[itemid].power*zc_hero_dmgmult(),x,y,0,itemid);
+
+        if(q30_active() && (itemsbuf[itemid].flags & ITEM_FLAG1))   // 2.55/3.0: boots with flag 1 bounce him up
+            fall = -itemsbuf[itemid].misc1;
         
         if(itemsbuf[itemid].flags & ITEM_DOWNGRADE)
             game->set_item(itemid,false);
@@ -5904,12 +6108,14 @@ void LinkClass::hitlink(int hit2)
     if(q30_hit == 0)    // a script nullified the hit
         return;
 
-    if(q30_hit < 0 && NayrusLoveShieldClk<=0)
+    if(q30_hit < 0 && !q30_invincible(false))
     {
         int ringpow = ringpower(enemy_dp(hit2));
         game->set_life(zc_max(game->get_life()-ringpow,0));
     }
     
+    if(!q30_hit_nokb)
+    {
     hitdir = q30_hdir;
     
     if(action==swimming || hopclk==0xFF || q30_is_side_swim())
@@ -5919,11 +6125,12 @@ void LinkClass::hitlink(int hit2)
         
     hclk=q30_iframes;
     sfx(q30_hero_hurt_sfx(),pan(int(x)));
+    }
 
     if(q30_hit > 0 && (hit2 = q30_sprite_index(guys, hit2, q30_hit_uid)) < 0)
         return;     // a script that saw the hit removed the enemy
     
-    if(charging > 0 || spins > 0 || attack == wSword || attack == wHammer)
+    if(!q30_hit_nokb && (charging > 0 || spins > 0 || attack == wSword || attack == wHammer))
     {
         spins = charging = attackclk = 0;
         attack=none;
@@ -6265,12 +6472,14 @@ bool LinkClass::animate(int)
     if(q30_active())
         q30_jump_frame();       // ... and a Roc's Feather's air jumps, coyote time and held button
 
+    q30_grav_boots_id = -1;     // (3.0's Gravity Boots: looked for anew each frame)
+    const int q30_fall_before = fall;
     const int herograv = q30_hero_gravity(double(fall)), herotermv = q30_hero_terminalv();
 
     q30_handle_termv();
 
-    if(q30_rocs_held > -1 && (itemsbuf[q30_rocs_held].flags & ITEM_FLAG5) && fall > herotermv)
-        fall = herotermv;       // (a held feather's, under qr_OLD_TERMINAL_VELOCITY too)
+    if(((q30_rocs_held > -1 && (itemsbuf[q30_rocs_held].flags & ITEM_FLAG5)) || q30_grav_boots_id > -1) && fall > herotermv)
+        fall = herotermv;       // (a held feather's or the boots', under qr_OLD_TERMINAL_VELOCITY too)
 
     if(isSideview())  // Sideview gravity
     {
@@ -6423,15 +6632,16 @@ bool LinkClass::animate(int)
             {
                 fall = jumping = 0;
                 int itemid = current_item_id(itype_hoverboots);
+                const itemdata &boots = q30_item_data(itemid);
                 const int rest = q30_hover_rest;    // (2.55/3.0: what an air jump put off goes on, silently)
                 q30_hover_rest = 0;
-                hoverclk = rest ? rest : itemsbuf[itemid].misc1 ? itemsbuf[itemid].misc1 : -1;
+                hoverclk = rest ? rest : boots.misc1 ? boots.misc1 : -1;
                 
-                if(itemsbuf[itemid].wpn)
+                if(boots.wpn)
                     decorations.add(new dHover(x, y, dHOVER, 0));
                     
                 if(!rest)
-                    sfx(itemsbuf[itemid].usesound,pan(int(x)));
+                    sfx(boots.usesound,pan(int(x)));
             }
             else if(!ladderx && !laddery && !q30_is_side_swim() && !q30_on_svladder)
             {
@@ -6518,13 +6728,14 @@ bool LinkClass::animate(int)
             {
                 fall = 0;
                 int itemid = current_item_id(itype_hoverboots);
+                const itemdata &boots = q30_item_data(itemid);
                 const int rest = q30_hover_rest;    // (as in sideview)
                 q30_hover_rest = 0;
-                hoverclk = rest ? rest : itemsbuf[itemid].misc1 ? itemsbuf[itemid].misc1 : -1;
+                hoverclk = rest ? rest : boots.misc1 ? boots.misc1 : -1;
                 decorations.add(new dHover(x, y, dHOVER, 0));
 
                 if(!rest)
-                    sfx(itemsbuf[current_item_id(itype_hoverboots)].usesound,pan(int(x)));
+                    sfx(boots.usesound,pan(int(x)));
             }
             else fall += herograv;
         }
@@ -6536,6 +6747,11 @@ bool LinkClass::animate(int)
     }
     
     q30_handle_termv();
+
+    // (Gravity Boots are paid for in each frame they changed his fall)
+    if(q30_grav_boots_id > -1 && (isSideview() || z>0) && (fall != 0 || q30_fall_before < 0))
+        paymagiccost(q30_grav_boots_id);
+
     q30_cooldowns_tick();       // 2.55/3.0 item cooldowns
 
     if(drunkclk)
@@ -7731,6 +7947,77 @@ bool LinkClass::q30_do_jump(int jumpid, bool passive)
     return true;
 }
 
+// 2.55/3.0's Note (277) and Refill (278) items (upstream's startwpn cases). False: it couldn't be
+// used, with the error sound.
+bool LinkClass::q30_use_note_refill(int itemid)
+{
+    const itemdata &it = itemsbuf[itemid];
+
+    if(!checkmagiccost(itemid))
+    {
+        q30_item_error();
+        return false;
+    }
+
+    if(q30_item_family(itemid) == 277)
+    {
+        if(!msg_active && q30_play_combo_string((int)it.misc1))
+        {
+            sfx(it.usesound);
+            paymagiccost(itemid);
+            q30_start_cooldown(itemid);
+        }
+
+        dowpn = -1;     // (its script doesn't run)
+        return true;
+    }
+
+    // attributes 1 to 5: counters, 6 to 10: how much each gets (or loses)
+    const long ctrs[5] = { it.misc1, it.misc2, it.misc3, it.misc4, it.misc5 };
+    const long amounts[5] = { it.misc6, it.misc7, it.misc8, it.misc9, it.misc10 };
+    bool did_something = false;
+
+    if(it.flags & ITEM_FLAG1)   // cures the sword jinx
+    {
+        did_something = swordclk != 0;
+        swordclk = 0;
+        verifyAWpn();
+    }
+
+    for(int q = 0; q < 5; ++q)
+    {
+        if(ctrs[q] < 0 || ctrs[q] >= Q30_MAX_COUNTERS)
+            continue;
+
+        const byte ctr = (byte)ctrs[q];
+        const int amount = zc_max(-32768, zc_min(32767, (int)amounts[q]));
+        const int have = game->get_counter(ctr), draining = game->get_dcounter(ctr), full = game->get_maxcounter(ctr);
+
+        // (nothing to do for a counter that is full, or empty when it takes away, or gets there by itself)
+        if(!amount || (amount > 0 ? have + draining >= full : have + draining <= 0))
+            continue;
+
+        did_something = true;
+
+        // flag 2: bit by bit; so too if only what is still draining leaves room
+        if((it.flags & ITEM_FLAG2) || (amount > 0 ? have >= full : have <= 0))
+            game->change_dcounter(amount, ctr);
+        else
+            game->change_counter(amount, ctr);
+    }
+
+    if(!did_something)
+    {
+        q30_item_error();
+        return false;
+    }
+
+    paymagiccost(itemid);
+    q30_start_cooldown(itemid);
+    sfx(it.usesound);
+    return true;
+}
+
 bool LinkClass::startwpn(int itemid)
 {
     if(itemid < 0) return false;
@@ -7750,7 +8037,10 @@ bool LinkClass::startwpn(int itemid)
                 return false;
 
             if(!checkmagiccost(itemid))     // (bunny included)
+            {
+                q30_item_error();
                 return false;
+            }
 
             paymagiccost(itemid);
             q30_start_cooldown(itemid);     // 2.55/3.0: its cooldown (upstream)
@@ -7799,7 +8089,10 @@ bool LinkClass::startwpn(int itemid)
     {
     case itype_potion:
         if(!checkmagiccost(itemid))
+        {
+            q30_item_error();   // (2.55/3.0: an item Link can't pay for or use sounds the error sound)
             return false;
+        }
             
         paymagiccost(itemid);
         q30_start_cooldown(itemid);     // 2.55/3.0: its cooldown (upstream)
@@ -7881,7 +8174,10 @@ bool LinkClass::startwpn(int itemid)
         bool whistleflag;
         
         if(!checkmagiccost(itemid))
+        {
+            q30_item_error();
             return false;
+        }
             
         paymagiccost(itemid);
         q30_start_cooldown(itemid);     // 2.55/3.0: its cooldown (upstream)
@@ -8093,8 +8389,14 @@ bool LinkClass::startwpn(int itemid)
     
     case itype_wand:
     {
+        // 2.55/3.0: the wand paid for this magic as it was swung (its flag 6), shot or not
+        const bool q30_paid = (q30_paid_swing & Q30_PAID_WAND) != 0;
+
         if(Lwpns.idCount(wMagic))
+        {
+            q30_paid_swing &= ~Q30_PAID_WAND;
             return false;
+        }
             
         int bookid = current_item_id(itype_book);
 
@@ -8104,10 +8406,16 @@ bool LinkClass::startwpn(int itemid)
         bool paybook = (bookid>-1 && checkmagiccost(bookid));
         
         if(!(itemsbuf[itemid].flags&ITEM_FLAG1) && !paybook)  //Can the wand shoot without the book?
+        {
+            q30_paid_swing &= ~Q30_PAID_WAND;
             return false;
+        }
             
-        if(!checkmagiccost(itemid))
+        if(q30_paid ? !q30_bunny_allows(itemid) : !checkmagiccost(itemid))
+        {
+            q30_item_error();
             return false;
+        }
             
         if(Lwpns.idCount(wBeam))
             Lwpns.del(Lwpns.idFirst(wBeam));
@@ -8132,10 +8440,13 @@ bool LinkClass::startwpn(int itemid)
 						Lwpns.add(magic);
 				}
                 
-        paymagiccost(itemid);
+        if(!q30_paid)
+            paymagiccost(itemid);
+
+        q30_paid_swing &= ~Q30_PAID_WAND;
         
         if(paybook)
-            paymagiccost(current_item_id(itype_book));
+            paymagiccost(q30_active() ? bookid : current_item_id(itype_book));
 
         if(paybook)
             q30_start_cooldown(bookid);     // 2.55/3.0: the book's cooldown (upstream; the wand's starts as it swings)
@@ -8145,7 +8456,14 @@ bool LinkClass::startwpn(int itemid)
 	//}
 	//else
 	//{
-		if(bookid != -1)
+		if(q30_active())    // 2.55/3.0: the wand's own sound, or the book's attribute 2 with its flag 4
+		{
+		    if(bookid != -1 && (itemsbuf[bookid].flags & ITEM_FLAG4))
+		        sfx((int)itemsbuf[bookid].misc2,pan(wx));
+		    else
+		        sfx(itemsbuf[itemid].usesound,pan(wx));
+		}
+		else if(bookid != -1)
 		{
 		    sfx(itemsbuf[bookid].usesound,pan(wx));
 		}
@@ -8185,13 +8503,26 @@ bool LinkClass::startwpn(int itemid)
     
     case itype_sword:
     {
-        if(!checkmagiccost(itemid))
+        // 2.55/3.0: paid for as the sword was swung (its flag 6). Upstream asks only a bunny here, so
+        // a beam Link can't pay for still flies and takes what he has left.
+        const bool q30_paid = (q30_paid_swing & Q30_PAID_SWORD) != 0;
+
+        if(q30_active() ? (!q30_bunny_allows(itemid) && (q30_paid || q30_item_costs_payable(itemid))) : !checkmagiccost(itemid))
+        {
+            q30_item_error();
             return false;
+        }
             
         if((Lwpns.idCount(wBeam) && spins==0)||Lwpns.idCount(wMagic))
+        {
+            q30_paid_swing &= ~Q30_PAID_SWORD;
             return false;
+        }
             
-        paymagiccost(itemid);
+        if(!q30_paid)
+            paymagiccost(itemid);
+
+        q30_paid_swing &= ~Q30_PAID_SWORD;
         float temppower;
         
         if(itemsbuf[itemid].flags & ITEM_FLAG2)
@@ -8206,7 +8537,7 @@ bool LinkClass::startwpn(int itemid)
         }
         
         Lwpns.add(new weapon((fix)wx,(fix)wy,(fix)wz,wBeam,itemsbuf[itemid].fam_type,int(temppower),dir,itemid,getUID()));
-        sfx(WAV_BEAM,pan(wx));
+        sfx(q30_active() ? q30_item_usesound2(itemid) : WAV_BEAM,pan(wx));     // (2.55/3.0: its second use sound)
     }
     break;
     
@@ -8232,6 +8563,7 @@ bool LinkClass::startwpn(int itemid)
         
         if(!checkmagiccost(itemid))
         {
+            q30_item_error();
             return false;
         }
         
@@ -8254,13 +8586,21 @@ bool LinkClass::startwpn(int itemid)
     
     case itype_arrow:
     {
-        if(Lwpns.idCount(wArrow) > itemsbuf[itemid].misc2)
+        // (2.55/3.0: attribute 2 is how many there may be, at least one; 2.53 allows one more)
+        if(q30_active() ? Lwpns.idCount(wArrow) >= zc_max(1, (int)itemsbuf[itemid].misc2) : Lwpns.idCount(wArrow) > itemsbuf[itemid].misc2)
             return false;
             
         if(!checkmagiccost(itemid))
+        {
+            q30_item_error();
             return false;
+        }
         
-        if(get_bit(quest_rules,qr_TRUEARROWS) && !current_item_power(itype_quiver))
+        // 2.55/3.0: the arrow or rupee is one of the item's own two costs, paid below (the reader
+        // gives an old arrow its second one)
+        if(q30_active())
+            ;
+        else if(get_bit(quest_rules,qr_TRUEARROWS) && !current_item_power(itype_quiver))
         {
             if(game->get_arrows()<=0)
                 return false;
@@ -8285,33 +8625,51 @@ bool LinkClass::startwpn(int itemid)
     break;
     
     case itype_bait:
+    {
         if(Lwpns.idCount(wBait)) //TODO: More than one Bait per screen?
             return false;
             
-        if(!checkmagiccost(itemid))
+        const bool grumble = tmpscr->room==rGRUMBLE && (!getmapflag() || q30_below_returns());
+
+        // 2.55/3.0's bait flags: 2 only for a hungry enemy, 3 kept when it is fed, 4 free anywhere else,
+        // 5 anywhere else only asked for its cost
+        const word q30_bait = (q30_active() && !grumble) ? itemsbuf[itemid].flags : 0;
+
+        if((q30_active() && !q30_bunny_allows(itemid)) || (q30_bait & ITEM_FLAG2) || (!(q30_bait & ITEM_FLAG4) && !checkmagiccost(itemid)))
+        {
+            q30_item_error();
             return false;
+        }
             
-        paymagiccost(itemid);
+        if(!(q30_bait & (ITEM_FLAG4|ITEM_FLAG5)))
+            paymagiccost(itemid);
+
         q30_start_cooldown(itemid);     // 2.55/3.0: its cooldown (upstream)
         sfx(itemsbuf[itemid].usesound,pan(wx));
         
-        if(tmpscr->room==rGRUMBLE && (!getmapflag() || q30_below_returns()))
+        if(grumble)
         {
-            items.add(new item((fix)wx,(fix)wy,(fix)0,iBait,ipDUMMY+ipFADE,0));
+            items.add(new item((fix)wx,(fix)wy,(fix)0,q30_active() ? itemid : iBait,ipDUMMY+ipFADE,0));
             fadeclk=66;
             dismissmsg();
             clear_bitmap(pricesdisplaybuf);
             set_clip_state(pricesdisplaybuf, 1);
             //    putscr(scrollbuf,0,0,tmpscr);
             setmapflag();
-            removeItemsOfFamily(game,itemsbuf,itype_bait);
-            verifyBothWeapons();
+
+            if(!q30_active() || !(itemsbuf[itemid].flags & ITEM_FLAG3))
+            {
+                removeItemsOfFamily(game,itemsbuf,itype_bait);
+                verifyBothWeapons();
+            }
+
             sfx(tmpscr->secretsfx);
             return false;
         }
         
         Lwpns.add(new weapon((fix)wx,(fix)wy,(fix)wz,wBait,0,0,dir,itemid,getUID()));
-        break;
+    }
+    break;
         
     case itype_brang:
     {
@@ -8319,7 +8677,10 @@ bool LinkClass::startwpn(int itemid)
             return false;
             
         if(!checkmagiccost(itemid))
+        {
+            q30_item_error();
             return false;
+        }
             
         paymagiccost(itemid);
         q30_start_cooldown(itemid);     // 2.55/3.0: its cooldown (upstream)
@@ -8333,7 +8694,10 @@ bool LinkClass::startwpn(int itemid)
             return false;
 
         if(!checkmagiccost(itemid))
+        {
+            q30_item_error();
             return false;
+        }
 
         if(!q30_switchhook_defer_cost(itemid))  // 2.55+ switch hook "Cost on Swap"
             paymagiccost(itemid);
@@ -8442,7 +8806,10 @@ bool LinkClass::startwpn(int itemid)
             return false;
             
         if(!checkmagiccost(itemid))
+        {
+            q30_item_error();
             return false;
+        }
             
         paymagiccost(itemid);
         q30_start_cooldown(itemid);     // 2.55/3.0: its cooldown (upstream)
@@ -8455,7 +8822,10 @@ bool LinkClass::startwpn(int itemid)
             return false;
             
         if(!checkmagiccost(itemid))
+        {
+            q30_item_error();
             return false;
+        }
             
         paymagiccost(itemid);
         q30_start_cooldown(itemid);     // 2.55/3.0: its cooldown (upstream)
@@ -8468,7 +8838,10 @@ bool LinkClass::startwpn(int itemid)
             return false;
             
         if(!checkmagiccost(itemid))
+        {
+            q30_item_error();
             return false;
+        }
             
         paymagiccost(itemid);
         q30_start_cooldown(itemid);     // 2.55/3.0: its cooldown (upstream)
@@ -8502,6 +8875,49 @@ bool LinkClass::startwpn(int itemid)
     }
     break;
     
+    case itype_clock:
+        ret = false;
+
+        // 2.55/3.0: a clock with flag 1 is used from its button, with flag 2 not while time is stopped
+        if(!q30_active() || !(itemsbuf[itemid].flags & ITEM_FLAG1) || ((itemsbuf[itemid].flags & ITEM_FLAG2) && watch))
+            break;
+
+        if(!checkmagiccost(itemid))
+        {
+            q30_item_error();
+            return false;
+        }
+
+        paymagiccost(itemid);
+        q30_start_cooldown(itemid);
+        setClock(watch=true);
+
+        for(int i=0; i<eMAXGUYS; i++)
+            clock_zoras[i]=0;
+
+        clockclk=itemsbuf[itemid].misc1;
+        sfx(itemsbuf[itemid].usesound);
+        break;
+
+    case itype_killem:
+        ret = false;
+
+        // 2.55/3.0: so is a Kill All Enemies item with flag 1, if there is an enemy to kill
+        if(!q30_active() || !(itemsbuf[itemid].flags & ITEM_FLAG1))
+            break;
+
+        if(!checkmagiccost(itemid) || !q30_can_kill_em_all())
+        {
+            q30_item_error();
+            return false;
+        }
+
+        paymagiccost(itemid);
+        q30_start_cooldown(itemid);
+        kill_em_all();
+        sfx(itemsbuf[itemid].usesound);
+        break;
+
     default:
         if(q30_active() && q30_item_family(itemid) >= 256 && q30_item_family(itemid) <= 266)
         {
@@ -8511,11 +8927,20 @@ bool LinkClass::startwpn(int itemid)
             break;
         }
 
+        ret = false;
+
+        // 2.55/3.0: a refill item (278) fills counters, a note (277) shows a string
+        if(q30_active() && (q30_item_family(itemid) == 277 || q30_item_family(itemid) == 278))
+        {
+            if(!q30_use_note_refill(itemid))
+                return false;
+
+            break;
+        }
+
         // 2.55/3.0: other items start their cooldowns as they are used (upstream's default)
         if(q30_active() && q30_used_cooldown(itemid))
             q30_start_cooldown(itemid);
-
-        ret = false;
     }
     
     if(itemsbuf[itemid].flags & ITEM_DOWNGRADE)
@@ -8542,6 +8967,60 @@ bool LinkClass::startwpn(int itemid)
     }
     
     return ret;
+}
+
+// 2.55/3.0: a charged spin attack or quake hammer is let go (upstream's doattack). A scroll with flag 1
+// is paid for now instead of as it was charged, and gives nothing if Link can't (a spin attack takes it
+// twice, as there). Without a scroll Link can still pay for, it is a plain swing.
+void LinkClass::q30_charged_attack(bool super, int scroll, int scroll2)
+{
+    const int id = super ? scroll2 : scroll;
+    const bool late = id > -1 && (itemsbuf[id].flags & ITEM_FLAG1) != 0;
+
+    if(late)
+    {
+        if(!checkmagiccost(id))
+            return;
+
+        paymagiccost(id);
+    }
+
+    q30_spin_scroll = id;
+
+    if(attack == wSword)
+    {
+        spins = (id > -1 ? (int)itemsbuf[id].misc1 * 4 : 0) + (super ? -3 : 1);
+        attackclk = 1;
+    }
+    else
+    {
+        spins = 1;      //signifies the quake hammer
+        quakeclk = id > -1 ? (int)itemsbuf[id].misc1 : 0;
+    }
+
+    if(id < 0)
+        return;
+
+    sfx(itemsbuf[id].usesound,pan(int(x)));
+
+    if(attack == wSword)
+    {
+        if(late)
+            paymagiccost(id);
+
+        return;
+    }
+
+    // general area stun
+    for(int i=0; i<GuyCount(); i++)
+    {
+        if(!isflier(GuyID(i)))
+            StunGuy(i,(itemsbuf[id].misc2)-distance(x,y,GuyX(i),GuyY(i)));
+    }
+
+    // the combos it triggers ask for the hammer's level
+    const int hammer = (directWpn>-1 && itemsbuf[directWpn].family==itype_hammer) ? directWpn : current_item_id(itype_hammer);
+    q30_trig_quake(int(x), int(y), itemsbuf[id].misc2, hammer > -1 ? itemsbuf[hammer].fam_type : 1, super);
 }
 
 bool LinkClass::doattack()
@@ -8608,11 +9087,19 @@ bool LinkClass::doattack()
     
     if(itemid>=0)
     {
-        normalcharge = itemsbuf[itemid].misc1;
-        magiccharge = itemsbuf[itemid].misc2;
+        // (2.55/3.0: only times that make sense)
+        if(!q30_active() || itemsbuf[itemid].misc1 > 0)
+            normalcharge = itemsbuf[itemid].misc1;
+
+        if(!q30_active() || itemsbuf[itemid].misc2 > normalcharge)
+            magiccharge = itemsbuf[itemid].misc2;
     }
     
     itemid = current_item_id(attack==wHammer ? itype_quakescroll : itype_spinscroll);
+
+    // 2.55/3.0: the scrolls Link can use as this frame starts, before he pays for any (upstream)
+    const int q30_scroll = q30_active() ? itemid : -1;
+    const int q30_scroll2 = q30_active() ? current_item_id(attack==wHammer ? itype_quakescroll2 : itype_spinscroll2) : -1;
     
     bool doCharge=true;
     if(z!=0 && !q30_active())   // (2.55/3.0: he goes on charging in the air)
@@ -8654,20 +9141,28 @@ bool LinkClass::doattack()
             charging++;
             
         // Once a charging threshold is reached, play the sound.
+        // (2.55/3.0: the scroll's second use sound, and one with flag 1 is paid for on release)
         if(charging==normalcharge)
         {
-            paymagiccost(itemid);
-            sfx(WAV_ZN1CHARGE,pan(int(x)));
+            if(!q30_active() || (itemid > -1 && !(itemsbuf[itemid].flags & ITEM_FLAG1)))
+                paymagiccost(itemid);
+
+            if(!q30_active())
+                sfx(WAV_ZN1CHARGE,pan(int(x)));
+            else if(itemid > -1)
+                sfx(q30_item_usesound2(itemid),pan(int(x)));
         }
         else if(charging==magiccharge)
         {
-            itemid = current_item_id(attack==wHammer ? itype_quakescroll2 : itype_spinscroll2);
+            itemid = q30_active() ? q30_scroll2 : current_item_id(attack==wHammer ? itype_quakescroll2 : itype_spinscroll2);
             
             if(itemid>-1 && checkmagiccost(itemid))
             {
-                paymagiccost(itemid);
+                if(!q30_active() || !(itemsbuf[itemid].flags & ITEM_FLAG1))
+                    paymagiccost(itemid);
+
                 charging++; // charging>magiccharge signifies a successful supercharge.
-                sfx(WAV_ZN1CHARGE2,pan(int(x)));
+                sfx(q30_active() ? q30_item_usesound2(itemid) : WAV_ZN1CHARGE2,pan(int(x)));
             }
         }
     }
@@ -8722,7 +9217,12 @@ bool LinkClass::doattack()
         // If at a charging threshold, do a charged attack.
         if(charging>=normalcharge && (attack!=wSword || attackclk>=SWORDCHARGEFRAME) && !tapping)
         {
-            if(attack==wSword)
+            if(q30_active())
+            {
+                if(attack==wSword || (attack==wHammer && sideviewhammerpound()))
+                    q30_charged_attack(charging>magiccharge && q30_scroll2>-1, q30_scroll, q30_scroll2);
+            }
+            else if(attack==wSword)
             {
                 spins=(charging>magiccharge ? (itemsbuf[current_item_id(itype_spinscroll2)].misc1*4)-3
                        : (itemsbuf[current_item_id(itype_spinscroll)].misc1*4)+1);
@@ -8742,8 +9242,6 @@ bool LinkClass::doattack()
                 bool super = (charging>magiccharge && current_item(itype_quakescroll2));
                 sfx(itemsbuf[current_item_id(super ? itype_quakescroll2 : itype_quakescroll)].usesound,pan(int(x)));
                 quakeclk=(itemsbuf[current_item_id(super ? itype_quakescroll2 : itype_quakescroll)].misc1);
-                q30_trig_quake(int(x), int(y), itemsbuf[current_item_id(super ? itype_quakescroll2 : itype_quakescroll)].misc2,
-                               itemsbuf[current_item_id(super ? itype_quakescroll2 : itype_quakescroll)].fam_type, super);
 
                 // general area stun
                 for(int i=0; i<GuyCount(); i++)
@@ -8810,6 +9308,8 @@ bool LinkClass::doattack()
             // of the peril/cross beam...
             startwpn(attackid);
         }
+        else if(attack==wSword && !tapping)
+            q30_paid_swing &= ~Q30_PAID_SWORD;  // (2.55/3.0: no beam came of this swing)
         
         if(attack==wWand)
             startwpn(attackid); // Flame if the Wand stab animation WAS used (it always is).
@@ -8876,7 +9376,10 @@ void do_lens()
 	if(itemid<0)
 	return;
 	
-	if(isWpnPressed(itype_lens) && !LinkItemClk() && !lensclk && checkmagiccost(itemid))
+	// (2.55/3.0: a lens immune to jinxes works through them)
+	const bool q30_jinxed = q30_active() ? !q30_item_jinx_ok(itemid, false) : LinkItemClk() != 0;
+
+	if(isWpnPressed(itype_lens) && !q30_jinxed && !lensclk && checkmagiccost(itemid))
 	{
 		if(lensid<0)
 		{
@@ -8886,7 +9389,7 @@ void do_lens()
 		    if(get_bit(quest_rules,qr_MORESOUNDS)) sfx(itemsbuf[itemid].usesound);
 		}
 		
-		paymagiccost(itemid);
+		paymagiccost(itemid, true);     // (2.55/3.0: its cost's timer is how often it's paid, below)
 		
 		if(itemid>=0 && itemsbuf[itemid].script != 0 && !did_scriptl && !q30_item_script_busy(itemid))
 		{
@@ -8894,13 +9397,15 @@ void do_lens()
 		    did_scriptl=true;
 		}
 		
-		lensclk = 12;
+		const Q30ItemRec *q30_rec = q30_active() ? q30_item_rec(itemid) : NULL;
+		lensclk = (q30_rec && q30_rec->magiccosttimer[0]) ? q30_rec->magiccosttimer[0] : 12;
 	}
 	else
 	{
 		did_scriptl=false;
 		
-		if(lensid>-1 && !(isWpnPressed(itype_lens) && !LinkItemClk() && checkmagiccost(itemid)))
+		// (2.55/3.0: what was paid for is used up first: it goes off as its clock runs out)
+		if(lensid>-1 && (q30_active() ? !lensclk : !(isWpnPressed(itype_lens) && !LinkItemClk() && checkmagiccost(itemid))))
 		{
 		    q30_start_cooldown(lensid);    // (2.55/3.0: as it goes off, upstream)
 		    lensid=-1;
@@ -9291,6 +9796,7 @@ void LinkClass::do_hopping()
 
 void LinkClass::do_rafting()
 {
+    int q30_raft_px = 1;    // pixels a step
 
     if(toogam)
     {
@@ -9301,6 +9807,28 @@ void LinkClass::do_rafting()
     do_lens();
     
     linkstep();
+
+    if(q30_active())    // 2.55/3.0: the raft's attribute 1 is its speed
+    {
+        const int raft = current_item_id(itype_raft);
+        int step = raft < 0 ? 1 : vbound((int)itemsbuf[raft].misc1, -8, 5);
+        const int every = step < 0 ? 1 << -step : 1;    // negative: a pixel each 2, 4, 8, ... frames
+
+        if(step < 0)
+            step = 1;
+
+        if(step > 1)    // 2, 4, 8 or 16 pixels a frame, in places that far apart
+        {
+            q30_raft_px = 1 << (step - 1);
+            x = int(x) & ~(q30_raft_px - 1);
+            y = int(y) & ~(q30_raft_px - 1);
+        }
+
+        q30_raft_clk = (q30_raft_clk + 1) & 255;
+
+        if(!step || q30_raft_clk % every)
+            return;
+    }
     
     if(!(int(x)&15) && !(int(y)&15))
     {
@@ -9374,7 +9902,7 @@ skip:
                 x++;
             else x--;
         }
-        else	--y;
+        else	y -= q30_raft_px;
         
         break;
         
@@ -9385,7 +9913,7 @@ skip:
                 x++;
             else x--;
         }
-        else ++y;
+        else y += q30_raft_px;
         
         break;
         
@@ -9396,7 +9924,7 @@ skip:
                 y++;
             else y--;
         }
-        else --x;
+        else x -= q30_raft_px;
         
         break;
         
@@ -9407,7 +9935,7 @@ skip:
                 y++;
             else y--;
         }
-        else ++x;
+        else x += q30_raft_px;
         
         break;
     }
@@ -9563,7 +10091,7 @@ void LinkClass::movelink()
     {
         
         attackid=directWpn>-1 ? directWpn : current_item_id(itype_sword);
-	if(checkmagiccost(attackid) || (get_bit(extra_rules, er_MAGICCOSTSWORD) == 0) )
+	if(q30_active() ? !q30_swing_refused(attackid, Q30_PAID_SWORD) : (checkmagiccost(attackid) || (get_bit(extra_rules, er_MAGICCOSTSWORD) == 0)))
 		//2.50.2 quests may have had a magic cost only on sword beams. Need to add this to the Item Editor in 2.54+ 
 		//as a flag on sword class items (Beams Use Magic, Sword Blade Uses Magic)
 	{
@@ -9571,12 +10099,17 @@ void LinkClass::movelink()
 		attack=wSword;
 		attackclk=0;
 		q30_start_cooldown(attackid);    // (2.55/3.0: the sword's cooldown starts as it swings, upstream)
-		sfx(itemsbuf[directWpn>-1 ? directWpn : current_item_id(itype_sword)].usesound, pan(int(x)));
+		sfx(itemsbuf[(q30_active() || directWpn>-1) ? attackid : current_item_id(itype_sword)].usesound, pan(int(x)));
         
-		if(dowpn>-1 && itemsbuf[dowpn].script!=0 && !did_scripta && checkmagiccost(dowpn) && !q30_item_script_busy(dowpn))
+		if(dowpn>-1 && itemsbuf[dowpn].script!=0 && !did_scripta && !q30_item_script_busy(dowpn))
 		{
-			q30_use_item_script(dowpn);
-			did_scripta=true;
+			if(!checkmagiccost(dowpn))
+				q30_item_error();	// (2.55/3.0)
+			else
+			{
+				q30_use_item_script(dowpn);
+				did_scripta=true;
+			}
 		}
 	}
     }
@@ -9617,12 +10150,19 @@ void LinkClass::movelink()
         
         if(btnwpn==itype_wand && (directWpn>-1 ? (!item_disabled(directWpn) ? itemsbuf[directWpn].family==itype_wand : false) : current_item(itype_wand)))
         {
-            action=attacking;
-            attack=wWand;
             attackid=directWpn>-1 ? directWpn : current_item_id(itype_wand);
-            attackclk=0;
-            q30_start_cooldown(attackid);   // (2.55/3.0, upstream)
+
+            if(!q30_swing_refused(attackid, Q30_PAID_WAND))
+            {
+                action=attacking;
+                attack=wWand;
+                attackclk=0;
+                q30_start_cooldown(attackid);   // (2.55/3.0, upstream)
+            }
         }
+        else if((btnwpn==itype_hammer)&&!(action==attacking && attack==wHammer)
+                && (directWpn>-1 ? (!item_disabled(directWpn) ? itemsbuf[directWpn].family==itype_hammer : false) : current_item(itype_hammer)) && !checkmagiccost(dowpn) && q30_active())
+            q30_item_error();   // (2.55/3.0: a hammer Link can't pay for isn't used otherwise)
         else if((btnwpn==itype_hammer)&&!(action==attacking && attack==wHammer)
                 && (directWpn>-1 ? (!item_disabled(directWpn) ? itemsbuf[directWpn].family==itype_hammer : false) : current_item(itype_hammer)) && checkmagiccost(dowpn))
         {
@@ -9645,10 +10185,14 @@ void LinkClass::movelink()
         else if((btnwpn==itype_cbyrna)&&!(action==attacking && attack==wCByrna)
                 && (directWpn>-1 ? (!item_disabled(directWpn) ? itemsbuf[directWpn].family==itype_cbyrna : false) : current_item(itype_cbyrna)))
         {
-            action=attacking;
-            attack=wCByrna;
             attackid=directWpn>-1 ? directWpn : current_item_id(itype_cbyrna);
-            attackclk=0;
+
+            if(!q30_swing_refused(attackid, Q30_PAID_BYRNA))
+            {
+                action=attacking;
+                attack=wCByrna;
+                attackclk=0;
+            }
         }
         else
         {
@@ -9679,7 +10223,9 @@ void LinkClass::movelink()
             }
         }
         
-        if(dowpn>-1 && itemsbuf[dowpn].script!=0 && !did_scriptb && (paidmagic || checkmagiccost(dowpn)) && !q30_item_script_busy(dowpn))
+        if(dowpn>-1 && itemsbuf[dowpn].script!=0 && !did_scriptb && !paidmagic && !checkmagiccost(dowpn) && !q30_item_script_busy(dowpn))
+            q30_item_error();   // (2.55/3.0)
+        else if(dowpn>-1 && itemsbuf[dowpn].script!=0 && !did_scriptb && (paidmagic || checkmagiccost(dowpn)) && !q30_item_script_busy(dowpn))
         {
             // Only charge for magic if item's magic cost wasn't already charged
             // for the item's main use.
@@ -9753,7 +10299,13 @@ void LinkClass::movelink()
                 spins--;
                 
                 if(spins%5==0)
-                    sfx(itemsbuf[current_item_id(spins >5 ? itype_spinscroll2 : itype_spinscroll)].usesound,pan(int(x)));
+                {
+                    const int q30_id = (q30_active() && q30_spin_scroll > -1) ? q30_spin_scroll
+                                       : current_item_id(spins >5 ? itype_spinscroll2 : itype_spinscroll);
+
+                    if(!q30_active() || q30_id > -1)
+                        sfx(itemsbuf[q30_id].usesound,pan(int(x)));
+                }
                     
                 attackclk=1;
                 
@@ -13364,6 +13916,7 @@ void LinkClass::q30_dock(int tx, int ty)
         {
             reset_swordcharge();
             action=rafting;
+            q30_raft_clk=0;
             q30_raft_sfx(int(x));
         }
         else if(q30_quest_rule(Q30_QR_BETTER_RAFT))
@@ -13384,6 +13937,7 @@ void LinkClass::q30_board_raft(int tx, int ty)
         {
             reset_swordcharge();
             action=rafting;
+            q30_raft_clk=0;
             q30_raft_sfx(int(x));
             dir=i;
             break;
@@ -16710,6 +17264,7 @@ void LinkClass::checkspecial2(int *ls)
                 {
                     reset_swordcharge();
                     action=rafting;
+                    q30_raft_clk=0;
                     q30_raft_sfx(int(x));
                 }
                 else if(q30_quest_rule(Q30_QR_BETTER_RAFT))
@@ -16745,6 +17300,7 @@ void LinkClass::checkspecial2(int *ls)
                 {
                     reset_swordcharge();
                     action=rafting;
+                    q30_raft_clk=0;
                     q30_raft_sfx(int(x));
                 }
                 else if(q30_quest_rule(Q30_QR_BETTER_RAFT))
@@ -16780,6 +17336,7 @@ void LinkClass::checkspecial2(int *ls)
                 {
                     reset_swordcharge();
                     action=rafting;
+                    q30_raft_clk=0;
                     q30_raft_sfx(int(x));
                 }
                 else if(q30_quest_rule(Q30_QR_BETTER_RAFT))
@@ -20518,7 +21075,7 @@ void LinkClass::scrollscr(int scrolldir, int destscr, int destdmap)
 		//&& isRaftFlag(aheadflag))
         {
 		if ( lookaheadraftflag(scrolldir) )
-			action = rafting;
+			action = rafting, q30_raft_clk = 0;
         }
         else if(iswater(ahead) && (current_item(itype_flippers)))
         {
@@ -21132,14 +21689,14 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
         if(MAPFLAG(x,y)==mfRAFT||MAPCOMBOFLAG(x,y)==mfRAFT)
         {
             sfx(tmpscr->secretsfx);
-            action=rafting;
+            action=rafting, q30_raft_clk=0;
         }
         
         // Half a tile off?
         else if((dir==left || dir==right) && (MAPFLAG(x,y+8)==mfRAFT||MAPCOMBOFLAG(x,y+8)==mfRAFT))
         {
             sfx(tmpscr->secretsfx);
-            action=rafting;
+            action=rafting, q30_raft_clk=0;
         }
     }
     
@@ -21242,22 +21799,26 @@ static int q30_sprite_index(sprite_list &list, int index, long uid)
 // before rings, and `ring` says whether rings reduce it. Returns -1 when no script listens (the
 // caller then runs 2.53's damage code, unchanged), 0 when a script nullified the hit, or 1 when
 // the damage the scripts left was applied (unless Nayru's Love); hdir and iframes come back as
-// the scripts left them.
-int LinkClass::q30_hit_events(int dmg, bool ring, int &hdir, int &iframes, int objtype, long objuid)
+// the scripts left them. `peril`: whether the Peril Ring helps (-1: as the ring). q30_hit_nokb
+// comes back set if he isn't knocked back.
+int LinkClass::q30_hit_events(int dmg, bool ring, int &hdir, int &iframes, int objtype, long objuid, int peril)
 {
+    q30_hit_nokb = q30_invincible(true);
+
     if(!q30_generic_listening(Z30EV_HERO_HIT_1) && !q30_generic_listening(Z30EV_HERO_HIT_2))
         return -1;
 
-    const long nayru = NayrusLoveShieldClk > 0 ? 10000 : 0;
+    const long nayru = q30_invincible(false) ? 10000 : 0;
+    const bool peril_ring = peril < 0 ? ring : peril != 0;
     // damage, hit dir, nullify, invincible, iframes, object type, object, type 2 (none), object 2, invincible (knockback)
-    long ev[10] = { dmg * 10000L, hdir * 10000L, 0, nayru, iframes * 10000L, objtype * 10000L, objuid, -10000L, 0, nayru };
+    long ev[10] = { dmg * 10000L, hdir * 10000L, 0, nayru, iframes * 10000L, objtype * 10000L, objuid, -10000L, 0, q30_hit_nokb ? 10000 : 0 };
 
     q30_throw_generic_event(Z30EV_HERO_HIT_1, ev, 10);
 
     if(ev[2])
         return 0;
 
-    ev[0] = (ring ? ringpower(ev[0] / 10000) : ev[0] / 10000) * 10000L;
+    ev[0] = ((ring || peril_ring) ? ringpower(ev[0] / 10000, !peril_ring, !ring) : ev[0] / 10000) * 10000L;
     q30_throw_generic_event(Z30EV_HERO_HIT_2, ev, 10);
 
     if(ev[2])
@@ -21273,14 +21834,31 @@ int LinkClass::q30_hit_events(int dmg, bool ring, int &hdir, int &iframes, int o
 
     hdir = ev[1] / 10000;
     iframes = ev[4] / 10000;
+    q30_hit_nokb = ev[9] != 0;
     return 1;
+}
+
+// Whether a hit doesn't hurt Link, or (knockback) doesn't knock him back either (upstream's
+// active_invincibility_spell). Nayru's Love keeps him from harm, and in 2.55/3.0 its item's flag 5
+// from being knocked back; so does a Cane of Byrna with flag 2, and flag 5, while its beams are out.
+bool LinkClass::q30_invincible(bool knockback)
+{
+    if(NayrusLoveShieldClk > 0 && (!knockback || (q30_active() && nayruitem > -1 && itemsbuf[nayruitem].family == itype_nayruslove
+                                                  && (itemsbuf[nayruitem].flags & ITEM_FLAG5))))
+        return true;
+
+    if(!q30_active() || last_cane_of_byrna_item_id < 0)
+        return false;
+
+    const itemdata &cane = itemsbuf[last_cane_of_byrna_item_id];
+    return cane.family == itype_cbyrna && (cane.flags & ITEM_FLAG2) && (!knockback || (cane.flags & ITEM_FLAG5));
 }
 
 // 2.55+ quests: upstream's rings (HeroClass::ringpower). A ring with item flag 2 multiplies by
 // its power as a percentage instead of dividing by it (a "Dummy" ring of 100% leaves the damage
 // as it is, where 2.53's sum divides by 100), and a negative power adds damage. Quest rule 211
 // (qr_BROKEN_RING_POWER) keeps the older sums.
-static int q30_ringpower(int dmg)
+static int q30_ringpower(int dmg, bool no_peril, bool no_ring)
 {
     if(dmg < 0)
         return dmg;     // healing isn't reduced
@@ -21293,7 +21871,7 @@ static int q30_ringpower(int dmg)
     {
         const int itemid = current_item_id(r ? itype_perilring : itype_ring);
 
-        if(itemid < 0)
+        if(itemid < 0 || (r ? no_peril : no_ring))
             continue;
 
         if(r == 1 && !(game->get_life() <= itemsbuf[itemid].misc1*zc_hp_per_heart() && checkmagiccost(itemid)))
@@ -21333,10 +21911,11 @@ static int q30_ringpower(int dmg)
 }
 
 // How much to reduce Link's damage, taking into account various rings.
-int LinkClass::ringpower(int dmg)
+// (no_peril, no_ring: 2.55/3.0's damage combos, which one of them may not help against)
+int LinkClass::ringpower(int dmg, bool no_peril, bool no_ring)
 {
     if(q30_active())
-        return q30_ringpower(dmg);
+        return q30_ringpower(dmg, no_peril, no_ring);
 
     int result = 1;
     int itemid = current_item_id(itype_ring);
@@ -21454,6 +22033,10 @@ bool checkmagiccost(int itemid)
     {
         return false;
     }
+    else if(q30_active())   // 2.55/3.0: both of its costs, from any counters (upstream's checkmagiccost)
+    {
+        return q30_item_costs_payable(itemid);
+    }
     else if(itemsbuf[itemid].flags & ITEM_RUPEE_MAGIC)
     {
 	if (current_item_power(itype_wallet)) return true; //Infinite wallet.
@@ -21469,11 +22052,17 @@ bool checkmagiccost(int itemid)
     return 1;
 }
 
-void paymagiccost(int itemid)
+void paymagiccost(int itemid, bool ignore_timer)
 {
     if(itemid < 0)
         return;
         
+    if(q30_active())    // 2.55/3.0: upstream's paymagiccost
+    {
+        q30_pay_item_costs(itemid, ignore_timer);
+        return;
+    }
+
     if(itemsbuf[itemid].magic <= 0)
         return;
         
@@ -22008,6 +22597,11 @@ void verifyBothWeapons()
 // (q30_btn).
 void q30_counter_changed()
 {
+    void q30_flush_item_cost_cache();   // zc_sys.cpp
+
+    if(q30_active())
+        q30_flush_item_cost_cache();
+
     if(!(q30_old_subscreens() || q30_paged_buttons()) || !game || !Playing || !current_subscreen_active)
         return;
 
@@ -23188,6 +23782,12 @@ static int q30_combined_item(int id)
     return id;
 }
 
+// The level a level key is for (upstream: with flag 1 the one in attribute 1).
+static int q30_key_level(int id)
+{
+    return (q30_active() && (itemsbuf[id].flags & ITEM_FLAG1)) ? vbound((int)itemsbuf[id].misc1, 0, MAXLEVELS-1) : dlevel;
+}
+
 void getitem(int id, bool nosound)
 {
     const bool run_passive = !q30_starting_item;   // false: a starting item (q30_getitem_starting)
@@ -23204,6 +23804,15 @@ void getitem(int id, bool nosound)
     // A newer quest's bottle filler pours its bottle type (misc1) into an empty bottle.
     if(q30_active() && q30_item_family(id) == 271 && itemsbuf[id].misc1)
         q30_fill_bottle((int)itemsbuf[id].misc1);
+
+    // A progressive item in a newer quest gives the first of its items that he hasn't got.
+    if(q30_active() && q30_item_family(id) == 276)
+    {
+        const int next = q30_progressive_item(id);
+
+        if(next > -1)
+            getitem(next, nosound);
+    }
 
     q30_ambush_item(id, true, int(Link.getX()), int(Link.getY()));
 
@@ -23236,7 +23845,9 @@ void getitem(int id, bool nosound)
 
     if(itemsbuf[id].family!=0xFF)
     {
-        if(itemsbuf[id].flags & ITEM_GAMEDATA && itemsbuf[id].family != itype_triforcepiece)
+        // (2.55/3.0: a Triforce piece with flag 8 is kept as equipment)
+        if((q30_active() && itemsbuf[id].family == itype_triforcepiece) ? (itemsbuf[id].flags & Q30_ITEM_FLAG8) != 0
+           : (itemsbuf[id].flags & ITEM_GAMEDATA && itemsbuf[id].family != itype_triforcepiece))
         {
             // Fix boomerang sounds.
             int itemid = current_item_id(itemsbuf[id].family);
@@ -23321,6 +23932,13 @@ void getitem(int id, bool nosound)
         }
     }
     
+    // 2.55/3.0: the level items (map, compass, boss key, ...) an item of any class gives, on a level of its own
+    if(q30_active() && q30_item_rec(id) && q30_item_rec(id)->pickup_litems)
+    {
+        const Q30ItemRec *rec = q30_item_rec(id);
+        game->lvlitems[rec->pickup_litem_level < 0 ? dlevel : zc_min((int)rec->pickup_litem_level, MAXLEVELS-1)] |= (byte)rec->pickup_litems;
+    }
+
     if(itemsbuf[id].playsound&&!nosound)
     {
         sfx(itemsbuf[id].playsound);
@@ -23344,19 +23962,30 @@ void getitem(int id, bool nosound)
     {
     case itype_clock:
     {
+        // (2.55/3.0: flag 1, only used from a button; flag 2, not while one runs)
+        if(q30_active() && ((itemsbuf[id].flags & ITEM_FLAG1) || ((itemsbuf[id].flags & ITEM_FLAG2) && clockclk)))
+            break;
+
         setClock(watch=true);
         
         for(int i=0; i<eMAXGUYS; i++)
             clock_zoras[i]=0;
             
         clockclk=itemsbuf[id].misc1;
+
+        if(q30_active())
+            sfx(itemsbuf[id].usesound);
     }
     break;
     
     case itype_lkey:
-        if(game->lvlkeys[dlevel]<255) game->lvlkeys[dlevel]++;
+    {
+        const int lvl = q30_key_level(id);
+
+        if(game->lvlkeys[lvl]<255) game->lvlkeys[lvl]++;
         
         break;
+    }
         
     case itype_ring:
     case itype_magicring:
@@ -23380,6 +24009,9 @@ void getitem(int id, bool nosound)
         {
             setSwordClk(0);
             setItemClk(0);
+
+            if(q30_active())
+                q30_shield_jinx_reset(true);
         }
         
         break;
@@ -23424,7 +24056,14 @@ void getitem(int id, bool nosound)
         break;
         
     case itype_killem:
+        if(q30_active() && (itemsbuf[id].flags & ITEM_FLAG1))   // 2.55/3.0: only used from a button
+            break;
+
         kill_em_all();
+
+        if(q30_active())
+            sfx(itemsbuf[id].usesound);
+
         break;
     }
     
@@ -23435,6 +24074,33 @@ void getitem(int id, bool nosound)
 
 void takeitem(int id)
 {
+    if(q30_active())
+    {
+        if(id < 0)
+            return;
+
+        // 2.55/3.0: with a bundle go the items it lists, with a progressive item the last one he got of it
+        static int depth = 0;       // (as in getitem)
+
+        if(depth < 8 && (q30_item_family(id) == 275 || q30_item_family(id) == 276))
+        {
+            const itemdata &it = itemsbuf[id];
+            long ids[10] = { it.misc1, it.misc2, it.misc3, it.misc4, it.misc5, it.misc6, it.misc7, it.misc8, it.misc9, it.misc10 };
+            const bool bundle = q30_item_family(id) == 275;
+
+            if(!bundle)
+                ids[0] = q30_progressive_item(id, true);
+
+            ++depth;
+
+            for(int q = 0; q < (bundle ? 10 : 1); ++q)
+                if(ids[q] >= 0 && ids[q] < q30_items_end())
+                    takeitem((int)ids[q]);
+
+            --depth;
+        }
+    }
+
     game->set_item(id, false);
     
     /* Lower the counters! */
@@ -23457,13 +24123,13 @@ void takeitem(int id)
     {
         // NES consistency: replace all flying boomerangs with the current boomerang.
     case itype_brang:
-        if(current_item(itype_brang)) for(int i=0; i<Lwpns.Count(); i++)
+        if(current_item(itype_brang) && (!q30_active() || current_item_id(itype_brang) > -1)) for(int i=0; i<Lwpns.Count(); i++)
             {
                 weapon *w = ((weapon*)Lwpns.spr(i));
                 
                 if(w->id==wBrang)
                 {
-                    w->LOADGFX(itemsbuf[current_item_id(itype_brang)].wpn);
+                    w->LOADGFX(q30_item_data(current_item_id(itype_brang)).wpn);
                 }
             }
             
@@ -23475,7 +24141,19 @@ void takeitem(int id)
             if(game->get_HCpieces()==0)
             {
                 game->set_HCpieces(game->get_hcp_per_hc());
-                takeitem(iHeartC);
+
+                if(q30_active())    // (upstream's heart_container_id: the quest's first one)
+                {
+                    int hc = 0;
+
+                    while(hc < q30_items_end() && itemsbuf[hc].family != itype_heartcontainer)
+                        ++hc;
+
+                    if(hc < q30_items_end())
+                        takeitem(hc);
+                }
+                else
+                    takeitem(iHeartC);
             }
             
             game->change_HCpieces(-1);
@@ -23496,8 +24174,14 @@ void takeitem(int id)
         break;
         
     case itype_lkey:
-        if(game->lvlkeys[dlevel]) game->lvlkeys[dlevel]--;
+        if(game->lvlkeys[q30_key_level(id)]) game->lvlkeys[q30_key_level(id)]--;
         
+        break;
+
+    case itype_ring:
+        if(q30_active() && ((get_bit(quest_rules,qr_OVERWORLDTUNIC) != 0) || (currscr<128 || dlevel)))
+            ringcolor(false);
+
         break;
     }
 }
@@ -23550,6 +24234,16 @@ void LinkClass::checkitems(int index)
         const sprite *s = items.spr(index);
         al_trace("q30 pickup: item %d at %d,%d (box %d,%d %dx%d) pickup 0x%x, Link at %d,%d (frame %d)\n", id2, int(s->x), int(s->y),
                  int(s->hxofs), int(s->hyofs), int(s->hxsz), int(s->hysz), pickup, int(x), int(y), frame);
+    }
+
+    int q30_held = -1;          // 2.55/3.0: a progressive item is taken as the item it gives now
+
+    if(q30_active() && q30_item_family(id2) == 276)
+    {
+        q30_held = q30_progressive_item(id2);
+
+        if(q30_held > -1)
+            id2 = q30_held;
     }
 
     int q30_pstr_item = id2;    // 2.55/3.0: whose pickup string shows (-1: none)
@@ -23793,7 +24487,7 @@ void LinkClass::checkitems(int index)
             if(get_bit(quest_rules, qr_HOLDNOSTOPMUSIC) == 0)
                 music_stop();
                 
-            holditem=((item*)items.spr(index))->id; // NES consistency: when combining blue potions, hold up the blue potion.
+            holditem=q30_held > -1 ? q30_held : ((item*)items.spr(index))->id; // NES consistency: when combining blue potions, hold up the blue potion.
             freeze_guys=true;
 
             // 2.55/3.0: the shop's string for what was bought, then the item's pickup string
@@ -23898,7 +24592,9 @@ void LinkClass::checkitems(int index)
         set_clip_state(pricesdisplaybuf, 1);
     }
 
-    if(itemsbuf[id2].family==itype_triforcepiece)
+    if(q30_active())
+        q30_handle_triforce(id2, 0);
+    else if(itemsbuf[id2].family==itype_triforcepiece)
     {
         if(itemsbuf[id2].misc2==1)
             getTriforce(id2);
@@ -23956,7 +24652,8 @@ void LinkClass::StartRefill(int refillWhat)
         sfx(WAV_REFILL,128,true);
         refilling=refillWhat;
         
-        if(q30_active())
+        // (upstream asks the version it was last saved in, not a rule: older quests keep 2.53's cures)
+        if(q30_active() && quest_header_zelda_version >= 0x255)
         {
             q30_refill_cures();
             return;
@@ -24057,8 +24754,40 @@ bool LinkClass::refill()
     return true;
 }
 
+// upstream's handle_triforce: a Triforce piece's cutscene, also for one that came in a bundle
+void LinkClass::q30_handle_triforce(int id, int depth)
+{
+    if(id < 0 || id >= q30_items_end())
+        return;
+
+    if(q30_item_family(id) == 275 && depth < 8)
+    {
+        const itemdata &it = itemsbuf[id];
+        const long ids[10] = { it.misc1, it.misc2, it.misc3, it.misc4, it.misc5, it.misc6, it.misc7, it.misc8, it.misc9, it.misc10 };
+
+        for(int q = 0; q < 10; ++q)
+            q30_handle_triforce((int)ids[q], depth + 1);
+    }
+    else if(q30_item_family(id) == itype_triforcepiece)
+    {
+        if(itemsbuf[id].misc2 > 0)
+            getTriforce(id);
+        else
+            getBigTri(id);
+    }
+}
+
 void LinkClass::getTriforce(int id2)
 {
+    // 2.55/3.0: the piece's flags 9 (messages stay), 11 (the music plays on), 12 (no cutscene), 14 (plays
+    // the sound in attribute 3) and 15 (no MIDI), and in attributes 4 and 5 the frames the cutscene
+    // lasts and the one that fills hearts and magic
+    const dword q30_tf = q30_active() ? q30_item_flags(id2) : 0;
+    const bool q30_tf_msgs = (q30_tf & Q30_ITEM_FLAG9) != 0, q30_tf_music = (q30_tf & Q30_ITEM_FLAG11) != 0,
+               q30_tf_none = (q30_tf & 0x80000) != 0, q30_tf_nomidi = (q30_tf & 0x400000) != 0;
+    const int q30_tf_len = (q30_active() && itemsbuf[id2].misc4 > 0) ? (int)itemsbuf[id2].misc4 : 408;
+    const int q30_tf_refill = (q30_active() && itemsbuf[id2].misc5 > 0) ? (int)itemsbuf[id2].misc5 : 88;
+
     PALETTE flash_pal;
     
     for(int i=0; i<256; i++)
@@ -24075,15 +24804,23 @@ void LinkClass::getTriforce(int id2)
     chainlinks.clear();
     
     //decorations.clear();
-    if(!COOLSCROLL)
+    if(!COOLSCROLL && !q30_tf_none)
     {
         show_subscreen_items=false;
     }
     
     sfx(itemsbuf[id2].playsound);
-    music_stop();
+
+    if(!q30_tf_music)
+        music_stop();
+
+    if(q30_tf & 0x200000)       // (flag 14)
+        sfx((byte)itemsbuf[id2].misc3);
     
-    if(itemsbuf[id2].misc1)
+    if(q30_tf_nomidi)
+    {
+    }
+    else if(itemsbuf[id2].misc1)
         jukebox(itemsbuf[id2].misc1+ZC_MIDI_COUNT-1);
     else
         try_zcmusic((char*)"zelda.nsf",5, ZC_MIDI_TRIFORCE);
@@ -24092,6 +24829,9 @@ void LinkClass::getTriforce(int id2)
     {
         game->lvlitems[dlevel]|=liTRIFORCE;
     }
+
+    if(q30_tf_none)
+        return;
     
     int f=0;
     int x2=0;
@@ -24103,7 +24843,7 @@ void LinkClass::getTriforce(int id2)
         if(f==40)
         {
             actiontype oldaction = action;
-            ALLOFF(true, false);
+            ALLOFF(!q30_tf_msgs, false);
             action=oldaction;                                      // have to reset this flag
         }
         
@@ -24158,7 +24898,7 @@ void LinkClass::getTriforce(int id2)
         
         if(itemsbuf[id2].flags & ITEM_GAMEDATA)
         {
-            if(f==88)
+            if(f==q30_tf_refill)
             {
                 refill_what=REFILL_ALL;
                 refill_why=id2;
@@ -24166,7 +24906,7 @@ void LinkClass::getTriforce(int id2)
                 refill();
             }
             
-            if(f==89)
+            if(f==q30_tf_refill+1)
             {
                 if(refill())
                 {
@@ -24217,7 +24957,7 @@ void LinkClass::getTriforce(int id2)
         advanceframe(true);
         ++f;
     }
-    while(f<408 || midi_pos > 0 || (zcmusic!=NULL && zcmusic->position<800));   // 800 may not be just right, but it works
+    while(f<q30_tf_len || (!q30_tf_nomidi && midi_pos > 0) || (!q30_tf_music && zcmusic!=NULL && zcmusic->position<800));   // 800 may not be just right, but it works
     
     action=none;
     holdclk=0;
@@ -24235,7 +24975,7 @@ void LinkClass::getTriforce(int id2)
         sdir=dir;
         dowarp(1,0); //side warp
     }
-    else
+    else if(!q30_tf_music)
         playLevelMusic();
 }
 

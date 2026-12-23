@@ -37,6 +37,18 @@ extern zinitdata zinit;
 extern int directWpn;
 extern byte epilepsyFlashReduction;
 extern word quest_header_zelda_version, quest_header_zelda_build;
+
+// The fire a book adds to the wand's magic. 2.55/3.0: its power is the book's attribute 4 (at least 1)
+// and its sound the book's own, in quests last saved in 2.55 or newer; 2.53's are always 1 and WAV_FIRE.
+static int q30_book_fire_power(int book)
+{
+    return (q30_active() && book >= 0) ? zc_max(1, (int)itemsbuf[book].misc4) : 1;
+}
+
+static int q30_book_fire_sound(int book)
+{
+    return (q30_active() && quest_header_zelda_version >= 0x255 && book >= 0 && itemsbuf[book].usesound > 0) ? itemsbuf[book].usesound : WAV_FIRE;
+}
 extern byte quest_ewpn_offset_rule_saved; // qst.cpp
 
 // A mirror's 16-pixel cell. 2.53's & 0xF0 wraps a point past the screen's edge onto it; in a 3.0
@@ -872,8 +884,17 @@ weapon::weapon(fix X,fix Y,fix Z,int Id,int Type,int pow,int Dir, int Parentitem
         
         LOADGFX(defaultw);
         step = (type<2)?.5:0;
+
+        // 2.55/3.0: a candle's fire goes at its attribute 4 (1/100 px), an item's of another class
+        // stays where it is, and only a candle's has the smaller hit box
+        if(q30_active())
+            step = parentitem < 0 ? 0.5 : itemsbuf[parentitem].family == itype_candle ? itemsbuf[parentitem].misc4 / 100.0 : 0.0;
+
+        if(!q30_active() || (parentitem >= 0 && itemsbuf[parentitem].family == itype_candle))
+        {
         hxofs = hyofs=1;
         hxsz = hysz = 14;
+        }
         
         if(BSZ)
             yofs+=2;
@@ -3180,7 +3201,7 @@ bool weapon::animate_body(int)
     {
         if(dead==0)  // Set by ZScript
         {
-            stop_sfx(itemsbuf[parentitem>-1 ? parentitem : current_item_id(itype_brang)].usesound);
+            stop_sfx(q30_item_data(parentitem>-1 ? parentitem : current_item_id(itype_brang)).usesound);
             break;
         }
         
@@ -3189,7 +3210,7 @@ bool weapon::animate_body(int)
             onhit(false);
         }
         
-        int deadval=(itemsbuf[parentitem>-1 ? parentitem : current_item_id(itype_brang)].flags & ITEM_FLAG3)?-2:1;
+        int deadval=(q30_item_data(parentitem>-1 ? parentitem : current_item_id(itype_brang)).flags & ITEM_FLAG3)?-2:1;
         
         /* This causes brang weapons with a level > 3 to hit OTHER flags. 
 	// e.g., a brang with a level of 5 would trigger mfBRANG through mfGARROW! -Z
@@ -3199,7 +3220,7 @@ bool weapon::animate_body(int)
         }
 	*/
 	
-	int branglevel = itemsbuf[parentitem>-1 ? parentitem : current_item_id(itype_brang)].fam_type;
+	int branglevel = q30_item_data(parentitem>-1 ? parentitem : current_item_id(itype_brang)).fam_type;
 	
 	switch ( branglevel )
 	{
@@ -3240,7 +3261,7 @@ bool weapon::animate_body(int)
         }
         
         ++clk2;
-        int range = itemsbuf[parentitem>-1 ? parentitem : current_item_id(itype_brang)].misc1;
+        int range = q30_item_data(parentitem>-1 ? parentitem : current_item_id(itype_brang)).misc1;
         
         if(range && clk2>=range)
         {
@@ -3270,7 +3291,7 @@ bool weapon::animate_body(int)
         if(clk==0)                                            // delay a frame
         {
             ++clk;
-            sfx(itemsbuf[parentitem>-1 ? parentitem : current_item_id(itype_brang)].usesound,pan(int(x)),true);
+            sfx(q30_item_data(parentitem>-1 ? parentitem : current_item_id(itype_brang)).usesound,pan(int(x)),true);
             return false;
         }
         
@@ -3323,7 +3344,7 @@ bool weapon::animate_body(int)
                 }
                 
                 if(Lwpns.idCount(wBrang)<=1 && (!get_bit(quest_rules, qr_MORESOUNDS) || !Ewpns.idCount(ewBrang)))
-                    stop_sfx(itemsbuf[parentitem>-1 ? parentitem : current_item_id(itype_brang)].usesound);
+                    stop_sfx(q30_item_data(parentitem>-1 ? parentitem : current_item_id(itype_brang)).usesound);
                     
                 /*if (dummy_bool[0])
                 {
@@ -3341,7 +3362,7 @@ bool weapon::animate_body(int)
             seekLink();
         }
         
-        sfx(itemsbuf[parentitem>-1 ? parentitem : current_item_id(itype_brang)].usesound,pan(int(x)),true,false);
+        sfx(q30_item_data(parentitem>-1 ? parentitem : current_item_id(itype_brang)).usesound,pan(int(x)),true,false);
         
         break;
     }
@@ -3672,7 +3693,7 @@ int maxlength=parentitem>-1 ? 16*itemsbuf[parentitem].misc1 : 0;
         if ( get_bit(quest_rules,qr_BROKENBOOKCOST) )
 		{
 			if((id==wMagic && current_item(itype_book) &&
-				itemsbuf[parentitem>-1 ? parentitem : current_item_id(itype_book)].flags&ITEM_FLAG1) && get_bit(quest_rules,qr_INSTABURNFLAGS))
+				q30_item_data(parentitem>-1 ? parentitem : current_item_id(itype_book)).flags&ITEM_FLAG1) && get_bit(quest_rules,qr_INSTABURNFLAGS))
 			{
 				findentrance(x,y,mfBCANDLE,true);
 				findentrance(x,y,mfRCANDLE,true);
@@ -3681,8 +3702,8 @@ int maxlength=parentitem>-1 ? 16*itemsbuf[parentitem].misc1 : 0;
 		}
 		else
 		{
-			 if((id==wMagic && linkedItem && itemsbuf[linkedItem].family == itype_book &&
-					itemsbuf[linkedItem].flags&ITEM_FLAG1) && get_bit(quest_rules,qr_INSTABURNFLAGS))
+			 if((id==wMagic && linkedItem && q30_item_data(linkedItem).family == itype_book &&
+					q30_item_data(linkedItem).flags&ITEM_FLAG1) && get_bit(quest_rules,qr_INSTABURNFLAGS))
 			{
 				findentrance(x,y,mfBCANDLE,true);
 				findentrance(x,y,mfRCANDLE,true);
@@ -4390,18 +4411,6 @@ void weapon::q30_pierced_hit()
     onhit(false);
 }
 
-// 2.55/3.0: the fire a book's magic leaves has the book's attribute 4 as its power (1 at least)
-// and the book's sound; 2.53's has power 1 and the fire sound
-static int q30_book_fire_power(int book)
-{
-    return (q30_active() && book>=0) ? zc_max(1, (int)itemsbuf[book].misc4) : 1;
-}
-
-static int q30_book_fire_sfx(int book)
-{
-    return (q30_active() && book>=0 && itemsbuf[book].usesound>0) ? itemsbuf[book].usesound : WAV_FIRE;
-}
-
 void weapon::onhit(bool clipped)
 {
     onhit(clipped, 0, -1);
@@ -4635,7 +4644,7 @@ offscreenCheck:
         if(misc==0)
         {
             clk2=256;
-            int deadval=(itemsbuf[parentitem>-1 ? parentitem : current_item_id(itype_brang)].flags & ITEM_FLAG3)?-2:4;
+            int deadval=(q30_item_data(parentitem>-1 ? parentitem : current_item_id(itype_brang)).flags & ITEM_FLAG3)?-2:4;
             
             if(clipped)
             {
@@ -4691,12 +4700,12 @@ offscreenCheck:
         if ( get_bit(quest_rules, qr_BROKENBOOKCOST) )
 		{
 			if(((id==wMagic && current_item(itype_book) &&
-				(itemsbuf[current_item_id(itype_book)].flags&ITEM_FLAG1))) && Lwpns.idCount(wFire)<2)
+				(q30_item_data(current_item_id(itype_book)).flags&ITEM_FLAG1))) && Lwpns.idCount(wFire)<2)
 			{
 				Lwpns.add(new weapon(x,y,z,wFire,2,q30_book_fire_power(current_item_id(itype_book))*zc_hero_dmgmult(),0,current_item_id(itype_book),-1));
 				//if ( quest_header_zelda_version < 0x250 || ( quest_header_zelda_version == 0x250 && quest_header_zelda_build < 32 ) )
 				//{
-					sfx(q30_book_fire_sfx(linkedItem),pan(x));
+					sfx(q30_book_fire_sound(linkedItem),pan(x));
 				//}
 				//else
 				//{
@@ -4706,11 +4715,11 @@ offscreenCheck:
 		}
 		else
 		{
-			if(((id==wMagic && linkedItem && itemsbuf[linkedItem].family==itype_book &&
-				(itemsbuf[linkedItem].flags&ITEM_FLAG1))) && Lwpns.idCount(wFire)<2)
+			if(((id==wMagic && linkedItem && q30_item_data(linkedItem).family==itype_book &&
+				(q30_item_data(linkedItem).flags&ITEM_FLAG1))) && Lwpns.idCount(wFire)<2)
 			{
 				Lwpns.add(new weapon(x,y,z,wFire,2,q30_book_fire_power(linkedItem)*zc_hero_dmgmult(),0,linkedItem,-1));
-				sfx(q30_book_fire_sfx(linkedItem),pan(x));
+				sfx(q30_book_fire_sound(linkedItem),pan(x));
 				//sfx(itemsbuf[linkedItem].usesound > 0 ? itemsbuf[linkedItem].usesound : WAV_FIRE,pan(x));
 			}
         }

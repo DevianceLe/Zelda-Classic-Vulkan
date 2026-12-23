@@ -21,6 +21,8 @@
 #include "maps.h"
 #include "zsys.h"
 
+const itemdata &q30_item_data(int item);    // q30_triggers.cpp: itemsbuf[item], or a blank one for 2.55/3.0
+
 /***************************************/
 /*******  Decoration Base Class  *******/
 /***************************************/
@@ -461,7 +463,7 @@ dHammerSmack::dHammerSmack(fix X,fix Y,int Id,int Clk) : decoration(X,Y,Id,Clk)
         ft[1][3][2]=1;
     }
     
-    wpnid=itemsbuf[current_item_id(itype_hammer)].wpn2;
+    wpnid=q30_item_data(current_item_id(itype_hammer)).wpn2;
 }
 
 bool dHammerSmack::animate(int index)
@@ -586,7 +588,7 @@ dHover::dHover(fix X,fix Y,int Id,int Clk) : decoration(X,Y,Id,Clk)
 {
     id=Id;
     clk=Clk;
-    wpnid = itemsbuf[current_item_id(itype_hoverboots)].wpn;
+    wpnid = q30_item_data(current_item_id(itype_hoverboots)).wpn;
 }
 
 void dHover::draw(BITMAP *dest)
@@ -632,18 +634,17 @@ void dNayrusLoveShield::realdraw(BITMAP *dest, int draw_what)
         return;
     }
     
+    const itemdata &nayru = q30_item_data(current_item_id(itype_nayruslove));
     int fb=(misc==0?
-            (itemsbuf[current_item_id(itype_nayruslove)].wpn5 ?
-             itemsbuf[current_item_id(itype_nayruslove)].wpn5 : (byte) iwNayrusLoveShieldFront) :
-                (itemsbuf[current_item_id(itype_nayruslove)].wpn10 ?
-                 itemsbuf[current_item_id(itype_nayruslove)].wpn10 : (byte) iwNayrusLoveShieldBack));
+            (nayru.wpn5 ? nayru.wpn5 : (byte) iwNayrusLoveShieldFront) :
+                (nayru.wpn10 ? nayru.wpn10 : (byte) iwNayrusLoveShieldBack));
     int t=wpnsbuf[fb].tile;
     int fr=wpnsbuf[fb].frames;
     int spd=wpnsbuf[fb].speed;
     cs=wpnsbuf[fb].csets&15;
     flip=0;
-    bool flickering = (itemsbuf[current_item_id(itype_nayruslove)].flags & ITEM_FLAG4) != 0;
-    bool translucent = (itemsbuf[current_item_id(itype_nayruslove)].flags & ITEM_FLAG3) != 0;
+    bool flickering = (nayru.flags & ITEM_FLAG4) != 0;
+    bool translucent = (nayru.flags & ITEM_FLAG3) != 0;
     
     if(((LinkNayrusLoveShieldClk()&0x20)||(LinkNayrusLoveShieldClk()&0xF00))&&(!flickering ||((misc==1)?(frame&1):(!(frame&1)))))
 {

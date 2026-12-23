@@ -278,7 +278,7 @@ static void update_old_item_flags(int v, long family, int level, dword &f)
            R_QUICKSWORD = 65, R_NODIVING = 90, R_TEMPCANDLE = 97, R_RINGDAMAGE = 94, R_BRANGPICKUP = 107,
            R_SLASHFLIP = 112, R_SLOWCHARGE = 114, R_NOWANDMELEE = 115, R_SWORDMIRROR = 117,
            R_LENSENEMIES = 119, R_ITEMBUBBLE = 132, R_MELEEMAGIC = 156, R_WHIRLMIRROR = 30,
-           R_RAFTLENS = 28, R_LENSHINTS = 22 };
+           R_RAFTLENS = 28, R_LENSHINTS = 22, R_OUCHBOMBS = 34 };
 
     if(v <= 31 && (family == itype_bomb || family == itype_sbomb))
         set_flag(f, UF2, rule(34));     // qr_OUCHBOMBS: they hurt Link
@@ -292,6 +292,9 @@ static void update_old_item_flags(int v, long family, int level, dword &f)
         else if(family == itype_book || family == itype_candle)
             set_flag(f, UF3, rule(R_FIREPROOF));
     }
+
+    if(v <= 31 && (family == itype_bomb || family == itype_sbomb))
+        set_flag(f, UF2, rule(R_OUCHBOMBS));
 
     if(v < 38)
     {
@@ -335,7 +338,7 @@ static void update_old_item_flags(int v, long family, int level, dword &f)
 
     if(v < 40)
     {
-        if(family == itype_ring)
+        if(family == itype_ring || family == itype_perilring)
             set_flag(f, UF1, rule(R_RINGDAMAGE));
         else if(family == itype_candle || family == itype_sword || family == itype_wand || family == itype_cbyrna)
             set_flag(f, UF8, rule(R_SLASHFLIP));
@@ -677,6 +680,31 @@ it.family = (byte)family;
         if(s.version < 54)
             it.misc3 = 1;       // INT_BTN_A
     }
+
+    // ... and the other settings it gives older items: the raft's speed, the candle's fire's, the
+    // mirror's effect and sound of a DMap warp, the scrolls' charge sounds and the sword beam's
+    if(s.version < 46 && g_true_family == itype_raft)
+        it.misc1 = 1;
+
+    if(s.version < 50 && g_true_family == 273)      // itype_mirror
+    {
+        it.misc2 = it.misc1;
+        g_item_usesound2 = it.usesound;
+    }
+
+    if(s.version < 51 && g_true_family == itype_candle)
+        it.misc4 = 50;
+
+    if(s.version < 55)
+    {
+        if(g_true_family == itype_spinscroll || g_true_family == itype_quakescroll)
+            g_item_usesound2 = WAV_ZN1CHARGE;
+        else if(g_true_family == itype_spinscroll2 || g_true_family == itype_quakescroll2)
+            g_item_usesound2 = WAV_ZN1CHARGE2;
+    }
+
+    if(s.version < 61 && g_true_family == itype_sword)
+        g_item_usesound2 = WAV_BEAM;
 #endif
 
     if(s.version >= 71)

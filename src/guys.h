@@ -747,6 +747,7 @@ void addguy(int x,int y,int id,int clk,bool mainguy);
 void additem(int x,int y,int id,int pickup);
 void additem(int x,int y,int id,int pickup,int clk);
 void kill_em_all();
+bool q30_can_kill_em_all();     // 2.55/3.0: whether that would kill anything (upstream can_kill_em_all)
 // For Link's hit detection. Don't count them if they are stunned or are guys.
 int GuyHit(int tx,int ty,int tz,int txsz,int tysz,int tzsz);
 // For Link's hit detection. Count them if they are dying.

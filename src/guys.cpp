@@ -2552,7 +2552,7 @@ int enemy::takehit(weapon *w)
     
     case wHSHandle:
     {
-        if(itemsbuf[enemyHitWeapon>-1 ? enemyHitWeapon : current_item_id(itype_hookshot)].flags & ITEM_FLAG1)
+        if(q30_item_data(enemyHitWeapon>-1 ? enemyHitWeapon : current_item_id(itype_hookshot)).flags & ITEM_FLAG1)
             return 0;
             
         bool ignorehookshot = ((defense[edefHOOKSHOT] == edIGNORE) || ((defense[edefHOOKSHOT] == edIGNOREL1 || defense[edefHOOKSHOT] == edSTUNORIGNORE)
@@ -13668,6 +13668,21 @@ void kill_em_all()
         
         e->kickbucket();
     }
+}
+
+bool q30_can_kill_em_all()
+{
+    for(int i=0; i<guys.Count(); i++)
+    {
+        enemy *e = ((enemy*)guys.spr(i));
+
+        if((e->flags&(1<<3)) && !(e->family == eeGHINI && e->dmisc1 == 1)) continue;
+
+        if(!e->superman)
+            return true;
+    }
+
+    return false;
 }
 
 // For Link's hit detection. Don't count them if they are stunned or are guys.

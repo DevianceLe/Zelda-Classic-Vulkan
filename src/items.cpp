@@ -70,10 +70,35 @@ extern int q30_item_field[4];   // sprite.cpp: the playing field items live in (
 bool q30_switch_hooked(sprite *s, int ffc);    // q30_triggers.cpp
 bool q30_ambush_item(int id, bool collected, int x, int y);
 bool q30_item_sideview_fall(item *it);         // q30_weapon_fx.h: 2.55/3.0 quests' items in sideview
+int q30_item_shown(int item);                  // q30_triggers.cpp: what a 2.55/3.0 progressive item looks like
 #endif
 
 bool item::animate(int)
 {
+#ifdef ZC_PLAYER_BUILD
+    // 2.55/3.0: a progressive item looks like the one it would give, as soon as that changes
+    const int shown = q30_item_shown(id);
+
+    if(shown != q30_shown)
+    {
+        q30_shown = shown;
+
+        if(shown > -1)
+        {
+            o_tile = itemsbuf[shown].tile;
+            cs = itemsbuf[shown].csets&15;
+            o_cset = itemsbuf[shown].csets;
+            o_speed = itemsbuf[shown].speed;
+            o_delay = itemsbuf[shown].delay;
+            frames = itemsbuf[shown].frames;
+            flip = itemsbuf[shown].misc>>2;
+            anim = itemsbuf[shown].frames>0;
+            tile = o_tile;
+            aframe = aclk = 0;
+        }
+    }
+#endif
+
     if(!screenIsScrolling()) // Because subscreen items are items, too. :p
     {
 #ifdef ZC_PLAYER_BUILD
@@ -289,6 +314,7 @@ item::item(fix X,fix Y,fix Z,int i,int p,int c, bool isDummy) : sprite()
     frames=0;
     anim=flash=twohand=subscreenItem=false;
     dummy_int[0]=PriceIndex=-1;
+    q30_shown=-1;
     
     if(id<0 || (id>iMax && id>=ITEMS_END)) //>, not >= for dummy items such as the HC Piece display in the subscreen
         return;                            // (a 2.55/3.0 quest's items 256 and up are real items)

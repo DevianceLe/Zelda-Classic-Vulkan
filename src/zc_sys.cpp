@@ -2291,16 +2291,26 @@ int current_item(int item_type)           //item currently being used
 }
 
 std::map<int, int> itemcache;
+// 2.55/3.0 (upstream's itemcache_cost): the answers that left out what Link can't pay for, dropped
+// whenever a counter changes, so that a lower level he can pay for takes over, and back
+static std::map<int, int> q30_itemcache_cost;
+
+void q30_flush_item_cost_cache()
+{
+    q30_itemcache_cost.clear();
+}
 
 // Not actually used by anything at the moment...
 void removeFromItemCache(int itemid)
 {
     itemcache.erase(itemid);
+    q30_itemcache_cost.erase(itemid);
 }
 
 void flushItemCache()
 {
     itemcache.clear();
+    q30_itemcache_cost.clear();
     
     //also fix the active subscreen if items were deleted -DD
     if(game != NULL)
@@ -2316,12 +2326,13 @@ int current_item_id(int itemtype, bool checkmagic)
     // 2.55/3.0, as a bunny: not cached (checkmagiccost leaves out what a bunny can't use, and
     // the subscreen asks without that), as upstream skips its cache for bunny checks
     const bool q30_bunny = q30_bunny_clock() != 0;
+    std::map<int, int> &cache = (checkmagic && q30_active()) ? q30_itemcache_cost : itemcache;
 
     if(itemtype!=itype_ring && !q30_bunny)  // Rings must always be checked.
     {
-        std::map<int,int>::iterator res = itemcache.find(itemtype);
+        std::map<int,int>::iterator res = cache.find(itemtype);
         
-        if(res != itemcache.end())
+        if(res != cache.end())
             return res->second;
     }
     
@@ -2350,7 +2361,7 @@ int current_item_id(int itemtype, bool checkmagic)
     }
     
     if(!q30_bunny)
-        itemcache[itemtype] = result;
+        cache[itemtype] = result;
     return result;
 }
 
@@ -3526,7 +3537,8 @@ void draw_lens_over()
     // Oh, what the heck.
     static BITMAP *lens_scr = NULL;
     static int last_width = -1;
-    int width = itemsbuf[current_item_id(itype_lens,true)].misc1;
+    // (2.55/3.0: the lens that is on, as Link may have spent the magic another look asks for)
+    int width = itemsbuf[!q30_active() ? current_item_id(itype_lens,true) : lensid >= 0 ? lensid : Link.getLastLensID()].misc1;
     
     // Only redraw the circle if the size has changed
     if(width != last_width)
