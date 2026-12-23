@@ -44,13 +44,6 @@ int q30_weapon_lift_data(weapon *w, int *time, long *height)
     return (int)(zasm30_store_get(Z30R_LWPNLIFTLEVEL, uid, 0) / 10000);
 }
 
-// upstream's weapon::unblockable (WPNUNB_BLOCK 1, _IGNR 2, _SHLD 4, _REFL 8)
-int q30_weapon_unblockable(weapon *w)
-{
-    const Zasm30SpriteState *st = zasm30_sprite_state_if(w->getUID());
-    return st ? (int)st->unblockable : 0;
-}
-
 // A mirror's or prism's copy of a weapon keeps its weapon data (upstream's copy constructor). Its
 // script is still the item's, given as the copy first runs (zasm30_lweapon_state).
 void q30_weapon_copy_data(long from, long to)
@@ -102,6 +95,36 @@ int q30_weapon_imitates(weapon *w)
 
     const long v = zasm30_store_get(Z30R_LWPNUSEWEAPON, w->getUID(), 0) / 10000;
     return (v > 0 && v < 256) ? (int)v : 0;
+}
+
+// upstream's weapon::usedefense: the outcome for enemies with none of their own (a script's
+// lweapon->UseDefense, or its weapon data's); 0 for none
+int q30_weapon_usedefense(weapon *w)
+{
+    return (w && q30_active()) ? (int)zasm30_store_get(Z30R_LWPNUSEDEFENCE, w->getUID(), 0) : 0;
+}
+
+// upstream's weapon::unblockable: what doesn't stop the weapon (Q30_UNB_ flags: WPNUNB_BLOCK 1,
+// _IGNR 2, _SHLD 4, _REFL 8)
+int q30_weapon_unblockable(weapon *w)
+{
+    if(!w || !q30_active())
+        return 0;
+
+    const Zasm30SpriteState *st = zasm30_sprite_state_if(w->getUID());
+    return st ? (int)(st->unblockable & 0xF) : 0;
+}
+
+// npc->Defense[] past 2.53's slots: 20-29 are kept as ScriptDefense[] (q30_scripts_live.h)
+int q30_npc_slot_defense(long uid, int guy, int slot)
+{
+    const bool scr = slot >= 20 && slot < 30;
+    return (int)z30_lf_get(uid, scr ? Z30R_NPCSCRDEFENSED : Z30R_NPCDEFENSED, scr ? slot - 20 : slot, q30_guy_defense(guy, slot));
+}
+
+bool q30_npc_immortal(long uid)
+{
+    return zasm30_store_get(Z30R_NPCIMMORTAL, uid, 0) != 0;
 }
 
 // upstream's blast under qr_BOMB_BOOMS_CLEAR_SCRIPTS: scrconfig.script = 0, FFCore.destroySprite

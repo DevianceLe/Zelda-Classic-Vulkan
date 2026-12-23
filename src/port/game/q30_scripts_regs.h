@@ -2380,8 +2380,8 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     {
         enemy *e = (enemy *)guys.getByUID(ri->guyref);
         ret = 0;
-        if(e && Z30_INDEX >= 0 && Z30_INDEX < 32)
-            ret = (e->flags & (1 << Z30_INDEX)) ? 10000 : 0;
+        if(e && Z30_INDEX >= 0 && Z30_INDEX < 64)       // (upstream's 64 flags: 32 on are 2.53's flags2)
+            ret = ((Z30_INDEX < 32 ? e->flags : e->flags2) & (1u << (Z30_INDEX & 31))) ? 10000 : 0;
         return true;
     }
     case Z30R_NPCINITD:
@@ -2397,9 +2397,14 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     case Z30R_NPCDEATHSPR: { Zasm30SpriteState *st = zasm30_sprite_state_if(ri->guyref); ret = st ? st->death_spr * 10000 : 0; return true; }
     case Z30R_NPCSCRIPT: { Zasm30SpriteState *st = zasm30_sprite_state_if(ri->guyref); ret = st ? st->script * 10000 : -10000; return true; }
     case Z30R_NPCHITBY:
-    case Z30R_NPCBEHAVIOUR:
         ret = zasm30_store_get(arg, ri->guyref, Z30_INDEX);
         return true;
+    case Z30R_NPCBEHAVIOUR:     // (the enemy editor's flags for its type, its own copy)
+    {
+        enemy *e = (enemy *)guys.getByUID(ri->guyref);
+        ret = (e && Z30_INDEX >= 0 && Z30_INDEX < 16) ? e->q30_eflag(Z30_INDEX + 1) * 10000 : 0;
+        return true;
+    }
     case Z30R_NPCSCRIPTTILE: { Zasm30SpriteState *st = z30_state_of(z30_npc_ref()); ret = st ? st->script_tile * 10000 : -10000; return true; }
     case Z30R_NPCSCRIPTFLIP: { Zasm30SpriteState *st = z30_state_of(z30_npc_ref()); ret = st ? st->script_flip * 10000 : -10000; return true; }
 
@@ -3417,10 +3422,11 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_NPCFLAGS:
     {
         enemy *e = (enemy *)guys.getByUID(ri->guyref);
-        if(e && Z30_INDEX >= 0 && Z30_INDEX < 32)
+        if(e && Z30_INDEX >= 0 && Z30_INDEX < 64)
         {
-            if(value) e->flags |= (1 << Z30_INDEX);
-            else e->flags &= ~(1 << Z30_INDEX);
+            dword &f = Z30_INDEX < 32 ? e->flags : e->flags2;
+            if(value) f |= (1u << (Z30_INDEX & 31));
+            else f &= ~(1u << (Z30_INDEX & 31));
         }
         return true;
     }
@@ -3446,9 +3452,18 @@ static bool zasm30_set_register_inner(const long arg, const long value)
         return true;
     }
     case Z30R_NPCHITBY:
-    case Z30R_NPCBEHAVIOUR:
         zasm30_store_set(arg, ri->guyref, Z30_INDEX, value);
         return true;
+    case Z30R_NPCBEHAVIOUR:
+    {
+        enemy *e = (enemy *)guys.getByUID(ri->guyref);
+        if(e && Z30_INDEX >= 0 && Z30_INDEX < 16)
+        {
+            if(value) e->q30_editorflags |= (1u << Z30_INDEX);
+            else e->q30_editorflags &= ~(1u << Z30_INDEX);
+        }
+        return true;
+    }
 
     case Z30R_LWPNSCRIPT:
     {

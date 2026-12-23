@@ -74,6 +74,7 @@ bool q30_slopes_here();
 int q30_check_slope(int tx, int ty, int tw, int th, bool fallthrough, bool platformonly);
 
 bool q30_npc_jump_step(enemy *e, double dy);    // q30_scripts_cmds.h
+void q30_weapon_no_pitfall(weapon *w);          // q30_weapon_fx.h
 
 #undef ON_SIDEPLATFORM
 #define ON_SIDEPLATFORM (q30_active() ? q30_on_sv_platform() : (_walkflag(x+4,y+16,0) || (y>=160 && currscr>=0x70 && !(tmpscr->flags2&wfDOWN))))
@@ -216,9 +217,85 @@ int count_layer_enemies()
     return cnt;
 }
 
-// npc->SummonLayeredMinions(limit) (upstream's enemy::summon_layered_enemies, counting as its
-// qr_OLD_SUMMONER_COUNTS does, as npc->SummonMinion does here): enemies from the layers of the
-// summoner's own screen, where the layer summoner puts them. The number made.
+bool q30_active();
+
+// 2.55/3.0: an enemy's living minions, those it summoned itself (upstream's summoner_children)
+static int q30_minion_count(enemy *e)
+{
+    const long uid = e->getUID();
+    int n = 0;
+
+    for(int i = 0; i < guys.Count(); ++i)
+        if(((enemy*)guys.spr(i))->q30_summoner == uid)
+            ++n;
+
+    return n;
+}
+
+// the "Kill Summoned Enemies" flag, as the summoner is gone for good (upstream's ondeath_cleanup)
+static void q30_kill_minions(enemy *e)
+{
+    if(!q30_active() || !(e->flags2 & Q30_GUY2_KILL_MINIONS))
+        return;
+
+    const long uid = e->getUID();
+
+    for(int i = 0; i < guys.Count(); ++i)
+        if(((enemy*)guys.spr(i))->q30_summoner == uid)
+            ((enemy*)guys.spr(i))->hp = -1000;
+}
+
+// Upstream's enemy::summon_enemy: count enemies (1 to count when random_count) where the summoner is,
+// not counted for the screen's enemies and belonging to the summoner's screen. The limit is for the
+// summoner's own minions, or under qr_OLD_SUMMONER_COUNTS (598) for all the enemies of that kind,
+// looked at only before the first. The number made.
+int q30_summon_enemy(enemy *e, int id, int count, int limit, bool random_count)
+{
+    if(count <= 0)
+        return 0;
+
+    const bool old_counts = q30_version_rule(598);
+    int existing = 0, ret = 0;
+
+    if(old_counts)
+    {
+        for(int i = 0; i < guys.Count(); ++i)
+            if(((enemy*)guys.spr(i))->id == id)
+                ++existing;
+    }
+    else
+        existing = q30_minion_count(e);
+
+    if(limit > 0 && existing >= limit)
+        return 0;
+
+    const int n = random_count ? (zc_game_rand() % count) + 1 : count;
+    const int home = q30_region_sprite_screen(e->getUID());
+
+    for(int i = 0; i < n; ++i)
+    {
+        if(addenemy(int(e->x), int(e->y), id, -10))
+        {
+            enemy *m = (enemy*)guys.spr(guys.Count()-1);
+            m->count_enemy = false;
+            m->q30_summoner = e->getUID();
+
+            if(home >= 0)
+                q30_region_sprite_set_screen(m->getUID(), home);
+
+            ++existing;
+            ++ret;
+        }
+
+        if(!old_counts && existing >= limit)
+            break;
+    }
+
+    return ret;
+}
+
+// Upstream's enemy::summon_layered_enemies, the same with enemies from the layers of the summoner's
+// own screen, about the screen (the old rule counts every enemy)
 int q30_summon_layered_enemies(enemy *e, int count, int limit, bool random_count)
 {
     if(count <= 0)
@@ -229,7 +306,8 @@ int q30_summon_layered_enemies(enemy *e, int count, int limit, bool random_count
     if(count_layer_enemies() == 0)
         return 0;
 
-    int existing = guys.Count(), ret = 0;
+    const bool old_counts = q30_version_rule(598);
+    int existing = old_counts ? guys.Count() : q30_minion_count(e), ret = 0;
 
     if(limit > 0 && existing >= limit)
         return 0;
@@ -242,6 +320,7 @@ int q30_summon_layered_enemies(enemy *e, int count, int limit, bool random_count
 
         for(int k = 0; k < 20; ++k)
         {
+            // (a 3.0 scrolling region: upstream places them on its top-left screen)
             int x2 = 16*((zc_game_rand()%12)+2) - q30_region_offset_x();
             int y2 = 16*((zc_game_rand()%7)+2) - q30_region_offset_y();
 
@@ -249,18 +328,22 @@ int q30_summon_layered_enemies(enemy *e, int count, int limit, bool random_count
             {
                 if(addenemy(x2,y2,get_bit(quest_rules,qr_ENEMIESZAXIS) ? 64 : 0,id2,-10))
                 {
-                    ((enemy*)guys.spr(guys.Count()-1))->count_enemy = false;
+                    enemy *m = (enemy*)guys.spr(guys.Count()-1);
+                    m->count_enemy = false;
+                    m->q30_summoner = e->getUID();
                     ++existing;
                     ++ret;
                 }
                 break;
             }
         }
+
+        if(!old_counts && existing >= limit)
+            break;
     }
 
     return ret;
 }
-bool q30_active();
 int q30_npc_knockback(sprite *e, bool *no_slide);   // q30_scripts_engine.h: 2.55/3.0, as a script left it
 extern dword q255_compat_rule_version;      // q255_core.cpp
 extern int q30_game_frame_base;             // zelda.cpp (upstream's global_frame = frame - this during the frame)
@@ -286,9 +369,12 @@ static int fire_sfx_or(enemy *e, int dflt)     // (the same, for the sounds 2.53
 {
     return q30_active() && q30_guy_data(e->id & 0xFFF) ? fire_sfx(e, 0) : dflt;
 }
-int q30_guy_defense(int guy, int slot);      // q30_triggers.cpp: a defence as the file stores it
-int q30_npc_defense_raw(enemy *e, int slot); // q30_scripts_live.h: upstream's defences 20 to 40, as npc->Defense[] has them
-byte q255_guy_defense_253(byte d);           // q255_guys.cpp: a stored outcome as 2.53 numbers it
+
+int enemy::q30_eflag(int n) const
+{
+    return int((q30_editorflags >> (n - 1)) & 1);
+}
+
 
 // Upstream's enemycanfall(id) || (moveflags & move_obeys_grav) (2.55/3.0): an enemy falls by its move flags,
 // not by whether its type flies; guys with attribute 10 = 1 or 2 always fall.
@@ -707,6 +793,8 @@ enemy::enemy(fix X,fix Y,int Id,int Clk) : sprite()
     q30_frozenclock = q30_frozentile = q30_frozencset = 0;
     q30_spr_shadow = -1;
     memset(q30_dmisc, 0, sizeof(q30_dmisc));
+    q30_summoner = 0;
+    q30_editorflags = 0;
 
     if(q30_active())
     {
@@ -716,6 +804,7 @@ enemy::enemy(fix X,fix Y,int Id,int Clk) : sprite()
             q30_frozentile = x->frozentile;
             q30_frozencset = x->frozencset;
             q30_spr_shadow = x->spr_shadow;
+            q30_editorflags = x->editorflags;
             q30_sizeflags = x->sizeflags;
             q30_init_size_flags();
 
@@ -864,11 +953,28 @@ static bool q30_death_sprite_anim()
     return q30_active() && !q30_compat_rule(242);
 }
 
+// 2.55/3.0: an enemy a script made immortal (npc->Immortal) neither dies nor is out of HP
+static bool q30_immortal(enemy *e)
+{
+    return q30_active() && q30_npc_immortal(e->getUID());
+}
+
+static bool q30_out_of_hp(enemy *e)
+{
+    return e->hp<=0 && !q30_immortal(e);
+}
+
 // Supplemental animation code that all derived classes should call
 // as a return value for animate().
 // Handles the death animation and returns true when enemy is finished.
 bool enemy::Dead(int index)
 {
+    if(q30_immortal(this))
+    {
+        dying = false;
+        return false;
+    }
+
     if(dying)
     {
         --clk2;
@@ -887,6 +993,7 @@ bool enemy::Dead(int index)
             if(leader)
                 kill_em_all();
                 
+            q30_kill_minions(this);
             leave_item();
         }
         
@@ -1056,7 +1163,9 @@ static int q30_enemy_fall_hook(sprite_list *list, int index, int phase)
             sfx(s, pan(int(e->x)));
     }
 
-    if(--f.clk <= 0 && !f.dying)    // (upstream: try_death, then one more frame of falling)
+    if(--f.clk <= 0 && q30_immortal(e))     // (upstream: it falls for ever)
+        f.clk = 1;
+    else if(f.clk <= 0 && !f.dying)    // (upstream: try_death, then one more frame of falling)
     {
         if(!e->dying && q30_enemy_death_event(e->getUID()))
             e->q30_fall_death();
@@ -1075,6 +1184,7 @@ static int q30_enemy_fall_hook(sprite_list *list, int index, int phase)
         if(e->leader)
             kill_em_all();
 
+        q30_kill_minions(e);
         e->stop_bgsfx(index);
         return 2;
     }
@@ -1173,14 +1283,6 @@ void q30_install_enemy_fall_hook()
     g_q30_falls.clear();
 }
 
-// 2.55/3.0: enemies may go off the screen by the quest's rule (qr_OUTOFBOUNDSENEMIES) or by the
-// enemy editor's flag 11, but not by both
-static bool q30_may_leave_screen(int id)
-{
-    const Q30GuyData *g = q30_active() ? q30_guy_data(id & 0xFFF) : NULL;
-    return g && q30_quest_rule(168) != ((g->editorflags & 0x400) != 0);
-}
-
 bool enemy::animate(int index)
 {
     q30_pit_trace(this);
@@ -1196,9 +1298,10 @@ bool enemy::animate(int index)
     oy = ny;
     
     // Maybe they fell off the bottom in sideview, or were moved by a script.
-    // (2.55/3.0: not those that may leave the screen, by a move flag or by the rule or the editor's flag)
-    if(OUTOFBOUNDS && !(q30_active() && ((q30_npc_moveflags(this) & 0x2000)
-                                         || (q30_may_leave_screen(id) && int(y)<=32767 && int(y)>=-32767 && int(x)>=-32767 && int(x)<=32767))))
+    // (2.55/3.0: not an immortal one, nor one that ignores the screen's edge by its move flag, or by
+    // qr_OUTOFBOUNDSENEMIES (168) or the editor's flag 11, but not both)
+    if(OUTOFBOUNDS && !(q30_active() && (q30_immortal(this) || (q30_npc_moveflags(this) & 0x2000)
+                                         || (q30_outside_ok() && int(y)<=32767 && int(y)>=-32767 && int(x)>=-32767 && int(x)<=32767))))
         hp=-1000;
         
     //fall down (2.55/3.0: upstream's enemycanfall(id) || moveflags obeys gravity, at the screen's gravity)
@@ -1272,7 +1375,7 @@ bool enemy::animate(int index)
     if(ceiling && z<=0)
         ceiling = false;
         
-    if(!dying && hp<=0 && q30_enemy_death_event(getUID()))
+    if(!dying && q30_out_of_hp(this) && q30_enemy_death_event(getUID()))
     {
         if(itemguy && (hasitem&2)!=0)
         {
@@ -1457,7 +1560,7 @@ void enemy::leave_item()
 // auomatically kill off enemy (for rooms with ringleaders)
 void enemy::kickbucket()
 {
-    if(!superman)
+    if(!superman && !(q30_active() && (flags2 & Q30_GUY2_IGNORE_KILL_ALL)))   // (2.55/3.0: the flag "Ignore Kill All Enemies")
         hp=-1000;                                               // don't call death_sfx()
 }
 
@@ -1563,7 +1666,9 @@ void enemy::FireWeapon()
      * 0x04: Fast projectile
      * 0x00-0x30: If 0x02, slants toward (type>>3)-1
      */
-    if(wpn<wEnemyWeapons && dmisc1!=9 && dmisc1!=10)  // Summoning doesn't require weapons
+    // (2.55/3.0: Custom Weapon 1-10 can be fired, and nothing is done without any weapon)
+    if(q30_active() ? wpn<1 || (wpn<wEnemyWeapons && dmisc1!=9 && dmisc1!=10 && (wpn<wScript1 || wpn>wScript10))
+            : wpn<wEnemyWeapons && dmisc1!=9 && dmisc1!=10)  // Summoning doesn't require weapons
         return;
         
     if(wpn==ewFireTrail && dmisc1>=e1t3SHOTS && dmisc1<=e1t8SHOTS)
@@ -1618,6 +1723,14 @@ void enemy::FireWeapon()
         
     case e1tSUMMON: // Bat Wizzrobe
     {
+        if(q30_active())      // (2.55/3.0: up to attribute 4 at once, and attribute 5 in all, or 41)
+        {
+            if(q30_summon_enemy(this,dmisc3,dmisc4,dmisc5 ? dmisc5 : 41,true))
+                sfx(fire_sfx_or(this,get_bit(quest_rules,qr_MORESOUNDS) ? WAV_ZN1SUMMON : WAV_FIRE),pan(int(x)));
+
+            break;
+        }
+
         if(dmisc4==0) break;  // Summon 0
         
         int bc=0;
@@ -1634,19 +1747,16 @@ void enemy::FireWeapon()
         {
             int kids = guys.Count();
             int bats=(zc_game_rand()%zc_max(1,dmisc4))+1;
-            bool q30_made=false;
             
             for(int i=0; i<bats; i++)
             {
                 if(addenemy(x,y,dmisc3,-10))
                 {
                     ((enemy*)guys.spr(kids+i))->count_enemy = false;
-                    q30_made=true;
                 }
             }
             
-            if(q30_made || !q30_active())     // (2.55/3.0: only when one came, as upstream)
-                sfx(fire_sfx_or(this,get_bit(quest_rules,qr_MORESOUNDS) ? WAV_ZN1SUMMON : WAV_FIRE),pan(int(x)));
+            sfx(fire_sfx_or(this,get_bit(quest_rules,qr_MORESOUNDS) ? WAV_ZN1SUMMON : WAV_FIRE),pan(int(x)));
         }
         
         break;
@@ -1654,8 +1764,14 @@ void enemy::FireWeapon()
     
     case e1tSUMMONLAYER: // Summoner
     {
-        Q30LayerScr own_screen(getUID());     // (its own screen's layers, in a 3.0 scrolling region)
-        
+        if(q30_active())      // (2.55/3.0: up to attribute 4 at once, or 3, and attribute 5 in all, or 41)
+        {
+            if(q30_summon_layered_enemies(this,dmisc4 ? dmisc4 : 3,dmisc5 ? dmisc5 : 41,true))
+                sfx(fire_sfx_or(this,get_bit(quest_rules,qr_MORESOUNDS) ? WAV_ZN1SUMMON : WAV_FIRE),pan(int(x)));
+
+            break;
+        }
+
         if(count_layer_enemies()==0)
         {
             break;
@@ -1684,8 +1800,6 @@ void enemy::FireWeapon()
                     {
                         if(addenemy(x2,y2,get_bit(quest_rules,qr_ENEMIESZAXIS) ? 64 : 0,id2,-10))
                             ((enemy*)guys.spr(kids+i))->count_enemy = false;
-                        else if(q30_active())
-                            break;      // (2.55/3.0: the sound only when one came, as upstream)
                             
                         summoned=true;
                         break;
@@ -1718,16 +1832,53 @@ bool enemy::hitshield(int wpnx, int wpny, int xdir)
     if(wpny > y) ret = ((flags&inv_front && xdir==down) || (flags&inv_back && xdir==up) || (flags&inv_left && xdir==left) || (flags&inv_right && xdir==right));
     else if(wpny < y) ret = ((flags&inv_front && xdir==up) || (flags&inv_back && xdir==down) || (flags&inv_left && xdir==right) || (flags&inv_right && xdir==left));
     
-    if(wpnx < x) ret = ret || ((flags&inv_front && xdir==left) || (flags&inv_back && xdir==right) || (flags&inv_left && xdir==up) || (flags&inv_right && xdir==down));
+    // (2.55/3.0: with the hookshot to its left or right, upstream has the side shields the other way round)
+    if(q30_active() && wpnx != x)
+    {
+        const bool l = wpnx < x;
+        ret = ret || ((flags&inv_front && xdir==(l ? left : right)) || (flags&inv_back && xdir==(l ? right : left))
+                      || (flags&inv_left && xdir==(l ? down : up)) || (flags&inv_right && xdir==(l ? up : down)));
+    }
+    else if(wpnx < x) ret = ret || ((flags&inv_front && xdir==left) || (flags&inv_back && xdir==right) || (flags&inv_left && xdir==up) || (flags&inv_right && xdir==down));
     else if(wpnx > x) ret = ret || ((flags&inv_front && xdir==right) || (flags&inv_back && xdir==left) || (flags&inv_left && xdir==down) || (flags&inv_right && xdir==up));
     
     return ret;
 }
 
-// Check defenses without actually acting on them.
-bool enemy::candamage(int power, int edef)
+// 2.55/3.0: upstream's conv_edef_unblockable: a weapon's flags for enemies that would block it
+// (Q30_UNB_BLOCK) or ignore it (Q30_UNB_IGNR) make those outcomes normal damage, or a plain stun
+static int q30_unblocked(int outcome, int unblockable)
 {
-    switch(defense[edef])
+    switch(outcome)
+    {
+    case edIGNORE: case edIGNOREL1:
+        return (unblockable & Q30_UNB_IGNR) ? int(edNORMAL) : outcome;
+
+    case edSTUNORIGNORE:
+        return (unblockable & Q30_UNB_IGNR) ? int(edSTUNONLY) : outcome;
+
+    case edSTUNORCHINK:
+        return (unblockable & Q30_UNB_BLOCK) ? int(edSTUNONLY) : outcome;
+
+    case edCHINK: case edCHINKL1: case edCHINKL2: case edCHINKL4: case edCHINKL6: case edCHINKL8:
+    case 15:                                        // edCHINKL10
+    case 28: case 29: case 30: case 31:             // edLEVELCHINK2-5
+        return (unblockable & Q30_UNB_BLOCK) ? int(edNORMAL) : outcome;
+    }
+
+    return outcome;
+}
+
+// Check defenses without actually acting on them.
+bool enemy::candamage(int power, int edef, int unblockable)
+{
+    const int def = defense[edef];
+
+    // (2.55/3.0: a weapon the defence can't block or ignore gets through; unblockable is 0 for 2.53)
+    if(def != edSTUNONLY && q30_unblocked(def, unblockable) != def)
+        return true;
+
+    switch(def)
     {
     case edSTUNORCHINK:
     case edSTUNORIGNORE:
@@ -1938,36 +2089,240 @@ int enemy::q30_transform(int *power)
     return 1;
 }
 
-// 2.55/3.0's rules against stunning a stunned enemy again: ignored (qr_NO_STUNLOCK_IGNORE, 458) or
-// blocked with a clink (qr_NO_STUNLOCK_BLOCK, 209)
-static bool q30_no_stunlock(enemy *e)
+// addenemy for enemies another one makes: they belong to its screen (upstream's screen_spawned)
+static void q30_add_from(enemy *e, int x, int y, int id, int clk)
 {
-    if(!e->stunclk || !(q30_quest_rule(458) || q30_quest_rule(209)))
-        return false;
+    const int first = guys.Count(), home = q30_region_sprite_screen(e->getUID());
+    addenemy(x, y, id, clk);
 
-    if(!q30_quest_rule(458))
-        sfx(WAV_CHINK,pan(int(e->x)));
-
-    return true;
+    for(int i = first; home >= 0 && i < guys.Count(); ++i)
+        q30_region_sprite_set_screen(guys.spr(i)->getUID(), home);
 }
 
-// 2.55/3.0: script weapons 1-10 each have a defence of their own (upstream's edefSCRIPT01 to 10,
-// numbers 20 to 29), kept beside 2.53's as the file or a script (npc->ScriptDefense[]) has it.
-byte q255_guy_defense_253(byte d);              // q255_guys.cpp: 2.53's outcome for a stored one
+// 2.55/3.0: the outcome of a defence as upstream looks it up: edef is a slot by upstream's numbers
+// (0-17 are 2.53's, 19 Quake, 20-29 Custom Weapon 1-10, 30-40 Ice to Reflected Fire 2), or, when
+// negative, an outcome itself (a weapon's default defence, or a script's in ENEMY_HIT1)
+int enemy::q30_outcome(int edef)
+{
+    if(edef < 0)
+        return -edef;
+
+    return edef <= edefSCRIPT ? int(defense[edef]) : q30_npc_slot_defense(getUID(), id & 0xFFF, edef);
+}
+
+// 2.55/3.0: upstream's resolveEnemyDefence: the slot of the weapon (or the one it imitates), the
+// weapon's own default defence where the enemy has none in it; a weapon without either meets slot 0
+int enemy::q30_weapon_edef(weapon *w)
+{
+    const int imitated = q30_weapon_imitates(w), usedef = q30_weapon_usedefense(w);
+    int slot = q30_weapon_defense_slot(imitated ? imitated : w->id);
+
+    if(slot == edefHOOKSHOT && q30_weapon_is_switchhook(w))
+        slot = 36;      // edefSwitchHook
+
+    if(usedef > 0 && (slot < 0 || q30_outcome(slot) == edNORMAL))
+        return -usedef;
+
+    return slot < 0 ? 0 : slot;
+}
+
+// 2.55/3.0's rules against stunning a stunned enemy again (or hitting it with no damage): 0 ignored
+// (qr_NO_STUNLOCK_IGNORE, 458), 1 blocked with a clink (qr_NO_STUNLOCK_BLOCK, 209), -1 neither
+static int q30_no_stunlock(enemy *e)
+{
+    if(!e->stunclk)
+        return -1;
+
+    if(q30_quest_rule(458))
+        return 0;
+
+    if(!q30_quest_rule(209))
+        return -1;
+
+    sfx(WAV_CHINK,pan(int(e->x)));
+    return 1;
+}
+
+bool q30_region_trigger_secrets(int scr);       // q30_regions.cpp
+
+// 2.55/3.0: upstream's enemy::defendNew, with every outcome it has. Returns as defend().
+int enemy::q30_defend(int wpnId, int *power, int edef, int unblockable)
+{
+    const int outcome = q30_unblocked(q30_outcome(edef), unblockable);
+
+    if(shieldCanBlock && !(unblockable & Q30_UNB_SHLD))
+    {
+        if(outcome == edIGNORE || ((outcome == edIGNOREL1 || outcome == edSTUNORIGNORE) && *power <= 0))
+            return 0;
+
+        sfx(WAV_CHINK,pan(int(x)));
+        return 1;
+    }
+
+    switch(outcome)
+    {
+    case edNORMAL:
+        if(edef != 36 && *power == 0)       // (edefSwitchHook)
+        {
+            const int r = q30_no_stunlock(this);
+
+            if(r >= 0)
+                return r;
+        }
+
+        return -1;
+
+    case edSTUNORCHINK:
+    case edSTUNORIGNORE:
+        if(*power <= 0)
+        {
+            if(outcome == edSTUNORIGNORE)
+                return 0;
+
+            sfx(WAV_CHINK,pan(int(x)));
+            return 1;
+        }
+
+        //fallthrough
+    case edSTUNONLY:
+    {
+        // (the stun-only outcome looks at the weapon before the rules, the others after)
+        const bool chain = (wpnId==wFire || wpnId==wBomb || wpnId==wSBomb || wpnId==wHookshot || wpnId==wSword) && stunclk>=159;
+
+        if(outcome == edSTUNONLY && chain)
+            return 1;
+
+        const int r = q30_no_stunlock(this);
+
+        if(r >= 0)
+            return r;
+
+        if(chain)
+            return 1;
+
+        stunclk=160;
+        sfx(WAV_EHIT,pan(int(x)));
+        return 1;
+    }
+
+    case edCHINKL1: case edCHINKL2: case edCHINKL4: case edCHINKL6: case edCHINKL8:
+    case 15:            // edCHINKL10
+    case edCHINK:
+    {
+        // (as in 2.53, each level goes on to the next ones: only the lowest counts)
+        const int level = outcome == edCHINKL1 ? 1 : outcome == edCHINKL2 ? 2 : outcome == edCHINKL4 ? 4
+                          : outcome == edCHINKL6 ? 6 : outcome == edCHINKL8 ? 8 : 10;
+
+        if(outcome != edCHINK && *power >= level*zc_hero_dmgmult())
+            return -1;
+
+        sfx(WAV_CHINK,pan(int(x)));
+        return 1;
+    }
+
+    case edIGNOREL1:
+        return *power > 0 ? -1 : 0;
+
+    case edIGNORE:
+        return 0;
+
+    case ed1HKO:
+        *power = hp;
+        return -2;
+
+    case edQUARTDAMAGE:
+        *power = zc_max(1,*power/2);
+
+        //fallthrough
+    case edHALFDAMAGE:
+        *power = zc_max(1,*power/2);
+        return -1;
+
+    case 16: case 17: case 18:      // ed2x, ed3x, ed4x
+        *power = zc_max(1, *power*(outcome - 14));
+        return -1;
+
+    case 19:            // edHEAL: the hit gives HP (takehit subtracts the power)
+        *power = zc_min(0, -*power);
+        return -1;
+
+    case 20:            // edTRIGGERSECRETS: its screen's secrets, and the damage
+    {
+        const int home = q30_region_sprite_screen(getUID());
+
+        if(home < 0 || home == currscr)
+            hidden_entrance(0, true, false, -4);
+        else
+            q30_region_trigger_secrets(home);
+
+        return -1;
+    }
+
+    case 26:            // edSPLIT: attribute 4's number of attribute 3's enemies take its place; no item
+        for(int q = 0; q < dmisc4; ++q)
+            q30_add_from(this, int(x), int(y), dmisc3+0x1000, -15);
+
+        item_set = 0;
+        hp = -1000;
+        return -1;
+
+    // 'Transform' (edREPLACE)
+    case 27:
+        return q30_transform(power);
+
+    // 'Explode' (edEXPLODESMALL 33, edEXPLODELARGE 34, edEXPLODEHARMLESS 41): the enemy dies in a bomb
+    // (33) or super bomb (34, 41) blast of attribute 4's power, which stays where it is (462b08918) and
+    // goes off with the bomb sound (5b96cb2ad); the harmless one starts with no hit box. Only the super
+    // bomb one can drop an item.
+    case 33: case 34: case 41:
+    {
+        weapon *ew = new weapon(x, y - q30_sprite_fakez_px(getUID()), z, outcome == 33 ? ewBomb : ewSBomb, 0, dmisc4, dir, -1, getUID(), false);
+        Ewpns.add(ew);
+
+        if(outcome == 41)
+            ew->hyofs = -32768;
+
+        if(outcome != 34)
+            item_set = 0;
+
+        hp = -1000;
+        return -1;
+    }
+
+    case 46:            // edSUMMON: up to attribute 4 of attribute 3's enemies about the screen, and the damage
+    {
+        const int r = zc_game_rand(), n = (dmisc4 ? int(r % dmisc4) : 0) + 1;
+
+        for(int q = 0; q < n; ++q)
+        {
+            const int x2 = 16*((zc_game_rand()%12)+2);
+            const int y2 = 16*((zc_game_rand()%7)+2);
+            q30_add_from(this, x2, y2, dmisc3+0x1000, -15);
+        }
+
+        sfx(get_bit(quest_rules,qr_MORESOUNDS) ? WAV_ZN1SUMMON : WAV_FIRE,pan(int(x)));
+        return -1;
+    }
+
+    case 51:            // edSWITCH: q30_triggers.cpp's switch_weapon_check swaps before the hit
+        return 0;
+    }
+
+    return -1;          // (the outcomes upstream has names for and does nothing with, Freeze among them)
+}
 
 // Do we do damage?
 // 0: takehit returns 0
 // 1: takehit returns 1
 // -1: do damage
-int enemy::defend(int wpnId, int *power, int edef)
+int enemy::defend(int wpnId, int *power, int edef, int unblockable)
 {
-    // (2.55/3.0: upstream's defences past 2.53's, 20 to 40, are read as the file or a script set them)
-    const int raw = edef >= edefLAST ? q30_npc_defense_raw(this, edef) : -1;
-    const int outcome = edef >= edefLAST ? q255_guy_defense_253((byte)raw) : defense[edef];
+    if(q30_active())
+        return q30_defend(wpnId, power, edef, unblockable);
 
     if(shieldCanBlock)
     {
-        switch(outcome)
+        switch(defense[edef])
         {
         case edIGNORE:
             return 0;
@@ -1980,42 +2335,8 @@ int enemy::defend(int wpnId, int *power, int edef)
         sfx(WAV_CHINK,pan(int(x)));
         return 1;
     }
-
-    // 2.55/3.0: the Freeze outcome (the reader's edSTUNONLY for it) freezes the enemy for good,
-    // as upstream's edFREEZE: it stops moving and shows its frozen tile
-    if(q30_active() && outcome == edSTUNONLY
-            && (raw >= 0 ? raw : q30_guy_defense(id & 0xFFF, edef == edefQUAKE ? 19 : edef)) == 21)     // FILE_edFREEZE
-    {
-        q30_frozenclock = -1;
-        return 1;
-    }
-
-    // 2.55/3.0: upstream's 'Transform' outcome (edREPLACE, 27), kept as is by the reader and as a
-    // script's npc->Defense[] sets it; 2.53 has no outcome 27 and treated it as normal damage
-    if(q30_active() && outcome == 27)
-        return q30_transform(power);
-
-    // 2.55/3.0: upstream's 'Explode' outcomes (edEXPLODESMALL 33, edEXPLODELARGE 34, edEXPLODEHARMLESS 41),
-    // kept as is by the reader: the enemy dies in a bomb (33) or super bomb (34, 41) blast of attribute 4's
-    // power, which stays where it is (462b08918) and goes off with the bomb sound (5b96cb2ad); the harmless
-    // one starts with no hit box. Only the super bomb one can drop an item.
-    if(q30_active() && (outcome == 33 || outcome == 34 || outcome == 41))
-    {
-        const int d = outcome;
-        weapon *ew = new weapon(x, y - q30_sprite_fakez_px(getUID()), z, d == 33 ? ewBomb : ewSBomb, 0, dmisc4, dir, -1, getUID(), false);
-        Ewpns.add(ew);
-
-        if(d == 41)
-            ew->hyofs = -32768;
-
-        if(d != 34)
-            item_set = 0;
-
-        hp = -1000;
-        return -1;
-    }
-
-    switch(outcome)
+    
+    switch(defense[edef])
     {
     case edSTUNORCHINK:
         if(*power <= 0)
@@ -2023,23 +2344,14 @@ int enemy::defend(int wpnId, int *power, int edef)
             sfx(WAV_CHINK,pan(int(x)));
             return 1;
         }
-
-        if(q30_no_stunlock(this))   // (2.55/3.0: a stunned enemy isn't stunned again)
-            return q30_quest_rule(458) ? 0 : 1;
         
     case edSTUNORIGNORE:
         if(*power <= 0)
             return 0;
-
-        if(q30_no_stunlock(this))
-            return q30_quest_rule(458) ? 0 : 1;
             
     case edSTUNONLY:
         if((wpnId==wFire || wpnId==wBomb || wpnId==wSBomb || wpnId==wHookshot || wpnId==wSword) && stunclk>=159)
             return 1;
-
-        if(q30_no_stunlock(this))
-            return q30_quest_rule(458) ? 0 : 1;
             
         stunclk=160;
         sfx(WAV_EHIT,pan(int(x)));
@@ -2083,27 +2395,6 @@ int enemy::defend(int wpnId, int *power, int edef)
         break;
     }
     
-    return -1;
-}
-
-// 2.55/3.0: the defence upstream has for a weapon 2.53 has none of its own for: script weapons 1-10
-// one each (20-29), ice 30, an arrow, fire or second fire sent back 38-40; -1 for any other.
-static int q30_own_edef(int wpnId)
-{
-    if(!q30_active())
-        return -1;
-
-    if(wpnId>=wScript1 && wpnId<=wScript10)
-        return 20 + (wpnId-wScript1);
-
-    switch(wpnId)
-    {
-    case Q30W_ICE:      return 30;
-    case Q30W_REFARROW: return 38;
-    case Q30W_REFFIRE:  return 39;
-    case Q30W_REFFIRE2: return 40;
-    }
-
     return -1;
 }
 
@@ -2185,13 +2476,9 @@ int enemy::defenditemclass(int wpnId, int *power)
         break;
         
     default:
-        if(q30_own_edef(wpnId) >= 0)
+        if(wpnId>=wScript1 && wpnId<=wScript10)
         {
-            def = defend(wpnId, power, q30_own_edef(wpnId));
-        }
-        else if(wpnId>=wScript1 && wpnId<=wScript10)
-        {
-            def = defend(wpnId, power, edef_of(wpnId));
+            def = defend(wpnId, power, edefSCRIPT);
         }
         
         break;
@@ -2200,60 +2487,34 @@ int enemy::defenditemclass(int wpnId, int *power)
     return def;
 }
 
-// The defence defenditemclass() looks up for a weapon type, or -1 for none.
-int enemy::edef_of(int wpnId)
-{
-    switch(wpnId)
-    {
-    case wBrang:        return edefBRANG;
-    case wHookshot:     return edefHOOKSHOT;
-    case wBomb:         return edefBOMB;
-    case wSBomb:        return edefSBOMB;
-    case wArrow:        return edefARROW;
-    case wFire:         return edefFIRE;
-    case wWand:         return edefWAND;
-    case wMagic:        return edefMAGIC;
-    case wHammer:       return edefHAMMER;
-    case wSword:        return edefSWORD;
-    case wBeam:         return edefBEAM;
-    case wRefBeam:      return edefREFBEAM;
-    case wRefMagic:     return edefREFMAGIC;
-    case wRefFireball:  return edefREFBALL;
-    case wRefRock:      return edefREFROCK;
-    case wStomp:        return edefSTOMP;
-    case wCByrna:       return edefBYRNA;
-    }
-
-    if(q30_own_edef(wpnId) >= 0)
-        return q30_own_edef(wpnId);
-
-    return (wpnId>=wScript1 && wpnId<=wScript10) ? edefSCRIPT : -1;
-}
-
 // 2.55/3.0 quests (upstream enemy::defendNewInt): ENEMY_HIT1 comes before the defence, and its
-// script may change the damage, the defence, the weapon type or cancel the hit; ENEMY_HIT2
-// comes after a defence that lets damage through, and may change the damage or cancel it.
-// Game->EventData: damage, defence, unblockable, weapon type, nullify, the enemy, the weapon.
+// script may change the damage, the defence, the unblockable flags, the weapon type or cancel the hit;
+// ENEMY_HIT2 comes after a defence that lets damage through, and may change the damage or cancel it.
+// Game->EventData: damage, defence (a slot 0-40, or minus an outcome), unblockable, weapon type,
+// nullify, the enemy, the weapon.
 int enemy::q30_defend_events(int wpnId, int *power, int edef, weapon *w)
 {
+    int unblockable = q30_weapon_unblockable(w);
+
     if(!q30_generic_listening(Z30EV_ENEMY_HIT1) && !q30_generic_listening(Z30EV_ENEMY_HIT2))
-        return edef >= 0 ? defend(wpnId, power, edef) : -1;
+        return defend(wpnId, power, edef, unblockable);
 
     const long uid = getUID(), wuid = w ? w->getUID() : 0;
-    long ev[7] = { *power * 10000L, edef * 10000L, 0, wpnId * 10000L, 0, uid, wuid };
+    long ev[7] = { *power * 10000L, edef * 10000L, unblockable * 10000L, wpnId * 10000L, 0, uid, wuid };
     q30_throw_generic_event(Z30EV_ENEMY_HIT1, ev, 7);
     *power = int(ev[0] / 10000);
     edef = int(ev[1] / 10000);
+    unblockable = int(ev[2] / 10000) & 0xFF;
     wpnId = int(ev[3] / 10000);
 
-    if(ev[4])
+    if(ev[4] || edef > 40)      // (upstream: a slot past the last one, edefLAST255, cancels it too)
         return 0;
 
-    const int ret = ((edef >= 0 && edef < edefLAST) || (edef >= 20 && edef <= 40)) ? defend(wpnId, power, edef) : -1;
+    const int ret = defend(wpnId, power, edef, unblockable);
 
     if(ret < 0)
     {
-        long ev2[7] = { *power * 10000L, edef * 10000L, 0, wpnId * 10000L, 0, uid, wuid };
+        long ev2[7] = { *power * 10000L, edef * 10000L, unblockable * 10000L, wpnId * 10000L, 0, uid, wuid };
         q30_throw_generic_event(Z30EV_ENEMY_HIT2, ev2, 7);
         *power = int(ev2[0] / 10000);
 
@@ -2276,6 +2537,8 @@ int enemy::takehit(weapon *w)
     if(const int imitated = q30_weapon_imitates(w))
         wpnId = imitated;
 
+    const int q30_wid = wpnId;                          // (the type its defence goes by)
+    const int unblockable = q30_weapon_unblockable(w);  // (0 for 2.53 quests)
     int power = w->power;
     int wpnx = w->x;
     int wpny = w->y;
@@ -2328,8 +2591,12 @@ int enemy::takehit(weapon *w)
     shieldCanBlock=false;
     
     //if (family==eeFLOAT && flags&(inv_front|inv_back_inv_left|inv_right)) xdir=down;
-    if((wpnId==wHookshot && hitshield(wpnx, wpny, xdir))
-            || ((flags&inv_front && wpnDir==(xdir^down)) || (flags&inv_back && wpnDir==(xdir^up)) || (flags&inv_left && wpnDir==(xdir^left)) || (flags&inv_right && wpnDir==(xdir^right)))
+    // (2.55/3.0: a weapon with the flag for it passes enemy shields, and an enemy facing left or right has
+    // its left and right shields the other way round, upstream's xdir^(xdir&2?right:left))
+    const int q30_turned = (q30_active() && (xdir&2)) ? 1 : 0;
+
+    if(!(unblockable & Q30_UNB_SHLD) && ((wpnId==wHookshot && hitshield(wpnx, wpny, xdir))
+            || ((flags&inv_front && wpnDir==(xdir^down)) || (flags&inv_back && wpnDir==(xdir^up)) || (flags&inv_left && wpnDir==(xdir^left^q30_turned)) || (flags&inv_right && wpnDir==(xdir^right^q30_turned))))
       )
         // The hammer should already be dealt with by subclasses (Walker etc.)
     {
@@ -2430,6 +2697,13 @@ int enemy::takehit(weapon *w)
     switch(wpnId)
     {
     case wWhistle:
+        // 2.55/3.0: a whistle whose item has flag 2 hits with the item's attribute 5 as its power
+        if(q30_active() && enemyHitWeapon > -1 && q30_item_flag(enemyHitWeapon, ITEM_FLAG2))
+        {
+            w->power = power = itemsbuf[enemyHitWeapon].misc5;
+            goto fsparkle;
+        }
+
         return 0;
         
     case wPhantom:
@@ -2454,17 +2728,17 @@ int enemy::takehit(weapon *w)
             switch(f)
             {
             case itype_arrow:
-                if(!candamage(p, edefARROW)) return 0;
+                if(!candamage(p, edefARROW, unblockable)) return 0;
                 
                 break;
                 
             case itype_cbyrna:
-                if(!candamage(p, edefBYRNA)) return 0;
+                if(!candamage(p, edefBYRNA, unblockable)) return 0;
                 
                 break;
                 
             case itype_brang:
-                if(!candamage(p, edefBRANG)) return 0;
+                if(!candamage(p, edefBRANG, unblockable)) return 0;
                 
                 break;
                 
@@ -2480,7 +2754,8 @@ int enemy::takehit(weapon *w)
         
     case wBrang:
     {
-        int def = q30_defend_events(wpnId, &power, edefBRANG, w);     // defend(), with newer quests' hit events
+        // (defend(), with newer quests' hit events and defences)
+        int def = q30_defend_events(wpnId, &power, q30_active() ? q30_weapon_edef(w) : edefBRANG, w);
         
         if(def >= 0) return def;
         
@@ -2488,17 +2763,18 @@ int enemy::takehit(weapon *w)
         if(!(flags & guy_bhit))
         {
             stunclk=160;
-            
-            // (2.55/3.0: the weapon's own power as the defence left it, qr_BROKEN_0_DAMAGE_BRANG_HSHOT off)
-            if(q30_active() && !q30_version_rule(572))
+
+            // 2.55/3.0 without qr_BROKEN_0_DAMAGE_BRANG_HSHOT: the damage its defence left, not the item's
+            if(!q30_version_rule(572))
             {
-                if(power)
-                {
-                    hp -= power;
-                    goto hitclock;
-                }
+                if(!power)
+                    break;
+
+                hp -= power;
+                goto hitclock;
             }
-            else if(enemyHitWeapon>-1 ? itemsbuf[enemyHitWeapon].power : current_item_power(itype_brang))
+            
+            if(enemyHitWeapon>-1 ? itemsbuf[enemyHitWeapon].power : current_item_power(itype_brang))
             {
                 hp -= (enemyHitWeapon>-1 ? itemsbuf[enemyHitWeapon].power : current_item_power(itype_brang))*zc_hero_dmgmult();
                 goto hitclock;
@@ -2517,23 +2793,27 @@ int enemy::takehit(weapon *w)
     
     case wHookshot:
     {
-        int def = q30_defend_events(wpnId, &power, edefHOOKSHOT, w);  // defend(), with newer quests' hit events
+        int def = q30_defend_events(wpnId, &power, q30_active() ? q30_weapon_edef(w) : edefHOOKSHOT, w);
         
         if(def >= 0) return def;
+
+        const bool q30_sw = q30_weapon_is_switchhook(w);    // (2.55/3.0: a switch hook doesn't stun)
         
-        if(!(flags & guy_bhit))
+        if(q30_sw || !(flags & guy_bhit))
         {
-            stunclk=160;
-            
-            if(q30_active() && !q30_version_rule(572))
+            if(!q30_sw)
+                stunclk=160;
+
+            if(!q30_version_rule(572))      // (as the boomerang's)
             {
-                if(power)
-                {
-                    hp -= power;
-                    goto hitclock;
-                }
+                if(!power)
+                    break;
+
+                hp -= power;
+                goto hitclock;
             }
-            else if(enemyHitWeapon>-1 ? itemsbuf[enemyHitWeapon].power : current_item_power(itype_hookshot))
+            
+            if(enemyHitWeapon>-1 ? itemsbuf[enemyHitWeapon].power : current_item_power(itype_hookshot))
             {
                 hp -= (enemyHitWeapon>-1 ? itemsbuf[enemyHitWeapon].power : current_item_power(itype_hookshot))*zc_hero_dmgmult();
                 goto hitclock;
@@ -2572,8 +2852,7 @@ fsparkle:
     default:
         // Work out the defenses! (newer quests: between the ENEMY_HIT generic script events)
     {
-        int def = (q30_generic_listening(Z30EV_ENEMY_HIT1) || q30_generic_listening(Z30EV_ENEMY_HIT2))
-                  ? q30_defend_events(wpnId, &power, edef_of(wpnId), w) : defenditemclass(wpnId, &power);
+        int def = q30_active() ? q30_defend_events(q30_wid, &power, q30_weapon_edef(w), w) : defenditemclass(wpnId, &power);
         
         if(def >= 0)
             return def;
@@ -2609,7 +2888,7 @@ hitclock:
     }
     }
     
-    if(((wpnId==wBrang) || (get_bit(quest_rules,qr_NOFLASHDEATH))) && hp<=0)
+    if(((wpnId==wBrang) || (get_bit(quest_rules,qr_NOFLASHDEATH))) && q30_out_of_hp(this))
     {
         fading=fade_blue_poof;
     }
@@ -2637,15 +2916,22 @@ hitclock:
     {
         int item=enemyHitWeapon;
         
-        if(wpnId==wArrow)
+        if(q30_active())
+        {
+            // 2.55/3.0: only by the flag of the arrow (1) or sword (3) that made it, or for all of them by
+            // qr_ARROWS_ALWAYS_PENETRATE (214) or qr_SWORDBEAMS_ALWAYS_PENETRATE (215)
+            const bool arrow = wpnId==wArrow;
+
+            if((item>=0 && q30_item_family(item)==(arrow ? itype_arrow : itype_sword) && q30_item_flag(item, arrow ? ITEM_FLAG1 : ITEM_FLAG3))
+                    || q30_quest_rule(arrow ? 214 : 215))
+                return 0;
+        }
+        else if(wpnId==wArrow)
         {
             if(item<0)
                 item=current_item_id(itype_arrow);
                 
             if(item>=0 && (itemsbuf[item].flags&ITEM_FLAG1))
-                return 0;
-
-            if(q30_quest_rule(214))     // qr_ARROWS_ALWAYS_PENETRATE
                 return 0;
         }
         
@@ -2655,9 +2941,6 @@ hitclock:
                 item=current_item_id(itype_sword);
                 
             if(item>=0 && (itemsbuf[item].flags&ITEM_FLAG3))
-                return 0;
-
-            if(q30_quest_rule(215))     // qr_SWORDBEAMS_ALWAYS_PENETRATE
                 return 0;
         }
     }
@@ -2688,7 +2971,7 @@ static int q30_enemy_sight(const enemy *e)
     if(!x)
         return 2;
 
-    const dword f = x->editorflags;
+    const dword f = e->q30_editorflags;
     int see = 2;
 
     if(f & 0x01)        // invisible (ENEMY_FLAG1), cloaked with flag 4, seen with attribute 13's item (flag 2)
@@ -3047,12 +3330,19 @@ bool enemy::hit(weapon *w)
 
 //                         --==**==--
 
+// 2.55/3.0: whether it may leave the screen: with qr_OUTOFBOUNDSENEMIES or the enemy editor's flag 11,
+// but not with both
+bool enemy::q30_outside_ok() const
+{
+    return q30_active() && q30_quest_rule(168) != (q30_eflag(11) != 0);
+}
+
 void enemy::fix_coords(bool bound)
 {
-    if(q30_may_leave_screen(id))
+    if(q30_outside_ok())
         return;
 
-    if(q30_active() && (q30_npc_moveflags(this) & 0x2000))     // (move_ignore_screenedge)
+    if(q30_active() && (q30_npc_moveflags(this) & 0x2000))      // move_ignore_screenedge
         bound = false;
 
     if(bound)
@@ -3085,8 +3375,7 @@ bool enemy::cannotpenetrate()
 // 2.55/3.0: the enemy editor's "off-grid movement" flag (upstream's OFFGRID_ENEMY, ENEMY_FLAG15)
 bool enemy::q30_offgrid()
 {
-    const Q30GuyData *x = q30_active() ? q30_guy_data(id & 0xFFF) : NULL;
-    return x && (x->editorflags & 0x4000);
+    return q30_eflag(15) != 0;
 }
 
 // a fix as upstream's zfix value (1/10000ths)
@@ -3121,8 +3410,7 @@ bool enemy::q30_on_sv_platform()
     if(q30_slopes_here() && q30_check_slope((int)zx, (int)zy + 10000, w * 10000, h * 10000, false, false) != 0)
         return true;
 
-    const Q30GuyData *g = q30_guy_data(id & 0xFFF);
-    const bool platforms = !(g && (g->editorflags & 0x2000));
+    const bool platforms = !q30_eflag(14);
 
     // (solid ground is looked at with the fraction cut off, platforms at the nearest pixel)
     if(q30_version_rule(584))
@@ -3168,7 +3456,6 @@ void enemy::q30_sv_fall()
     if(q30_compat_rule(352))    // qr_OLD_SIDEVIEW_LANDING_CODE
     {
         const int h = (q30_sizeflags & 0x8) ? hysz : 16;
-        const Q30GuyData *g = q30_guy_data(id & 0xFFF);
 
         if(on)
         {
@@ -3186,7 +3473,7 @@ void enemy::q30_sv_fall()
         const int fy = q30_zfix_int(q30_zf(y)) + h - 1;
         const long zfall = q30_zf(fall) / 100;
 
-        if(fall > 0 && !(g && (g->editorflags & 0x2000)) &&
+        if(fall > 0 && !q30_eflag(14) &&
            q30_sideview_platform_at(q30_zfix_int(q30_zf(x) + 40000L), q30_zfix_int(q30_zf(y) + zfall) + h - 1) &&
            ((fy + q30_zfix_int(q30_zf(fall)) / 100) & 0xF0) != (fy & 0xF0))
         {
@@ -3684,7 +3971,7 @@ void enemy::q30_slide_step(int px, bool edges)
 // sclk: first byte is clk, second byte is dir
 bool enemy::slide()
 {
-    if(sclk==0 || hp<=0)
+    if(sclk==0 || q30_out_of_hp(this))
         return false;
 
     Q30KnockbackMove q30_kb;    // (2.55/3.0: onto a pit, if it can fall)
@@ -3780,7 +4067,7 @@ bool enemy::slide()
 
 bool enemy::can_slide()
 {
-    if(sclk==0 || hp<=0)
+    if(sclk==0 || q30_out_of_hp(this))
         return false;
 
     bool no_slide = false;
@@ -3796,7 +4083,7 @@ bool enemy::can_slide()
 
 bool enemy::fslide()
 {
-    if(sclk==0 || hp<=0)
+    if(sclk==0 || q30_out_of_hp(this))
         return false;
         
     if((sclk&255)==16 && !canmove(sclk>>8,(fix)12,spw_floater))
@@ -6034,7 +6321,10 @@ eFire::eFire(fix X,fix Y,int Id,int Clk) : enemy(X,Y,Id,Clk)
         clk=0;
         superman = 1;
         fading=fade_flicker;
-        count_enemy=false;
+
+        if(!q30_eflag(3))     // (2.55/3.0's flag: it counts for the screen's enemies)
+            count_enemy=false;
+
         dir=down;
         
         if(!canmove(down,(fix)8,spw_none))
@@ -6125,7 +6415,10 @@ eOther::eOther(fix X,fix Y,int Id,int Clk) : enemy(X,Y,Id,Clk)
         clk=0;
         superman = 1;
         fading=fade_flicker;
-        count_enemy=false;
+
+        if(!q30_eflag(3))     // (2.55/3.0's flag: it counts for the screen's enemies)
+            count_enemy=false;
+
         dir=down;
         
         if(!canmove(down,(fix)8,spw_none))
@@ -6251,7 +6544,10 @@ void enemy::removearmos(int ax,int ay)
 eGhini::eGhini(fix X,fix Y,int Id,int Clk) : enemy(X,Y,Id,Clk)
 {
     fading=fade_flicker;
-    count_enemy=false;
+
+    if(!q30_eflag(3))     // (2.55/3.0's flag: it counts for the screen's enemies)
+        count_enemy=false;
+
     dir=12;
     movestatus=1;
     step=0;
@@ -7167,7 +7463,10 @@ eTrap::eTrap(fix X,fix Y,int Id,int Clk) : enemy(X,Y,Id,Clk)
     }
     
     mainguy=false;
-    count_enemy=false;
+
+    if(!q30_eflag(3))     // (2.55/3.0's flag: it counts for the screen's enemies)
+        count_enemy=false;
+
     //nets+420;
     dummy_int[1]=0;
 }
@@ -7489,7 +7788,10 @@ eTrap2::eTrap2(fix X,fix Y,int Id,int Clk) : enemy(X,Y,Id,Clk)
     lasthit=-1;
     lasthitclk=0;
     mainguy=false;
-    count_enemy=false;
+
+    if(!q30_eflag(3))     // (2.55/3.0's flag: it counts for the screen's enemies)
+        count_enemy=false;
+
     step=2;
     
     if(dmisc1==1 || (dmisc1==0 && zc_game_rand()&2))
@@ -7902,7 +8204,10 @@ eProjectile::eProjectile(fix X,fix Y,int Id,int Clk) : enemy(X,Y,Id,Clk),
       hp=1;
       */
     mainguy=false;
-    count_enemy=false;
+
+    if(!q30_eflag(3))     // (2.55/3.0's flag: it counts for the screen's enemies)
+        count_enemy=false;
+
     hclk=clk;                                                 // the "no fire" range
     clk=0;
     clk3=96;
@@ -7941,7 +8246,7 @@ bool eProjectile::animate(int index)
         dir=left;
     }
     
-    if(++clk3>80)
+    if(!(q30_active() && stunclk) && ++clk3>80)     // (2.55/3.0: not while stunned)
     {
         if(dmisc1==9) // Breath type
         {
@@ -8021,7 +8326,9 @@ void eTrigger::death_sfx()
 eNPC::eNPC(fix X,fix Y,int Id,int Clk) : enemy(X,Y,Id,Clk)
 {
     o_tile+=wpnsbuf[iwNPCs].tile;
-    count_enemy=false;
+
+    if(!q30_eflag(3))     // (2.55/3.0's flag: it counts for the screen's enemies)
+        count_enemy=false;
 }
 
 bool eNPC::animate(int index)
@@ -8208,7 +8515,10 @@ eZora::eZora(fix X,fix Y,int Id,int Clk) : enemy(X,Y,Id,0)
     Clk=Clk;
     
     mainguy=false;
-    count_enemy=false;
+
+    if(!q30_eflag(3))     // (2.55/3.0's flag: it counts for the screen's enemies)
+        count_enemy=false;
+
     /*if((x>-17 && x<0) && iswater(tmpscr->data[(((int)y&0xF0)+((int)x>>4))]))
     {
       clk=1;
@@ -8295,11 +8605,28 @@ bool eZora::animate(int index)
 
         while(!placed && t<160)
         {
-            if(iswater(home->data[pos2]) && (pos2&15)>0 && (pos2&15)<15)
+            bool water;
+
+            if(q30_active())
+            {
+                // 2.55/3.0: a whole square of water, shallow water too with flag 7; lava with flag 5, water
+                // without it, or either with flag 6
+                const int cid = q30_zora_water(((pos2&15)<<4)+hox, (pos2&0xF0)+hoy, q30_eflag(7) != 0);
+                const Q30Combo *c = cid ? q30_combo(cid) : NULL;
+                const bool lava = c && (c->usrflags & 0x1);
+                water = cid && (q30_eflag(6) || lava == (q30_eflag(5) != 0));
+            }
+            else
+                water = iswater(home->data[pos2]);
+
+            if(water && (pos2&15)>0 && (pos2&15)<15)
             {
                 x=((pos2&15)<<4)+hox;
                 y=(pos2&0xF0)+hoy;
-                hp=guysbuf[id&0xFFF].hp;                             // refill life each time
+
+                if(!q30_eflag(8))                                    // (2.55/3.0's flag: it keeps its damage)
+                    hp=guysbuf[id&0xFFF].hp;                         // refill life each time
+
                 hxofs=1000;                                       // avoid hit detection
                 stunclk=0;
                 placed=true;
@@ -8387,7 +8714,10 @@ eStalfos::eStalfos(fix X,fix Y,int Id,int Clk) : enemy(X,Y,Id,Clk)
         clk=0;
         superman = 1;
         fading=fade_flicker;
-        count_enemy=false;
+
+        if(!q30_eflag(3))     // (2.55/3.0's flag: it counts for the screen's enemies)
+            count_enemy=false;
+
         dir=down;
         
         if(!canmove(down,(fix)8,spw_none))
@@ -8413,7 +8743,7 @@ bool eStalfos::animate(int index)
             haslink=false;
         }
         
-        if(dmisc9==e9tROPE && dmisc2==e2tBOMBCHU && !fired && hp<=0 && hp>-1000 && wpn>wEnemyWeapons)
+        if(dmisc9==e9tROPE && dmisc2==e2tBOMBCHU && !fired && q30_out_of_hp(this) && hp>-1000 && wpn>wEnemyWeapons)
         {
             hp=-1000;
 //        weapon *ew=new weapon(x,y,z, ewBomb, 0, d->wdp, dir);
@@ -8444,6 +8774,7 @@ bool eStalfos::animate(int index)
 
                 // 2.50.0/2.50.1 fired the burst as type 2, so fireballs home in on Link.
                 const int t = quest_250_before_build29() ? 2 : 0;
+                const int q30_first = Ewpns.Count();
                 dummy_bool[0]=true;
                 addEwpn(x,y,z,wpn2,t,dmisc4,up, getUID());
                 addEwpn(x,y,z,wpn2,t,dmisc4,down, getUID());
@@ -8453,6 +8784,10 @@ bool eStalfos::animate(int index)
                 addEwpn(x,y,z,wpn2,t,dmisc4,r_up, getUID());
                 addEwpn(x,y,z,wpn2,t,dmisc4,l_down, getUID());
                 addEwpn(x,y,z,wpn2,t,dmisc4,r_down, getUID());
+
+                for(int i = q30_first; q30_active() && i < Ewpns.Count(); ++i)
+                    q30_weapon_no_pitfall((weapon*)Ewpns.spr(i));     // (2.55/3.0: upstream's never fall in pits)
+
                 sfx(fire_sfx(this,wpn2,true),pan(int(x)));
             }
         }
@@ -8461,7 +8796,7 @@ bool eStalfos::animate(int index)
         return Dead(index);
     }
     //vire split
-    else if((hp<=0 && dmisc2==e2tSPLIT) || (dmisc2==e2tSPLITHIT && hp>0 && hp<guysbuf[id&0xFFF].hp && !slide() && (sclk&255)<=1))  //Split into enemies
+    else if((q30_out_of_hp(this) && dmisc2==e2tSPLIT) || (dmisc2==e2tSPLITHIT && hp>0 && hp<guysbuf[id&0xFFF].hp && !slide() && (sclk&255)<=1))  //Split into enemies
     {
         stop_bgsfx(index);
         int kids = guys.Count();
@@ -8470,7 +8805,8 @@ bool eStalfos::animate(int index)
         for(int i=0; i < dmisc4; i++)
         {
 //	    if (addenemy(x,y,id2+(guysbuf[id2].family==eeKEESE ? 0 : ((i+1)<<12)),-21-(i%4)))
-            if(addenemy(x,y,id2+(guysbuf[id2].family==eeKEESE ? 0 : (i<<12)),-21-(i%4)))
+            // (2.55/3.0's flag 5: they stay in place)
+            if(addenemy(x,y,id2+((guysbuf[id2].family==eeKEESE || q30_eflag(5)) ? 0 : (i<<12)),-21-(i%4)))
                 ((enemy*)guys.spr(kids+i))->count_enemy = false;
         }
         
@@ -8811,7 +9147,7 @@ bool eStalfos::animate(int index)
         }
     }
     // Goriya
-    else if(wpn==ewBrang && clk2==1 && sclk==0 && !stunclk && !watch && wpn && !WeaponOut())
+    else if(wpn==ewBrang && clk2==1 && sclk==0 && !stunclk && !q30_frozenclock && !watch && wpn && !WeaponOut())
     {
         misc=index+100;
         Ewpns.add(new weapon(x,y,z,wpn,misc,wdp,dir, -1,getUID(),false));
@@ -8855,7 +9191,7 @@ bool eStalfos::animate(int index)
             }
         }
     }
-    else if((clk2==16 || dmisc1==e1tCONSTANT) &&  dmisc1!=e1tEACHTILE && wpn && wpn!=ewBrang && sclk==0 && !stunclk && !watch)
+    else if((clk2==16 || dmisc1==e1tCONSTANT) &&  dmisc1!=e1tEACHTILE && wpn && wpn!=ewBrang && sclk==0 && !stunclk && !q30_frozenclock && !watch)
         switch(dmisc1)
         {
         case e1tCONSTANT: //Deathnut
@@ -9082,7 +9418,7 @@ void eStalfos::charge_attack()
     if(slide())
         return;
         
-    if(clk<0 || dir<0 || stunclk || watch || ceiling)
+    if(clk<0 || dir<0 || stunclk || watch || ceiling || q30_frozenclock)
         return;
         
     if(clk3<=0)
@@ -9136,7 +9472,7 @@ void eStalfos::vire_hop()
     }
     else sclk=0;
     
-    if(clk<0 || dying || stunclk || watch || ceiling)
+    if(clk<0 || dying || stunclk || watch || ceiling || q30_frozenclock)
         return;
         
     int jump_width;
@@ -9152,6 +9488,9 @@ void eStalfos::vire_hop()
         jump_width=1;
         jump_height=16;
     }
+
+    if(q30_active() && dmisc10>0)       // (2.55/3.0: attribute 10, how high it jumps)
+        jump_height=dmisc10;
     
     y=floor_y;
     
@@ -9334,7 +9673,7 @@ bool eKeese::animate(int index)
     
     if(dmisc2 == e2tKEESETRIB)
     {
-        if(++clk4==256)
+        if(++clk4==((q30_active() && q30_dmisc[4]>0) ? q30_dmisc[4] : 256))     // (2.55/3.0: attribute 20)
         {
             if(!m_walkflag(x,y,0))
             {
@@ -9468,7 +9807,7 @@ bool eWizzrobe::animate(int index)
 		    // Wizzrobe Misc4 controls whether wizzrobes can teleport on top of solid combos,
 		    // but should not appear on dungeon walls.	
 		    if ( quest_header_zelda_version <= 0x190 ) place_on_axis(true, false); //1.84, and probably 1.90 wizzrobes should NEVER appear in dungeon walls.-Z (1.84 confirmed, 15th January, 2019 by Chris Miller).
-                    else if ( quest_192_210() && (id&0xFFF) != eWIZ1 ) // 1.92/2.10: all but the red one
+                    else if ( (quest_192_210() && (id&0xFFF) != eWIZ1) || q30_eflag(5) ) // 1.92/2.10: all but the red one; 2.55/3.0: flag 5
 		    {
 			    //2.10 Windrobe
 			    //randomise location and face Link
@@ -9625,7 +9964,6 @@ bool eWizzrobe::animate(int index)
     return enemy::animate(index);
 }
 
-void q30_weapon_no_pitfall(weapon *w);  // q30_weapon_fx.h
 
 void eWizzrobe::wizzrobe_attack_for_real()
 {
@@ -9686,6 +10024,16 @@ void eWizzrobe::wizzrobe_attack_for_real()
 		}
 	}
     }
+    else if(dmisc2==2 && q30_active())  // (2.55/3.0: up to attribute 6 at once, or 3, and attribute 7 in all)
+    {
+        if(q30_summon_enemy(this,dmisc3,dmisc6 ? dmisc6 : 3,dmisc7 ? dmisc7 : 41,true))
+            sfx(fire_sfx_or(this,WAV_FIRE),pan(int(x)));
+    }
+    else if(dmisc2==3 && q30_active())
+    {
+        if(q30_summon_layered_enemies(this,dmisc6 ? dmisc6 : 3,dmisc7 ? dmisc7 : 201,true))
+            sfx(fire_sfx_or(this,get_bit(quest_rules,qr_MORESOUNDS) ? WAV_ZN1SUMMON : WAV_FIRE),pan(int(x)));
+    }
     else if(dmisc2==2)  // summons specific enemy
     {
         int bc=0;
@@ -9703,26 +10051,20 @@ void eWizzrobe::wizzrobe_attack_for_real()
             int kids = guys.Count();
             int bats=(zc_game_rand()%3)+1;
             
-            bool q30_made=false;
-            
             for(int i=0; i<bats; i++)
             {
                 // Summon bats (or anything)
                 if(addenemy(x,y,dmisc3,-10))
                 {
                     ((enemy*)guys.spr(kids+i))->count_enemy = false;
-                    q30_made=true;
                 }
             }
             
-            if(q30_made || !q30_active())     // (2.55/3.0: only when one came, as upstream)
-                sfx(fire_sfx_or(this,WAV_FIRE),pan(int(x)));
+            sfx(fire_sfx_or(this,WAV_FIRE),pan(int(x)));
         }
     }
     else if(dmisc2==3)  //summon from layer
     {
-        Q30LayerScr own_screen(getUID());     // (its own screen's layers, in a 3.0 scrolling region)
-        
         if(count_layer_enemies()==0)
         {
             return;
@@ -9751,8 +10093,6 @@ void eWizzrobe::wizzrobe_attack_for_real()
                     {
                         if(addenemy(x2,y2,get_bit(quest_rules,qr_ENEMIESZAXIS) ? 64 : 0,id2,-10))
                             ((enemy*)guys.spr(kids+i))->count_enemy = false;
-                        else if(q30_active())
-                            break;      // (2.55/3.0: the sound only when one came, as upstream)
                             
                         summoned=true;
                         break;
@@ -9771,7 +10111,7 @@ void eWizzrobe::wizzrobe_attack_for_real()
 
 void eWizzrobe::wizzrobe_attack()
 {
-    if(clk<0 || dying || stunclk || watch || ceiling)
+    if(clk<0 || dying || stunclk || watch || ceiling || q30_frozenclock)
         return;
         
     if(clk3<=0 || ((clk3&31)==0 && !canmove(dir,(fix)1,spw_door) && !misc))
@@ -10482,12 +10822,11 @@ eGohma::eGohma(fix X,fix Y,int Id,int Clk) : enemy((fix)128,(fix)48,Id,0)
 
         if(flags & guy_fadeflicker)
         {
-            const Q30GuyData *g = q30_guy_data(Id & 0xFFF);
             clk=0;
             superman=1;
             fading=fade_flicker;
 
-            if(!(g && (g->editorflags & 0x04)))     // (ENEMY_FLAG3: it still counts)
+            if(!q30_eflag(3))     // (ENEMY_FLAG3: it still counts)
                 count_enemy=false;
         }
         else if(flags & guy_fadeinstant)
@@ -10671,8 +11010,15 @@ int eGohma::takehit(weapon *w)
     int power = w->power;
     int wpnx = w->x;
     int wpnDir = w->dir;
-    int def = (q30_generic_listening(Z30EV_ENEMY_HIT1) || q30_generic_listening(Z30EV_ENEMY_HIT2))
-              ? q30_defend_events(wpnId, &power, edef_of(wpnId), w) : defenditemclass(wpnId, &power);
+    int def;
+
+    if(q30_active())    // (the type it acts as, and its defences, as enemy::takehit)
+    {
+        const int imitated = q30_weapon_imitates(w);
+        def = q30_defend_events(imitated ? imitated : wpnId, &power, q30_weapon_edef(w), w);
+    }
+    else
+        def = defenditemclass(wpnId, &power);
     
     if(def < 0)
     {
@@ -10941,6 +11287,14 @@ int eBigDig::takehit(weapon *w)
 eGanon::eGanon(fix X,fix Y,int Id,int Clk) : enemy(X,Y,Id,Clk)
 {
     hxofs=hyofs=8;
+
+    if(q30_eflag(3))    // (2.55/3.0's flag: a bigger hit box)
+    {
+        hxofs=hyofs=4;
+        hxsz=hysz=24;
+        q30_sizeflags |= 0x004 | 0x008;     // OVERRIDE_HIT_WIDTH, _HEIGHT
+    }
+
     hzsz=16; //can't be jumped.
     clk2=70;
     misc=-1;
@@ -11108,6 +11462,21 @@ void eGanon::draw(BITMAP *dest)
     case 0:
         if((clk&3)==3)
             tile=(zc_game_rand()%5)*2+o_tile;
+
+        // 2.55/3.0: he can be seen with flag 1 and a level 2 amulet, or with flag 2 and the item of
+        // attribute 13; cloaked with flag 16
+        if((q30_eflag(1) && current_item_power(itype_amulet) >= 2)
+                || (q30_eflag(2) && dmisc13 >= 0 && dmisc13 < q30_items_end() && game->get_item(dmisc13)))
+        {
+            const int odraw = drawstyle;
+
+            if(q30_eflag(16))
+                drawstyle = 2;
+
+            drawblock(dest,15);
+            drawstyle = odraw;
+            break;
+        }
             
         if(db!=999)
             break;
@@ -11302,7 +11671,7 @@ bool eMoldorm::animate(int index)
                 never_return(index);
                 
             // 1.92/2.10: every segment drops and the Moldorm drops once more at the end.
-            if(!dmisc2 || quest_192_210() || ( quest_header_zelda_version >= 0x210 && emulation_patches[emuITEMPERSEG]) )
+            if(!dmisc2 || q30_eflag(6) || quest_192_210() || ( quest_header_zelda_version >= 0x210 && emulation_patches[emuITEMPERSEG]) )
                 leave_item();
                 
             stop_bgsfx(index);
@@ -11830,12 +12199,15 @@ bool eManhandla::animate(int index)
 	    //al_trace("Manhandla arm died in quest version: %d\n", quest_header_zelda_version);
 	    //al_trace("emulation_patches[emuITEMPERSEG] is: %d\n",emulation_patches[emuITEMPERSEG]);
 	    // 1.92/2.10 quests: each arm drops its own item where it dies (esManhandla keeps its item set).
-	    if( ( quest_header_zelda_version <= 0x210 && emulation_patches[emuITEMPERSEG] && !quest_192_210() ) ) //They only did this in 2.10
+	    if( ( quest_header_zelda_version <= 0x210 && emulation_patches[emuITEMPERSEG] && !quest_192_210() ) || q30_eflag(6) ) //They only did this in 2.10; 2.55/3.0: flag 6
 	    {
                 leave_item();
 	    }
             
             --armcnt;
+
+            if(q30_active())    // (upstream: the arm moved into its place is looked at too)
+                --i;
         }
     }
     
@@ -12417,7 +12789,7 @@ bool eGleeok::animate(int index)
         }
     }
     
-    if(hp<=0)
+    if(q30_out_of_hp(this))
     {
         for(int i=0; i<misc; i++)
             ((enemy*)guys.spr(index+i+1))->misc = -2;             // give the signal to disappear
@@ -12748,6 +13120,24 @@ bool esGleeok::animate(int index)
 
 int esGleeok::takehit(weapon *w)
 {
+    if(misc == 1 && q30_eflag(7))   // (2.55/3.0's flag: weapons do nothing to a flying head)
+    {
+        if(dying)
+            return 0;
+
+        switch(w->id)
+        {
+        case wLitBomb: case wLitSBomb: case wBait: case wWhistle: case wFire: case wWind:
+        case wSSparkle: case wFSparkle: case wPhantom:
+            return 0;
+
+        case wHookshot: case wBrang: case wBeam: case wArrow: case wMagic: case wBomb: case wSBomb:
+            sfx(WAV_CHINK,pan(int(x)));
+        }
+
+        return 1;
+    }
+
     int ret = enemy::takehit(w);
     
     if(ret==-1)
@@ -13152,9 +13542,9 @@ void ePatra::draw(BITMAP *dest)
     enemy::draw(dest);
 }
 
-int ePatra::defend(int wpnId, int *power, int edef)
+int ePatra::defend(int wpnId, int *power, int edef, int unblockable)
 {
-    int ret = enemy::defend(wpnId, power, edef);
+    int ret = enemy::defend(wpnId, power, edef, unblockable);
     
     if(ret < 0 && (flycnt||flycnt2))
         return 0;
@@ -13503,9 +13893,9 @@ void ePatraBS::draw(BITMAP *dest)
     }
 }
 
-int ePatraBS::defend(int wpnId, int *power, int edef)
+int ePatraBS::defend(int wpnId, int *power, int edef, int unblockable)
 {
-    int ret = enemy::defend(wpnId, power, edef);
+    int ret = enemy::defend(wpnId, power, edef, unblockable);
     
     if(ret < 0 && (flycnt||flycnt2))
         return 0;
@@ -13694,7 +14084,8 @@ int GuyHit(int tx,int ty,int tz,int txsz,int tysz,int tzsz)
         {
 	    if(((enemy*)guys.spr(i))->stunclk==0 && ((enemy*)guys.spr(i))->q30_frozenclock==0     // (2.55/3.0: nor frozen)
                     && (!get_bit(quest_rules, qr_SAFEENEMYFADE) || ((enemy*)guys.spr(i))->fading != fade_flicker)
-                    &&(((enemy*)guys.spr(i))->d->family != eeGUY || ((enemy*)guys.spr(i))->dmisc1))
+                    &&(((enemy*)guys.spr(i))->d->family != eeGUY || ((enemy*)guys.spr(i))->dmisc1)
+                    && !(q30_active() && (((enemy*)guys.spr(i))->flags & Q30_GUY_NO_CONTACT)))     // (2.55/3.0: "No Contact Damage")
             {
                 return i;
             }

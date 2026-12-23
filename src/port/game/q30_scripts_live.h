@@ -1052,17 +1052,19 @@ static bool z30_live_npc_reg(const long arg, bool write, long value, long &ret)
         if(!write) ret = q30_switch_hooked(e, -1) ? 10000 : 0;
         return true;
     case Z30R_NPCPARENTUID:     // (a uid, not *10000; a sprite that's gone reads 0)
-    case Z30R_NPC_SUMMONER_PARENT:
         if(write)
-        {
-            const bool ok = value && (arg == Z30R_NPCPARENTUID ? z30_sprite(value).s != NULL : guys.getByUID(value) != NULL);
-            z30_lf_set(uid, arg, 0, ok ? value : 0);
-        }
+            z30_lf_set(uid, arg, 0, (value && z30_sprite(value).s != NULL) ? value : 0);
         else
         {
             const long p = z30_lf_get(uid, arg, 0, 0);
-            ret = (p && (arg == Z30R_NPCPARENTUID ? z30_sprite(p).s != NULL : guys.getByUID(p) != NULL)) ? p : 0;
+            ret = (p && z30_sprite(p).s != NULL) ? p : 0;
         }
+        return true;
+    case Z30R_NPC_SUMMONER_PARENT:      // (the enemy that summoned it, whose minions its limits count)
+        if(write)
+            e->q30_summoner = (value && guys.getByUID(value) != NULL) ? value : 0;
+        else
+            ret = (e->q30_summoner && guys.getByUID(e->q30_summoner) != NULL) ? e->q30_summoner : 0;
         return true;
     case Z30R_NPC_WEAPONDATA:   // a weapondata object of the enemy's own weap_data (upstream's wdata_type::npc)
         if(!write)

@@ -1956,42 +1956,7 @@ static void z30_bitmap_file(bool write)
         Z_scripterrlog("Failed to create file '%s'\n", path.c_str());
 }
 
-// Upstream's enemy::summon_enemy: count enemies (1 to count when random_count) where the summoner
-// is, not counted for the screen's enemies, belonging to the summoner's screen (addchild with its
-// screen_spawned; a 3.0 scrolling region's sprites carry their screen here). The limit counts the
-// enemies of that kind out (upstream's qr_OLD_SUMMONER_COUNTS: this engine keeps no summoner links).
-static int z30_summon_enemy(enemy *e, int id, int count, int limit, bool random_count)
-{
-    if(count <= 0)
-        return 0;
-
-    int existing = 0;
-
-    for(int i = 0; i < guys.Count(); ++i)
-        if(((enemy *)guys.spr(i))->id == id)
-            ++existing;
-
-    if(limit > 0 && existing >= limit)
-        return 0;
-
-    const int n = random_count ? (zc_game_rand() % count) + 1 : count;
-    const int home = q30_region_sprite_screen(e->getUID());
-    int ret = 0;
-
-    for(int i = 0; i < n; ++i)
-    {
-        if(addenemy(int(e->x), int(e->y), id, -10))
-        {
-            enemy *m = (enemy *)guys.spr(guys.Count() - 1);
-            m->count_enemy = false;
-            if(home >= 0)
-                q30_region_sprite_set_screen(m->getUID(), home);
-            ++ret;
-        }
-    }
-
-    return ret;
-}
+int q30_summon_enemy(enemy *e, int id, int count, int limit, bool random_count);      // guys.cpp: upstream's enemy::summon_enemy
 
 // A command's third argument (v24+ quests keep it beside the command, in the literal table).
 static bool z30_sarg3(long &out)
@@ -4738,7 +4703,7 @@ static bool zasm30_command(word cmd)
 
     case Z30C_NPCDEAD:
         if(GuyH::loadNPC(ri->guyref, "npc->isDead()") == SH::_NoError)
-            set_register(sarg1, GuyH::getNPC()->dying ? 10000 : 0);
+            set_register(sarg1, (GuyH::getNPC()->dying && !q30_npc_immortal(ri->guyref)) ? 10000 : 0);
         else
             set_register(sarg1, 0);
         return true;
@@ -5398,7 +5363,7 @@ static bool zasm30_command(word cmd)
 
         if(id <= 0 || id >= MAXGUYS)
             Z_scripterrlog("Invalid enemy ID passed to npc->SummonMinion: %ld\n", id);
-        else if(e && z30_summon_enemy(e, (int)id, 1, (int)limit, false))
+        else if(e && q30_summon_enemy(e, (int)id, 1, (int)limit, false))
             ret = guys.spr(guys.Count() - 1)->getUID();
 
         set_register(sarg1, ret);

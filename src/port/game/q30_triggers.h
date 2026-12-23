@@ -374,6 +374,18 @@ void q30_weapon_load_item_data(weapon *w);
 // upstream's weapon::useweapon: the weapon type an lweapon imitates for collisions and triggers
 // (0: none; always 0 for 2.53 quests). q30_weapon_fx.h
 int q30_weapon_imitates(weapon *w);
+// upstream's weapon::usedefense (the outcome an enemy with no defence of its own against the weapon
+// has: its weapon data's "default defense"; 0 none) and weapon::unblockable (Q30_UNB_ flags); both
+// 0 for 2.53 quests. q30_weapon_fx.h
+int q30_weapon_usedefense(weapon *w);
+int q30_weapon_unblockable(weapon *w);
+enum { Q30_UNB_BLOCK = 0x1, Q30_UNB_IGNR = 0x2, Q30_UNB_SHLD = 0x4, Q30_UNB_REFL = 0x8 };   // upstream's WPNUNB_
+// a live enemy's defence slot past 2.53's (18-40, as upstream numbers them): a script's, else its data's
+int q30_npc_slot_defense(long uid, int guy, int slot);     // q30_weapon_fx.h
+bool q30_npc_immortal(long uid);        // a script's npc->Immortal. q30_weapon_fx.h
+int q30_zora_water(int x, int y, bool shallow);    // link.cpp: the water combo a Zora can come up in at x, y; 0 none
+int q30_weapon_defense_slot(int id);    // the slot a weapon type meets, or -1 (upstream's weaponToDefence)
+bool q30_weapon_is_switchhook(weapon *w);   // made by a Switch Hook item
 // A DMap's disabled items past 255 (the DMap reader; dmap -1 clears them all), and whether the
 // current DMap disables such an item (item_disabled).
 void q30_set_dmap_item_disabled(int dmap, int item);

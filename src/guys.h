@@ -56,6 +56,9 @@ void identifyCFEnemies();
 /*******  Enemy Base Class  *******/
 /**********************************/
 
+// upstream's enemy flags past 2.53's: in flags (bit 7), and in flags2 (its bits 49 and 50)
+enum { Q30_GUY_NO_CONTACT = 0x80, Q30_GUY2_IGNORE_KILL_ALL = 0x20000, Q30_GUY2_KILL_MINIONS = 0x40000 };
+
 class enemy : public sprite
 {
 public:
@@ -130,6 +133,10 @@ public:
     void q30_push(double dx, double dy);    // a solid FFC pushes it (2.55/3.0)
     bool q30_submerged();   // upstream's isSubmerged
     long q30_dmisc[17];         // 2.55/3.0: upstream's attributes[15-31] (2.53 has dmisc1-15)
+    long q30_summoner;          // 2.55/3.0: the uid of the enemy that summoned it (upstream's summoner_parent), 0 none
+    dword q30_editorflags;      // 2.55/3.0: the enemy editor's flags for its type (npc->BFlags[]), 0 for 2.53
+    int q30_eflag(int n) const; // flag n of them (upstream's ENEMY_FLAG1-16)
+    bool q30_outside_ok() const;    // 2.55/3.0: it may leave the screen
     int q30_transform(int *power);  // 2.55/3.0: upstream's 'Transform' defense (edREPLACE)
 protected:
     int  clk2,sclk;
@@ -146,13 +153,17 @@ protected:
     
     // take damage or ignore it
     virtual bool hitshield(int wpnx, int wpny, int xdir);
-    virtual int defend(int wpnId, int *power, int edef);
-    bool candamage(int power, int edef);
+    virtual int defend(int wpnId, int *power, int edef, int unblockable = 0);
+    bool candamage(int power, int edef, int unblockable = 0);
+    // 2.55/3.0 (upstream's defendNew): edef is a defence slot numbered as upstream (0-40), or an outcome
+    // itself when negative; the outcome it stands for, and the one a weapon meets
+    int q30_defend(int wpnId, int *power, int edef, int unblockable);
+    int q30_outcome(int edef);
+    int q30_weapon_edef(weapon *w);
     int defenditemclass(int wpnId, int *power);
     // defend() between newer quests' ENEMY_HIT1 and ENEMY_HIT2 generic script events (just
-    // defend() when no script listens); the defence a weapon type meets, or -1
+    // defend() when no script listens)
     int q30_defend_events(int wpnId, int *power, int edef, weapon *w);
-    static int edef_of(int wpnId);
     
     bool dont_draw();
     // base drawing function to be used by all derived classes instead of
@@ -703,7 +714,7 @@ public:
     ePatra(fix X,fix Y,int Id,int Clk);                     // : enemy((fix)128,(fix)48,Id,Clk)
     virtual bool animate(int index);
     virtual void draw(BITMAP *dest);
-    virtual int defend(int wpnId, int *power, int edef);
+    virtual int defend(int wpnId, int *power, int edef, int unblockable = 0);
 };
 
 // segment class
@@ -724,7 +735,7 @@ public:
     ePatraBS(fix X,fix Y,int Id,int Clk);                   // : enemy((fix)128,(fix)48,Id,Clk)
     virtual bool animate(int index);
     virtual void draw(BITMAP *dest);
-    virtual int defend(int wpnId, int *power, int edef);
+    virtual int defend(int wpnId, int *power, int edef, int unblockable = 0);
 };
 
 // segment class

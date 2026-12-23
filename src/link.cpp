@@ -482,6 +482,18 @@ static int q30_ss_water_layer(int layer, int x, int y, bool shallow)   // layer 
     return (iswater_type(combobuf[cid].type) || (shallow && combobuf[cid].type == cSHALLOWWATER)) ? cid : 0;
 }
 
+// upstream's fullcheck: every quarter of the combo at x, y must be water, not only the one there
+static bool q30_water_full = false;
+
+static int q30_ss_water_quarters(int layer, int x, int y, bool shallow)
+{
+    for(int i = 3; q30_water_full && i > 0; --i)
+        if(!q30_ss_water_layer(layer, x + ((i & 2) << 2), y + ((i & 1) << 3), shallow))
+            return 0;
+
+    return q30_ss_water_layer(layer, x, y, shallow);
+}
+
 static int q30_ss_water(int x, int y, bool shallow = false)
 {
     int q30_r;  // (a 3.0 scrolling region: past the screen's edge, the region's screen there)
@@ -511,11 +523,11 @@ static int q30_ss_water(int x, int y, bool shallow = false)
     const bool layer1 = q30_quest_rule(220), layer2 = q30_quest_rule(221);     // qr_WATER_ON_LAYER_1, _2
 
     if(!layer1 && !layer2)
-        return q30_ss_water_layer(-1, x, y, shallow);
+        return q30_ss_water_quarters(-1, x, y, shallow);
 
     for(int m = -1; m <= 1; ++m)
         if(m < 0 || (m == 0 && layer1) || (m == 1 && layer2))
-            if(const int cid = q30_ss_water_layer(m, x, y, shallow))
+            if(const int cid = q30_ss_water_quarters(m, x, y, shallow))
                 return cid;
 
     return 0;
@@ -527,6 +539,17 @@ int q30_water_at(int x, int y)
     q30_water_nohero = true;
     const int cid = q30_ss_water(x, y);
     q30_water_nohero = false;
+    return cid;
+}
+
+// where a Zora of a 2.55/3.0 quest comes up (guys.cpp): the water of the whole square at x, y, as
+// upstream's iswaterex_z3 with fullcheck, and FFCs under qr_SMARTER_WATER; 0 for none
+int q30_zora_water(int x, int y, bool shallow)
+{
+    q30_water_full = true;
+    q30_water_ffc = q30_quest_rule(217);
+    const int cid = q30_ss_water(x, y, shallow);
+    q30_water_full = q30_water_ffc = false;
     return cid;
 }
 
@@ -5084,6 +5107,15 @@ int LinkClass::EwpnHit()
                 break;
             }
             
+            // 2.55/3.0: the weapon's own flags: a shield can't reflect it (8), or can't block it (4)
+            const int unblockable = q30_weapon_unblockable(ew);
+
+            if(reflect && (unblockable & Q30_UNB_REFL))
+                reflect = false;
+
+            if(!reflect && (unblockable & Q30_UNB_SHLD))
+                return i;
+
             int oldid = ew->id;
             ew->onhit(false, reflect ? 2 : 1, dir);
             q30_shield_reflected(ew, reflect, oldid);
@@ -5612,6 +5644,17 @@ killweapon:
             action==casting || action==drowning || superman || !(scriptcoldet&1))
         return;
         
+    // 2.55/3.0: an enemy with the flag "No Contact Damage" doesn't hit Link (GuyHit skips it), but he
+    // can still stomp on it (upstream's hithero)
+    if(q30_active() && current_item(itype_stompboots))
+    {
+        const int o = (diagonalMovement||q30_no_gridlock()) ? 4 : 7, sz = o == 4 ? 8 : 2;
+
+        for(int i = 0; i < guys.Count(); ++i)
+            if((((enemy*)guys.spr(i))->flags & Q30_GUY_NO_CONTACT) && guys.spr(i)->hit(x+o,y+o,z,sz,sz,hzsz))
+                hitlink(i);
+    }
+
     int hit2 = (diagonalMovement||q30_no_gridlock())?GuyHit(x+4,y+4,z,8,8,hzsz):GuyHit(x+7,y+7,z,2,2,hzsz);
     
     if(hit2!=-1)
@@ -6070,7 +6113,10 @@ void LinkClass::q30_step_damage(int dmg)
 
 void LinkClass::hitlink(int hit2)
 {
-    q30_lift_on_hit();
+    const bool harmless = q30_active() && (((enemy*)guys.spr(hit2))->flags & Q30_GUY_NO_CONTACT);   // (2.55/3.0)
+
+    if(!harmless)
+        q30_lift_on_hit();
 
 //printf("Stomp check: %d <= 12, %d < %d\n", int((y+16)-(((enemy*)guys.spr(hit2))->y)), (int)falling_oldy, (int)y);
     // (2.55/3.0: the boots' own cost)
@@ -6098,7 +6144,7 @@ void LinkClass::hitlink(int hit2)
         
         return;
     }
-    else if(superman || !(scriptcoldet&1))
+    else if(superman || !(scriptcoldet&1) || harmless)
         return;
 
     int q30_hdir = guys.spr(hit2)->hitdir(x,y,16,16,dir), q30_iframes = 48;

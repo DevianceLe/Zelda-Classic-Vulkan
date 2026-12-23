@@ -1842,7 +1842,11 @@ static void z30d_apply_weapdata(const Q30WeaponData &d, long uid, bool lweapon)
         w->step = d.step / 10000.0;
 
     if(lweapon)
+    {
         zasm30_store_set(Z30R_LWPNUSEWEAPON, uid, 0, d.imitate_weapon * 10000);
+        zasm30_store_set(Z30R_LWPNUSEDEFENCE, uid, 0, d.default_defense);
+    }
+
     st.unblockable = d.unblockable;
     st.weap_timeout = d.timeout;
     st.weapon_flags = d.wflags;

@@ -36,10 +36,11 @@
 //
 // Stored, but 2.53 has no behaviour for them:
 //   flags bit 6 (burning sprites); flags2 bits 16-18 (ignore tmpnr, ignore
-//   kill-all, kill summoned enemies)
+//   kill-all, kill summoned enemies): guys.cpp does the last two for these quests
 //   family 43+ (script and friendly enemies): addenemy() refuses to spawn them
 //
-// Mapped to the 2.53 equivalent:
+// Mapped to the 2.53 equivalent, outside the player (which does both as upstream: LinkClass::checkhit
+// and enemy::q30_defend):
 //   flags bit 7 (no contact damage): contact damage is set to 0; touching the
 //   enemy still knocks Link back
 //   defense outcomes after ed1HKO: see map_defense
@@ -100,9 +101,11 @@ enum
 };
 
 // Upstream's added defense outcomes, as the nearest thing 2.53's enemy::defend can do.
-// 2.53 treats any outcome it doesn't know as normal damage.
+// 2.53 treats any outcome it doesn't know as normal damage. (The player keeps them as they are:
+// guys.cpp's enemy::q30_defend takes upstream's numbers.)
 static byte map_defense(byte d)
 {
+#ifndef ZC_PLAYER_BUILD
     if(d < edLAST)
         return d;
 
@@ -118,28 +121,12 @@ static byte map_defense(byte d)
     case FILE_edFREEZE:
         return edSTUNONLY;
 
-#ifdef ZC_PLAYER_BUILD
-    // Transform: kept as is, guys.cpp's enemy::defend does it for 2.55/3.0 quests (q30_transform)
-    case FILE_edREPLACE:
-        return FILE_edREPLACE;
-#endif
-
-#ifdef ZC_PLAYER_BUILD
-    // Explode: kept as is, guys.cpp's enemy::defend makes the blast for 2.55/3.0 quests
-    case FILE_edEXPLODESMALL:
-    case FILE_edEXPLODELARGE:
-    case FILE_edEXPLODEHARMLESS:
-        return d;
-#endif
-
     // These remove the enemy in upstream (its replacements and blasts are lost).
     case FILE_edSPLIT:
-#ifndef ZC_PLAYER_BUILD
     case FILE_edREPLACE:
     case FILE_edEXPLODESMALL:
     case FILE_edEXPLODELARGE:
     case FILE_edEXPLODEHARMLESS:
-#endif
         return ed1HKO;
 
     // ed2x, ed3x, ed4x, edTRIGGERSECRETS and edSUMMON also do normal damage in
@@ -147,6 +134,9 @@ static byte map_defense(byte d)
     default:
         return edNORMAL;
     }
+#else
+    return d;
+#endif
 }
 
 // Upstream's animations 51-55 are the big-enemy forms of 2.53's a4FRM8EYE,
@@ -827,8 +817,19 @@ static void read_guy(Q255Section &s, guydata &g)
             && (g.misc7 == e7tTEMPJINX || g.misc7 == e7tPERMJINX || g.misc7 == e7tUNJINX))
         g.misc8 = map_jinx_target(g.misc8);
 
+#ifdef ZC_PLAYER_BUILD
+    // upstream's readguys, for the slots beside guysbuf: before v25 the ten custom weapons had the one
+    // script defence (17), and before v33 there was none for the whistle, which all but the big
+    // Digdogger ignore
+    if(v <= 24)
+        memset(g_npc_raw_defense + 20, g_npc_raw_defense[edefSCRIPT], 10);
+
+    if(v < 33 && (g.family != eeDIG || g.misc10 == 1))
+        g_npc_raw_defense[35] = edIGNORE;
+#else
     if(g.flags & FILE_FLAG_NO_CONTACT)
         g.dp = 0;
+#endif
 }
 
 #ifdef ZC_PLAYER_BUILD
@@ -881,6 +882,10 @@ int q255_read_guys(Q255Section &s)
             q30_set_guy_moveflags(i, g_npc_moveflags);
             q30_set_guy_weapon_script(i, g_npc_weapon_script, g_npc_weapon_initd);
             q30_set_guy_wpnsprite(i, (int)g_npc_wpnsprite);
+#ifdef ZC_PLAYER_BUILD
+            if(i == eWPOLSV)        // (upstream, in every quest: the whistle kills this Pols Voice)
+                g_npc_raw_defense[35] = ed1HKO;
+#endif
             q30_set_guy_defenses(i, g_npc_raw_defense);
 #ifdef ZC_PLAYER_BUILD
 

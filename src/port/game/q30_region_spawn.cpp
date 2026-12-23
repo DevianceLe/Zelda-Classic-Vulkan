@@ -348,6 +348,9 @@ bool despawn_hook(sprite_list *list, int index)
     if(kind == K_ITEMS)
         return true;
 
+    if(q30_npc_immortal(s->getUID()))       // (not one a script made immortal)
+        return false;
+
     // (upstream: hp = -1000 and dying_despawn; the death sequence then runs with no sound, no
     // "never returns", no ringleader's kill and no item: enemy::Dead asks q30_vp_despawned)
     enemy *e = (enemy *)s;

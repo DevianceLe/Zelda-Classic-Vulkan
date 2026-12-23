@@ -75,7 +75,6 @@ class ePatra30 : public ePatra
 public:
     long dmisc16, dmisc17, dmisc18, dmisc19, dmisc20, dmisc21, dmisc22, dmisc23, dmisc24, dmisc25, dmisc26,
          dmisc27, dmisc28, dmisc29, dmisc30, dmisc31, dmisc32;
-    dword editorflags;
     int clk4, clk5, clk6, clk7;
 
     ePatra30(fix X, fix Y, int Id, int Clk);
@@ -107,9 +106,8 @@ ePatra30::ePatra30(fix X, fix Y, int Id, int Clk) : ePatra(X, Y, Id, Clk)
         dmisc32 = 0;
     }
 
-    editorflags = g ? g->editorflags : 0;
 
-    if(editorflags & Q30_EFLAG5)    // (upstream: placed where the screen puts it, not at 128,48)
+    if(q30_editorflags & Q30_EFLAG5)    // (upstream: placed where the screen puts it, not at 128,48)
     {
         x = X;
         y = Y;
@@ -141,7 +139,7 @@ ePatra30::ePatra30(fix X, fix Y, int Id, int Clk) : ePatra(X, Y, Id, Clk)
     if(!(sf & 0x080) && dmisc10 == 1) xofs = -8;
     if(!(sf & 0x100) && dmisc10 == 1) yofs = pfo - 8;
 
-    if(editorflags & Q30_EFLAG8)
+    if(q30_editorflags & Q30_EFLAG8)
         misc = 1;
 }
 
@@ -168,7 +166,7 @@ bool ePatra30::animate(int index)
     }
 
     const bool newtiles = get_bit(quest_rules,qr_NEWENEMYTILES) != 0;
-    const bool flag3 = (editorflags & Q30_EFLAG3) != 0;
+    const bool flag3 = (q30_editorflags & Q30_EFLAG3) != 0;
     double basesize = 84;
     if(dmisc10) basesize = 90;
     double halfsize = basesize / 2;
@@ -183,7 +181,7 @@ bool ePatra30::animate(int index)
         if(++clk2>basesize)
         {
             clk2=0;
-            if((!dmisc26 || (dmisc26 == 1 && flycnt) || (dmisc26 == 2 && !flycnt)) && (!(editorflags & Q30_EFLAG10) || flycnt || flycnt2))
+            if((!dmisc26 || (dmisc26 == 1 && flycnt) || (dmisc26 == 2 && !flycnt)) && (!(q30_editorflags & Q30_EFLAG10) || flycnt || flycnt2))
             {
                 if(loopcnt > 0)
                     --loopcnt;
@@ -198,7 +196,7 @@ bool ePatra30::animate(int index)
                 else if(loopcnt == -1) loopcnt=dmisc7;
                 else ++loopcnt;
 
-                if(!(editorflags & Q30_EFLAG9) || loopcnt == 0) ++misc;
+                if(!(q30_editorflags & Q30_EFLAG9) || loopcnt == 0) ++misc;
             }
             else
             {
@@ -314,13 +312,13 @@ bool ePatra30::animate(int index)
             timeneeded = 48 + patbreath;
         if(dmisc28 == q30patratSTREAM)
             timeneeded = 48 + 96;
-        if(((((dmisc18 > 0 || ((editorflags & Q30_EFLAG10) && !flycnt && !flycnt2)) && !(zc_game_rand() % zc_max(dmisc18, 1L))) || //New 1/N chance
+        if(((((dmisc18 > 0 || ((q30_editorflags & Q30_EFLAG10) && !flycnt && !flycnt2)) && !(zc_game_rand() % zc_max(dmisc18, 1L))) || //New 1/N chance
             (dmisc18 == 0 && !(zc_game_rand()&127)) //Old hardcoded firing chance
             || (dmisc18 == -1 && loopcnt > 0 && ((clk2 == (int)floor(halfsize + 0.5) && (!flag3 || !newtiles))
             || (clk4 == 10 && flag3 && newtiles))))
             && (clk6 >= 0) //if not in the middle of firing...
             && clk6 >= dmisc19) //if over the set cooldown between shots...
-            && ((!(editorflags & Q30_EFLAG7) || (loopcnt == 0 && (basesize*((double)dmisc6 - q30_safemod(misc, dmisc6))) > timeneeded)) || dmisc18 == -1))
+            && ((!(q30_editorflags & Q30_EFLAG7) || (loopcnt == 0 && (basesize*((double)dmisc6 - q30_safemod(misc, dmisc6))) > timeneeded)) || dmisc18 == -1))
         {
             switch(dmisc28)
             {
@@ -338,12 +336,12 @@ bool ePatra30::animate(int index)
                 if(flag3 && newtiles)
                 {
                     clk6 = -48;
-                    if(editorflags & Q30_EFLAG6) clk4 = abs(clk6) + 16;
+                    if(q30_editorflags & Q30_EFLAG6) clk4 = abs(clk6) + 16;
                 }
                 else
                 {
                     clk6 = 0;
-                    if(editorflags & Q30_EFLAG6) clk4 = 16;
+                    if(q30_editorflags & Q30_EFLAG6) clk4 = 16;
                     FirePatraWeapon();
                 }
                 break;
@@ -355,19 +353,19 @@ bool ePatra30::animate(int index)
             {
             case q30patratSTREAM:
                 if(clk7 > 0 && (clk7 % 12) == 0) FirePatraWeapon();
-                if(editorflags & Q30_EFLAG6) clk4 = abs(clk6) + 16;
+                if(q30_editorflags & Q30_EFLAG6) clk4 = abs(clk6) + 16;
                 break;
 
             case q30patratBREATH:
                 if(clk7 > 0 && (clk7 % 4) == 0) FirePatraWeapon();
-                if(editorflags & Q30_EFLAG6) clk4 = abs(clk6) + 16;
+                if(q30_editorflags & Q30_EFLAG6) clk4 = abs(clk6) + 16;
                 break;
 
             default:
                 if(flag3 && newtiles && clk6 == -16)
                 {
                     FirePatraWeapon();
-                    if(editorflags & Q30_EFLAG6) clk4 = abs(clk6) + 16;
+                    if(q30_editorflags & Q30_EFLAG6) clk4 = abs(clk6) + 16;
                 }
                 break;
             }
@@ -399,7 +397,7 @@ bool ePatra30::animate(int index)
             {
                 if(clk5 >= dmisc19)
                 {
-                    if((!(editorflags & Q30_EFLAG7) || (loopcnt == 0 &&
+                    if((!(q30_editorflags & Q30_EFLAG7) || (loopcnt == 0 &&
                         ((dmisc20 == 2 && (basesize*(double)remain) > (48.0 + 12.0*flycnt2)) ||
                          (dmisc20 == 4 && (basesize*(double)remain) > (48.0 + 96)) ||
                          (dmisc20 != 2 && dmisc20 != 4 && (basesize*(double)remain) > 48))))
@@ -529,7 +527,7 @@ bool ePatra30::animate(int index)
                                 if(flag3 && newtiles) s->clk5 = -48;
                                 s->clk4 = 96;
                                 clk5 = -3;
-                                if(editorflags & Q30_EFLAG6) clk4 = abs(clk5) + 16;
+                                if(q30_editorflags & Q30_EFLAG6) clk4 = abs(clk5) + 16;
                             }
                             if(s->clk5 == -16 && (s->clk4 % 12) == 0)
                             {
@@ -545,7 +543,7 @@ bool ePatra30::animate(int index)
                                 {
                                     s->clk5 = -48;
                                     clk5 = -48;
-                                    if(editorflags & Q30_EFLAG6) clk4 = 64;
+                                    if(q30_editorflags & Q30_EFLAG6) clk4 = 64;
                                 }
                                 else
                                 {
@@ -554,7 +552,7 @@ bool ePatra30::animate(int index)
                                     sfx(fire_sfx(this,wpn),pan(int(x)));
                                     s->clk5 = 0;
                                     clk5 = 0;
-                                    if(editorflags & Q30_EFLAG6) clk4 = 16;
+                                    if(q30_editorflags & Q30_EFLAG6) clk4 = 16;
                                 }
                             }
                             if(s->clk5 == -16)
@@ -570,7 +568,7 @@ bool ePatra30::animate(int index)
                             {
                                 s->clk5 = -48 - (12*(i-(index+flycnt+1)));
                                 clk5 = -48 - (12*flycnt2);
-                                if(editorflags & Q30_EFLAG6) clk4 = abs(clk5) + 16;
+                                if(q30_editorflags & Q30_EFLAG6) clk4 = abs(clk5) + 16;
                             }
                             if(s->clk5 == -16)
                             {
@@ -586,7 +584,7 @@ bool ePatra30::animate(int index)
                                 {
                                     s->clk5 = -48;
                                     clk5 = -48;
-                                    if(editorflags & Q30_EFLAG6) clk4 = 64;
+                                    if(q30_editorflags & Q30_EFLAG6) clk4 = 64;
                                 }
                                 else
                                 {
@@ -594,7 +592,7 @@ bool ePatra30::animate(int index)
                                     sfx(fire_sfx(this,wpn),pan(int(x)));
                                     s->clk5 = 0;
                                     clk5 = 0;
-                                    if(editorflags & Q30_EFLAG6) clk4 = 16;
+                                    if(q30_editorflags & Q30_EFLAG6) clk4 = 16;
                                 }
                             }
                             if(flag3 && newtiles && s->clk5 == -16)
@@ -607,20 +605,20 @@ bool ePatra30::animate(int index)
                         default: //old behavior, all eyes can fire any time
                             if((((dmisc18 && !(zc_game_rand() % zc_max(dmisc18, 1L))) ||
                                 (!dmisc18 && !(zc_game_rand()&127))) && (s->clk5 >= 0 || !flag3 || !newtiles)
-                                && s->clk5 >= dmisc19) && (!(editorflags & Q30_EFLAG7) || (loopcnt == 0 &&
+                                && s->clk5 >= dmisc19) && (!(q30_editorflags & Q30_EFLAG7) || (loopcnt == 0 &&
                                 (dmisc20 != 2 && (basesize*((double)dmisc6 - q30_safemod(misc, dmisc6))) > 48))))
                             {
                                 if(flag3 && newtiles)
                                 {
                                     s->clk5 = -48;
-                                    if(editorflags & Q30_EFLAG6) clk4 = 64;
+                                    if(q30_editorflags & Q30_EFLAG6) clk4 = 64;
                                 }
                                 else
                                 {
                                     add_ewpn(sx,sy,sz,dir);
                                     sfx(fire_sfx(this,wpn),pan(int(x)));
                                     s->clk5 = 0;
-                                    if(editorflags & Q30_EFLAG6) clk4 = 16;
+                                    if(q30_editorflags & Q30_EFLAG6) clk4 = 16;
                                 }
                             }
                             if(flag3 && newtiles && s->clk5 == -16)

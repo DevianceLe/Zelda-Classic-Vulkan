@@ -15840,6 +15840,34 @@ static int sw_defense_slot(int id)
     return -1;
 }
 
+// upstream's weaponToDefence in full, for enemy::takehit; upstream's own numbers for the weapons
+// 2.53 doesn't have (a weapon can imitate them)
+int q30_weapon_defense_slot(int id)
+{
+    switch(id)
+    {
+    case wLitBomb: return edefBOMB;
+    case wLitSBomb: return edefSBOMB;
+    case wWand: return edefWAND;
+    case wHookshot: case wHSHandle: case wHSChain: return edefHOOKSHOT;
+    case wHammer: return edefHAMMER;
+    case wSword: return edefSWORD;
+    case 41: return 30;     // wIce
+    case 43: return 34;     // wSound: Sonic
+    case 44: return 37;     // wThrown
+    case 53: return 38;     // wRefArrow
+    case 54: return 39;     // wRefFire
+    case 55: return 40;     // wRefFire2
+    }
+
+    return sw_defense_slot(id);
+}
+
+bool q30_weapon_is_switchhook(weapon *w)
+{
+    return q30_active() && w->parentitem >= 0 && q30_item_family(w->parentitem) == Q30_ITYPE_SWITCHHOOK;
+}
+
 
 static bool in_lwpns(weapon *w)
 {
@@ -16062,6 +16090,7 @@ static void q30_set_version_rules()
         { 430, 59, 0 },         // qr_SCRIPT_CONTHP_IS_HEARTS
         { 479, 97, 13 },        // qr_DRAWCOMBO_IGNORES_FRAME
         { 484, 76, 0 },         // qr_INVERTED_DARK_COMBO_TRIGGERS
+        { 598, 116, 0 },        // qr_OLD_SUMMONER_COUNTS
         { 347, 31, 0 }          // qr_GOHMA_UNDAMAGED_BUG
     };
 
