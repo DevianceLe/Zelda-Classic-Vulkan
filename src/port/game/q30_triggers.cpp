@@ -15674,6 +15674,7 @@ static void q30_set_version_rules()
         { 456, 82, 0 },         // qr_EW_ROCKS_HARDCODED_BREAK_ON_SOLID
         { 459, 83, 11 },        // qr_BROKEN_BLOCKHOLE_PITFALLS
         { 467, 89, 0 },         // qr_BROKEN_ARMOS_GRAVE_BIGHITBOX_COLLISION
+        { 471, 90, 0 },         // qr_OLD_WEAPON_DRAW_ANIMATE_TIMING
         { 490, 122, 17 },       // qr_BROKEN_FFC_WRAP_CHANGERS
         { 566, 99, 13 },        // qr_NO_DEATH_EVENTS_FOR_SEGMENTED_ENEMY_CORES
         { 485, 78, 0 },         // qr_SCRIPTS_SCREEN_DRAW_LIGHT_NO_OFFSET

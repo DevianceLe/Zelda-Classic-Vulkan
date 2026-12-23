@@ -56,6 +56,7 @@ public:
     virtual bool blocked(int xOffset, int yOffset);
     virtual bool animate(int index);
     bool animate_body(int index);   // (animate, without 2.55/3.0's extra death frame)
+    bool q30_stepped;               // it has moved since it was drawn last
     bool q30_dying_frame;           // upstream's weapon_dying_frame (qr_WEAPONS_EXTRA_DEATH_FRAME)
     int q30_ref_o_tile;             // upstream's ref_o_tile: LOADGFX's tile (a sideways weapon's o_tile moves; beam shards draw from this)
     bool q30_wind_ends;             // upstream's specialinfo==1: a whirlwind that ends at the arrival point (2.53: type 1)

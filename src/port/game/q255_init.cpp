@@ -762,7 +762,7 @@ static void read_init_new(Q255Section &s, zinitdata &temp)
         s.skip(7);      // item flicker and timeout
     for(int i = 0; i < 5; ++i)  // sprite Z thresholds (Game->LayerZThreshold[]), v46+
     {
-        const word t = v >= 46 ? s.igetw() : 0;
+        const word t = v >= 46 ? s.igetw() : i < 3 ? (word)temp.jump_link_layer_threshold : 0xFFFF;
         if(s.keep && !s.failed)
             q30_sprite_z_thresholds[i] = t;
     }
@@ -1104,6 +1104,10 @@ int q255_read_initdata(Q255Section &s)
         if(s.keep && !s.failed)
             q30_init_shove = shove;
     }
+
+    for(int i = 0; i < 5; ++i)  // sprite Z thresholds: none in these versions, upstream's defaults
+        if(s.keep && !s.failed)
+            q30_sprite_z_thresholds[i] = i < 3 ? (word)temp.jump_link_layer_threshold : 0xFFFF;
 
     if(s.failed)
         return qe_invalid;

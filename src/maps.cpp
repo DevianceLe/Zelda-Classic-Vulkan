@@ -17,6 +17,7 @@
 #include <string.h>
 #include <assert.h>
 #include <math.h>
+#include <algorithm>
 #include <vector>
 #include <deque>
 #include <string>
@@ -3151,6 +3152,7 @@ void do_walkflags(BITMAP *dest,mapscr* layer,int x, int y, int tempscreen)
 }
 
 static bool q30_classic_drawing_order();
+int q30_sprite_fakez_px(long uid);          // (q30_scripts_live.h: a script's FakeZ, in pixels)
 void q30_draw_script_layer(BITMAP *bmp, int layer);
 
 // A loopy maze in a 3.0 scrolling region: the maze is drawn again all around, and what stands on the
@@ -3231,6 +3233,16 @@ public:
 
 // 2.55+ quest rules qr_WEAPONSHADOWS (649) and qr_ITEMSHADOWS (650): weapons and items in the
 // air cast the shadow sprite, drawn just before them as upstream's draw() does. Off for 2.53.
+static bool q30_casts_air_shadow(sprite *s, bool items_list)
+{
+    if(double(s->z) + q30_sprite_fakez_px(s->getUID()) <= 0 || !q30_quest_rule(items_list ? 650 : 649))
+        return false;
+
+    return !items_list || !((((item *)s)->pickup & ipNODRAW) || ((item *)s)->tile == 0);
+}
+
+static void q30_draw_air_shadow(BITMAP *dest, sprite *s, bool items_list, bool trans);
+
 static void q30_draw_air_shadows(sprite_list &list, bool items_list, int behind, q30_maze_clip *maze = NULL)
 {
     if(!q30_quest_rule(items_list ? 650 : 649))
@@ -3255,49 +3267,54 @@ static void q30_draw_air_shadows(sprite_list &list, bool items_list, int behind,
         else if(behind >= 0 && ((weapon *)s)->behind != (behind != 0))
             continue;
 
-        int aframe = 0;
-
-        if(items_list)
-            aframe = ((item *)s)->aframe;
-        else
-        {
-            // upstream weapon::animate_graphics: the shadow sprite plays its own frames, a step
-            // each game frame the weapon is in the air
-            struct ShadowAnim { int last, clk, fr; };
-            static std::map<long, ShadowAnim> anims;
-
-            if(anims.size() > 256)
-                anims.clear();
-
-            ShadowAnim &a = anims[s->getUID()];
-
-            if(a.last != frame)
-            {
-                a.last = frame;
-
-                if(++a.clk >= zc_max((int)wpnsbuf[iwShadow].speed, 1))
-                {
-                    a.clk = 0;
-
-                    if(++a.fr >= zc_max((int)wpnsbuf[iwShadow].frames, 1))
-                        a.fr = 0;
-                }
-            }
-
-            aframe = a.fr;
-        }
-
         if(maze)
             maze->clip(q30_maze_clip::foreign(s));
 
-        int keep = s->shadowtile;
-        s->shadowtile = wpnsbuf[iwShadow].tile + aframe;
-        s->sprite::drawshadow(framebuf, trans);
-        s->shadowtile = keep;
+        q30_draw_air_shadow(framebuf, s, items_list, trans);
     }
 
     if(maze)
         maze->clip(false);
+}
+
+static void q30_draw_air_shadow(BITMAP *dest, sprite *s, bool items_list, bool trans)
+{
+    int aframe = 0;
+
+    if(items_list)
+        aframe = ((item *)s)->aframe;
+    else
+    {
+        // upstream weapon::animate_graphics: the shadow sprite plays its own frames, a step
+        // each game frame the weapon is in the air
+        struct ShadowAnim { int last, clk, fr; };
+        static std::map<long, ShadowAnim> anims;
+
+        if(anims.size() > 256)
+            anims.clear();
+
+        ShadowAnim &a = anims[s->getUID()];
+
+        if(a.last != frame)
+        {
+            a.last = frame;
+
+            if(++a.clk >= zc_max((int)wpnsbuf[iwShadow].speed, 1))
+            {
+                a.clk = 0;
+
+                if(++a.fr >= zc_max((int)wpnsbuf[iwShadow].frames, 1))
+                    a.fr = 0;
+            }
+        }
+
+        aframe = a.fr;
+    }
+
+    int keep = s->shadowtile;
+    s->shadowtile = wpnsbuf[iwShadow].tile + aframe;
+    s->sprite::drawshadow(dest, trans);
+    s->shadowtile = keep;
 }
 
 extern long zasm30_ffscript_version;     // ffscript.cpp: 0 for a 2.53 quest
@@ -3317,6 +3334,171 @@ static bool q30_classic_drawing_order()
 {
     enum { QR_CLASSIC_DRAWING_ORDER = 469 };
     return q255_compat_rule_version < 90 || q30_quest_rule(QR_CLASSIC_DRAWING_ORDER);
+}
+
+// ---- 2.55/3.0's newer drawing order (qr_CLASSIC_DRAWING_ORDER off) -------------------------------
+//
+// Upstream's draw_screen puts the sprites, their shadows, Link and the moving push block in one list, by
+// height, and draws it in parts between the layers: up to each of the init data's Z thresholds.
+extern word q30_sprite_z_thresholds[5];     // q255_init.cpp: ground, 3, 4, overhead, 5
+
+struct Q30Sorted
+{
+    enum Kind { SHADOW, SPRITE, ENEMY, HERO, BLOCK, PORTALS };
+    Kind kind;
+    sprite *s;
+    double z, y;
+    bool behind;
+    long uid;
+
+    // upstream's SpriteSorter
+    bool operator<(const Q30Sorted &o) const
+    {
+        if(z != o.z)
+            return z < o.z;
+
+        if((kind == SHADOW) != (o.kind == SHADOW))
+            return kind == SHADOW;
+
+        if(behind != o.behind)
+            return behind;
+
+        if(q30_quest_rule(470) && y != o.y)     // qr_YSORT_SPRITES
+            return y < o.y;
+
+        const bool hero = s == &Link, ohero = o.s == &Link;     // (Link over whatever is level with him)
+
+        if(hero || ohero)
+            return !hero;
+
+        return uid < o.uid;
+    }
+};
+
+static std::vector<Q30Sorted> q30_sorted;
+static size_t q30_sorted_at = 0;
+
+static void q30_sort_add(Q30Sorted::Kind kind, sprite *s, bool behind = false)
+{
+    Q30Sorted e;
+    e.kind = kind;
+    e.s = s;
+    e.behind = behind;
+    e.uid = s ? s->getUID() : 0;
+    e.z = kind == Q30Sorted::SHADOW || !s ? 0 : double(s->z) + q30_sprite_fakez_px(s->getUID());
+    e.y = s ? double(s->y) + (kind == Q30Sorted::SHADOW ? 0 : (double)s->yofs) + s->tysz * 8 : 0;
+    q30_sorted.push_back(e);
+}
+
+static void q30_sort_sprites(bool link, bool shadows_now)
+{
+    q30_sorted.clear();
+    q30_sorted_at = 0;
+
+    if(drawguys)
+    {
+        for(int i = 0; i < chainlinks.Count(); ++i)
+            q30_sort_add(Q30Sorted::SPRITE, chainlinks.spr(i));
+
+        sprite_list *lists[3] = { &Lwpns, &Ewpns, &items };
+
+        for(int l = 0; l < 3; ++l)
+            for(int i = 0; i < lists[l]->Count(); ++i)
+            {
+                sprite *s = lists[l]->spr(i);
+                q30_sort_add(Q30Sorted::SPRITE, s, l < 2 && ((weapon *)s)->behind);
+
+                if(q30_casts_air_shadow(s, l == 2))
+                    q30_sort_add(Q30Sorted::SHADOW, s);
+            }
+
+        const bool enemy_shadows = get_bit(quest_rules, qr_SHADOWS) && shadows_now;
+
+        for(int i = 0; i < guys.Count(); ++i)
+        {
+            sprite *s = guys.spr(i);
+            q30_sort_add(Q30Sorted::ENEMY, s);
+
+            if(enemy_shadows && double(s->z) + q30_sprite_fakez_px(s->getUID()) > 0)
+                q30_sort_add(Q30Sorted::SHADOW, s);
+        }
+    }
+
+    if(link)
+    {
+        q30_sort_add(Q30Sorted::HERO, &Link);
+
+        if(double(Link.getZ()) + q30_sprite_fakez_px(Link.getUID()) > 0 && shadows_now)
+            q30_sort_add(Q30Sorted::SHADOW, &Link);
+    }
+
+    q30_sort_add(Q30Sorted::PORTALS, NULL);
+
+    if(q30_compat_rule(Q30_QR_PUSHBLOCK_SPRITE_LAYER))
+        q30_sort_add(Q30Sorted::BLOCK, &mblock2);
+
+    std::stable_sort(q30_sorted.begin(), q30_sorted.end());
+}
+
+// upstream's draw_sprites: those left that are lower than upto (65535: all)
+static void q30_draw_sorted(BITMAP *dest, word upto)
+{
+    void q30_draw_script_portals(BITMAP *dest);     // q30_scripts_sys.h
+    const bool trans = get_bit(quest_rules, qr_TRANSSHADOWS) != 0;
+
+    for(; q30_sorted_at < q30_sorted.size(); ++q30_sorted_at)
+    {
+        const Q30Sorted &e = q30_sorted[q30_sorted_at];
+
+        if(upto != 0xFFFF && e.z >= upto)
+            break;
+
+        switch(e.kind)
+        {
+        case Q30Sorted::SHADOW:
+            if(e.s == &Link)
+                Link.drawshadow(dest, trans);
+            else if(dynamic_cast<enemy *>(e.s))
+                e.s->drawshadow(dest, trans);
+            else
+                q30_draw_air_shadow(dest, e.s, dynamic_cast<item *>(e.s) != NULL, trans);
+            break;
+
+        case Q30Sorted::HERO:
+            decorations.draw2(dest, true);
+            Link.draw(dest);
+            q30_draw_lift(dest);
+            decorations.draw(dest, true);
+            q30_draw_bugnet(dest);
+
+            for(int i = 0; i < guys.Count(); ++i)   // (an enemy that holds him goes over him)
+            {
+                enemy *g = (enemy *)guys.spr(i);
+
+                if((g->family == eeWALK && ((eStalfos *)g)->haslink) || (g->family == eeWALLM && ((eWallM *)g)->haslink))
+                    guys.spr(i)->draw(dest);
+            }
+            break;
+
+        case Q30Sorted::BLOCK:
+            mblock2.draw(dest);
+            q30_draw_script_layer(dest, Q30_SPLAYER_MOVINGBLOCK);
+            break;
+
+        case Q30Sorted::PORTALS:
+            q30_draw_mirror_portal(dest);
+            q30_draw_script_portals(dest);
+            break;
+
+        case Q30Sorted::ENEMY:
+            e.s->draw(dest);
+            e.s->draw2(dest);
+            break;
+
+        default:
+            e.s->draw(dest);
+        }
+    }
 }
 
 bool q30_new_layer_draw_order()
@@ -3406,6 +3588,25 @@ static void q30_layer_parts(BITMAP *bmp, int type, mapscr *scr, int x, int y, bo
         do_layer(bmp, type, scr, x, y, 2, false, true);
         q30_layer_draws_only = NULL;
     }
+}
+
+// The newer drawing order: a layer's combos (combos), the sprites lower than upto, then its script drawing (draws)
+static void q30_layer_sprites(BITMAP *bmp, int type, mapscr *scr, bool combos, bool draws, word upto)
+{
+    int cx = 0, cy = 0;
+
+    if(q30_region_camera_used())
+    {
+        q30_region_camera(int(Link.getX()), int(Link.getY()), &cx, &cy);
+        q30_layer_draws_only = combos ? NULL : scr;     // (the other screens' combos by their own flags)
+        q30_region_upper_layer(bmp, type, scr, false);
+        q30_layer_draws_only = NULL;
+    }
+    else if(combos)
+        do_layer(bmp, type, scr, 0, 0, 2);
+
+    q30_draw_sorted(bmp, upto);
+    q30_layer_parts(bmp, type, scr, cx, cy, false, draws);
 }
 
 // 2.55/3.0 scrolling: a layer's script drawing alone, once that layer of both screens is drawn
@@ -3614,6 +3815,17 @@ void draw_screen(mapscr* this_screen, bool showlink)
         }
     }
     
+    // 2.55/3.0, qr_HERO_DIVE_UNDER_LAYER_1
+    const bool q30_dived = showlink && q30_quest_rule(468) && Link.isDiving() && Link.getAction()!=climbcovertop && Link.getAction()!=climbcoverbottom;
+
+    if(q30_dived)
+    {
+        Link.draw_under(lower);
+        decorations.draw2(lower,true);
+        Link.draw(lower);
+        decorations.draw(lower,true);
+    }
+
     q30_region_lower_layer(lower, Q30_LOWER_LAYER1);
     do_layer(lower,0, this_screen, q30_draw_cam_x, q30_draw_cam_y, 2, false, true); // LAYER 1
     q30_draw_block_on(lower, 1);
@@ -3736,7 +3948,9 @@ void draw_screen(mapscr* this_screen, bool showlink)
     q30_maze_clip q30_maze_all(!q30_classic_drawing_order()), q30_maze_some(q30_classic_drawing_order());
     q30_maze_all.clip(true);
 
-    if(showlink && ((Link.getAction()!=climbcovertop)&&(Link.getAction()!=climbcoverbottom)))
+    const bool q30_by_height = q30_active() && !q30_classic_drawing_order();
+
+    if(showlink && !q30_dived && ((Link.getAction()!=climbcovertop)&&(Link.getAction()!=climbcoverbottom)))
     {
         Link.draw_under(framebuf);
         
@@ -3744,11 +3958,22 @@ void draw_screen(mapscr* this_screen, bool showlink)
         {
             decorations.draw2(framebuf,true);
             Link.draw(framebuf);
+
+            if(q30_by_height)
+                q30_draw_lift(framebuf);
+
             decorations.draw(framebuf,true);
         }
     }
     
-    if(drawguys)
+    if(q30_by_height)
+    {
+        q30_sort_sprites(showlink && Link.getAction()!=climbcovertop && Link.getAction()!=climbcoverbottom && !Link.isSwimming(),
+                         !get_bit(quest_rules,qr_SHADOWSFLICKER) || (frame&1));
+        q30_draw_sorted(framebuf, q30_sprite_z_thresholds[0]);
+    }
+
+    if(drawguys && !q30_by_height)
     {
         if(get_bit(quest_rules,qr_NOFLICKER) || (frame&1))
         {
@@ -3860,11 +4085,15 @@ void draw_screen(mapscr* this_screen, bool showlink)
         guys.draw2(framebuf,true);
     }
 
-    q30_draw_mirror_portal(framebuf);   // 2.55/3.0 (upstream draws it here)
     void q30_draw_script_portals(BITMAP *dest);     // q30_scripts_sys.h: 2.55/3.0 scripts' portals
-    q30_draw_script_portals(framebuf);
 
-    if(showlink && ((Link.getAction()!=climbcovertop)&& (Link.getAction()!=climbcoverbottom)))
+    if(!q30_by_height)
+    {
+        q30_draw_mirror_portal(framebuf);   // 2.55/3.0 (upstream draws it here)
+        q30_draw_script_portals(framebuf);
+    }
+
+    if(showlink && !q30_by_height && ((Link.getAction()!=climbcovertop)&& (Link.getAction()!=climbcoverbottom)))
     {
         if(q30_compat_rule(Q30_QR_PUSHBLOCK_SPRITE_LAYER))
         {
@@ -3885,9 +4114,10 @@ void draw_screen(mapscr* this_screen, bool showlink)
         }
     }
 
-    q30_draw_bugnet(framebuf);  // 2.55/3.0: the bug net Link is swinging
+    if(!q30_by_height)
+        q30_draw_bugnet(framebuf);  // 2.55/3.0: the bug net Link is swinging
 
-    for(int i=0; i<guys.Count(); i++)
+    for(int i=0; i<guys.Count() && !q30_by_height; i++)
     {
         if(((enemy*)guys.spr(i))->family == eeWALK)
         {
@@ -3928,7 +4158,9 @@ void draw_screen(mapscr* this_screen, bool showlink)
     
     if(!l3bg || !l3bg_draws)
     {
-        if(q30_region_camera_used())
+        if(q30_by_height)
+            q30_layer_sprites(temp_buf, 2, this_screen, !l3bg, !l3bg_draws, q30_sprite_z_thresholds[1]);
+        else if(q30_region_camera_used())
         {
             q30_layer_draws_only = l3bg ? this_screen : NULL;   // (the other screens' by their own flags)
             q30_region_upper_layer(temp_buf, 2, this_screen, !l3bg_draws);
@@ -3950,8 +4182,12 @@ void draw_screen(mapscr* this_screen, bool showlink)
         if(!l3bg)
             q30_ffc_layer(temp_buf, 3, 3, this_screen, false);
     }
+
+    if(q30_by_height)   // (layer 3 is all in the background)
+        q30_draw_sorted(temp_buf, q30_sprite_z_thresholds[1]);
     
-    if(q30_region_camera_used()) q30_region_upper_layer(temp_buf, 3, this_screen, true);
+    if(q30_by_height) q30_layer_sprites(temp_buf, 3, this_screen, true, true, q30_sprite_z_thresholds[2]);
+    else if(q30_region_camera_used()) q30_region_upper_layer(temp_buf, 3, this_screen, true);
     else do_layer(temp_buf,3, this_screen, 0, 0, 2, false, true);
     do_layer(scrollbuf, 3, this_screen, 0, 0, 2);
     //do_primitives(temp_buf, 3, this_screen, 0,playing_field_offset);//don't uncomment me
@@ -3994,7 +4230,8 @@ void draw_screen(mapscr* this_screen, bool showlink)
     
     set_clip_rect(framebuf,draw_screen_clip_rect_x1,draw_screen_clip_rect_y1,draw_screen_clip_rect_x2,draw_screen_clip_rect_y2);
     blit(temp_buf, framebuf, 0, 0, 0, 0, 256, zc_view_h);
-    q30_draw_lift(framebuf);
+    if(!q30_by_height)
+        q30_draw_lift(framebuf);
     
     //6b. Draw the subscreen, without clipping
     if(!get_bit(quest_rules,qr_SUBSCREENOVERSPRITES))
@@ -4009,8 +4246,11 @@ void draw_screen(mapscr* this_screen, bool showlink)
     //7. Draw some flying sprites onto framebuf
     set_clip_rect(framebuf,0,0,256,zc_view_h);
     
+    if(q30_by_height)
+        q30_draw_sorted(framebuf, q30_sprite_z_thresholds[3]);
+
     //Jumping Link and jumping enemies are drawn on this layer.
-    if(Link.getZ() > (fix)zinit.jump_link_layer_threshold)
+    if(!q30_by_height && Link.getZ() > (fix)zinit.jump_link_layer_threshold)
     {
         decorations.draw2(framebuf,false);
         Link.draw(framebuf);
@@ -4029,7 +4269,8 @@ void draw_screen(mapscr* this_screen, bool showlink)
         decorations.draw(framebuf,false);
     }
     
-    if(!get_bit(quest_rules,qr_ENEMIESZAXIS)) for(int i=0; i<guys.Count(); i++)
+    if(q30_by_height) {}
+    else if(!get_bit(quest_rules,qr_ENEMIESZAXIS)) for(int i=0; i<guys.Count(); i++)
         {
             if((isflier(guys.spr(i)->id)) || guys.spr(i)->z > (fix)zinit.jump_link_layer_threshold)
             {
@@ -4046,7 +4287,8 @@ void draw_screen(mapscr* this_screen, bool showlink)
             }
         }
     }
-    q30_draw_script_layer(framebuf, Q30_SPLAYER_NPC_AIRBORNE_DRAW);
+    if(!q30_by_height)
+        q30_draw_script_layer(framebuf, Q30_SPLAYER_NPC_AIRBORNE_DRAW);
 
     // Draw the Moving Fairy above layer 3
     for(int i=0; i<items.Count(); i++)
@@ -4070,7 +4312,8 @@ void draw_screen(mapscr* this_screen, bool showlink)
     
     set_clip_rect(framebuf,draw_screen_clip_rect_x1,draw_screen_clip_rect_y1,draw_screen_clip_rect_x2,draw_screen_clip_rect_y2);
     
-    if(q30_region_camera_used()) q30_region_upper_layer(temp_buf, 4, this_screen, true);
+    if(q30_by_height) q30_layer_sprites(temp_buf, 4, this_screen, true, true, q30_sprite_z_thresholds[4]);
+    else if(q30_region_camera_used()) q30_region_upper_layer(temp_buf, 4, this_screen, true);
     else do_layer(temp_buf,4, this_screen, 0, 0, 2, false, true);
     do_layer(scrollbuf, 4, this_screen, 0, 0, 2);
     
@@ -4089,7 +4332,8 @@ void draw_screen(mapscr* this_screen, bool showlink)
     do_layer(scrollbuf, -4, this_screen, 0, 0, 2);
     q30_draw_script_layer(temp_buf, Q30_SPLAYER_OVERHEAD_FFC);
 
-    if(q30_region_camera_used()) q30_region_upper_layer(temp_buf, 5, this_screen, true);
+    if(q30_by_height) q30_layer_sprites(temp_buf, 5, this_screen, true, true, 0xFFFF);
+    else if(q30_region_camera_used()) q30_region_upper_layer(temp_buf, 5, this_screen, true);
     else do_layer(temp_buf,5, this_screen, 0, 0, 2, false, true);
     do_layer(scrollbuf, 5, this_screen, 0, 0, 2);
     

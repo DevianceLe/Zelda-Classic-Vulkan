@@ -380,6 +380,7 @@ int weapon::seekEnemy2(int j)
 
 weapon::weapon(weapon const & other):
     sprite(other),
+    q30_stepped(other.q30_stepped),
     q30_dying_frame(other.q30_dying_frame),
     q30_ref_o_tile(other.q30_ref_o_tile),
     q30_wind_ends(other.q30_wind_ends),
@@ -544,6 +545,7 @@ bool q30_enemy_sprite_anims();      // guys.cpp: 2.55/3.0 without qr_HARDCODED_E
 
 weapon::weapon(fix X,fix Y,fix Z,int Id,int Type,int pow,int Dir, int Parentitem, int prntid, bool isDummy) : sprite(), parentid(prntid)
 {
+    q30_stepped = true;
     q30_dying_frame = false;
     q30_ref_o_tile = 0;
     q30_wind_ends = Type==1;
@@ -1789,6 +1791,8 @@ bool weapon::blocked(int xOffset, int yOffset)
 // stays one more frame, not drawn and touching nothing, then goes (melee weapons go at once).
 bool weapon::animate(int index)
 {
+    q30_stepped = true;
+
     if(q30_dying_frame)
     {
         if(dead == 0)
@@ -4297,6 +4301,9 @@ void weapon::draw(BITMAP *dest)
             return;
         }
 
+    const bool step = q30_stepped || !q30_active() || q30_version_rule(471);     // (else drawn again: the picture stays)
+    q30_stepped = false;
+
     if(flash==1)
     {
         if(!BSZ)
@@ -4312,7 +4319,7 @@ void weapon::draw(BITMAP *dest)
             {
                 cs = o_cset&15;
                 
-                if(++csclk >= 12)
+                if(step && ++csclk >= 12)
                     csclk = 0;
                     
                 cs += csclk>>2;
@@ -4322,7 +4329,7 @@ void weapon::draw(BITMAP *dest)
     
     if(flash>1)
     {
-        if(++csclk >= (o_speed<<1))
+        if(step && ++csclk >= (o_speed<<1))
             csclk = 0;
             
         cs = o_cset&15;
@@ -4335,7 +4342,7 @@ void weapon::draw(BITMAP *dest)
     {
         if(id!=wBrang && id!=ewBrang)  // Brangs use clk2 for adjusting boomerang's flight range.
         {
-            if(++clk2 >= o_speed)
+            if(step && ++clk2 >= o_speed)
             {
                 clk2 = 0;
                 
@@ -4347,7 +4354,7 @@ void weapon::draw(BITMAP *dest)
         }
         else
         {
-            if((clk2 % zc_max(1, o_speed))==0)
+            if(step && (clk2 % zc_max(1, o_speed))==0)
             {
                 if(frames>1 && ++aframe >= frames)
                 {
