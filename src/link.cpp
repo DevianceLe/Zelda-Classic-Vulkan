@@ -728,6 +728,9 @@ int q30_ripples_gone()
 // under the level the water asks (its attribute 8), or in lava without the flippers' flag 3.
 static bool q30_ss_drowns(int cid)
 {
+    if(Link.q30_autowalking())      // (he swims, flippers or not)
+        return false;
+
     const int flippers = current_item_id(itype_flippers);
 
     if(flippers < 0)
@@ -1236,12 +1239,19 @@ static int q30_rocs_jumped = -1;        // current_rocs_jump_id: a flag 6 feathe
 static bool q30_rocs_released = false;  // released_jump_button
 static int q30_hover_rest = 0;          // the hover time an air jump put off (upstream's negative hoverclk)
 static bool q30_hover_out = false;      // HOV_OUT: flag 1 hover boots used up until he lands
+static bool q30_pit_hover_out = false;  // HOV_PITFALL_OUT: used up over a pit, until he is off it
+
+// a "Cutscene Effects" combo walks him to this place (region pixels, 1/10000: upstream's autowalk_dest_x / _y)
+static bool q30_aw_on = false;
+static int q30_aw_x = 0, q30_aw_y = 0;
+bool q30_no_control = false;            // (q30_triggers.h)
+static bool q30_in_animate = false;     // LinkClass::animate runs
 
 static void q30_jump_state_clear()
 {
     q30_jump_count = q30_coyote = q30_hover_rest = 0;
     q30_rocs_held = q30_rocs_jumped = -1;
-    q30_rocs_released = q30_hover_out = false;
+    q30_rocs_released = q30_hover_out = q30_pit_hover_out = false;
 }
 
 // Hero->JumpCount (0) and Hero->CoyoteTime (1): q30_scripts_live.h
@@ -1346,6 +1356,56 @@ static bool q30_hover_land_only()
 {
     const int id = q30_active() ? current_item_id(itype_hoverboots) : -1;
     return id > -1 && (itemsbuf[id].flags & ITEM_FLAG1) != 0;
+}
+
+// Over a pit seen from above, his hover boots start as they do in the air (upstream's try_hover); a
+// "Cutscene Effects" combo's walk goes over it without boots. True: he hovers now.
+bool LinkClass::q30_try_hover()
+{
+    if(hoverclk)
+        return false;
+
+    if(!(q30_aw_on && q30_pit_check_slide() != -1)
+       && (!can_use_item(itype_hoverboots,i_hoverboots) || ladderx || laddery || q30_hover_out))
+        return false;
+
+    const int id = current_item_id(itype_hoverboots);
+    const int rest = q30_hover_rest;
+    q30_hover_rest = 0;
+
+    if(rest)
+        hoverclk = rest;
+    else
+    {
+        fall = jumping = 0;
+        hoverclk = id > -1 && itemsbuf[id].misc1 ? itemsbuf[id].misc1 : -1;
+
+        if(id > -1)
+            sfx(itemsbuf[id].usesound,pan(int(x)));
+    }
+
+    if(id > -1 && itemsbuf[id].wpn)
+        decorations.add(new dHover(x, y, dHOVER, 0));
+
+    return true;
+}
+
+bool LinkClass::q30_hover_over_pit()
+{
+    return !q30_pit_hover_out && q30_try_hover();
+}
+
+// each frame on the ground: over a pit the hover time runs down (upstream's tick_hover), and off it
+// the boots are as new
+void LinkClass::q30_tick_pit_hover()
+{
+    if(q30_pit_check_slide(true) == -1)
+    {
+        hoverclk = q30_hover_rest = 0;
+        q30_hover_out = q30_pit_hover_out = false;
+    }
+    else if(hoverclk > 0 && !q30_aw_on && !--hoverclk)
+        q30_hover_out = q30_pit_hover_out = true;
 }
 
 bool q30_using_active_shield(int itm)
@@ -2378,6 +2438,7 @@ void LinkClass::init()
     autostep=false;
     attackclk=holdclk=hoverclk=jumping=0;
     q30_jump_state_clear();
+    q30_aw_on = false;
     attack=wNone;
     attackid=-1;
     action=none;
@@ -5421,7 +5482,7 @@ void LinkClass::checkhit()
         }
     }
     
-    if(hclk>0 || inlikelike == 1 || action==inwind || action==drowning || inwallm || diveclk>30 || (action==hopping && hopclk<255))
+    if(hclk>0 || inlikelike == 1 || q30_aw_on || action==inwind || action==drowning || inwallm || diveclk>30 || (action==hopping && hopclk<255))
     {
         return;
     }
@@ -6467,6 +6528,12 @@ bool LinkClass::animate(int)
 {
     int lsave=0;
 
+    struct NoControl    // (3.0: his buttons read as up while he walks by himself)
+    {
+        NoControl() { q30_in_animate = true; q30_no_control = q30_aw_on; }
+        ~NoControl() { q30_in_animate = q30_no_control = false; }
+    } no_control;
+
     // 3.0 scrolling region: once Link's centre is past a border inside it (checkscroll saw it last
     // frame), he goes on to that screen now, at the start of the frame, as upstream's hero screen
     // changes (HeroClass::animate's update_current_screen)
@@ -6597,7 +6664,10 @@ bool LinkClass::animate(int)
     if(((q30_rocs_held > -1 && (itemsbuf[q30_rocs_held].flags & ITEM_FLAG5)) || q30_grav_boots_id > -1) && fall > herotermv)
         fall = herotermv;       // (a held feather's or the boots', under qr_OLD_TERMINAL_VELOCITY too)
 
-    if(isSideview())  // Sideview gravity
+    if(q30_aw_on && isSideview())   // (3.0: walking by himself, he doesn't fall)
+    {
+    }
+    else if(isSideview())  // Sideview gravity
     {
         q30_slope_fall_through();
 
@@ -6820,7 +6890,12 @@ bool LinkClass::animate(int)
                 q30_trig_land();
             }
 
-            z = fall = jumping = hoverclk = 0;
+            z = fall = jumping = 0;
+
+            if(q30_active())
+                q30_tick_pit_hover();       // (his hover boots carry him over a pit)
+            else
+                hoverclk = 0;
 }
         else if(fall <= herotermv)
         {
@@ -6833,6 +6908,9 @@ bool LinkClass::animate(int)
                 {
                     hoverclk--;
                     q30_hover_out = !hoverclk && q30_hover_land_only();
+
+                    if(!hoverclk)
+                        q30_pit_hover_out = true;   // (and into a pit he falls)
                 }
                 
                 if(!hoverclk)
@@ -6848,7 +6926,8 @@ bool LinkClass::animate(int)
                 const int rest = q30_hover_rest;    // (as in sideview)
                 q30_hover_rest = 0;
                 hoverclk = rest ? rest : boots.misc1 ? boots.misc1 : -1;
-                decorations.add(new dHover(x, y, dHOVER, 0));
+                if(!q30_active() || boots.wpn)
+                    decorations.add(new dHover(x, y, dHOVER, 0));
 
                 if(!rest)
                     sfx(boots.usesound,pan(int(x)));
@@ -6879,7 +6958,7 @@ bool LinkClass::animate(int)
         attackclk = 0;
         
     if(!is_on_conveyor && !diagonalMovement && !q30_no_gridlock() && (fall==0 || z>0) && charging==0 && spins<=5
-            && action != gothit)
+            && action != gothit && !q30_aw_on)
     {
         switch(dir)
         {
@@ -7511,6 +7590,9 @@ bool LinkClass::animate(int)
         checkspecial();
         q30_region_enemies_gone();  // (a 3.0 scrolling region: the other screens' enemies)
         checkitems();
+
+        if(!q30_aw_on)      // (3.0: not while he walks by himself)
+        {
         checklocked(); //This has issues if Link's action is WALKING, in 8-way moveent. 
         checklockblock();
         checkbosslockblock();
@@ -7520,6 +7602,7 @@ bool LinkClass::animate(int)
         checkpushblock();
         q30_trig_push();
         checkswordtap();
+        }
 
         if(hookshot_frozen==false)
         {
@@ -10162,6 +10245,9 @@ void LinkClass::movelink()
     int oldladderx=-1000, oldladdery=-1000; // moved here because linux complains "init crosses goto ~Koopa
     pushing=0;
 
+    if(q30_autowalk_frame())    // (3.0: a "Cutscene Effects" combo walks him)
+        return;
+
     if(q30_conv_walk())     // (2.55/3.0: a flag 6 conveyor walks him)
         return;
 
@@ -12527,6 +12613,157 @@ bool LinkClass::q30_water_hop(double dx, double dy)
     return false;
 }
 
+// upstream's slow_movement combos (mod_steps, moveheroOld and moveOld2)
+bool LinkClass::q30_slow_combo(bool new_movement)
+{
+    bool slowcombo = (combo_class_buf[combobuf[MAPCOMBO(x+7,y+8)].type].slow_movement && (z == 0 || (tmpscr->flags2 & fAIRCOMBOS))) ||
+                     (isSideview() && (ON_SIDEPLATFORM || q30_on_svladder) && combo_class_buf[combobuf[MAPCOMBO(x+7,y+8)].type].slow_movement);
+
+    // (the new movement rules' walk, upstream's mod_steps and moveOld2: only on the combo's effect square)
+    if(slowcombo && new_movement && !q30_effect_square(x+7, y+8))
+        slowcombo = false;
+
+    return slowcombo;
+}
+
+bool LinkClass::q30_slow_charge()
+{
+    return charging > 0 &&     // (2.55/3.0: the sword's flag 10)
+        q30_slow_charging((directWpn>-1 && itemsbuf[directWpn].family==itype_sword) ? directWpn : current_item_id(itype_sword));
+}
+
+// upstream's mod_steps: the combos' speed modifiers first (only qr_NEW_HERO_MOVEMENT2's
+// movehero reads them; moveheroOld, which every other quest uses, never does), then
+// swimming's multiplier and divisor, or the slow combo / slow charge: pix / div * mult
+double LinkClass::q30_mod_step(double step, bool swim, bool slowcombo, bool slowcharging)
+{
+    step = q30_walk_speed_scale(int(x), int(y), int(z), step);
+    int mult = 1, div = 1;
+
+    if(swim)
+    {
+        const bool fast = zinit.link_swim_speed > 60;   // (init data before v34)
+        mult = q30_swim_mult >= 0 ? q30_swim_mult : fast ? 2 : 1;
+        div = q30_swim_div >= 0 ? q30_swim_div : fast ? 3 : 2;
+    }
+    else if(slowcharging && slowcombo)
+        div = 2;
+    else if(slowcharging || slowcombo)
+    {
+        mult = 2;
+        div = 3;
+    }
+
+    if(!div)
+        div = 1;
+
+    return mult != 1 || div != 1 ? step / div * mult : step;
+}
+
+// ---- 3.0: "Cutscene Effects" combos that walk Link somewhere -------------------------
+// (upstream's start_auto_walk, autowalk_move and finish_auto_walk. He goes straight there, through
+// walls, over water and pits; until then his own code sees no button, and nothing hits him. Only
+// qr_NEW_HERO_MOVEMENT2's movement walks him: without it he just stands there, as in upstream.)
+bool LinkClass::q30_autowalking() { return q30_aw_on; }
+
+void LinkClass::q30_start_autowalk(int to_x, int to_y)
+{
+    reset_hookshot();
+    q30_aw_x = to_x;
+    q30_aw_y = to_y;
+    q30_aw_on = true;
+    q30_no_control = q30_in_animate;
+}
+
+void LinkClass::q30_finish_autowalk()
+{
+    static bool ending = false;     // (a trigger's warp ends it too)
+
+    if(!q30_aw_on || ending)
+        return;
+
+    ending = true;
+    q30_autowalk_causes();
+    ending = false;
+    q30_aw_on = q30_no_control = false;     // (after them: another walk they started is dropped, as in upstream)
+}
+
+// a frame of it; true: this was Link's movement
+bool LinkClass::q30_autowalk_frame()
+{
+    if(!q30_aw_on || !q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT2))
+        return false;
+
+    pushing = 0;
+
+    if(q30_pit_check_slide() > -1)
+        q30_try_hover();
+
+    q30_conv_face();
+    const bool swim = action == swimming;
+
+    if(!swim)
+    {
+        linkstep();
+
+        if(charging == 0 && spins == 0 && z == 0 && !(isSideview() && !ON_SIDEPLATFORM && !q30_on_svladder))
+            action = walking;
+
+        if(++link_count > (16 * link_animation_speed))
+            link_count = 0;
+    }
+    else if(!(frame & 1))
+        linkstep();
+
+    const int ox = q30_region_offset_x() * 10000, oy = q30_region_offset_y() * 10000;
+    const int fx = q30_raw(x) + ox, fy = q30_raw(y) + oy, gx = q30_aw_x, gy = q30_aw_y;
+
+    if(fx == gx && fy == gy)
+    {
+        q30_finish_autowalk();
+        return true;
+    }
+
+    int speed = q30_autowalk_speed();
+
+    if(!speed)
+    {
+        const double own = q30_mod_step(q30_shield_step((q30_steprate + q30_step_boost) / 100.0), swim, q30_slow_combo(true), q30_slow_charge());
+        speed = (int)(own * 10000);
+
+        if(!speed)      // (or he'd never get there)
+            speed = 10000;
+    }
+
+    // (upstream's numbers: the cosine and sine cut to four decimals first)
+    const double angle = q30_atan2((gy - fy) / 10000.0, (gx - fx) / 10000.0);
+    int dx = fx != gx ? (int)((int64_t)speed * (int)(q30_cos(angle) * 10000) / 10000) : 0;
+    int dy = fy != gy ? (int)((int64_t)speed * (int)(q30_sin(angle) * 10000) / 10000) : 0;
+
+    // reaching it, or going past it: just there
+    if(q30_sign(gx - fx) != q30_sign(gx - fx - dx))
+        dx = gx - fx;
+
+    if(q30_sign(gy - fy) != q30_sign(gy - fy - dy))
+        dy = gy - fy;
+
+    x = (fix)((fx + dx - ox) / 10000.0);
+    y = (fix)((fy + dy - oy) / 10000.0);
+
+    if(dx || dy)
+    {
+        if(abs(dx) > abs(dy))
+            dir = dx < 0 ? left : right;
+        else
+            dir = dy < 0 ? up : down;
+    }
+
+    if(fx + dx == gx && fy + dy == gy)
+        q30_finish_autowalk();
+
+    return true;
+}
+
 void LinkClass::q30_free_walk(int push)
 {
     bool du = DrunkUp(), dd = DrunkDown(), dl = DrunkLeft(), dr = DrunkRight();
@@ -12601,43 +12838,10 @@ void LinkClass::q30_free_walk(int push)
     // moveOld2)
     const bool swim = action == swimming;
     double step = new_movement ? q30_shield_step((q30_steprate + q30_step_boost) / 100.0) : 1.5;
-    bool slowcombo = (combo_class_buf[combobuf[MAPCOMBO(x+7,y+8)].type].slow_movement && (z == 0 || (tmpscr->flags2 & fAIRCOMBOS))) ||
-                     (isSideview() && (ON_SIDEPLATFORM || q30_on_svladder) && combo_class_buf[combobuf[MAPCOMBO(x+7,y+8)].type].slow_movement);
-
-    // (the new movement rules' walk, upstream's mod_steps and moveOld2: only on the combo's effect square)
-    if(slowcombo && new_movement && !q30_effect_square(x+7, y+8))
-        slowcombo = false;
-    bool slowcharging = charging > 0 &&     // (2.55/3.0: the sword's flag 10)
-        q30_slow_charging((directWpn>-1 && itemsbuf[directWpn].family==itype_sword) ? directWpn : current_item_id(itype_sword));
+    const bool slowcombo = q30_slow_combo(new_movement), slowcharging = q30_slow_charge();
 
     if(q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT2))
-    {
-        // upstream's mod_steps: the combos' speed modifiers first (only qr_NEW_HERO_MOVEMENT2's
-        // movehero reads them; moveheroOld, which every other quest uses, never does), then
-        // swimming's multiplier and divisor, or the slow combo / slow charge: pix / div * mult
-        step = q30_walk_speed_scale(int(x), int(y), int(z), step);
-        int mult = 1, div = 1;
-
-        if(swim)
-        {
-            const bool fast = zinit.link_swim_speed > 60;   // (init data before v34)
-            mult = q30_swim_mult >= 0 ? q30_swim_mult : fast ? 2 : 1;
-            div = q30_swim_div >= 0 ? q30_swim_div : fast ? 3 : 2;
-        }
-        else if(slowcharging && slowcombo)
-            div = 2;
-        else if(slowcharging || slowcombo)
-        {
-            mult = 2;
-            div = 3;
-        }
-
-        if(!div)
-            div = 1;
-
-        if(mult != 1 || div != 1)
-            step = step / div * mult;
-    }
+        step = q30_mod_step(step, swim, slowcombo, slowcharging);
     else if(swim)   // (moveOld2: 2/3 with a swim speed over 60, else 1/2; no slow combos)
         step = zinit.link_swim_speed > 60 ? step / 3 * 2 : step / 2;
     else if(slowcombo && slowcharging)
@@ -13932,7 +14136,7 @@ void LinkClass::q30_slope_fall_through()
 // Sideview, after walking: follow a slope down rather than step off it into the air.
 void LinkClass::q30_slopes_snap_down()
 {
-    if(!q30_slopes_here() || !isSideview() || !q30_slopeid || toogam)
+    if(!q30_slopes_here() || !isSideview() || !q30_slopeid || toogam || q30_aw_on)
         return;
 
     if(hoverclk >= 1 || fall != 0 || q30_sideview_solid(0, false, 0))
@@ -13987,7 +14191,7 @@ void LinkClass::q30_slopes_snap_down()
 // After moving: ride a moving or slippery slope, then get out of any slope Link walked into.
 void LinkClass::q30_slopes_push()
 {
-    if(!q30_slopes_here())
+    if(!q30_slopes_here() || q30_aw_on)
         return;
 
     bool sv = isSideview();
@@ -17789,7 +17993,7 @@ void LinkClass::q30_keep_respawn_point()
         y = (fix)(((int)floor(double(y)) + 4) & ~7);
     }
 
-    bool safe = !(z > 0 || hoverclk || (ladderx + laddery) || inlikelike || pull_link || is_on_conveyor);
+    bool safe = !(z > 0 || hoverclk || (ladderx + laddery) || inlikelike || pull_link || is_on_conveyor || q30_aw_on);
 
     if(safe && isSideview() && !q30_sideview_solid(0, true, 0))    // in the air
         safe = false;
@@ -17909,6 +18113,8 @@ bool LinkClass::dowarp(int type, int index, int q30_sfx, bool q30_trig)
 {
     if(index<0)
         return false;
+
+    q30_finish_autowalk();      // (3.0: a warp ends his walk)
 
     // 2.55/3.0: a script's WarpEx (upstream's warp_player), with its flags; -1: any other warp
     const int wflags = type==1 && index==0 ? q30_warpex_flags : -1;
@@ -20303,6 +20509,8 @@ void LinkClass::checkscroll()
         
         if(doit || action==inwind)
         {
+            q30_finish_autowalk();      // (3.0: a scroll ends his walk)
+
             if(currscr>=128)
             {
                 if(specialcave >= GUYCAVE)
@@ -20360,6 +20568,8 @@ void LinkClass::checkscroll()
         
         if(doit || action==inwind)
         {
+            q30_finish_autowalk();      // (3.0: a scroll ends his walk)
+
             if(currscr>=128)
             {
                 if(specialcave >= GUYCAVE)
@@ -20417,6 +20627,8 @@ void LinkClass::checkscroll()
         
         if(doit || action==inwind)
         {
+            q30_finish_autowalk();      // (3.0: a scroll ends his walk)
+
             // (2.53 and 2.55 go on to scroll the screen Link stepped out to; upstream 3.0's
             // do_scroll_direction stops after the cave's exit, for every quest)
             const bool q30_cave_exit = q30_active() && currscr>=128;
@@ -20482,6 +20694,8 @@ void LinkClass::checkscroll()
         
         if(doit || action==inwind)
         {
+            q30_finish_autowalk();      // (3.0: a scroll ends his walk)
+
             // (2.53 and 2.55 go on to scroll the screen Link stepped out to; upstream 3.0's
             // do_scroll_direction stops after the cave's exit, for every quest)
             const bool q30_cave_exit = q30_active() && currscr>=128;
@@ -25948,7 +26162,7 @@ void LinkClass::q30_check_conveyor()
         return;
     }
 
-    if(inlikelike || pull_link || toogam)     // (upstream: and the walk-through-walls cheat, and autowalking)
+    if(inlikelike || pull_link || toogam || q30_aw_on)     // (upstream: and the walk-through-walls cheat, and autowalking)
     {
         q30_conveyor_stun = 0;
         return;

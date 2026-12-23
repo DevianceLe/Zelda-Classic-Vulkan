@@ -4169,6 +4169,7 @@ bool trigger_shooter(const Q30Combo *c, int wx, int wy);
 void trigger_stepfx(const H &h, const Q30Combo *c, bool stepped);
 void trigger_sign(const Q30Combo *c);
 void do_cswitch(const Q30Combo *c, weapon *w);
+void cutscene_effect(const H &h, const Q30Combo *c);
 void do_generic_effect(const H &h, const Q30Combo *c, int cid, weapon *w);
 void trigger_cuttable(const H &h, const Q30Combo *c, int cid);
 bool trigger_step(const H &h, const Q30Combo *c);
@@ -4335,6 +4336,10 @@ bool trigger_type_effects(const H &h, const Q30Combo *c, const Q30Trigger &t, si
 
     case Q30C_CUTSCENETRIG:
         q30_cutscene_flags(c);
+        break;
+
+    case Q30C_CUTSCENEEFFECT:
+        cutscene_effect(h, c);
         break;
 
     case cSAVE: case cSAVE2:
@@ -9038,11 +9043,11 @@ static int pit_at(fix x, int dx, fix y, int dy)
     return q30_region_at(int(x + (fix)dx), int(y + (fix)dy), [](int px, int py, void *) -> int { return pit_cid_at(px, py); });
 }
 
-static bool can_pitfall()
+static bool can_pitfall(bool ignore_hover = false)
 {
     int act = Link.getAction();
     return !((q30_sideview_gravity(&tmpscr[0]) && !ignoreSideview) || act == rafting || act == drowning || Link.getZ() > (fix)0 || Link.getFall() < (fix)0
-             || Link.getHoverClk() || Link.getEaten() || Link.getInWallm() || pull_link || toogam
+             || (Link.getHoverClk() && !ignore_hover) || Link.getEaten() || Link.getInWallm() || pull_link || toogam
              || Link.getLadderX() || Link.getLadderY() || q30_has_platform());
 }
 
@@ -9061,7 +9066,7 @@ static bool pit_fall_start()
 
     const int cid = pit_at(x, 8, y, big ? 8 : 12);
 
-    if(!cid)
+    if(!cid || Link.q30_hover_over_pit())   // (his hover boots carry him)
         return false;
 
     // the falling sprite goes fully over the pit
@@ -9128,9 +9133,9 @@ static bool pit_fall_start()
 // Which way the pits under Link pull him (upstream's HeroClass::check_pitslide): -1 for no pull,
 // -2 when he is fully over pits, or a direction, with PIT_IRRESISTABLE if he can't walk against it
 // and the pit's combo from bit 8.
-static int pit_check_slide()
+static int pit_check_slide(bool ignore_hover = false)
 {
-    if(!can_pitfall())
+    if(!can_pitfall(ignore_hover))
         return -1;
 
     const bool big = Link.getBigHitbox();
@@ -9209,7 +9214,7 @@ static int pit_check_slide()
 // 2.55/3.0 quests, before Link moves (upstream's HeroClass::pitslide): he falls into the pit he
 // is over, or the pits under a part of him pull him in. True when he can't move this frame.
 // upstream's check_pitslide() == -2: Link fully over pits (his movexy takes no step on then)
-int q30_pit_check_slide() { return pit_check_slide(); }
+int q30_pit_check_slide(bool ignore_hover) { return pit_check_slide(ignore_hover); }
 
 bool q30_pit_fully_over()
 {
@@ -9242,6 +9247,13 @@ bool q30_pit_slide()
     int sensitivity = c ? a_int(c->attributes[10]) : 0;
 
     if(c && (c->usrflags & 0x10))      // no pull at all
+    {
+        g_pit_pulldir = -1;
+        g_pit_pullclk = 0;
+        return false;
+    }
+
+    if(Link.q30_hover_over_pit())
     {
         g_pit_pulldir = -1;
         g_pit_pullclk = 0;
@@ -13833,6 +13845,111 @@ void q30_cutscene_flags(const Q30Combo *c)
 void q30_cutscene_clear()
 {
     g_cutscene = false;
+}
+
+// ---- cutscene effects ---------------------------------------------------------------
+
+namespace
+{
+
+enum { CUTEFF_WALK, CUTEFF_CAMERA };    // (attribute 9)
+
+// the combo an effect came from: it may be on a screen of the region Link has left by the time it ends
+struct CutEffect { int kind, scr, layer, pos, ffc, cid; };
+CutEffect g_cut_walk = { CUTEFF_WALK, 0, 0, 0, -1, 0 }, g_cut_camera = { CUTEFF_CAMERA, 0, 0, 0, -1, 0 };
+
+// (attributes 1-3 of a walk: x, y, speed; flags 1 and 2: x and y are from the combo's place, or from Link's)
+void cutscene_effect(const H &h, const Q30Combo *c)
+{
+    const int kind = a_int(c->attributes[8]);
+    const CutEffect from = { kind, currscr, h.layer, h.pos, h.is_ffc() ? h.ffc : -1, h_data(h) };
+    const int ox = q30_region_offset_x() * 10000, oy = q30_region_offset_y() * 10000;
+    int cx, cy;     // its centre, in region pixels
+
+    if(h.is_ffc())
+    {
+        int w, ht;
+        h_size(h, w, ht);
+        cx = int(tmpscr[0].ffx[h.ffc]) + ox + w / 2 * 10000;
+        cy = int(tmpscr[0].ffy[h.ffc]) + oy + ht / 2 * 10000;
+    }
+    else
+    {
+        cx = ((h.pos & 15) * 16 + 8) * 10000 + ox;
+        cy = ((h.pos >> 4) * 16 + 8) * 10000 + oy;
+    }
+
+    if(kind == CUTEFF_WALK)
+    {
+        int x = int(c->attributes[0]), y = int(c->attributes[1]);
+
+        if(c->usrflags & 0x1)
+        {
+            x += cx - 80000;
+            y += cy - 80000;
+        }
+        else if(c->usrflags & 0x2)
+        {
+            if(q30_scroll_on())     // where the scroll will put him
+            {
+                x += q30_scroll_data(Q30_SCROLL_NEW_HERO_X) * 10000;
+                y += q30_scroll_data(Q30_SCROLL_NEW_HERO_Y) * 10000;
+            }
+            else
+            {
+                x += (int)floor(double(Link.x) * 10000 + 0.5) + ox;
+                y += (int)floor(double(Link.y) * 10000 + 0.5) + oy;
+            }
+        }
+
+        g_cut_walk = from;
+        Link.q30_start_autowalk(x, y);
+    }
+    else if(kind == CUTEFF_CAMERA)
+    {
+        int a[7];
+
+        for(int i = 0; i < 7; ++i)
+            a[i] = int(c->attributes[i]);
+
+        if(q30_camera_effect_start(a, c->usrflags, cx, cy))
+            g_cut_camera = from;
+    }
+}
+
+int cut_causes_here(int, int, void *ctx)
+{
+    const CutEffect &e = *(const CutEffect *)ctx;
+    const H h = e.ffc >= 0 ? H(e.ffc) : H(e.layer, e.pos);
+
+    if(!h_scr(h) || (h.is_ffc() && h.ffc >= tmpscr[0].ffc_count()) || h_data(h) != e.cid)
+        return 0;
+
+    const Q30Combo *c = q30_combo(e.cid);
+
+    if(c && c->type == Q30C_CUTSCENEEFFECT && a_int(c->attributes[8]) == e.kind)
+        execute(h, cond_flag, (void *)(intptr_t)Q30TF_CMBTYPECAUSES);
+
+    return 0;
+}
+
+void cut_causes(CutEffect e)    // (its own copy: the triggers may start another)
+{
+    if(e.scr == currscr)
+        cut_causes_here(0, 0, &e);
+    else if(q30_region_on())
+        q30_region_point((e.scr % 16 - currscr % 16) * 256 + 128, (e.scr / 16 - currscr / 16) * 176 + 88, cut_causes_here, &e);
+}
+
+} // namespace
+
+void q30_autowalk_causes() { cut_causes(g_cut_walk); }
+void q30_camera_causes() { cut_causes(g_cut_camera); }
+
+int q30_autowalk_speed()
+{
+    const Q30Combo *c = q30_combo(g_cut_walk.cid);
+    return c && c->type == Q30C_CUTSCENEEFFECT && a_int(c->attributes[8]) == CUTEFF_WALK ? int(c->attributes[2]) : 0;
 }
 
 // F6 while a cutscene that refuses it goes on: only its error sound (upstream's onTryQuit)

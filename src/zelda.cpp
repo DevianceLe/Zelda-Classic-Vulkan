@@ -2827,6 +2827,7 @@ int cont_game()
 
 void restart_level()
 {
+    Link.q30_finish_autowalk();     // (3.0: it ends the walk of a "Cutscene Effects" combo)
     blackscr(16,true);
     map_bkgsfx(false);
     
@@ -3605,6 +3606,14 @@ void game_loop()
         }
     }
     
+    if(q30_camera_effect_freezes())     // (3.0: a "Cutscene Effects" combo's camera the game waits for)
+    {
+        freeze = freezeff = true;
+
+        if(q30_camera_effect_tick())
+            q30_camera_causes();
+    }
+    
     if(q30_active())
         q30_armos_tick();
 
@@ -3743,7 +3752,12 @@ void game_loop()
         }
 
         if(!q30_hero_held && Link.getAction() != inwind)    // (upstream: the camera waits while the wind has him)
-            q30_region_tick_camera();   // 2.55/3.0: a scrolling region's camera follows Link (nothing for 2.53)
+        {
+            if(!q30_camera_effect_on())
+                q30_region_tick_camera();   // 2.55/3.0: a scrolling region's camera follows Link (nothing for 2.53)
+            else if(!q30_camera_effect_freezes() && q30_camera_effect_tick())   // (3.0: or goes where a combo sends it)
+                q30_camera_causes();
+        }
 
         if(q30_reset_game_frame)    // (2.55/3.0: a scroll ended; the caller starts the next frame at once)
             return;

@@ -739,6 +739,12 @@ void q30_cutscene_flags(const Q30Combo *c);
 void q30_cutscene_clear();
 void q30_cutscene_input();                  // as the control state is read (load_control_state)
 bool q30_cutscene_blocks_f6();
+// "Cutscene Effects" combos (upstream's do_cutscene_effect): the "ComboType Causes->" triggers of the one whose
+// walk or camera reached its moment, if it is still there, and the walk's speed (1/10000 pixels, 0 his own)
+void q30_autowalk_causes();
+void q30_camera_causes();
+int q30_autowalk_speed();
+extern bool q30_no_control;                 // Link's own code runs while he walks by himself: his buttons read as up
 bool q30_sideview_platform_at(int x, int y);
 bool q30_unsafe_ground(int x, int y);
 // Upstream's newer respawn points (no qr_OLD_RESPAWN_POINTS): the last safe ground Link stood on.
@@ -772,7 +778,7 @@ void q30_check_platform();
 void q30_clear_platform();
 void q30_block_moved(double ox, double oy);              // the pushed block has moved, from there
 void q30_solid_hero_moved();                            // Link's frame is over
-int q30_pit_check_slide();                              // upstream's check_pitslide
+int q30_pit_check_slide(bool ignore_hover = false);     // upstream's check_pitslide
 void q30_ffc_push_damage(int i, int cid);               // a damage combo's FFC has pushed Link
 bool q30_ice_sliding();                     // he is sliding on ice
 int q30_ice_move(bool u, bool d, bool l, bool r);    // 0: not on ice; else Link's move was handled here

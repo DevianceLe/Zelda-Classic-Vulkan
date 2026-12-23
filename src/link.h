@@ -363,6 +363,12 @@ private:
     void q30_check_conveyor();      // 2.55/3.0 conveyors (upstream HeroClass::check_conveyor)
     void q30_conv_face();           // 2.55/3.0: a flag 3 conveyor's facing (upstream conv_forcedir)
     bool q30_conv_walk();           // 2.55/3.0: a flag 6 conveyor walks Link (qr_NEW_HERO_MOVEMENT2)
+    double q30_mod_step(double step, bool swim, bool slowcombo, bool slowcharging);
+    bool q30_slow_combo(bool new_movement);
+    bool q30_slow_charge();
+    bool q30_autowalk_frame();
+    void q30_tick_pit_hover();
+    bool q30_try_hover();
     bool sideviewhammerpound();
     bool agonyflag(int flag);
     int ringpower(int dmg, bool no_peril = false, bool no_ring = false);
@@ -480,6 +486,10 @@ void reset_swordcharge();
     void q30_keep_diving();             // a "dive under" combo above him (q30_triggers.cpp)
     void q30_set_dive(int d);           // 2.55/3.0: upstream's set_dive (d > 0 diving, < 0 cool-down)
     int q30_drown_water(bool drownonly = true); // the water combo he is in (upstream's onWater)
+    void q30_start_autowalk(int x, int y);      // 3.0: a "Cutscene Effects" combo walks him there (region pixels, 1/10000)
+    void q30_finish_autowalk();                 // ... he is there, or a warp or scroll ends it
+    bool q30_autowalking();
+    bool q30_hover_over_pit();                  // his hover boots start, over a pit (upstream's try_hover)
     void q30_tick_diving();             // 2.55/3.0: upstream's tick_diving (the flippers' button)
     bool q30_sv_ladder();               // 2.55/3.0: on a sideview ladder (Hero->Climbing)
     void q30_set_sv_ladder(bool on);    // upstream's setOnSideviewLadder

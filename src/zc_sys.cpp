@@ -10473,11 +10473,22 @@ int next_press_btn()
 #endif
 }
 
+// 3.0: while a "Cutscene Effects" combo walks Link, his own code sees his buttons as up (upstream's
+// Link.no_control and INPUT_HERO_ACTION); a button he holds then is no new press later
+extern bool q30_no_control;
+
 static bool rButton(bool(proc)(),bool &flag)
 {
     if(!proc())
     {
         flag=false;
+
+        if(q30_no_control)
+        {
+            q30_no_control=false;
+            flag=proc();
+            q30_no_control=true;
+        }
     }
     else if(!flag)
     {
@@ -10532,6 +10543,8 @@ void load_control_state()
     
     void q30_cutscene_input();      // q30_triggers.cpp: a 2.55/3.0 cutscene's locked buttons
     q30_cutscene_input();
+    const bool q30_was_no_control = q30_no_control;     // (scripts and the game see them all)
+    q30_no_control = false;
     
     button_press[0]=rButton(Up,button_hold[0]);
     button_press[1]=rButton(Down,button_hold[1]);
@@ -10551,6 +10564,7 @@ void load_control_state()
     button_press[15]=rButton(AxisDown,button_hold[15]);
     button_press[16]=rButton(AxisLeft,button_hold[16]);
     button_press[17]=rButton(AxisRight,button_hold[17]);
+    q30_no_control = q30_was_no_control;
     q30_apply_disabled_buttons();   // (2.55/3.0 scripts' disabled buttons read as up)
 }
 
@@ -10579,59 +10593,59 @@ bool zc_key_pressed()
 
 bool Up()
 {
-    return control_state[0];
+    return control_state[0] && !q30_no_control;
 }
 bool Down()
 {
-    return control_state[1];
+    return control_state[1] && !q30_no_control;
 }
 bool Left()
 {
-    return control_state[2];
+    return control_state[2] && !q30_no_control;
 }
 bool Right()
 {
-    return control_state[3];
+    return control_state[3] && !q30_no_control;
 }
 bool cAbtn()
 {
-    return control_state[4];
+    return control_state[4] && !q30_no_control;
 }
 bool cBbtn()
 {
-    return control_state[5];
+    return control_state[5] && !q30_no_control;
 }
 bool cSbtn()
 {
-    return control_state[6];
+    return control_state[6] && !q30_no_control;
 }
 bool cLbtn()
 {
-    return control_state[7];
+    return control_state[7] && !q30_no_control;
 }
 bool cRbtn()
 {
-    return control_state[8];
+    return control_state[8] && !q30_no_control;
 }
 bool cPbtn()
 {
-    return control_state[9];
+    return control_state[9] && !q30_no_control;
 }
 bool cEx1btn()
 {
-    return control_state[10];
+    return control_state[10] && !q30_no_control;
 }
 bool cEx2btn()
 {
-    return control_state[11];
+    return control_state[11] && !q30_no_control;
 }
 bool cEx3btn()
 {
-    return control_state[12];
+    return control_state[12] && !q30_no_control;
 }
 bool cEx4btn()
 {
-    return control_state[13];
+    return control_state[13] && !q30_no_control;
 }
 bool AxisUp()
 {
@@ -10806,7 +10820,7 @@ void zc_input_written(int control)
 
 // a Drunk* input: upstream's toggle for 2.55/3.0 quests (idx -1: a control upstream never makes drunk),
 // 2.53's roll for the others
-#define ZC_DRUNK_INPUT(idx, plain) (zc_rng_upstream ? (((idx) >= 0 && zc_drunk_toggle[idx]) ? !(plain) : (plain)) \
+#define ZC_DRUNK_INPUT(idx, plain) (zc_rng_upstream ? (((idx) >= 0 && zc_drunk_toggle[idx] && !q30_no_control) ? !(plain) : (plain)) \
                                                     : (drunk() ? ((rand() % 2) ? 0 : !(plain)) : (plain)))
 #else
 #define ZC_DRUNK_INPUT(idx, plain) (drunk() ? ((rand() % 2) ? 0 : !(plain)) : (plain))

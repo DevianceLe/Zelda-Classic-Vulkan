@@ -5,6 +5,8 @@
 #include <map>
 #include <vector>
 #include <algorithm>
+#include <climits>
+#include <cmath>
 
 #include "zelda.h"
 #include "zdefs.h"
@@ -175,6 +177,20 @@ int g_cam_vx = 0, g_cam_vy = 0;
 int g_vp_frame = -1;        // the frame the viewport was last placed in
 int g_tick_vx = 0, g_tick_vy = 0, g_tick_frame = -1;    // as the follow logic last left it
 
+// a "Cutscene Effects" combo's camera, while it goes to its place, waits, comes back, or stays there
+enum { CAM_GOES, CAM_WAITS, CAM_RETURNS, CAM_STAYS };
+enum { CAM_AT_END, CAM_BEFORE_RETURN, CAM_BEFORE_WAIT };     // when its "causes" triggers run
+
+struct CamEffect
+{
+    bool on, freeze, back;
+    int causes, ease, wait, speed;
+    int sx, sy, dx, dy, frames;     // from where to where (the view's centre, 1/10000 pixels), and how long
+    int stage, x, y, waited, clk;
+};
+
+CamEffect g_ceff = {};
+
 // upstream's zfix::getInt (rounds half away from 0)
 int z_int(int64_t v)
 {
@@ -250,9 +266,39 @@ void link_centre(int64_t *x, int64_t *y)
     *y = fix_to_z(s->y.v) + (oy + hy) * Z;
 }
 
-// upstream's apply_viewport_follow and calculate_viewport (CenterAndBound): the focus pushed
-// just enough to keep Link's centre (plus the lookahead) inside the dead zone, the viewport
-// centred on it inside the region
+// upstream's calculate_viewport: the view's top-left, centred on a point (1/10000 pixels), and with
+// Viewport->Mode 0 inside the region (Mode 1 centres it on the target even past the region's edges)
+void view_at(int64_t fx, int64_t fy, int &vx, int &vy)
+{
+    if(!g_reg.on)
+    {
+        vx = vy = 0;
+        return;
+    }
+
+    vx = z_int(fx) - 128;
+    vy = z_int(fy) - q30_view_h() / 2;
+
+    if(g_vp_mode == 0)
+    {
+        vx = vbound(vx, 0, g_reg.w * 256 - 256);
+        vy = vbound(vy, 0, g_reg.h * 176 - q30_view_h());
+    }
+}
+
+// upstream's apply_viewport_follow: the focus pushed just enough to keep Link's centre (plus the
+// lookahead) inside the dead zone
+void follow_focus()
+{
+    const Follow s = follow_settings();
+    int64_t tx, ty;
+    link_centre(&tx, &ty);
+    const int64_t ax = tx + bound_lookahead(g_fs.lx, s.deadzone_w, 120), ay = ty + bound_lookahead(g_fs.ly, s.deadzone_h, 80);
+    g_fs.x = clamp64(g_fs.x, ax - (s.deadzone_w / 2) * Z, ax + (s.deadzone_w / 2) * Z);
+    g_fs.y = clamp64(g_fs.y, ay - (s.deadzone_h / 2) * Z, ay + (s.deadzone_h / 2) * Z);
+}
+
+// upstream's update_viewport: the viewport centred on the focus, or where a cutscene's camera is
 void place_viewport()
 {
     g_vp_w = 256;
@@ -260,7 +306,16 @@ void place_viewport()
 
     // a script owns it: where it was, or where the script put it
     if(g_vp_mode == 2)
+    {
+        g_ceff.on = false;
         return;
+    }
+
+    if(g_ceff.on)
+    {
+        view_at(g_ceff.x, g_ceff.y, g_cam_vx, g_cam_vy);
+        return;
+    }
 
     if(!g_reg.on)
     {
@@ -268,21 +323,8 @@ void place_viewport()
         return;
     }
 
-    const Follow s = follow_settings();
-    int64_t tx, ty;
-    link_centre(&tx, &ty);
-    const int64_t ax = tx + bound_lookahead(g_fs.lx, s.deadzone_w, 120), ay = ty + bound_lookahead(g_fs.ly, s.deadzone_h, 80);
-    g_fs.x = clamp64(g_fs.x, ax - (s.deadzone_w / 2) * Z, ax + (s.deadzone_w / 2) * Z);
-    g_fs.y = clamp64(g_fs.y, ay - (s.deadzone_h / 2) * Z, ay + (s.deadzone_h / 2) * Z);
-    g_cam_vx = z_int(g_fs.x) - 128;
-    g_cam_vy = z_int(g_fs.y) - q30_view_h() / 2;
-
-    // Viewport->Mode 1 centres it on the target even past the region's edges
-    if(g_vp_mode == 0)
-    {
-        g_cam_vx = vbound(g_cam_vx, 0, g_reg.w * 256 - 256);
-        g_cam_vy = vbound(g_cam_vy, 0, g_reg.h * 176 - q30_view_h());
-    }
+    follow_focus();
+    view_at(g_fs.x, g_fs.y, g_cam_vx, g_cam_vy);
 }
 
 // upstream's reset_viewport_follow: the focus onto Link after he was put somewhere (a warp, the
@@ -768,6 +810,7 @@ void q30_region_forget()
     g_fs_reset = true;
     g_handoff = false;
     g_wind_out = false;
+    g_ceff.on = false;
     g_vp_frame = -1;
     g_vp_mode = 0;
     g_vp_target = 1;
@@ -1430,6 +1473,230 @@ void q30_region_tick_camera()
     g_tick_frame = frame;
 }
 
+// ---- the camera of "Cutscene Effects" combos (upstream's CameraEffect, zc/maps.cpp) ----------
+// Its numbers are upstream's zfix, 32 bits of 1/10000. They run over in a trip of more than 463
+// pixels, whose length upstream then gets wrong (most such trips take a single frame); quests were
+// made with that, so it is kept.
+static int zf_add(int a, int b) { return (int)((unsigned)a + (unsigned)b); }
+static int zf_sub(int a, int b) { return (int)((unsigned)a - (unsigned)b); }
+static int zf_mul(int a, int b) { return (int)((int64_t)a * b / 10000); }
+static int zf_div(int a, int b) { return (int)((int64_t)a * 10000 / b); }
+
+// how many frames from one point to another, at least 1
+static int cam_trip(int dx, int dy, int speed)
+{
+    const int sq = zf_add(zf_mul(dx, dx), zf_mul(dy, dy));
+    const int dist = sq < 0 ? INT_MIN : (int)(sqrt(sq / 10000.0) * 10000);
+    const int n = z_int(zf_div(dist, speed));
+    return n > 0 ? n : 1;
+}
+
+// how far along it is (0 to 1), t of its time gone
+static int cam_ease(int how, int t)
+{
+    enum { ONE = 10000 };
+    const int u = ONE - t, tt = zf_mul(t, t);
+
+    switch(how)
+    {
+    case 1: return tt;                              // starts slowly
+    case 2: return ONE - zf_mul(u, u);              // ends slowly
+
+    case 3:                                         // both
+    {
+        if(t < ONE / 2)
+            return zf_mul(zf_mul(2 * ONE, t), t);
+
+        const int v = 2 * ONE - 2 * t;
+        return ONE - zf_div(zf_mul(v, v), 2 * ONE);
+    }
+
+    case 4: return zf_mul(tt, 3 * ONE - zf_mul(2 * ONE, t));    // smoothstep
+    case 5: return zf_mul(zf_mul(tt, t), zf_mul(t, zf_mul(t, 6 * ONE) - 15 * ONE) + 10 * ONE);  // smootherstep
+    case 6: return ONE - zf_mul(zf_mul(u, u), u);   // ends more slowly
+
+    case 7:                                         // goes a little past it and comes back
+    {
+        const int c1 = 17015, c3 = c1 + ONE, v = -u, vv = zf_mul(v, v);
+        return ONE + zf_mul(c3, zf_mul(vv, v)) + zf_mul(c1, vv);
+    }
+
+    default: return t;
+    }
+}
+
+// where a trip back ends: where the follow logic goes on from
+static void cam_way_back(int &x, int &y)
+{
+    int vx = g_cam_vx, vy = g_cam_vy;
+    follow_focus();
+    view_at(g_fs.x, g_fs.y, vx, vy);
+    x = (vx + 128) * (int)Z;
+    y = (vy + q30_view_h() / 2) * (int)Z;
+}
+
+bool q30_camera_effect_on() { return g_ceff.on; }
+bool q30_camera_effect_freezes() { return g_ceff.on && g_ceff.freeze; }
+
+bool q30_camera_effect_start(const int *a, int usr, int cx, int cy)
+{
+    camera_look();
+    const int half_h = q30_view_h() / 2;
+    CamEffect e = {};
+    e.speed = a[0];
+    e.wait = a[1] / 10000;
+    e.ease = a[2] / 10000;
+    e.causes = a[6] / 10000;
+    e.freeze = (usr & 0x1) != 0;
+    e.back = (usr & 0x2) != 0;
+    e.sx = e.x = (g_cam_vx + 128) * (int)Z;
+    e.sy = e.y = (g_cam_vy + half_h) * (int)Z;
+    const int from = a[3] / 10000;
+
+    if(e.speed <= 0 || from < 0 || from > 4 || e.ease < 0 || e.ease > 7 || e.causes < 0 || e.causes > 2 || e.wait < 0)
+    {
+        al_trace("q30: a camera combo with bad settings: speed %d, wait %d, easing %d, place %d, causes %d\n", e.speed, e.wait, e.ease, from, e.causes);
+        return false;
+    }
+
+    int64_t tx = a[4], ty = a[5];
+
+    switch(from)
+    {
+    case 0:     // the combo
+        tx += cx;
+        ty += cy;
+        break;
+
+    case 1:     // Link, or what Viewport->Target follows
+    {
+        int64_t lx, ly;
+        link_centre(&lx, &ly);
+        tx += lx;
+        ty += ly;
+        break;
+    }
+
+    case 2:     // the view as it is
+        tx += e.sx;
+        ty += e.sy;
+        break;
+
+    case 3:     // the region
+        break;
+
+    case 4:     // back to Link
+        tx = e.sx;
+        ty = e.sy;
+        e.back = true;
+        break;
+    }
+
+    // it goes to where the view can be
+    int vx = g_cam_vx, vy = g_cam_vy;
+
+    if(g_vp_mode != 2)
+        view_at(tx, ty, vx, vy);
+
+    e.dx = (vx + 128) * (int)Z;
+    e.dy = (vy + half_h) * (int)Z;
+    e.frames = cam_trip(e.dx - e.sx, e.dy - e.sy, e.speed);
+    e.stage = CAM_GOES;
+
+    if(e.causes == CAM_BEFORE_WAIT && !e.wait)
+        e.causes = CAM_BEFORE_RETURN;
+
+    if(e.causes == CAM_BEFORE_RETURN && !e.back)
+        e.causes = CAM_AT_END;
+
+    e.on = true;
+    g_ceff = e;
+    g_fs.lx = g_fs.ly = 0;      // the lookahead starts over after it
+    return true;
+}
+
+// upstream's apply_camera_effect: which of the "causes" moments this frame is, else -1
+static int cam_step()
+{
+    CamEffect &e = g_ceff;
+    bool arrived = false;
+
+    if(e.stage == CAM_STAYS)
+        return -1;
+
+    if(e.stage == CAM_WAITS)
+    {
+        if(--e.waited > 0)
+            return -1;
+    }
+    else
+    {
+        int dx = e.dx, dy = e.dy;
+
+        if(e.stage == CAM_RETURNS)      // (he may move meanwhile)
+            cam_way_back(dx, dy);
+
+        ++e.clk;    // (not inside zc_min, a macro: it would count twice)
+        const int t = zc_min((int)((int64_t)e.clk * 10000 / e.frames), 10000), s = cam_ease(e.ease, t);
+        e.x = zf_add(e.sx, zf_mul(zf_sub(dx, e.sx), s));
+        e.y = zf_add(e.sy, zf_mul(zf_sub(dy, e.sy), s));
+        view_at(e.x, e.y, g_cam_vx, g_cam_vy);
+        arrived = t >= 10000;
+
+        if(!arrived)
+            return -1;
+
+        if(e.stage == CAM_RETURNS)
+        {
+            e.on = false;
+            return CAM_AT_END;
+        }
+
+        if(e.wait > 0)
+        {
+            e.stage = CAM_WAITS;
+            e.waited = e.wait;
+            return CAM_BEFORE_WAIT;
+        }
+    }
+
+    if(!e.back)
+    {
+        e.stage = CAM_STAYS;
+        return CAM_AT_END;
+    }
+
+    e.stage = CAM_RETURNS;
+    e.clk = 0;
+    e.sx = e.x;
+    e.sy = e.y;
+    int bx, by;
+    cam_way_back(bx, by);
+    e.frames = cam_trip(bx - e.sx, by - e.sy, e.speed);
+    return CAM_BEFORE_RETURN;
+}
+
+bool q30_camera_effect_tick()
+{
+    if(!g_ceff.on)
+        return false;
+
+    // (the follow logic keeps track of Link, so his steps meanwhile aren't one big one for it)
+    link_centre(&g_fs.tx, &g_fs.ty);
+    const int causes = g_ceff.causes;
+    int now = -1;
+
+    if(g_vp_mode == 2)
+        place_viewport();       // a script has the viewport: that's the end of it
+    else
+        now = cam_step();
+
+    g_vp_frame = g_tick_frame = frame;
+    g_tick_vx = g_cam_vx;
+    g_tick_vy = g_cam_vy;
+    return now == causes;
+}
+
 static bool g_scroll_view_on = false;      // a scroll is running: Viewport->X / Y follow its view
 static int g_scroll_view_x = 0, g_scroll_view_y = 0;
 static bool g_scroll_script_view = false;  // q30_scroll_script_view
@@ -1482,6 +1749,9 @@ void q30_viewport_set_mode(int mode)
     camera_look();
     const bool was_script = g_vp_mode == 2;
     g_vp_mode = mode;
+
+    if(mode == 2)
+        g_ceff.on = false;
 
     // the lookahead didn't ease while the script had it: dropped, as upstream
     if(was_script && mode != 2)
@@ -1559,6 +1829,8 @@ void q30_viewport_reset_follow_settings()
 // in the region (upstream's loadscr and scrollscr)
 static void viewport_back_to_hero(bool reset)
 {
+    g_ceff.on = false;      // (and a cutscene's camera is over)
+
     if(g_vp_mode == 0 && g_vp_target == 1)
         return;
 
@@ -4329,6 +4601,7 @@ void q30_scroll_end()
     g_fs_reset = false;
     g_vp_frame = g_wind_out ? frame : -1;
     g_wind_out = false;
+    g_ceff.on = false;
     q30_scroll_reset();
 }
 

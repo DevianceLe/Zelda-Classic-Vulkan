@@ -106,6 +106,17 @@ void q30_set_dmap_viewport_follow(int dmap, int which, long v);
 // Nothing for 2.53 quests.
 void q30_region_tick_camera();
 
+// The camera of a "Cutscene Effects" combo (upstream's CameraEffect): it goes to a place, waits there, and
+// comes back to Link or stays. a: the combo's attributes 1-7 (speed, frames it waits, easing, what the place
+// is relative to, x, y, when its "ComboType Causes->" triggers run), usr its flags (1 the game stands still
+// meanwhile, 2 it comes back), cx, cy the combo's centre in region pixels (all in 1/10000). False: its
+// settings are no good. The tick moves it on by a frame, in place of q30_region_tick_camera; true: now its
+// "causes" triggers run (it may be over by then). A screen load, or a script placing the viewport, ends it.
+bool q30_camera_effect_start(const int *a, int usr, int cx, int cy);
+bool q30_camera_effect_on();
+bool q30_camera_effect_freezes();
+bool q30_camera_effect_tick();
+
 // draw_screen's layers below the sprites. With the camera off this screen's grid they are drawn
 // on a canvas of the screens around this one: q30_region_lower_begin returns it (else scrollbuf)
 // and sets q30_draw_cam_x/y so that drawing at (x - q30_draw_cam_x, y + pfo - q30_draw_cam_y)
