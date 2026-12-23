@@ -247,8 +247,12 @@ class LinkClass : public sprite
     bool nextcombo_wf(int d);
     bool nextcombo_solid(int d);
     // 2.55+ quest rules: free movement and layered bushes (see link.cpp)
-    bool q30_walk_solid(double wx, double wy, int d2);
-    bool q30_can_move(double dx, double dy);
+    // canladder: upstream's: -1 not looked at yet, 0 no ladder, 1 there may be one here, 2 it is what lets him on
+    bool q30_walk_solid(double wx, double wy, int d2, int *canladder = NULL);
+    bool q30_can_move(double dx, double dy, int *canladder = NULL);
+    bool q30_ladder_look(int ix, int iy, int d2, bool solid, int *canladder);
+    void q30_ladder_out(double d, bool horiz);      // the stepladder under qr_NEW_HERO_MOVEMENT2, for a step d
+    void q30_ladder_on(double d, bool horiz);
     bool q30_move_xy(double dx, double dy, bool shove);
     bool q30_drown_fall();
     bool q30_check_prescroll();
@@ -258,7 +262,7 @@ class LinkClass : public sprite
     void q30_charged_attack(bool super, int scroll, int scroll2);   // 2.55/3.0: a spin attack or quake hammer let go
     void q30_jump_frame();              // ... its air jumps, coyote time and held button, each frame
     void q30_stop_step(double d, bool horiz);
-    bool q30_solid_coord(double tx, double ty, int sdir, int mdir, double earlyterm, double &out);
+    bool q30_solid_coord(double tx, double ty, int sdir, int mdir, double earlyterm, double &out, bool doladder = false);
     void q30_free_walk(int push);
     int q30_hop_out_delay();
     void q30_swim_step_info(int d, double s, int cd, double cs);

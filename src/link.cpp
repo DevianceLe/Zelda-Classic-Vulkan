@@ -10950,7 +10950,7 @@ void LinkClass::movelink()
     // (upstream's movehero, or moveheroOld's moveOld2 under qr_NEW_HERO_MOVEMENT, takes a
     // swimming Link too; without either rule he swims as in 2.53)
     if((q30_no_gridlock() || (diagonalMovement && q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT)))
-       && (action!=swimming || q30_new_hero_movement()) && action!=casting && action!=drowning && !(ladderx+laddery))
+       && (action!=swimming || q30_new_hero_movement()) && action!=casting && action!=drowning && (!(ladderx+laddery) || q30_new_hero_movement()))
     {
         q30_free_walk(push);
 
@@ -12053,14 +12053,29 @@ static inline int q30_round(double v)
 
 static bool q30_ffc_solid_at(int wx, int wy, int cnt);     // (with LinkClass::walkflag)
 
-bool LinkClass::q30_walk_solid(double wx, double wy, int d2)
-{
-    (void)d2;
+static inline int q30_ss_int(double v);     // (below, with the sideview swimming)
 
+// what the stepladder may lie over at a point: water, a pit (its item's flag 1) or a ladder combo
+static bool q30_ladder_wet(int px, int py)
+{
+    return q30_ss_water(px, py) != 0 || q30_pitfall_at(px, py) != 0;
+}
+
+bool LinkClass::q30_walk_solid(double wx, double wy, int d2, int *canladder)
+{
     if(toogam)
         return false;
 
     int ix = q30_round(wx), iy = q30_round(wy);
+
+    // (a "Cutscene Effects" combo walks him through anything; upstream still looks for the ladder)
+    if(q30_aw_on)
+    {
+        if(action != swimming && !q30_is_side_swim())
+            q30_ladder_look(ix, iy, d2, false, canladder);
+
+        return false;
+    }
 
     // (a 3.0 scrolling region: upstream's y is the region's, so only its top row of screens is blocked)
     if(blockpath && iy + q30_region_offset_y() < (bigHitbox ? 80 : 88))
@@ -12114,7 +12129,195 @@ bool LinkClass::q30_walk_solid(double wx, double wy, int d2)
             solid = !wet;
     }
 
+    if(action != swimming && !q30_is_side_swim() && q30_active())
+        solid = q30_ladder_look(ix, iy, d2, solid, canladder);
+
     return solid;
+}
+
+// The stepladder's part of upstream's scr_walkflag: what it makes of a point that is solid or not. On the
+// ladder, along it is open and (a level 1 ladder) off its side isn't; without one, canladder says
+// whether it can come out here (qr_NEW_HERO_MOVEMENT2's walk; the older ones ask walkflag()).
+bool LinkClass::q30_ladder_look(int ix, int iy, int d2, bool solid, int *canladder)
+{
+    const bool drown = get_bit(quest_rules, qr_DROWN) != 0;
+
+    if(ladderx + laddery)
+    {
+        if(canladder)
+            *canladder = 0;
+
+        // (moveheroOld's walkflag: over water he could drown in, from where he is)
+        if(!q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT2) && drown && iswater(MAPCOMBO(x + 4, y + 11)) && !_walkflag(x + 4, y + 11, 1))
+        {
+            ix = int(x);
+            iy = int(y);
+        }
+
+        if(ladderdir == up)
+        {
+            if(abs(iy - (laddery + 8)) <= 8)
+            {
+                if(abs(ix - (ladderx + 8)) <= 8)
+                    return false;
+
+                if(current_item_power(itype_ladder) < 2 && (d2 == left || d2 == right) && !isSideview())
+                    return true;
+            }
+        }
+        else if(abs(ix - (ladderx + 8)) <= 8)
+        {
+            if(abs(iy - (laddery + (bigHitbox ? 8 : 12))) <= (bigHitbox ? 8 : 4))
+                return false;
+
+            if(current_item_power(itype_ladder) < 2 && (d2 == up || d2 == down))
+                return true;
+
+            if(abs(iy - laddery + 8) <= 8 && d2 <= down)
+                return false;
+        }
+
+        return solid;
+    }
+
+    if(!canladder || !q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT2) || !(solid || isSideview() || drown) || !can_deploy_ladder())
+        return solid;
+
+    const bool flippers = current_item(itype_flippers) != 0;
+    const int water = q30_ss_water(ix, iy);
+    bool unwalkable = drown ? !q30_ss_water(q30_round(double(x) + 4), q30_round(double(y) + 11)) : _walkflag(ix, iy, 1) != 0;
+
+    // (water he can swim in isn't the ladder's)
+    if(flippers && q30_hz() == 0 && water && !q30_ss_drowns(water))
+        unwalkable = false;
+
+    const bool pits = (q30_item_data(current_item_id(itype_ladder)).flags & ITEM_FLAG1) != 0;
+    const bool bridge = q30_has_bridge_above(ix, iy, 0);
+    bool over = water && !bridge;
+
+    if(over)
+    {
+        if(isSideview())
+            over = !_walkflag(ix, iy + 8, 1) && !_walkflag(ix, iy, 1) && dir != down;
+        else if(!q30_quest_rule(276) && flippers)       // (qr_OLD_210_WATER)
+            over = isstepable(MAPCOMBO(ix, iy)) && unwalkable;
+    }
+    else
+    {
+        if(pits)
+        {
+            const int pit = q30_pitfall_at(ix, iy);
+            const Q30Combo *pc = pit ? q30_combo(pit) : NULL;
+            over = pc && (pc->usrflags & 0x8);
+        }
+
+        if(!pits || !over || isSideview())
+        {
+            const int type = combobuf[MAPCOMBO(ix, iy)].type;
+            over = type == cLADDERONLY || type == cLADDERHOOKSHOT;
+        }
+    }
+
+    if(bridge)
+        over = false;
+
+    if(!over && solid)
+        *canladder = 0;
+
+    if(over && d2 == dir)
+    {
+        bool out = true;
+
+        // (not where the whole of it would lie on water he can swim in)
+        if(d2 >= left && flippers && q30_hz() == 0)
+        {
+            const int ofs = q30_region_offset_x(), lx = ((ix + ofs) & 0xF0) - ofs, iy0 = q30_ss_int(double(y));
+            const int mid = q30_ss_water(lx + 8, iy0 + 8);
+            const Q30Combo *mc = mid ? q30_combo(mid) : NULL;
+
+            if(current_item(itype_flippers) >= (mc ? mc->attributes[8] / 10000 : 0))
+                out = !(q30_ss_water(lx, iy0) && q30_ss_water(lx + 15, iy0) && q30_ss_water(lx, iy0 + 15) && q30_ss_water(lx + 15, iy0 + 15));
+        }
+
+        if(out && *canladder == -1)
+            *canladder = 1;
+    }
+
+    if(solid && *canladder == 1)
+        *canladder = 2;
+
+    return solid;
+}
+
+// A step d goes through and the ladder may lie there (upstream's movexy, ladderstuff 1): it comes out at
+// the half tile ahead of him, or the one after, where both his sides are over water or a pit
+void LinkClass::q30_ladder_out(double d, bool horiz)
+{
+    const int first = d < 0 ? 15 : 0, more = d < 0 ? -8 : 8;
+
+    if(horiz)
+    {
+        const int ahead = q30_ss_int(d < 0 ? double(x) + d : double(x) + 8 + d);
+        const int y1 = q30_ss_int(double(y) + 9), y2 = q30_ss_int(double(y) + 15);
+        ladderx = ahead & ~7;
+        laddery = (int)double(y);
+
+        if(!(q30_ladder_wet(ladderx + first, y1) && q30_ladder_wet(ladderx + first, y2)))
+        {
+            if(!(q30_ladder_wet(ladderx + first + more, y1) && q30_ladder_wet(ladderx + first + more, y2)))
+            {
+                ladderx = laddery = 0;
+                return;
+            }
+
+            ladderx = (ahead + more) & ~7;
+        }
+
+        ladderdir = left;
+    }
+    else
+    {
+        const int ahead = q30_ss_int(d < 0 ? double(y) + (bigHitbox ? 0 : 8) + d : double(y) + 8 + d);
+        const int x1 = q30_ss_int(double(x) + 4), x2 = q30_ss_int(double(x) + 11);
+        ladderx = (int)double(x);
+        laddery = ahead & ~7;
+
+        if(!(q30_ladder_wet(x1, laddery + first) && q30_ladder_wet(x2, laddery + first)))
+        {
+            if(!(q30_ladder_wet(x1, laddery + first + more) && q30_ladder_wet(x2, laddery + first + more)))
+            {
+                ladderx = laddery = 0;
+                return;
+            }
+
+            laddery = (ahead + more) & ~7;
+        }
+
+        ladderdir = up;
+    }
+
+    ladderstart = dir;
+}
+
+// A step d is blocked by what the ladder can lie over: it comes out just ahead of him and he steps on it
+void LinkClass::q30_ladder_on(double d, bool horiz)
+{
+    if(horiz)
+    {
+        ladderx = q30_ss_int(d < 0 ? double(x) - 12 : double(x) + 20) & ~7;
+        laddery = (int)double(y);
+        ladderdir = left;
+        x = fix(double(x) + d);
+    }
+    else
+    {
+        ladderx = (int)double(x);
+        laddery = q30_ss_int(d < 0 ? double(y) - (bigHitbox ? 12 : 4) : double(y) + 20) & ~7;
+        ladderdir = up;
+        y = fix(double(y) + d);
+    }
+
+    ladderstart = dir;
 }
 
 // While a script moves Link: his CanMove functions only look (upstream's movexy with earlyret),
@@ -12126,11 +12329,16 @@ static bool q30_move_test = false, q30_move_ign_sv = false;
 bool LinkClass::q30_script_can_move(double dx, double dy, bool ign_sv, bool shove)
 {
     const fix ox = x, oy = y;
+    const int lx = ladderx, ly = laddery, ld = ladderdir, ls = ladderstart;
     q30_move_test = true;
     const bool ret = q30_script_move_xy(dx, dy, ign_sv, shove);
     q30_move_test = false;
     x = ox;
     y = oy;
+    ladderx = lx;
+    laddery = ly;
+    ladderdir = ld;
+    ladderstart = ls;
     return ret;
 }
 
@@ -12142,10 +12350,12 @@ bool LinkClass::q30_script_move_xy(double dx, double dy, bool ign_sv, bool shove
     return ret;
 }
 
-bool LinkClass::q30_can_move(double dx, double dy)
+bool LinkClass::q30_can_move(double dx, double dy, int *canladder)
 {
     if(toogam || (dx == 0 && dy == 0))
         return true;
+
+    bool ret = true;    // (with canladder every point is looked at)
 
     double bx = double(x), by = double(y) + (bigHitbox ? 0 : 8);
     double rx = double(x) + 15.9999, ry = double(y) + 15.9999;
@@ -12156,20 +12366,30 @@ bool LinkClass::q30_can_move(double dx, double dy)
         int d2 = dx < 0 ? left : right;
 
         for(double t = 0; by + t < ry; t += 8)
-            if(q30_walk_solid(mx, by + t, d2))
-                return false;
+            if(q30_walk_solid(mx, by + t, d2, canladder))
+            {
+                if(!canladder)
+                    return false;
 
-        return !q30_walk_solid(mx, ry, d2);
+                ret = false;
+            }
+
+        return !q30_walk_solid(mx, ry, d2, canladder) && ret;
     }
 
     double my = dy < 0 ? by + dy : ry + dy;
     int d2 = dy < 0 ? up : down;
 
     for(double t = 0; bx + t < rx; t += 8)
-        if(q30_walk_solid(bx + t, my, d2))
-            return false;
+        if(q30_walk_solid(bx + t, my, d2, canladder))
+        {
+            if(!canladder)
+                return false;
 
-    return !q30_walk_solid(rx, my, d2);
+            ret = false;
+        }
+
+    return !q30_walk_solid(rx, my, d2, canladder) && ret;
 }
 
 // The nearest clear coordinate from (tx,ty) in direction sdir, no further than earlyterm,
@@ -12177,7 +12397,7 @@ bool LinkClass::q30_can_move(double dx, double dy)
 // Upstream's get_solid_coord: a binary search in zfix steps (1/10000 pixel), so the edge it
 // finds is exact. (Stepping a whole pixel at a time from a fractional start missed it: Link
 // half a pixel off a 16-pixel corridor could never be shoved into it.)
-bool LinkClass::q30_solid_coord(double tx, double ty, int sdir, int mdir, double earlyterm, double &out)
+bool LinkClass::q30_solid_coord(double tx, double ty, int sdir, int mdir, double earlyterm, double &out, bool doladder)
 {
     const bool vert = (sdir == up || sdir == down);
     const bool toward_lower = (sdir == up || sdir == left);     // searching down from the start
@@ -12206,7 +12426,9 @@ bool LinkClass::q30_solid_coord(double tx, double ty, int sdir, int mdir, double
             val = b1 + len / 2;
 
         const double v = val / 10000.0;
-        const bool clear = vert ? !q30_walk_solid(tx, v, mdir) : !q30_walk_solid(v, ty, mdir);
+        int ladder = -1;
+        const bool solid = vert ? q30_walk_solid(tx, v, mdir, &ladder) : q30_walk_solid(v, ty, mdir, &ladder);
+        const bool clear = !solid || (doladder && ladder > 0);
 
         if(clear)
             ret = val;
@@ -12245,7 +12467,9 @@ bool LinkClass::q30_solid_coord(double tx, double ty, int sdir, int mdir, double
         y = fix(found);
 
     double nudge = (mdir == left || mdir == up) ? -0.0001 : 0.0001;
-    bool valid = (mdir == left || mdir == right) ? q30_can_move(nudge, 0) : q30_can_move(0, nudge);
+    int ladder = -1;
+    bool valid = (mdir == left || mdir == right) ? q30_can_move(nudge, 0, &ladder) : q30_can_move(0, nudge, &ladder);
+    valid = valid || ladder > 0;
     x = oldx;
     y = oldy;
 
@@ -12422,30 +12646,51 @@ bool LinkClass::q30_move_xy(double dx, double dy, bool shove)
     bool skipdmg = q30_move_test || hclk || (q30_hz() > 0 && !(tmpscr->flags2 & fAIRCOMBOS)) ||
                    q30_quest_rule(Q30_QR_LENIENT_SOLID_DAMAGE) || get_bit(quest_rules, qr_NOSOLIDDAMAGECOMBOS);
 
+    int ladderstuff = -1;       // (upstream's; stays -1 or 0 without qr_NEW_HERO_MOVEMENT2)
+
     if(dx != 0)
     {
-        if(q30_can_move(dx, 0))
+        if(q30_can_move(dx, 0, &ladderstuff))
+        {
+            if(ladderstuff == 1)
+                q30_ladder_out(dx, true);
+
             x = fix(double(x) + dx);
+        }
         else
         {
-            bool stopped = true;
+            bool stopped = true, shoved = false;
 
             if(shove)
             {
                 double tx = dx < 0 ? double(x) - 4 : double(x) + 20;
                 double ly = double(y) + (bigHitbox ? 0 : 8), ry = double(y) + 15.9999;
                 int mdir = dx < 0 ? left : right;
-                bool top = q30_walk_solid(tx, ly, mdir), bottom = q30_walk_solid(tx, ry, mdir);
+                const bool on_ladder = ladderx + laddery && ladderdir != up;
+                int on1 = -1, on2 = -1;
+                bool top = q30_walk_solid(tx, ly, mdir, &on1), bottom = q30_walk_solid(tx, ry, mdir, &on2);
+
+                // (a side the ladder would let him on isn't in the way, unless the other is clear anyway)
+                if(on1 > 0 && on2 > 0)
+                    top = bottom = false;
+                else if(on1 > 0)
+                    top = !bottom;
+                else if(on2 > 0)
+                    bottom = !top;
 
                 if(top != bottom)
                 {
-                    bool shoved = false;
                     double target;
 
-                    if(bottom) // shove up
+                    if(on_ladder && !q30_walk_solid(tx, bottom ? double(y) + 9.9999 : ly + 6, mdir))     // back onto the ladder
+                    {
+                        y = fix(double(y) + (bottom ? -1 : 1));
+                        shoved = true;
+                    }
+                    else if(bottom) // shove up
                     {
                         if((skipdmg || !checkdamagecombos(int(tx), int(y) + (sensitive ? 15 : 11))) &&
-                           q30_solid_coord(tx, ry, up, mdir, ry - shove_offset, target))
+                           q30_solid_coord(tx, ry, up, mdir, ry - shove_offset, target, !(on2 > 0 && on1 <= 0)))
                         {
                             double d = target - double(y);
 
@@ -12460,7 +12705,7 @@ bool LinkClass::q30_move_xy(double dx, double dy, bool shove)
                         }
                     }
                     else if((skipdmg || !checkdamagecombos(int(tx), int(y) + (bigHitbox ? 0 : 8) + (sensitive ? 0 : 4))) &&
-                            q30_solid_coord(tx, ly, down, mdir, ly + shove_offset, target)) // shove down
+                            q30_solid_coord(tx, ly, down, mdir, ly + shove_offset, target, !(on1 > 0 && on2 <= 0))) // shove down
                     {
                         double d = target - double(y);
 
@@ -12485,7 +12730,9 @@ bool LinkClass::q30_move_xy(double dx, double dy, bool shove)
                 }
             }
 
-            if(stopped)
+            if(stopped && ladderstuff > 0 && !shoved)
+                q30_ladder_on(dx, true);
+            else if(stopped)
             {
                 ret = false;
                 q30_stop_step(dx, true);
@@ -12498,30 +12745,50 @@ bool LinkClass::q30_move_xy(double dx, double dy, bool shove)
     if(q30_drown_fall())
         return false;
 
+    ladderstuff = -1;
+
     if(dy != 0)
     {
-        if(q30_can_move(0, dy))
+        if(q30_can_move(0, dy, &ladderstuff))
+        {
+            if(ladderstuff == 1)
+                q30_ladder_out(dy, false);
+
             y = fix(double(y) + dy);
+        }
         else
         {
-            bool stopped = true;
+            bool stopped = true, shoved = false;
 
             if(shove)
             {
                 double ty = dy < 0 ? double(y) + (bigHitbox ? 0 : 8) - 4 : double(y) + 20;
                 double lx = double(x), rx = double(x) + 15.9999;
                 int mdir = dy < 0 ? up : down;
-                bool lhit = q30_walk_solid(lx, ty, mdir), rhit = q30_walk_solid(rx, ty, mdir);
+                const bool on_ladder = ladderx + laddery && ladderdir == up;
+                int on1 = -1, on2 = -1;
+                bool lhit = q30_walk_solid(lx, ty, mdir, &on1), rhit = q30_walk_solid(rx, ty, mdir, &on2);
+
+                if(on1 > 0 && on2 > 0)
+                    lhit = rhit = false;
+                else if(on1 > 0)
+                    lhit = !rhit;
+                else if(on2 > 0)
+                    rhit = !lhit;
 
                 if(lhit != rhit)
                 {
-                    bool shoved = false;
                     double target;
 
-                    if(rhit) // shove left
+                    if(on_ladder && !q30_walk_solid(rhit ? lx + 9.9999 : lx + 6, ty, mdir))      // back onto the ladder
+                    {
+                        x = fix(double(x) + (rhit ? -1 : 1));
+                        shoved = true;
+                    }
+                    else if(rhit) // shove left
                     {
                         if((skipdmg || !checkdamagecombos(int(x) + (sensitive ? 15 : 11), int(ty))) &&
-                           q30_solid_coord(rx, ty, left, mdir, rx - shove_offset, target))
+                           q30_solid_coord(rx, ty, left, mdir, rx - shove_offset, target, !(on2 > 0 && on1 <= 0)))
                         {
                             double d = target - double(x);
 
@@ -12536,7 +12803,7 @@ bool LinkClass::q30_move_xy(double dx, double dy, bool shove)
                         }
                     }
                     else if((skipdmg || !checkdamagecombos(int(x) + (sensitive ? 0 : 4), int(ty))) &&
-                            q30_solid_coord(lx, ty, right, mdir, lx + shove_offset, target)) // shove right
+                            q30_solid_coord(lx, ty, right, mdir, lx + shove_offset, target, !(on1 > 0 && on2 <= 0))) // shove right
                     {
                         double d = target - double(x);
 
@@ -12561,7 +12828,9 @@ bool LinkClass::q30_move_xy(double dx, double dy, bool shove)
                 }
             }
 
-            if(stopped)
+            if(stopped && ladderstuff > 0 && !shoved)
+                q30_ladder_on(dy, false);
+            else if(stopped)
             {
                 ret = false;
                 q30_stop_step(dy, false);
@@ -12934,6 +13203,11 @@ bool LinkClass::q30_autowalk_frame()
     if(q30_sign(gy - fy) != q30_sign(gy - fy - dy))
         dy = gy - fy;
 
+    // (upstream takes the step as a walk first, for what comes with one: the ladder)
+    q30_move_ign_sv = q30_move_test = true;
+    q30_move_xy(dx / 10000.0, dy / 10000.0, false);
+    q30_move_ign_sv = q30_move_test = false;
+
     x = (fix)((fx + dx - ox) / 10000.0);
     y = (fix)((fy + dy - oy) / 10000.0);
 
@@ -13057,6 +13331,21 @@ void LinkClass::q30_free_walk(int push)
     const bool q30_old_diag = diagonalMovement && new_movement && !q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT2);
     bool q30_old_blocked = false;
     bool q30_old_unwalkable = false;    // (moveOld2: no step along movedir then, only the shift)
+
+    // (the walks before qr_NEW_HERO_MOVEMENT2: upstream's moveheroOld asks walkflag ahead of him first,
+    // which puts the ladder out)
+    if(q30_active() && !q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT2) && !swim && !sv_block && !(ladderx + laddery) && can_deploy_ladder())
+    {
+        const int feet = int(y) + (bigHitbox ? 0 : 8), ahead = zc_max(1, (int)ceil(step));
+
+        switch(movedir)
+        {
+        case up: walkflag(int(x), feet - ahead, 2, up); break;
+        case down: walkflag(int(x), int(y) + 15 + ahead, 2, down); break;
+        case left: walkflag(int(x) - ahead, feet, 1, left); break;
+        default: walkflag(int(x) + 15 + ahead, feet, 1, right); break;
+        }
+    }
 
     if(new_movement && !q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT2))
     {
@@ -13223,6 +13512,10 @@ void LinkClass::q30_free_walk(int push)
         return;
     else
         pushing = push + 1;
+
+    // (qr_NEW_HERO_MOVEMENT2's walk has the ladder in q30_move_xy)
+    if(q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT2))
+        return;
 
     // Blocked: let 2.53's walkflag start a hop into water or put the ladder down.
     int top = int(y) + (bigHitbox ? 0 : 8);
@@ -15267,6 +15560,15 @@ LinkClass::WalkflagInfo LinkClass::walkflag(int wx,int wy,int cnt,byte d2)
             // Check if there's water to use the ladder over
             bool wtrx = iswater(MAPCOMBO(wx,wy));
             bool wtrx8 = iswater(MAPCOMBO(x+8,wy));
+            // (2.55/3.0: not under a bridge, and over pits if the ladder's flag 1 says so)
+            const bool q30_bridge = q30_active() && q30_has_bridge_above(wx, wy, 0), q30_bridge8 = q30_active() && q30_has_bridge_above(wx+8, wy, 0);
+            const bool q30_pits = q30_active() && (q30_item_data(current_item_id(itype_ladder)).flags & ITEM_FLAG1);
+
+            if(q30_bridge)
+                wtrx = false;
+
+            if(q30_bridge8)
+                wtrx8 = false;
             
             if(wtrx || wtrx8)
             {
@@ -15291,11 +15593,27 @@ LinkClass::WalkflagInfo LinkClass::walkflag(int wx,int wy,int cnt,byte d2)
             // No water; how about ladder combos?
             else
             {
+                if(q30_pits)
+                {
+                    const Q30Combo *pc = q30_combo(q30_pitfall_at(wx, wy)), *pc8 = q30_combo(q30_pitfall_at(int(x)+8, wy));
+                    wtrx = q30_pitfall_at(wx, wy) && pc && (pc->usrflags & 0x8);
+                    wtrx8 = q30_pitfall_at(int(x)+8, wy) && pc8 && (pc8->usrflags & 0x8);
+                }
+
+                if(!q30_pits || !(wtrx || wtrx8) || isSideview())
+                {
                 int combo=combobuf[MAPCOMBO(wx, wy)].type;
                 wtrx=(combo==cLADDERONLY || combo==cLADDERHOOKSHOT);
                 combo=combobuf[MAPCOMBO(wx+8, wy)].type;
                 wtrx8=(combo==cLADDERONLY || combo==cLADDERHOOKSHOT);
+                }
             }
+
+            if(q30_bridge)
+                wtrx = false;
+
+            if(q30_bridge8)
+                wtrx8 = false;
             
             bool walkwater = get_bit(quest_rules, qr_DROWN) && !iswater(MAPCOMBO(wx,wy));
             
@@ -26323,13 +26641,17 @@ bool LinkClass::can_deploy_ladder()
 {
     bool ladderallowed = ((!get_bit(quest_rules,qr_LADDERANYWHERE) && tmpscr->flags&fLADDER) || isdungeon()
                           || (get_bit(quest_rules,qr_LADDERANYWHERE) && !(tmpscr->flags&fLADDER)));
-    return (current_item_id(itype_ladder)>-1 && ladderallowed && !ilswim && q30_hz()==0 &&
+    return (current_item_id(itype_ladder)>-1 && ladderallowed && !ilswim && q30_hz()==0 && !(hoverclk && q30_active()) &&
             (!isSideview() || ON_SIDEPLATFORM));
 }
 
 void LinkClass::reset_ladder()
 {
+    const bool was = ladderx || laddery;
     ladderx=laddery=0;
+
+    if(was && q30_aw_on && q30_pit_check_slide() != -1)     // (3.0: a cutscene's walk goes on over the pit)
+        q30_try_hover();
 }
 
 // ---- 2.55/3.0 conveyors (upstream HeroClass::check_conveyor) ------------------------------------------
