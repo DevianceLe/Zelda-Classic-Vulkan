@@ -2427,9 +2427,6 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     case Z30R_LWPNUSEWEAPON:
         ret = zasm30_store_get(arg, ri->lwpn, (arg == Z30R_LWPNFLAGS || arg == Z30R_LWPNMOVEFLAGS) ? Z30_INDEX : 0);
         return true;
-    case Z30R_EWPNUNBL:
-        ret = zasm30_store_get(arg, ri->ewpn, 0) * 10000;
-        return true;
     case Z30R_LWPNDEGANGLE:
     {
         weapon *w = z30_lwpn_ref();
@@ -3283,6 +3280,7 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     case Z30R_EWPNLEVEL: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); ret = st ? st->level * 10000 : -10000; return true; }
     case Z30R_LWPNLEVEL: { Zasm30SpriteState *st = z30_state_of(z30_lwpn_ref()); ret = st ? st->level * 10000 : -10000; return true; }
     case Z30R_LWPNUNBL: { Zasm30SpriteState *st = z30_state_of(z30_lwpn_ref()); ret = st ? st->unblockable * 10000 : -10000; return true; }
+    case Z30R_EWPNUNBL: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); ret = st ? st->unblockable * 10000 : -10000; return true; }
     case Z30R_LWPNROTATION: { Zasm30SpriteState *st = z30_state_of(z30_lwpn_ref()); ret = st ? st->rotation * 10000 : -10000; return true; }
     case Z30R_EWPNROTATION: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); ret = st ? st->rotation * 10000 : -10000; return true; }
     case Z30R_EWPNTIMEOUT: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); ret = st ? st->weap_timeout * 10000 : -10000; return true; }
@@ -3483,7 +3481,6 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_LWPNUSEWEAPON:
         zasm30_store_set(arg, ri->lwpn, (arg == Z30R_LWPNFLAGS || arg == Z30R_LWPNMOVEFLAGS) ? Z30_INDEX : 0, value);
         return true;
-    case Z30R_EWPNUNBL: zasm30_store_set(arg, ri->ewpn, 0, value / 10000); return true;
     case Z30R_LWPNDEGANGLE:
     {
         weapon *w = z30_lwpn_ref();
@@ -4404,6 +4401,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_EWPNLEVEL: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); if(st) st->level = value / 10000; return true; }
     case Z30R_LWPNLEVEL: { Zasm30SpriteState *st = z30_state_of(z30_lwpn_ref()); if(st) st->level = value / 10000; return true; }
     case Z30R_LWPNUNBL: { Zasm30SpriteState *st = z30_state_of(z30_lwpn_ref()); if(st) st->unblockable = (value / 10000) & 0xF; return true; }
+    case Z30R_EWPNUNBL: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); if(st) st->unblockable = (value / 10000) & 0xF; return true; }
     case Z30R_LWPNROTATION: { Zasm30SpriteState *st = z30_state_of(z30_lwpn_ref()); if(st) st->rotation = value / 10000; return true; }
     case Z30R_EWPNROTATION: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); if(st) st->rotation = value / 10000; return true; }
     case Z30R_EWPNTIMEOUT: { Zasm30SpriteState *st = z30_state_of(z30_ewpn_ref()); if(st) st->weap_timeout = vbound(value / 10000, 0, 214748); return true; }

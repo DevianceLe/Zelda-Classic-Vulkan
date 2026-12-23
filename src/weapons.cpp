@@ -125,6 +125,8 @@ void q30_weapon_timeout_clear(weapon *w);
 int q30_weapon_pierce(weapon *w, int set); // its PierceCount (set >= -1 writes it)
 void q30_weapon_clear_lift(weapon *w);
 void q30_weapon_burn_frame(weapon *w);     // the burning sprite for the fire it burns with
+void q30_weapon_copy_data(long from, long to); // q30_weapon_fx.h: a copied weapon's weapon data goes with it
+int q30_sprite_fakez_px(long uid);         // q30_scripts_live.h: a script's FakeZ, in pixels
 void q30_weapon_clear_script(weapon *w);   // its script ends (qr_BOMB_BOOMS_CLEAR_SCRIPTS)
 void q30_weapon_default_moveflags(weapon *w);  // q30_weapon_fx.h: 3.0 height, gravity, landing and solids
 void q30_weapon_fall(weapon *w);
@@ -265,6 +267,18 @@ static bool fire_light_temporary(int parentitem)
     return (itemsbuf[parentitem].flags & ITEM_FLAG5) != 0;
 }
 
+// The flames that light the room (upstream's flame_count: a reflected flame is one too)
+static int flame_count()
+{
+    return Lwpns.idCount(wFire) + Ewpns.idCount(ewFlame) + (q30_active() ? Lwpns.idCount(Q30W_REFFIRE) : 0);
+}
+
+// A script weapon's quarter turn for its direction, its sprite pointing up (upstream)
+static int q30_dir_flip(int dir)
+{
+    return dir==down ? 2 : dir==left ? 7 : dir==right ? 4 : 0;
+}
+
 void getdraggeditem(int j)
 {
     item *it=(item*)items.spr(j);
@@ -386,6 +400,9 @@ weapon::weapon(weapon const & other):
     q30_dying_frame(other.q30_dying_frame),
     q30_ref_o_tile(other.q30_ref_o_tile),
     q30_wind_ends(other.q30_wind_ends),
+    q30_mirrored(other.q30_mirrored),
+    q30_fake(other.q30_fake),
+    q30_ignoreffc(other.q30_ignoreffc),
     power(other.power),
     type(other.type),
     dead(other.dead),
@@ -552,6 +569,8 @@ weapon::weapon(fix X,fix Y,fix Z,int Id,int Type,int pow,int Dir, int Parentitem
     q30_dying_frame = false;
     q30_ref_o_tile = 0;
     q30_wind_ends = Type==1;
+    q30_mirrored = q30_fake = false;
+    q30_ignoreffc = -1;
     x=X;
     y=Y;
     z=Z;
@@ -1512,6 +1531,18 @@ weapon::weapon(fix X,fix Y,fix Z,int Id,int Type,int pow,int Dir, int Parentitem
         break;
         
     default:
+        // 2.55/3.0: a custom weapon item's weapon or an ice rod's has the item's sprite, turned the
+        // way it goes unless the item's flag 1 is set (upstream's _handle_loadsprite)
+        if(q30_active() && ((id>=wScript1 && id<=wScript10) || id==Q30W_ICE) && parentitem>-1 && parentitem<q30_items_end())
+        {
+            LOADGFX(itemsbuf[parentitem].wpn);
+
+            if(!(itemsbuf[parentitem].flags & ITEM_FLAG1))
+                flip = q30_dir_flip(dir);
+
+            break;
+        }
+
         LOADGFX(0);
         break;
     }
@@ -1790,6 +1821,412 @@ bool weapon::blocked(int xOffset, int yOffset)
     return false;
 }
 
+// ---- 2.55/3.0's mirrors and prisms (upstream's do_mirror, _mirror_refl, _prism_dupe) ----
+
+// Without qr_OLD_WEAPON_REFLECTION they turn arrows, fire, rocks, fireballs and script weapons too.
+static bool q30_mirrors_turn_all() { return q30_active() && !q30_version_rule(461); }
+
+// What a weapon becomes when it is sent back; the others (script weapons, wind) keep their id.
+static int q30_reflected_id(int id)
+{
+    switch(id)
+    {
+    case wMagic: case ewMagic: return wRefMagic;
+    case wBeam: case ewSword: return wRefBeam;
+    case ewRock: return wRefRock;
+    case ewFireball: case ewFireball2: return wRefFireball;
+    case wArrow: case ewArrow: return Q30W_REFARROW;
+    case wFire: case ewFlame: return Q30W_REFFIRE;
+    case ewFlame2: return Q30W_REFFIRE2;
+    }
+
+    return id;
+}
+
+// upstream's _reflect_helper
+static void q30_mirror_place(weapon *w, int x, int y, int key, int ffc)
+{
+    w->id = q30_reflected_id(w->id);
+    w->q30_mirrored = true;     // (one of an enemy's joins Link's after Ewpns.animate: q30_move_mirrored_ewpns)
+    w->ignoreLink = false;
+    w->ignorecombo = key;
+    w->q30_ignoreffc = ffc;
+    w->x = x;
+    w->y = y;
+}
+
+// a sideways weapon's tiles follow the upright one's
+static void q30_mirror_side_tile(weapon *w)
+{
+    if(w->dir & 2)
+        w->tile += w->frames>1 ? w->frames : 1;
+}
+
+// One of a prism's copies, going tdir (0-3); false with no room for it.
+static bool q30_prism_copy(weapon *o, int x, int y, int key, int ffc, int tdir)
+{
+    weapon *w = new weapon(*o);
+
+    if(!Lwpns.add(w))   // (it deletes what it can't add)
+        return false;
+
+    q30_weapon_copy_data(o->q30_uid(), w->getUID());
+    q30_mirror_place(w, x, y, key, ffc);
+    w->dir = tdir;
+
+    if(o->angular && q30_quest_rule(195))   // qr_ANGULAR_REFLECTED_WEAPONS: at a right angle to the weapon's own
+    {
+        w->angle = o->angle + (PI/2)*tdir;
+
+        while(w->angle > PI) w->angle -= PI*2;
+        while(w->angle <= -PI) w->angle += PI*2;
+
+        if(!q30_quest_rule(302))            // qr_ANGULAR_REFLECT_BROKEN: the direction isn't the angle's
+        {
+            static const int dirs[8] = { right, r_down, down, l_down, left, l_up, up, r_up };
+            w->dir = dirs[(int)ceil(w->angle/(PI/4) - 0.5) & 7];
+        }
+    }
+
+    w->o_tile = w->tile = o->q30_ref_o_tile;
+    w->hyofs = w->hxofs = 0;
+    w->flip = 0;
+
+    const bool shot = o->id==wBeam || o->id==wRefBeam || o->id==ewSword || o->id==ewMagic || o->id==wMagic || o->id==wRefMagic;
+
+    if(!shot && o->id!=wArrow && o->id!=ewArrow && o->id!=Q30W_REFARROW)
+        return true;
+
+    if(w->dir==down)
+        w->flip = 2;
+    else if(w->dir==left)
+        w->flip = 1;
+
+    if(w->dir==left || w->dir==right)
+        q30_mirror_side_tile(w);
+
+    if(shot && (w->dir==up || w->dir==down))
+    {
+        w->hyofs = 2;
+        w->hysz = 12;
+    }
+    else if(shot && (w->dir==left || w->dir==right))
+    {
+        w->hxofs = 2;
+        w->hxsz = 12;
+    }
+
+    return true;
+}
+
+// The weapon meets the mirror or prism cid; false: a prism took it, or its reflection had no room.
+static bool q30_mirror_turn(weapon *o, int cid, int x, int y, int key, int ffc)
+{
+    const int type = q30_mirror_type(cid);
+
+    if(type==cMAGICPRISM || type==cMAGICPRISM4)
+    {
+        const bool angled = o->angular && q30_quest_rule(195) && !q30_quest_rule(302);
+
+        for(int tdir=0; tdir<4; tdir++)
+        {
+            if(type==cMAGICPRISM && (angled ? tdir==2 : o->dir==(tdir^1)))
+                continue;
+
+            if(!q30_prism_copy(o, x, y, key, ffc, tdir))
+                break;
+        }
+
+        o->dead = 0;
+        return false;
+    }
+
+    weapon *w = o;
+
+    if(o->id==ewMagic && !q30_mirrors_turn_all())   // enemy magic leaves a reflected copy behind
+    {
+        w = new weapon(*o);
+        o->dead = 0;
+
+        if(!Lwpns.add(w))
+            return false;
+
+        q30_weapon_copy_data(o->q30_uid(), w->getUID());
+    }
+
+    q30_mirror_place(w, x, y, key, ffc);
+
+    const bool beam = w->id==wRefBeam;
+    const bool shot = w->id==wRefMagic || w->id==Q30W_REFARROW;
+    const bool wind = w->id==wWind;
+
+    switch(type)
+    {
+    case cMIRROR:
+        w->dir ^= 1;
+
+        if(beam || shot)
+            w->flip ^= (w->dir&2) ? 1 : 2;
+
+        break;
+
+    case cMIRRORSLASH:
+    case cMIRRORBACKSLASH:
+        if(type==cMIRRORSLASH)
+            w->dir = 3-w->dir;
+        else
+            w->dir ^= 2;
+
+        if(shot)
+        {
+            if(type==cMIRRORBACKSLASH)
+                w->flip ^= (w->dir&1) ? 2 : 1;
+            else if(w->dir==1 || w->dir==2)
+                w->flip ^= 3;
+        }
+
+        break;
+
+    default:    // Q30C_MIRRORNEW: the combo's attributes say where to
+    {
+        const int newdir = q30_mirror_newdir(cid, w->dir);
+
+        if(newdir < 0)
+        {
+            o->dead = 0;
+            return true;
+        }
+
+        w->dir = newdir;
+
+        if(shot)    // (its own upright, sideways and diagonal tiles)
+        {
+            const int step = zc_max((int)w->frames, 1);
+            w->tile = w->q30_ref_o_tile;
+            w->flip = 0;
+
+            switch(o->dir)
+            {
+            case down: w->flip = 2; break;
+            case left: w->flip = 1; w->tile += step; break;
+            case right: w->tile += step; break;
+            case l_up: w->tile += step*2; break;
+            case r_up: w->flip = 1; w->tile += step*2; break;
+            case l_down: w->flip = 2; w->tile += step*2; break;
+            case r_down: w->flip = 3; w->tile += step*2; break;
+            }
+
+            w->o_tile = w->tile;
+        }
+    }
+    }
+
+    if(type!=cMIRROR)
+    {
+        if((shot && type!=Q30C_MIRRORNEW) || wind)
+        {
+            w->o_tile = w->tile = w->q30_ref_o_tile;
+            q30_mirror_side_tile(w);
+        }
+
+        if(beam || (wind && type==cMIRRORSLASH))    // (upstream's wind falls through to the beam's flip there)
+        {
+            if(w->dir==right) w->flip &= ~1;
+            else if(w->dir==left) w->flip |= 1;
+            else if(w->dir==up) w->flip &= ~2;
+            else if(w->dir==down) w->flip |= 2;
+
+            w->tile = w->q30_ref_o_tile;
+            q30_mirror_side_tile(w);
+        }
+    }
+
+    // (script weapons: by the item's flag 1, the other way round from when they're made, as upstream)
+    if(w->id>=wScript1 && w->id<=wScript10 && q30_item_flag(w->parentitem, ITEM_FLAG1))
+        w->flip = q30_dir_flip(w->dir);
+
+    return true;
+}
+
+// upstream's weapon::do_mirror
+static void q30_do_mirror(weapon *w)
+{
+    if(w->q30_fake)
+        return;
+
+    long kinds = 0;             // the weapon as the shield flags name it, for the mirror's attribute 1
+    const int id = w->id;
+    const bool magic = id==wMagic || id==wRefMagic || id==ewMagic;
+    const bool beam = id==wBeam || id==wRefBeam || id==ewSword;
+
+    if(magic)
+        kinds = shMAGIC;
+    else if(beam)
+        kinds = shSWORD;
+    else if(id>=wScript1 && id<=wScript10)
+        kinds = shSCRIPT | (Q30SH_SCRIPT1 << (id-wScript1));
+    else switch(id)
+    {
+    case wWind: kinds = Q30SH_WIND; break;
+    case ewRock: case wRefRock: kinds = shROCK; break;
+    case wArrow: case ewArrow: case Q30W_REFARROW: kinds = shARROW; break;
+    case ewFireball: case ewFireball2: case wRefFireball: kinds = (w->type&1) ? shFIREBALL2 : shFIREBALL; break;
+    case wFire: case ewFlame: case Q30W_REFFIRE: kinds = shFLAME; break;
+    case ewFlame2: case Q30W_REFFIRE2: kinds = Q30SH_FLAME2; break;
+    default: return;
+    }
+
+    // the point of the weapon that has to be on the mirror: 2.53's, or with
+    // qr_MIRRORS_USE_WEAPON_CENTER the middle of its hitbox
+    const double wx = double(w->x), wy = double(w->y);
+    const int fakez = q30_sprite_fakez_px(w->getUID());
+    double cx = wx, cy = wy, ox = 8, oy = 8;
+
+    if(q30_quest_rule(196))
+    {
+        ox = w->hxofs + w->hxsz*0.5;
+        oy = w->hyofs + w->hysz*0.5 - fakez;
+        cx += ox;
+        cy += oy;
+    }
+    else
+    {
+        switch(w->dir)
+        {
+        case up: cx += 7; cy += 8; break;
+        case down: cx += 7; break;
+        case left: cx += 8; cy += 7; break;
+        case right: cy += 7; break;
+        default: cx = cy = 0; break;    // (upstream leaves it at 0, 0 for a diagonal)
+        }
+
+        cy -= fakez;
+    }
+
+    #define Q30_ROUND(v) q30_zfix_int((long)floor((v)*10000 + 0.5))
+    const int checkx = Q30_ROUND(cx), checky = Q30_ROUND(cy);
+    const int key = q30_mirror_key(checkx, checky);
+    const bool prisms = id!=wWind;
+    bool ignored = false, turned = false;
+
+    if(w->ignorecombo!=-1 && w->ignorecombo==key)
+        ignored = true;
+    else
+    {
+        const int cid = q30_mirror_combo(checkx, checky, kinds, prisms);
+
+        if(cid>=0)
+        {
+            const bool old = beam && get_bit(quest_rules,qr_OLDMIRRORCOMBOS);
+            const int posx = old ? Q30_ROUND(wx) : checkx, posy = old ? Q30_ROUND(wy) : checky;
+
+            if(!q30_mirror_turn(w, cid, Q30_ROUND(q30_cell16(posx) + 8 - ox), Q30_ROUND(q30_cell16(posy) + 8 - oy), key, -1))
+                return;
+
+            turned = true;
+        }
+    }
+
+    if(!turned && q30_quest_rule(477))      // qr_MIRROR_PRISM_FFCS
+    {
+        const int i = q30_mirror_ffc(checkx, checky, kinds, prisms, w->q30_ignoreffc, &ignored);
+
+        if(i>=0)
+        {
+            const double fx = tmpscr->ffx[i]/10000.0 + ((tmpscr->ffwidth[i]&63)+1)/2;
+            const double fy = tmpscr->ffy[i]/10000.0 + ((tmpscr->ffheight[i]&63)+1)/2;
+
+            if(!q30_mirror_turn(w, tmpscr->ffdata[i], Q30_ROUND(fx - ox), Q30_ROUND(fy - oy), -1, i))
+                return;
+
+            turned = true;
+        }
+    }
+    #undef Q30_ROUND
+
+    if(ignored && !turned)
+        return;
+
+    if((magic || id==wWind) && w->blocked(0, 0))
+        w->dead = 0;
+}
+
+void q30_weapon_left_ewpn_script(long uid);     // q30_scripts_engine.h
+
+// Enemy weapons a mirror turned are Link's now. Upstream moves them as they animate; this engine's
+// list can't change under its own animate, so zelda.cpp calls this right after it.
+void q30_move_mirrored_ewpns()
+{
+    for(int i=0; i<Ewpns.Count(); )
+    {
+        weapon *w = (weapon*)Ewpns.spr(i);
+
+        if(!w->q30_mirrored)
+        {
+            ++i;
+            continue;
+        }
+
+        q30_weapon_left_ewpn_script(w->getUID());
+        Ewpns.remove(w);
+        Lwpns.add(w);       // (with no room there it is deleted)
+    }
+}
+
+// An arrow sent back (upstream's wRefArrow): no range, and of the arrow flags only "any weapon"'s.
+static void q30_reflected_arrow(weapon *w)
+{
+    if(w->dead>0)
+        return;
+
+    if(findentrance(w->x,w->y,mfSTRIKE,true) && w->dead<0)
+        w->dead = 4;
+
+    if(w->blocked() && w->dead<0)
+        w->dead = 4;
+}
+
+// Fire a shield or mirror sent back (upstream's wRefFire; wRefFire2 gives no light): it stops and
+// lights the room at 32, and at 94 it goes out and burns what any fire does.
+static void q30_reflected_fire(weapon *w)
+{
+    const bool lights = w->id==Q30W_REFFIRE, temp = get_bit(quest_rules,qr_TEMPCANDLELIGHT) != 0;
+
+    if(w->clk==32)
+    {
+        w->step = 0;
+
+        if(lights)
+        {
+            w->isLit = true;
+            checkLightSources(!temp);
+        }
+    }
+
+    if(w->clk==94)
+    {
+        w->dead = 1;
+
+        if(lights && temp && flame_count()==1)
+        {
+            w->isLit = false;
+            checkLightSources();
+        }
+    }
+
+    if(w->clk==94 || get_bit(quest_rules,qr_INSTABURNFLAGS))
+    {
+        findentrance(w->x,w->y,mfBCANDLE,true);
+        q30_trig_fire(w, w->x, w->y, 1);
+    }
+
+    if(w->dead==0 && fire_light_temporary(w->parentitem) && flame_count()==1)   // (killed by a script)
+    {
+        w->isLit = false;
+        checkLightSources();
+    }
+}
+
 // 2.55/3.0 qr_WEAPONS_EXTRA_DEATH_FRAME (upstream's weapon_dying_frame): a weapon that dies
 // stays one more frame, not drawn and touching nothing, then goes (melee weapons go at once).
 bool weapon::animate(int index)
@@ -2026,6 +2463,12 @@ bool weapon::animate_body(int)
         // 2.55/3.0: Link's sword beams reflect by their sword's flag 9 (enemy ones by the rule)
         if((q30_active() && id!=ewSword && parentitem>-1) ? q30_item_flag(parentitem, Q30_ITEM_FLAG9) : get_bit(quest_rules,qr_SWORDMIRROR))
         {
+            if(q30_active())
+            {
+                q30_do_mirror(this);
+                break;
+            }
+
             int checkx=0, checky=0;
             
             switch(dir)
@@ -2053,27 +2496,6 @@ bool weapon::animate_body(int)
             
             if(ignorecombo==q30_mirror_key(checkx, checky))
                 break;
-
-            {
-                int q30_newdir = q30_mirror_new(checkx,checky,dir);
-
-                if(q30_newdir==-2)
-                {
-                    dead=0;
-                    break;
-                }
-
-                if(q30_newdir>=0)
-                {
-                    id = wRefBeam;
-                    dir = q30_newdir;
-                    ignoreLink=false;
-                    ignorecombo=q30_mirror_key(checkx, checky);
-                    y=q30_cell16(checky);
-                    x=q30_cell16(checkx);
-                    break;
-                }
-            }
 
 			int posx, posy;
 			if(get_bit(quest_rules,qr_OLDMIRRORCOMBOS))
@@ -2325,11 +2747,58 @@ bool weapon::animate_body(int)
         break;
     }
     
+    // 2.55/3.0: what a shield or mirror sent back, and the weapons only new mirrors turn
+    case Q30W_REFARROW:
+        if(q30_active())
+        {
+            if(q30_mirrors_turn_all())
+                q30_do_mirror(this);
+
+            q30_reflected_arrow(this);
+        }
+
+        break;
+
+    case Q30W_REFFIRE:
+    case Q30W_REFFIRE2:
+        if(q30_active())
+        {
+            if(q30_mirrors_turn_all())
+                q30_do_mirror(this);
+
+            if(blocked())
+                dead=1;
+
+            q30_reflected_fire(this);
+        }
+
+        break;
+
+    case wScript1: case wScript2: case wScript3: case wScript4: case wScript5:
+    case wScript6: case wScript7: case wScript8: case wScript9: case wScript10:
+    case ewRock:
+    case wRefRock:
+    case ewArrow:
+    case ewFlame2:
+        if(q30_mirrors_turn_all())
+            q30_do_mirror(this);
+
+        break;
+
     case wFire:
     {
+        if(q30_mirrors_turn_all())
+            q30_do_mirror(this);
+
         if(blocked())
         {
             dead=1;
+        }
+
+        if(id!=wFire)   // (a mirror just turned it)
+        {
+            q30_reflected_fire(this);
+            break;
         }
         
         if(parentitem<0 || (parentitem>-1 && itemsbuf[parentitem].family!=itype_book))
@@ -2351,7 +2820,7 @@ bool weapon::animate_body(int)
 
                 if((parentitem<0 || !(itemsbuf[parentitem].flags & ITEM_FLAG2)) &&
                    fire_light_temporary(parentitem) &&
-                   (Lwpns.idCount(wFire) + Ewpns.idCount(ewFlame))==1)
+                   flame_count()==1)
                 {
                     isLit = false;
                     checkLightSources();
@@ -2391,7 +2860,7 @@ bool weapon::animate_body(int)
                 findentrance(x,y,mfWANDFIRE,true);
                 q30_trig_fire(this, x, y, 1 | 2 | 4);
 
-                if(fire_light_temporary(parentitem) && (Lwpns.idCount(wFire) + Ewpns.idCount(ewFlame))==1)
+                if(fire_light_temporary(parentitem) && flame_count()==1)
                 {
                     isLit=false;
                     checkLightSources();
@@ -2400,7 +2869,7 @@ bool weapon::animate_body(int)
         }
 
         // Killed by script?
-        if(dead==0 && fire_light_temporary(parentitem) && (Lwpns.idCount(wFire) + Ewpns.idCount(ewFlame))==1)
+        if(dead==0 && fire_light_temporary(parentitem) && flame_count()==1)
         {
             isLit=false;
             checkLightSources();
@@ -2610,6 +3079,20 @@ bool weapon::animate_body(int)
     
     case wArrow:
     {
+        if(q30_mirrors_turn_all())
+        {
+            q30_do_mirror(this);
+
+            if(dead==0)
+                break;
+
+            if(id!=wArrow)
+            {
+                q30_reflected_arrow(this);
+                break;
+            }
+        }
+
         if(dead>0 && !q30_quest_rule(274))  // (2.55/3.0, qr_ARROWCLIP: a stopping arrow still sets things off)
         {
             break;
@@ -3208,6 +3691,12 @@ int maxlength=parentitem>-1 ? 16*itemsbuf[parentitem].misc1 : 0;
 		}
         
 mirrors:
+        if(q30_active())
+        {
+            q30_do_mirror(this);
+            break;
+        }
+
         int checkx=0, checky=0;
         
         switch(dir)
@@ -3235,25 +3724,6 @@ mirrors:
         
         if(ignorecombo!=q30_mirror_key(checkx, checky))
         {
-            {
-                int q30_newdir = q30_mirror_new(checkx,checky,dir);
-
-                if(q30_newdir==-2)
-                    dead=0;
-                else if(q30_newdir>=0)
-                {
-                    dir = q30_newdir;
-
-                    if(id==ewMagic || id==wMagic)
-                        id = wRefMagic;
-
-                    ignoreLink=false;
-                    ignorecombo=q30_mirror_key(checkx, checky);
-                    y=q30_cell16(checky);
-                    x=q30_cell16(checkx);
-                }
-            }
-
             if(hitcombo(checkx,checky,cMIRROR))
 {
                 // Enemy magic leaves a reflected copy behind; anything else turns
@@ -3528,6 +3998,9 @@ mirrors:
     case wRefFireball:
     case ewFireball:
     {
+        if(q30_mirrors_turn_all())
+            q30_do_mirror(this);
+
         if((id==wRefFireball)&&(findentrance(x,y,mfREFFIREBALL,true))) dead=0;
         
         if((id==wRefFireball)&&(findentrance(x,y,mfSTRIKE,true))) dead=0;
@@ -3552,6 +4025,9 @@ mirrors:
     
     case ewFlame:
     {
+        if(q30_mirrors_turn_all())
+            q30_do_mirror(this);
+
         if(clk==32)
         {
             step=0;
@@ -3577,7 +4053,7 @@ mirrors:
         }
         
         // Killed by script?
-        if(dead==0 && get_bit(quest_rules,qr_TEMPCANDLELIGHT) && (Lwpns.idCount(wFire) + Ewpns.idCount(ewFlame))==1)
+        if(dead==0 && get_bit(quest_rules,qr_TEMPCANDLELIGHT) && flame_count()==1)
         {
             isLit=false;
             checkLightSources();
@@ -3914,6 +4390,18 @@ void weapon::q30_pierced_hit()
     onhit(false);
 }
 
+// 2.55/3.0: the fire a book's magic leaves has the book's attribute 4 as its power (1 at least)
+// and the book's sound; 2.53's has power 1 and the fire sound
+static int q30_book_fire_power(int book)
+{
+    return (q30_active() && book>=0) ? zc_max(1, (int)itemsbuf[book].misc4) : 1;
+}
+
+static int q30_book_fire_sfx(int book)
+{
+    return (q30_active() && book>=0 && itemsbuf[book].usesound>0) ? itemsbuf[book].usesound : WAV_FIRE;
+}
+
 void weapon::onhit(bool clipped)
 {
     onhit(clipped, 0, -1);
@@ -3943,6 +4431,27 @@ void weapon::onhit(bool clipped, int special, int linkdir)
     
     if(special==2)                                            // hit Link's mirror shield
     {
+        if(q30_active())
+        {
+            // 2.55/3.0: enemies' arrows and fire go back too without qr_BROKEN_FLAME_ARROW_REFLECTING,
+            // and so do the weapons that already did once
+            bool back = id==wRefRock || id==Q30W_REFARROW || id==Q30W_REFFIRE || id==Q30W_REFFIRE2;
+
+            if((id==ewArrow || id==ewFlame || id==ewFlame2) && !q30_version_rule(438))
+            {
+                id = q30_reflected_id(id);
+                back = true;
+            }
+
+            ignorecombo = -1;       // (a mirror may turn it again)
+
+            if(back)
+            {
+                ignoreLink = true;
+                goto reflect;
+            }
+        }
+
         switch(id)
         {
         case ewFireball2:
@@ -4184,10 +4693,10 @@ offscreenCheck:
 			if(((id==wMagic && current_item(itype_book) &&
 				(itemsbuf[current_item_id(itype_book)].flags&ITEM_FLAG1))) && Lwpns.idCount(wFire)<2)
 			{
-				Lwpns.add(new weapon(x,y,z,wFire,2,1*zc_hero_dmgmult(),0,current_item_id(itype_book),-1));
+				Lwpns.add(new weapon(x,y,z,wFire,2,q30_book_fire_power(current_item_id(itype_book))*zc_hero_dmgmult(),0,current_item_id(itype_book),-1));
 				//if ( quest_header_zelda_version < 0x250 || ( quest_header_zelda_version == 0x250 && quest_header_zelda_build < 32 ) )
 				//{
-					sfx(WAV_FIRE,pan(x));
+					sfx(q30_book_fire_sfx(linkedItem),pan(x));
 				//}
 				//else
 				//{
@@ -4200,8 +4709,8 @@ offscreenCheck:
 			if(((id==wMagic && linkedItem && itemsbuf[linkedItem].family==itype_book &&
 				(itemsbuf[linkedItem].flags&ITEM_FLAG1))) && Lwpns.idCount(wFire)<2)
 			{
-				Lwpns.add(new weapon(x,y,z,wFire,2,1*zc_hero_dmgmult(),0,linkedItem,-1));
-				sfx(WAV_FIRE,pan(x));
+				Lwpns.add(new weapon(x,y,z,wFire,2,q30_book_fire_power(linkedItem)*zc_hero_dmgmult(),0,linkedItem,-1));
+				sfx(q30_book_fire_sfx(linkedItem),pan(x));
 				//sfx(itemsbuf[linkedItem].usesound > 0 ? itemsbuf[linkedItem].usesound : WAV_FIRE,pan(x));
 			}
         }
@@ -4233,6 +4742,16 @@ offscreenCheck:
         // 2.55/3.0 quests with "Check Clip for Custom / Script Type Weapons on Screen Edge"
         // (upstream): one that reached the screen's edge stays. Otherwise gone, as before.
         if(!clipped || !q30_quest_rule(Q30_QR_CHECKSCRIPTWEAPONOFFSCREENCLIP))
+            dead=1;
+
+        break;
+
+    case Q30W_REFARROW:     // 2.55/3.0: as the enemy's arrow and flame at the screen's edge
+        dead = (clipped && q30_active()) ? 4 : 1;
+        break;
+
+    case Q30W_REFFIRE:
+        if(!clipped || !q30_active())
             dead=1;
 
         break;
@@ -4514,6 +5033,10 @@ void weapon::draw(BITMAP *dest)
         return;                                               // don't draw bomb
     }
     
+    case Q30W_REFARROW:
+        if(!q30_active())
+            break;
+
     case wArrow:
     case ewArrow:
         if(dead>0 && !bounce)
@@ -4633,6 +5156,7 @@ void putweapon(BITMAP *dest,int x,int y,int weapon_id, int type, int dir, int &a
     weapon temp((fix)x,(fix)y,(fix)0,weapon_id,type,0,dir,-1,parentid,true);
     temp.ignorecombo=((dir==up?y+8:y)&0xF0)+((dir==left?x+8:x)>>4); // Lens hints can sometimes create real weapons without this
     temp.ignoreLink=true;
+    temp.q30_fake=true;
     temp.yofs=0;
     temp.clk2=aclk;
     temp.aframe=aframe;

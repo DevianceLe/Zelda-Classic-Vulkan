@@ -615,6 +615,25 @@ static void z30_lf_set(long uid, long reg, long idx, long v)
     zasm30_live_fields[uid][reg * 8192 + idx] = v;
 }
 
+// An enemy's defence 20 to 40 (upstream's edefSCRIPT01 to edefREFFIRE2) as npc->Defense[] and
+// ScriptDefense[] have it: a script's, else its data's, as stored. guys.cpp's enemy::defend uses it.
+int q30_npc_defense_raw(enemy *e, int slot)
+{
+    const bool scr = slot >= 20 && slot < 30;
+    return (int)(byte)z30_lf_get(e->q30_uid(), scr ? Z30R_NPCSCRDEFENSED : Z30R_NPCDEFENSED, scr ? slot - 20 : slot,
+                                 q30_guy_defense(e->id & 0xFFF, slot));
+}
+
+// qr_250WRITEEDEFSCRIPT (665): a script's npc->Defense[NPCD_SCRIPT] sets those of all ten script weapons
+void q30_npc_script_defenses(enemy *e, int value)
+{
+    if(!q30_quest_rule(665))
+        return;
+
+    for(int n = 0; n < 10; ++n)
+        z30_lf_set(e->getUID(), Z30R_NPCSCRDEFENSED, n, (byte)vbound(value, 0, 255));
+}
+
 // The playing field's top for draw offsets (qr_OLD_DRAWOFFSET, 319)
 static int z30_pfo() { return q30_quest_rule(319) ? playing_field_offset : original_playing_field_offset; }
 
@@ -930,20 +949,6 @@ int q30_npc_firesfx(sprite *e, bool secondary)
                       !g ? 0 : secondary ? g->firesfx_secondary : g->firesfx);
 }
 
-// An enemy's defence against script weapon n + 1, as stored (upstream's edefSCRIPT01 on)
-int q30_npc_script_defense(sprite *e, int n)
-{
-    return z30_lf_get(e->q30_uid(), Z30R_NPCSCRDEFENSED, n, q30_guy_defense(e->id & 0xFFF, 20 + n));
-}
-
-// A script wrote npc->Defense[NPCD_SCRIPT]: with qr_250WRITEEDEFSCRIPT every script weapon's
-// defence follows.
-void q30_npc_script_defense_written(sprite *e, long v)
-{
-    for(int n = 0; n < 10 && q30_quest_rule(665); ++n)
-        z30_lf_set(e->getUID(), Z30R_NPCSCRDEFENSED, n, vbound(v, 0, 255));
-}
-
 // upstream's GetDefaultWeaponSprite: the sprite of each weapon, -1 for one without
 static long z30_default_wpnsprite(long w)
 {
@@ -1077,7 +1082,7 @@ static bool z30_live_npc_reg(const long arg, bool write, long value, long &ret)
         if(write)
             z30_lf_set(uid, arg, n, (byte)(value / 10000));
         else
-            ret = q30_npc_script_defense(e, (int)n) * 10000;
+            ret = q30_npc_defense_raw(e, 20 + (int)n) * 10000;
         return true;
     }
     // npc->Defense[] past 2.53's: upstream's edefLAST250 to edefREFFIRE2 (40), the enemy's data as
@@ -1104,7 +1109,7 @@ static bool z30_live_npc_reg(const long arg, bool write, long value, long &ret)
                 e->defense[n] = (byte)vbound(value / 10000, 0, 255);
 
                 if(n == edefSCRIPT)
-                    q30_npc_script_defense_written(e, value / 10000);
+                    q30_npc_script_defenses(e, (int)(value / 10000));
             }
         }
         else if(write)

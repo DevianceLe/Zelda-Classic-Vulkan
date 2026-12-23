@@ -2354,6 +2354,7 @@ static void zasm30_drop_all_state();
 void zasm30_clear_heap();
 static void zasm30_object_ids_reset();
 void q30_sprite_destroyed(long uid);
+void q30_npc_script_defenses(enemy *e, int value);     // q30_scripts_live.h: npc->Defense[NPCD_SCRIPT] for all ten
 extern void (*q30_sprite_destroy_hook)(long);
 
 void zasm30_reset()
@@ -2570,7 +2571,6 @@ static void zasm30_arrays_forget();
 long zasm30_aptr(long v);
 long zasm30_aval(long slot);
 void q30_npc_weapon_written(sprite *e, long weapon);    // q30_scripts_live.h
-void q30_npc_script_defense_written(sprite *e, long v);
 
 // ---- the 3.0 heap: arrays a 3.0 quest's scripts make (slots Z30_HEAP_FIRST and up) ----------
 static long zasm30_heap_next = Z30_HEAP_FIRST;   // where the search for a free slot goes on from
@@ -4680,6 +4680,10 @@ long get_register(const long arg)
 //Itemdata Variables
     case IDATAFAMILY:
         ret=(Q30_IDATA(ri->idata).family)*10000;
+
+        if(q30_active() && q30_item_family(ri->idata) >= itype_max)     // (custom weapon items and the like)
+            ret=q30_item_family(ri->idata)*10000;
+
         break;
         
     case IDATALEVEL:
@@ -6880,6 +6884,13 @@ void set_register(const long arg, const long value)
 //Itemdata Variables
     case IDATAFAMILY:
         (Q30_IDATA(ri->idata).family)=value/10000;
+
+        if(q30_active())    // (upstream's bounds: a script can't make an item a class past 254)
+        {
+            (Q30_IDATA(ri->idata).family)=vbound(value/10000, 0, 254);
+            q30_forget_item_family(ri->idata);
+        }
+
         flushItemCache();
         break;
         
@@ -7639,7 +7650,7 @@ if(GuyH::loadNPC(ri->guyref, str) == SH::_NoError) \
             GuyH::getNPC()->defense[a] = value / 10000;
 
             if(a == edefSCRIPT)
-                q30_npc_script_defense_written(GuyH::getNPC(), value / 10000);
+                q30_npc_script_defenses(GuyH::getNPC(), value / 10000);     // (2.55/3.0, by its rule)
         }
     }
     break;

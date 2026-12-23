@@ -44,6 +44,48 @@ int q30_weapon_lift_data(weapon *w, int *time, long *height)
     return (int)(zasm30_store_get(Z30R_LWPNLIFTLEVEL, uid, 0) / 10000);
 }
 
+// upstream's weapon::unblockable (WPNUNB_BLOCK 1, _IGNR 2, _SHLD 4, _REFL 8)
+int q30_weapon_unblockable(weapon *w)
+{
+    const Zasm30SpriteState *st = zasm30_sprite_state_if(w->getUID());
+    return st ? (int)st->unblockable : 0;
+}
+
+// A mirror's or prism's copy of a weapon keeps its weapon data (upstream's copy constructor). Its
+// script is still the item's, given as the copy first runs (zasm30_lweapon_state).
+void q30_weapon_copy_data(long from, long to)
+{
+    if(!from || !to)
+        return;
+
+    if(const Zasm30SpriteState *a = zasm30_sprite_state_if(from))
+    {
+        Zasm30SpriteState &b = zasm30_sprite_state(to);
+        b.fakez = a->fakez;
+        b.move_flags = a->move_flags;
+        b.weapon_flags = a->weapon_flags;
+        b.weap_timeout = a->weap_timeout;
+        b.unblockable = a->unblockable;
+        b.glow_rad = a->glow_rad;
+        b.glow_shape = a->glow_shape;
+        b.glow_ofs = a->glow_ofs;
+    }
+
+    std::map<long, std::map<long, long> >::const_iterator f = zasm30_live_fields.find(from);
+
+    if(f != zasm30_live_fields.end())
+    {
+        const std::map<long, long> fields = f->second;
+        zasm30_live_fields[to] = fields;
+    }
+
+    static const long regs[] = { Z30R_LWPNUSEWEAPON, Z30R_LWPNUSEDEFENCE };
+
+    for(int n = 0; n < 2; ++n)
+        if(const long v = zasm30_store_get(regs[n], from, 0))
+            zasm30_store_set(regs[n], to, 0, v);
+}
+
 // the fire levels a weapon's flags (WFLAG_BURN_*: its weapon data, or a script) burn with
 int q30_weapon_data_burn(long uid)
 {

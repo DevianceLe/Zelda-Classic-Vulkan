@@ -612,6 +612,7 @@ zctune tunes[MAXMIDIS] =
 // emusic enhancedMusic[MAXMUSIC];
 
 bool q30_active();
+void q30_move_mirrored_ewpns();     // weapons.cpp: enemy weapons a mirror turned are Link's now
 
 // q30_msg.cpp (q30.h): the message engine of 2.55/3.0 quests, upstream's message_string.cpp
 bool q30_msg_engine();
@@ -3684,6 +3685,9 @@ void game_loop()
 
         if(!q30_game_suspended(Z30SUS_EWEAPONS))
             Ewpns.animate();
+
+        if(q30_active() && !q30_game_suspended(Z30SUS_EWEAPONS))
+            q30_move_mirrored_ewpns();
 
         q30_gen_timing(Z30T_POST_EWPN_ANIMATE);
         q30_run_eweapon_scripts(false);

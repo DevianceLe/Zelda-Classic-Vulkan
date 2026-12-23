@@ -576,11 +576,13 @@ static void read_guy(Q255Section &s, guydata &g)
                 g.defense[edefQUAKE] = map_defense(d);
         }
     }
-    else    // (upstream: the script weapons' own defences start as the one they shared)
+#ifdef ZC_PLAYER_BUILD
+    else    // (upstream: older quests' one script defence is each script weapon's)
     {
         for(int j = 20; j < 30; ++j)
             g_npc_raw_defense[j] = g_npc_raw_defense[edefSCRIPT];
     }
+#endif
 
     Q30GuyData &x = g_npc_data;
 

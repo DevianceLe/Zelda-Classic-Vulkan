@@ -1033,8 +1033,8 @@ void q30_cooldown_text(int k, bool alt, char *buf, int size)
 
 // startwpn's default case (upstream's cases for these families): a passive shield starts its
 // cooldown as it is used (an active one when raised), the lens none (it starts as the lens goes
-// off), a scripted weapon item or ice rod only if Link can pay for it; a clock, Kill All Enemies,
-// note or refill none (this engine doesn't use them from a button). Any other item starts it.
+// off); a clock, Kill All Enemies, note or refill none (this engine doesn't use them from a
+// button). Any other item starts it.
 static bool q30_used_cooldown(int itemid)
 {
     const long fam = q30_item_family(itemid);
@@ -1047,9 +1047,38 @@ static bool q30_used_cooldown(int itemid)
         return !q30_item_flag(itemid, Q30_ITEM_FLAG9);
     }
 
-    if(fam >= 256 && fam <= 266)        // itype_script1-10, itype_icerod
-        return checkmagiccost(itemid);
+    return true;
+}
 
+bool q30_item_sets_step(int itemid);        // q30_scripts_data.h: its weapon data has a step of its own
+
+// 2.55/3.0: a custom weapon item (upstream's itype_script1-10, classes 256-265) fires script weapon
+// 1-10 and an ice rod (266) an ice weapon, one at a time, at attribute 1 / 100 pixels a frame.
+static bool q30_fire_custom_weapon(int itemid, int wx, int wy, int wz)
+{
+    const long fam = q30_item_family(itemid);
+    const int wtype = fam == 266 ? (int)Q30W_ICE : (int)(wScript1 + (fam - 256));
+
+    if(Lwpns.idCount(wtype))
+        return false;
+
+    if(!checkmagiccost(itemid))     // (bunny included)
+    {
+        q30_item_error();
+        return false;
+    }
+
+    if(!q30_version_rule(263))      // qr_CUSTOMWEAPON_IGNORE_COST
+        paymagiccost(itemid);
+
+    q30_start_cooldown(itemid);
+
+    weapon *w = new weapon((fix)wx,(fix)wy,(fix)wz,wtype,itemsbuf[itemid].fam_type,zc_hero_dmgmult()*itemsbuf[itemid].power,Link.getDir(),itemid,Link.getUID());
+
+    if(Lwpns.add(w) && !q30_item_sets_step(itemid))     // (add deletes what it has no room for)
+        w->step = itemsbuf[itemid].misc1/100.0;
+
+    sfx(itemsbuf[itemid].usesound,pan(wx));
     return true;
 }
 
@@ -4662,7 +4691,8 @@ static void q30_shield_reflected(weapon *ew, bool reflect, int oldid)
         return;
     }
 
-    if(!reflect || !(ew->scriptcoldet & 1) || !(oldid == wRefBeam || oldid == wRefMagic || (oldid >= wScript1 && oldid <= wScript10)))
+    if(!reflect || !(ew->scriptcoldet & 1) || !(oldid == wRefBeam || oldid == wRefMagic || oldid == wRefRock || oldid == Q30W_REFARROW
+       || oldid == Q30W_REFFIRE || oldid == Q30W_REFFIRE2 || (oldid >= wScript1 && oldid <= wScript10)))
         return;
 
     // (with Lwpns full it can't move, and stays an eweapon with its script: upstream's shield
@@ -4672,6 +4702,50 @@ static void q30_shield_reflected(weapon *ew, bool reflect, int oldid)
 
     q30_reflected_ewpn(ew, true);
     Lwpns.add(ew);
+}
+
+int q30_weapon_unblockable(weapon *w);          // q30_weapon_fx.h: its weapon data's "unblockable" flags
+
+// upstream's sh_check: whether a shield, boomerang or hookshot that blocks and reflects these kinds
+// (upstream's shield flags) stops the weapon, and whether it sends it back. Script weapons 1-10
+// each have a flag of their own beside 2.53's one for all. other: the answer for any other weapon.
+static bool q30_sh_check(long blocks, long reflects, const weapon *w, bool *reflect, bool other)
+{
+    long kind = 0;
+    *reflect = false;
+
+    if(w->id >= wScript1 && w->id <= wScript10)
+        kind = shSCRIPT | (Q30SH_SCRIPT1 << (w->id - wScript1));
+    else switch(w->id)
+    {
+    case ewBrang: kind = shBRANG; break;
+    case ewArrow: case Q30W_REFARROW: kind = shARROW; break;
+    case ewRock: case wRefRock: kind = shROCK; break;
+    case ewFlame: case Q30W_REFFIRE: kind = shFLAME; break;
+    case ewFireball2: case ewFireball: case wRefFireball: kind = (w->type & 1) ? shFIREBALL2 : shFIREBALL; break;
+    case ewSword: case wRefBeam: kind = shSWORD; break;
+    case ewMagic: case wRefMagic: kind = shMAGIC; break;
+    case wWind: case ewWind: kind = Q30SH_WIND; break;
+
+    case ewFlame2: case Q30W_REFFIRE2:
+        if(q30_version_rule(438))       // qr_BROKEN_FLAME_ARROW_REFLECTING: always blocked
+            return true;
+
+        kind = Q30SH_FLAME2;
+        break;
+
+    case ewLitBomb: case ewLitSBomb:
+        return true;
+
+    default:
+        return other;
+    }
+
+    if(!(blocks & kind))
+        return false;
+
+    *reflect = (reflects & kind) != 0;
+    return true;
 }
 
 int LinkClass::EwpnHit()
@@ -4763,7 +4837,21 @@ int LinkClass::EwpnHit()
 
             bool reflect = false;
             
-            switch(ew->id)
+            if(q30_active())
+            {
+                if(!q30_sh_check(itemsbuf[itemid].misc1, itemsbuf[itemid].misc2, ew, &reflect, true))
+                    return i;
+
+                // (upstream's WPNUNB_REFL, WPNUNB_SHLD: it can't be sent back; shields don't stop it)
+                const int unblockable = q30_weapon_unblockable(ew);
+
+                if(unblockable & 8)
+                    reflect = false;
+
+                if(!reflect && (unblockable & 4))
+                    return i;
+            }
+            else switch(ew->id)
             {
             case ewFireball2:
             case ewFireball:
@@ -4876,6 +4964,35 @@ int LinkClass::LwpnHit()                                    //only here to check
             if((lw->ignoreLink)==true)
                 break;
                 
+            if(q30_active())    // upstream's LwpnHit
+            {
+                const bool scripted = lw->id>=wScript1 && lw->id<=wScript10 && lw->q30_mirrored;
+
+                if(!scripted && lw->id!=wRefFireball && lw->id!=wRefMagic && lw->id!=wRefBeam && lw->id!=wRefRock
+                   && lw->id!=Q30W_REFARROW && lw->id!=Q30W_REFFIRE && lw->id!=Q30W_REFFIRE2)
+                    return -1;
+
+                const int shield = q30_current_shield(false);
+                bool back = false;
+
+                if(shield<0 || !checkmagiccost(shield) || !q30_shield_covers(lw->dir, shield))
+                    return i;
+
+                if(!q30_item_flag(shield, Q30_ITEM_FLAG9) && ((q30_lifting() && (q30_live_state(12, false, 0) & 1))
+                   || action==attacking || action==swimming || charging > 0 || spins > 0 || hopclk==0xFF))
+                    return i;
+
+                if(!q30_sh_check(itemsbuf[shield].misc1, itemsbuf[shield].misc2, lw, &back, true))
+                    return i;
+
+                paymagiccost(shield);
+                lw->onhit(false, back ? 2 : 1, dir);
+                lw->ignoreLink=true;
+                lw->ignorecombo=-1;
+                sfx(itemsbuf[shield].usesound,pan(int(x)));
+                continue;
+            }
+
             switch(dir)
             {
             case up:
@@ -4903,13 +5020,9 @@ int LinkClass::LwpnHit()                                    //only here to check
                 break;
             }
             
-            // (2.55/3.0: the raised active shield, else the best one, and the sides it covers)
-            int itemid = q30_active() ? q30_current_shield(false) : q30_shield_jinxed() ? -1 : current_item_id(itype_shield);
+            int itemid = q30_shield_jinxed() ? -1 : current_item_id(itype_shield);
             bool reflect = false;
-
-            if(q30_active())
-                hitshield = q30_shield_covers(lw->dir, itemid);
-
+            
             switch(lw->id)
             {
             case wRefFireball:
@@ -4959,8 +5072,7 @@ int LinkClass::LwpnHit()                                    //only here to check
                 return -1;
             }
             
-            if(!hitshield || ((!q30_active() || !q30_item_flag(itemid, Q30_ITEM_FLAG9))
-                              && (action==attacking || action==swimming || hopclk==0xFF)))
+            if(!hitshield || action==attacking || action==swimming || hopclk==0xFF)
                 return i;
 
             if(itemid<0 || !checkmagiccost(itemid)) return i;
@@ -5130,6 +5242,14 @@ void LinkClass::checkhit()
                     {
                         bool reflect = false;
                         
+                        if(q30_active())
+                        {
+                            if(!q30_sh_check(itemsbuf[itemid].misc3, itemsbuf[itemid].misc4, (weapon*)t, &reflect, false))
+                                break;
+
+                            goto killweapon;
+                        }
+
                         switch(t->id)
                         {
                         case ewBrang:
@@ -5196,7 +5316,14 @@ killweapon:
                             weapon *ew = ((weapon*)t);
                             int oldid = ew->id;
                             ew->onhit(true, reflect ? 2 : 1, s->dir);
-                            q30_reflected_ewpn(ew, ew->id != oldid || (ew->id>=wScript1 && ew->id<=wScript10));
+
+                            if(q30_active())        // (what goes back is Link's; upstream's weapon::onhit)
+                            {
+                                q30_shield_reflected(ew, reflect, oldid);
+
+                                if(ew->id == oldid)
+                                    break;
+                            }
                             
                             /*if (s->dummy_bool[0])
                             {
@@ -8159,6 +8286,14 @@ bool LinkClass::startwpn(int itemid)
     break;
     
     default:
+        if(q30_active() && q30_item_family(itemid) >= 256 && q30_item_family(itemid) <= 266)
+        {
+            if(!q30_fire_custom_weapon(itemid, wx, wy, wz))
+                return false;
+
+            break;
+        }
+
         // 2.55/3.0: other items start their cooldowns as they are used (upstream's default)
         if(q30_active() && q30_used_cooldown(itemid))
             q30_start_cooldown(itemid);

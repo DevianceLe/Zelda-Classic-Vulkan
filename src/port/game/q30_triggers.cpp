@@ -7243,7 +7243,10 @@ static bool match_weapon(weapon *w, const Q30Trigger &t)
     if(int(w->z) > 0 && t.flags.get(Q30TF_ONLY_GROUND_WPN))
         return false;
 
-    if(wid < wEnemyWeapons)  // lweapon level check
+    // (upstream's isLWeapon: an enemy's script weapon has no level check, and sets off the enemy flags)
+    const bool lw = (wid >= wScript1 && wid <= wScript10) ? w->q30_mirrored || Lwpns.getByUID(w->getUID()) == w : wid < wEnemyWeapons;
+
+    if(lw)  // lweapon level check
     {
         int lv = w->type, tlv = t.triggerlevel;
 
@@ -7292,8 +7295,12 @@ static bool match_weapon(weapon *w, const Q30Trigger &t)
 
     case wScript1: case wScript2: case wScript3: case wScript4: case wScript5:
     case wScript6: case wScript7: case wScript8: case wScript9: case wScript10:
-        f = (wid < wEnemyWeapons ? Q30TF_SCRIPT01 : Q30TF_EWSCRIPT01) + (wid - wScript1);
+        f = (lw ? Q30TF_SCRIPT01 : Q30TF_EWSCRIPT01) + (wid - wScript1);
         break;
+
+    case Q30W_REFARROW: f = Q30TF_LWREFARROW; break;
+    case Q30W_REFFIRE: f = Q30TF_LWREFFIRE; break;
+    case Q30W_REFFIRE2: f = Q30TF_LWREFFIRE2; break;
 
     case ewFireball: case ewFireball2: f = Q30TF_EWFIREBALL; break;
     case ewArrow: f = Q30TF_EWARROW; break;
@@ -8065,6 +8072,7 @@ if(!q30_active() || screenscrolling || (w->dead != -1 && w->dead != 0 && w->id !
     case ewFireball: case ewFireball2: case ewArrow: case ewBrang: case ewSword: case ewRock:
     case ewMagic: case ewBomb: case ewSBomb: case ewLitBomb: case ewLitSBomb: case ewFireTrail:
     case ewFlame: case ewWind: case ewFlame2: case Q30W_THROWN:
+    case Q30W_REFARROW: case Q30W_REFFIRE: case Q30W_REFFIRE2:
         break;
 
     default:
@@ -10144,26 +10152,90 @@ static void reset_screen_effects()
 
 // ---- new mirrors and push blocks ----------------------------------------------------
 
-// -1: no new mirror here. -2: it stops the weapon. Else the weapon's new direction.
-int q30_mirror_new(int x, int y, int dir)
+int q30_mirror_type(int cid)
+{
+    const Q30Combo *c = q30_combo(cid);
+    return (c && c->type == Q30C_MIRRORNEW) ? (int)Q30C_MIRRORNEW : (int)combobuf[cid].type;
+}
+
+// upstream's check_mirror_type, and the mirror's attribute 1: the weapons it turns, 0 for all
+static bool mirror_turns(int cid, long kinds, bool prisms)
+{
+    switch(q30_mirror_type(cid))
+    {
+    case cMIRROR: case cMIRRORSLASH: case cMIRRORBACKSLASH: case Q30C_MIRRORNEW:
+        break;
+
+    case cMAGICPRISM: case cMAGICPRISM4:
+        if(!prisms)
+            return false;
+        break;
+
+    default:
+        return false;
+    }
+
+    const Q30Combo *c = q30_combo(cid);
+    return !c || !c->attributes[0] || (c->attributes[0] & kinds) != 0;
+}
+
+// The mirror or prism combo at a point, on every layer with qr_MIRROR_PRISM_LAYERS.
+int q30_mirror_combo(int x, int y, long kinds, bool prisms)
 {
     int cid = 0;   // past the edge of a scrolling region's screen: the combo on the screen there
+    const bool out = x < 0 || y < 0 || x > 255 || y > 175;
 
-    if(!q30_active() || ((x < 0 || y < 0 || x > 255 || y > 175) && !q30_region_combo_past(x, y, &cid)))
+    if(!out)
+        cid = MAPCOMBO(x, y);
+    else if(!q30_region_combo_past(x, y, &cid))
         return -1;
 
-    const Q30Combo *c = q30_combo((x < 0 || y < 0 || x > 255 || y > 175) ? cid : MAPCOMBO(x, y));
+    if(mirror_turns(cid, kinds, prisms))
+        return cid;
 
-    if(!c || c->type != Q30C_MIRRORNEW)
+    if(out || !q30_quest_rule(419))
         return -1;
 
-    int d = dir;
+    for(int ly = 0; ly < 6; ++ly)
+    {
+        cid = MAPCOMBO2(ly, x, y);
 
-    if(d > 3)
-        d = (d == l_up || d == r_up) ? up : down;
+        if(mirror_turns(cid, kinds, prisms))
+            return cid;
+    }
 
-    int newdir = a_int(c->attributes[8 + d]);
-    return (newdir < 0 || newdir > 7) ? -2 : newdir;
+    return -1;
+}
+
+// qr_MIRROR_PRISM_FFCS: the same for the screen's FFCs. skip: the one that turned the weapon last.
+int q30_mirror_ffc(int x, int y, long kinds, bool prisms, int skip, bool *skipped)
+{
+    for(int i = 0; i < tmpscr[0].ffc_count(); ++i)
+    {
+        if(!tmpscr[0].ffdata[i] || !ffc_at(i, x, y))
+            continue;
+
+        if(i == skip)
+            *skipped = true;
+        else if(mirror_turns(tmpscr[0].ffdata[i], kinds, prisms))
+            return i;
+    }
+
+    return -1;
+}
+
+int q30_mirror_newdir(int cid, int dir)
+{
+    // (upstream's NORMAL_DIR: 8-15 are the eight directions clockwise from up)
+    static const byte normal[16] = { up, down, left, right, l_up, r_up, l_down, r_down,
+                                     up, r_up, right, r_down, down, l_down, left, l_up };
+    const Q30Combo *c = q30_combo(cid);
+
+    if(!c || dir < 0 || dir > 15)
+        return -1;
+
+    const int newdir = a_int(c->attributes[8 + normal[dir]]) & 0xFF;
+    return newdir > 7 ? -1 : newdir;
 }
 
 // ---- the moving push block (zc_sprite.cpp) ----------------------------------------
@@ -11150,6 +11222,11 @@ void q30_set_item_family(int item, long family)
 {
     if(family >= itype_max)
         g_item_family[item] = family;
+}
+
+void q30_forget_item_family(int item)
+{
+    g_item_family.erase(item);
 }
 
 long q30_item_family(int item)
@@ -15750,6 +15827,7 @@ static void q30_set_version_rules()
         { 253, 10, 0 },         // qr_CANDLES_SHARED_LIMIT
         { 250, 8, 0 },          // qr_HARDCODED_LITEM_LTMS
         { 295, 12, 0 },         // qr_OLD_FLAMETRAIL_DURATION
+        { 263, 20, 0 },         // qr_CUSTOMWEAPON_IGNORE_COST
         { 266, 22, 0 },         // qr_BROKEN_KEEPOLD_FLAG
         { 287, 5, 0 },          // qr_NO_LANMOLA_RINGLEADER
         { 315, 16, 0 },         // qr_OLD_TILE_INITIALIZATION
@@ -15769,6 +15847,9 @@ static void q30_set_version_rules()
         { 411, 43, 0 },         // qr_OLD_BOMB_HITBOXES
         { 435, 62, 0 },         // qr_OLD_BROKEN_WARPEX_MUSIC
         { 436, 63, 0 },         // qr_BROKEN_LIFTSWIM
+        { 438, 64, 0 },         // qr_BROKEN_FLAME_ARROW_REFLECTING
+        { 460, 84, 11 },        // qr_CUSTOM_WEAPON_BROKEN_SIZE
+        { 461, 85, 0 },         // qr_OLD_WEAPON_REFLECTION (3.0's own: on in every 2.55 quest)
         { 413, 46, 0 },         // qr_BROKEN_RAFT_SCROLL
         { 418, 49, 0 },         // qr_FAIRY_FLAG_COMPAT
         { 420, 50, 0 },         // qr_OLD_LENS_LAYEREFFECT

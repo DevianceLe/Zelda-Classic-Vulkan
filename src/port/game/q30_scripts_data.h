@@ -3610,6 +3610,13 @@ static bool z30d_item30_reg(const long arg, long &ret, const long value, const b
 // (pierce, bounce, lifting and the burning sprites: q30_weapon_fx.h). Magic takes the Book of
 // Magic's, sparkles their item's only under qr_SPARKLES_INHERIT_PROPERTIES.
 
+// Whether the item's weapon data gives what it fires a step of its own (upstream's wdata_set_step)
+bool q30_item_sets_step(int itemid)
+{
+    const Q30ItemRec *rec = itemid >= 0 ? q30_item_rec(itemid) : NULL;
+    return rec && (rec->weap.flags & Z30D_WD_SET_STEP) != 0;
+}
+
 void q30_weapon_load_item_data(weapon *w)
 {
     enum { QR_OLD_DRAWOFFSET = 319, QR_SPARKLES_INHERIT_PROPERTIES = 355, QR_CUSTOM_WEAPON_BROKEN_SIZE = 460 };
@@ -3659,7 +3666,7 @@ void q30_weapon_load_item_data(weapon *w)
     st.glow_shape = d.glow_shape;
 
     // compute_do_size: the weapons that take the item's sizes
-    const bool scripted = (id >= wScript1 && id <= wScript10);
+    const bool scripted = (id >= wScript1 && id <= wScript10) || id == Q30W_ICE;
     bool sized = false;
 
     switch(id)

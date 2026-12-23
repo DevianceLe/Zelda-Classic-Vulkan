@@ -95,6 +95,11 @@ enum Q30TrigFlag
 enum { Q30W_THROWN = 120 };
 // Link's attack while he swings the bug net: upstream's wBugNet (free in this engine's range)
 enum { Q30W_BUGNET = 52 };
+// upstream's wIce (the ice rod's), and what enemies' arrows and fire become when a shield or mirror
+// sends them back: wRefArrow, wRefFire, wRefFire2 (free here too)
+enum { Q30W_ICE = 41, Q30W_REFARROW = 53, Q30W_REFFIRE = 54, Q30W_REFFIRE2 = 55 };
+// upstream's shield flags past 2.53's shFIREBALL2: script weapon 1 (2-10 follow), the second fire, wind
+enum { Q30SH_SCRIPT1 = 0x400, Q30SH_FLAME2 = 0x100000, Q30SH_WIND = 0x200000 };
 
 enum Q30ComboType
 {
@@ -616,6 +621,7 @@ int q30_slash_next_skip(int type);
 long q30_item_family(int item);             // upstream's family number for any item
 void q30_clear_item_families();
 void q30_set_item_family(int item, long family);   // families 2.53 can't hold; reader only
+void q30_forget_item_family(int item);             // a script gave the item another (itemdata->Type)
 int q30_current_item(long family);          // owned item of such a family, or -1
 bool q30_lifting();
 bool q30_lift_busy();
@@ -705,7 +711,6 @@ bool q30_ice_sliding();                     // he is sliding on ice
 int q30_ice_move(bool u, bool d, bool l, bool r);    // 0: not on ice; else Link's move was handled here
 int q30_link_gravity();
 int q30_link_terminalv();
-int q30_mirror_new(int x, int y, int dir);
 // The moving push block's side of the triggers (zc_sprite.cpp)
 int q30_block_pushes(int layer, int pos, int d);
 void q30_block_info_take(int layer, int pos, int d, bool generic, bool cancel);
@@ -714,6 +719,11 @@ void q30_block_info_drop();
 void q30_trig_block_lands(int layer, int pos);
 void q30_trig_block_pushed(int layer, int pos);
 int q30_icy_block_at(int x, int y);         // the ice there that slides push blocks, or 0
+// Mirrors and prisms (weapons.cpp's q30_do_mirror). kinds: the weapon as upstream's shield flags name it.
+int q30_mirror_combo(int x, int y, long kinds, bool prisms);    // the combo at a point that turns it, -1 none
+int q30_mirror_ffc(int x, int y, long kinds, bool prisms, int skip, bool *skipped);    // the same for FFCs: its index
+int q30_mirror_type(int cid);               // upstream's combo type
+int q30_mirror_newdir(int cid, int dir);    // Q30C_MIRRORNEW: the weapon's new direction, -1: it ends
 void q30_tint(int r, int g, int b);
 void q30_tint_clear();
 void q30_set_gravity(long gravity, long terminal);

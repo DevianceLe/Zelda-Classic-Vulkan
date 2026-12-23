@@ -287,6 +287,8 @@ static int fire_sfx_or(enemy *e, int dflt)     // (the same, for the sounds 2.53
     return q30_active() && q30_guy_data(e->id & 0xFFF) ? fire_sfx(e, 0) : dflt;
 }
 int q30_guy_defense(int guy, int slot);      // q30_triggers.cpp: a defence as the file stores it
+int q30_npc_defense_raw(enemy *e, int slot); // q30_scripts_live.h: upstream's defences 20 to 40, as npc->Defense[] has them
+byte q255_guy_defense_253(byte d);           // q255_guys.cpp: a stored outcome as 2.53 numbers it
 
 // Upstream's enemycanfall(id) || (moveflags & move_obeys_grav) (2.55/3.0): an enemy falls by its move flags,
 // not by whether its type flies; guys with attribute 10 = 1 or 2 always fall.
@@ -1951,8 +1953,6 @@ static bool q30_no_stunlock(enemy *e)
 
 // 2.55/3.0: script weapons 1-10 each have a defence of their own (upstream's edefSCRIPT01 to 10,
 // numbers 20 to 29), kept beside 2.53's as the file or a script (npc->ScriptDefense[]) has it.
-enum { Q30_EDEF_SCRIPT01 = 20 };
-int q30_npc_script_defense(sprite *e, int n);   // q30_scripts_live.h
 byte q255_guy_defense_253(byte d);              // q255_guys.cpp: 2.53's outcome for a stored one
 
 // Do we do damage?
@@ -1961,8 +1961,9 @@ byte q255_guy_defense_253(byte d);              // q255_guys.cpp: 2.53's outcome
 // -1: do damage
 int enemy::defend(int wpnId, int *power, int edef)
 {
-    const int script_def = edef >= Q30_EDEF_SCRIPT01 ? q30_npc_script_defense(this, edef - Q30_EDEF_SCRIPT01) : -1;
-    const int outcome = script_def >= 0 ? q255_guy_defense_253((byte)script_def) : defense[edef];
+    // (2.55/3.0: upstream's defences past 2.53's, 20 to 40, are read as the file or a script set them)
+    const int raw = edef >= edefLAST ? q30_npc_defense_raw(this, edef) : -1;
+    const int outcome = edef >= edefLAST ? q255_guy_defense_253((byte)raw) : defense[edef];
 
     if(shieldCanBlock)
     {
@@ -1983,7 +1984,7 @@ int enemy::defend(int wpnId, int *power, int edef)
     // 2.55/3.0: the Freeze outcome (the reader's edSTUNONLY for it) freezes the enemy for good,
     // as upstream's edFREEZE: it stops moving and shows its frozen tile
     if(q30_active() && outcome == edSTUNONLY
-            && (script_def >= 0 ? script_def : q30_guy_defense(id & 0xFFF, edef == edefQUAKE ? 19 : edef)) == 21)     // FILE_edFREEZE
+            && (raw >= 0 ? raw : q30_guy_defense(id & 0xFFF, edef == edefQUAKE ? 19 : edef)) == 21)     // FILE_edFREEZE
     {
         q30_frozenclock = -1;
         return 1;
@@ -2085,6 +2086,27 @@ int enemy::defend(int wpnId, int *power, int edef)
     return -1;
 }
 
+// 2.55/3.0: the defence upstream has for a weapon 2.53 has none of its own for: script weapons 1-10
+// one each (20-29), ice 30, an arrow, fire or second fire sent back 38-40; -1 for any other.
+static int q30_own_edef(int wpnId)
+{
+    if(!q30_active())
+        return -1;
+
+    if(wpnId>=wScript1 && wpnId<=wScript10)
+        return 20 + (wpnId-wScript1);
+
+    switch(wpnId)
+    {
+    case Q30W_ICE:      return 30;
+    case Q30W_REFARROW: return 38;
+    case Q30W_REFFIRE:  return 39;
+    case Q30W_REFFIRE2: return 40;
+    }
+
+    return -1;
+}
+
 // Defend against a particular item class.
 int enemy::defenditemclass(int wpnId, int *power)
 {
@@ -2163,7 +2185,11 @@ int enemy::defenditemclass(int wpnId, int *power)
         break;
         
     default:
-        if(wpnId>=wScript1 && wpnId<=wScript10)
+        if(q30_own_edef(wpnId) >= 0)
+        {
+            def = defend(wpnId, power, q30_own_edef(wpnId));
+        }
+        else if(wpnId>=wScript1 && wpnId<=wScript10)
         {
             def = defend(wpnId, power, edef_of(wpnId));
         }
@@ -2198,10 +2224,10 @@ int enemy::edef_of(int wpnId)
     case wCByrna:       return edefBYRNA;
     }
 
-    if(wpnId<wScript1 || wpnId>wScript10)
-        return -1;
+    if(q30_own_edef(wpnId) >= 0)
+        return q30_own_edef(wpnId);
 
-    return q30_active() ? Q30_EDEF_SCRIPT01 + wpnId - wScript1 : edefSCRIPT;
+    return (wpnId>=wScript1 && wpnId<=wScript10) ? edefSCRIPT : -1;
 }
 
 // 2.55/3.0 quests (upstream enemy::defendNewInt): ENEMY_HIT1 comes before the defence, and its
@@ -2223,8 +2249,7 @@ int enemy::q30_defend_events(int wpnId, int *power, int edef, weapon *w)
     if(ev[4])
         return 0;
 
-    const bool known = (edef >= 0 && edef < edefLAST) || (edef >= Q30_EDEF_SCRIPT01 && edef < Q30_EDEF_SCRIPT01 + 10);
-    const int ret = known ? defend(wpnId, power, edef) : -1;
+    const int ret = ((edef >= 0 && edef < edefLAST) || (edef >= 20 && edef <= 40)) ? defend(wpnId, power, edef) : -1;
 
     if(ret < 0)
     {
@@ -2356,7 +2381,8 @@ int enemy::takehit(weapon *w)
                 
             //fallthrough
         default:
-            shieldCanBlock=true;
+            // (2.55/3.0: fire sent back burns past an enemy's shield as Link's own does)
+            shieldCanBlock=!q30_active() || (wpnId!=Q30W_REFFIRE && wpnId!=Q30W_REFFIRE2);
             break;
             
             // Bombs
