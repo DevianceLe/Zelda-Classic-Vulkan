@@ -865,6 +865,7 @@ long q30_init_air_drag();                       // (the init data's, for Game->G
 long q30_init_gravity();
 dword q30_init_level_state(int level);
 int q30_init_level_items(int level);            // -1: what 2.53's fields hold
+bool q30_item_in_pit(sprite *s);                // an item that falls into one: Link doesn't take it
 bool q30_sprite_sinks(sprite *s);               // it falls into a pit or drowns (never in a 2.53 quest)
 int q30_level_items(int level);                 // the level's items: 16 bits of them in 2.55/3.0 quests
 void q30_set_level_items(int level, int v);

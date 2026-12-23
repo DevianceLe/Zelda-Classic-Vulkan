@@ -621,7 +621,7 @@ static bool z30_wfall_old_rule()
 
 // the old check: a weapon partly over a pit (water) is drawn in a pixel at a time towards it,
 // falling once all its corners are over it (or after 15 pulls); returns the combo, 0 for none
-static int z30_wfall_old(weapon *w, bool water)
+static int z30_wfall_old(sprite *w, bool water)
 {
     bool fallen = false;
     int ul = 0, bl = 0, ur = 0, br = 0, ul5 = 0, bl5 = 0, ur5 = 0, br5 = 0;
@@ -692,7 +692,7 @@ static int z30_wfall_old(weapon *w, bool water)
 
 // the newer check: every point of the hit box, 2 pixels in from its edges (its lower half in
 // sideview), over a pit (water)
-static int z30_wfall_new(weapon *w, bool water)
+static int z30_wfall_new(sprite *w, bool water)
 {
     const int endx = zc_max(w->hxsz - 2, 1), endy = zc_max(w->hysz - 2, 1);
     const int startx = zc_min(2, endx - 1);
@@ -813,6 +813,80 @@ int q30_weapon_falling(weapon *w)
     }
 
     return 1;
+}
+
+// An item's fall into a pit or drowning (upstream item::animate): 0 it doesn't; 1 it goes on, doing nothing
+// else; 2 it is gone.
+int q30_item_falling(item *it)
+{
+    Zasm30SpriteState *st = q30_active() ? zasm30_sprite_state_if(it->getUID()) : NULL;
+
+    if(!st || (st->fall_clk <= 0 && st->drown_clk <= 0))
+        return 0;
+
+    const bool pit = st->fall_clk > 0;
+    long &clk = pit ? st->fall_clk : st->drown_clk;
+    const int frames = pit ? 70 : 64;       // PITFALL_FALL_FRAMES, WATER_DROWN_FRAMES
+    const int cmb = (int)z30_lf_get(it->getUID(), pit ? Z30R_ITEMFALLCMB : Z30R_ITEMDROWNCMB, 0, 0);
+    const Q30Combo *c = cmb ? q30_combo(cmb) : NULL;
+
+    if(pit && clk == frames && c && c->attributes[8] / 10000 > 0)
+        sfx(int(c->attributes[8] / 10000), pan(int(it->x)));
+
+    if(!--clk)
+        return 2;
+
+    const int spr = q30_misc_sprite(pit ? 0 : (c && (c->usrflags & 0x1)) ? 2 : 1);     // sprFALL, sprDROWN, sprLAVADROWN
+
+    if(spr >= 0 && spr < Q30_SPRITES)
+    {
+        const int fr = wpnsbuf[spr].frames ? wpnsbuf[spr].frames : 1, spd = wpnsbuf[spr].speed ? wpnsbuf[spr].speed : 1;
+        it->cs = wpnsbuf[spr].csets & 0xF;
+        it->tile = wpnsbuf[spr].tile + zc_min((frames - (int)clk) / spd, fr - 1);
+    }
+
+    return 1;
+}
+
+bool q30_item_force_grab(long uid);     // q30_scripts_sys.h
+
+// After its own fall: an item on the ground that its move flags let fall (every item, unless its data says
+// otherwise) or drown does, over a pit or water. Not a fairy, a shop's or a held one, nor one a weapon carries.
+// index: its place in the list (weapon->dragging).
+void q30_item_pits(item *it, int index)
+{
+    const dword mf = q30_active() ? q30_item_moveflags(it) : 0;
+
+    if(!(mf & (Z30MV_CAN_PITFALL | Z30MV_CAN_WATERDROWN)) || it->z > 0 || it->fakez > 0
+       || (it->pickup & (ipDUMMY | ipCHECK)) || itemsbuf[it->id].family == itype_fairy || q30_item_force_grab(it->getUID()))
+        return;
+
+    for(int j = 0; j < Lwpns.Count(); ++j)
+        if(((weapon *)Lwpns.spr(j))->dragging == index)
+            return;
+
+    const bool old = z30_wfall_old_rule(), side = q30_sideview_gravity(tmpscr) != 0;
+
+    for(int water = 0; water < 2; ++water)
+    {
+        if(!(mf & (water ? Z30MV_CAN_WATERDROWN : Z30MV_CAN_PITFALL)) || (side && (!water || old)))
+            continue;
+
+        if(const int cmb = old ? z30_wfall_old(it, water != 0) : z30_wfall_new(it, water != 0))
+        {
+            Zasm30SpriteState *st = zasm30_item_state(it);
+            (water ? st->drown_clk : st->fall_clk) = water ? 64 : 70;
+            it->o_cset = it->cs;
+            z30_lf_set(it->getUID(), water ? Z30R_ITEMDROWNCMB : Z30R_ITEMFALLCMB, 0, cmb);
+        }
+    }
+}
+
+// Link takes no item that falls into a pit (one that drowns he does)
+bool q30_item_in_pit(sprite *s)
+{
+    const Zasm30SpriteState *st = q30_active() ? zasm30_sprite_state_if(s->getUID()) : NULL;
+    return st && st->fall_clk > 0;
 }
 
 bool q30_sprite_sinks(sprite *s)

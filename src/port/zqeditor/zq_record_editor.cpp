@@ -436,7 +436,7 @@ const char *bit_name(int list, int bit)
         "Visited", "Light beams", "No enemies return"
     };
     // a screen's flags8, flags9 and flags10 (core/mapscr.h), named as upstream's Screen Data does
-    static const char *scr8[32] = { NULL, NULL, NULL, NULL, NULL, NULL, "Secrets->Item", "Item->Secrets" };
+    static const char *screen8[32] = { NULL, NULL, NULL, NULL, NULL, NULL, "Secrets->Item", "Item->Secrets" };
     static const char *scr9[32] =
     {
         "Item->Secrets: permanent", "Item always returns", "Special item always returns", "Dithered darkness",
@@ -480,7 +480,7 @@ const char *bit_name(int list, int bit)
     case TL_WEAPFLAGS: return bit == 0 ? "Glow radius" : bit == 1 ? "Set step speed" : NULL;
     case TL_WFLAGS: return wflags[bit];
     case TL_FFCFLAGS: return ffc[bit];
-    case TL_SCRFLAGS8: return scr8[bit];
+    case TL_SCRFLAGS8: return screen8[bit];
     case TL_SCRFLAGS9: return scr9[bit];
     case TL_SCRFLAGS10: return bit == 2 ? "Customize gravity" : NULL;
     case TL_ROOMFLAGS: return bit == 0 ? "Guy always shows" : bit == 1 ? "Guy's fires" : NULL;

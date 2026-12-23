@@ -4640,10 +4640,12 @@ void enemy::constant_walk(int newrate,int newhoming,int special)
     else if(scored)
     {
         dir^=1;
-        clk3=int(16.0/step)-clk3;
+        clk3=(q30_active() && step == 0) ? 32767 : int(16.0/step)-clk3;
     }
     
-    --clk3;
+    if(!q30_active() || step != 0)     // (2.55/3.0: one that stands keeps its count)
+        --clk3;
+
     move(step);
 }
 
@@ -4766,10 +4768,12 @@ void enemy::halting_walk(int newrate,int newhoming,int special,int newhrate, int
     {
         dir^=1;
         
-        clk3=int(16.0/step)-clk3;
+        clk3=(q30_active() && step == 0) ? 32767 : int(16.0/step)-clk3;
     }
     
-    --clk3;
+    if(!q30_active() || step != 0)     // (2.55/3.0: one that stands keeps its count)
+        --clk3;
+
     move(step);
 }
 
@@ -4785,7 +4789,9 @@ void enemy::constant_walk_8(int newrate,int newhoming,int special)
         clk3=int(8.0/step);
     }
     
-    --clk3;
+    if(!q30_active() || step != 0)     // (2.55/3.0: one that stands keeps its count)
+        --clk3;
+
     move(step);
 }
 

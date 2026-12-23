@@ -24853,7 +24853,7 @@ void LinkClass::checkitems(int index)
         else index=items.hit(x,y+(bigHitbox?0:8)-q30_fz(),z,1,1,1);
     }
     
-    if(index==-1)
+    if(index==-1 || q30_item_in_pit(items.spr(index)))
         return;
         
     // if (tmpscr[tmp].room==rSHOP && boughtsomething==true)

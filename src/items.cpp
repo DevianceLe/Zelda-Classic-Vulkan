@@ -75,12 +75,15 @@ extern int q30_item_field[4];   // sprite.cpp: the playing field items live in (
 #ifdef ZC_PLAYER_BUILD
 bool q30_switch_hooked(sprite *s, int ffc);    // q30_triggers.cpp
 bool q30_ambush_item(int id, bool collected, int x, int y);
+extern sprite_list items;                      // (the room's; the subscreen has its own)
 bool q30_item_sideview_fall(item *it);         // q30_weapon_fx.h: 2.55/3.0 quests' items in sideview
 bool q30_item_topdown_fall(item *it);          // ... and seen from above
+int q30_item_falling(item *it);                // ... into a pit or drowning: 1 it goes on, 2 it is gone
+void q30_item_pits(item *it, int index);
 int q30_item_shown(int item);                  // q30_triggers.cpp: what a 2.55/3.0 progressive item looks like
 #endif
 
-bool item::animate(int)
+bool item::animate(int index)
 {
 #ifdef ZC_PLAYER_BUILD
     // 2.55/3.0: a progressive item looks like the one it would give, as soon as that changes
@@ -106,7 +109,15 @@ bool item::animate(int)
     }
 #endif
 
-    if(!screenIsScrolling()) // Because subscreen items are items, too. :p
+#ifdef ZC_PLAYER_BUILD
+    // 2.55/3.0: the subscreen's items, and one drawn by itself, aren't in the room: they don't
+    // move there, nor fall into a pit that happens to be where they are drawn (upstream's dummy)
+    const bool q30_apart = q30_active() && items.spr(index) != this;
+#else
+    const bool q30_apart = false;
+#endif
+
+    if(!screenIsScrolling() && !q30_apart) // Because subscreen items are items, too. :p
     {
 #ifdef ZC_PLAYER_BUILD
         // 2.55/3.0: a switch-hooked item holds still until the swap (upstream's item::animate:
@@ -117,8 +128,11 @@ bool item::animate(int)
         if(q30_ambush_item(id, false, (int)x, (int)y))
             return true;        // (it is gone, whatever its pickup flags say)
 
+        if(const int f = q30_item_falling(this))
+            return f == 2;
+
         if(q30_item_sideview_fall(this) || q30_item_topdown_fall(this))
-            ;   // (upstream's fall, landing and ladder tops)
+            q30_item_pits(this, index);     // (upstream's fall, landing and ladder tops, then pits and water)
         else
 #endif
         if(is_side_view())

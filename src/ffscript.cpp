@@ -3056,7 +3056,7 @@ public:
     
     static INLINE int checkWeaponMiscSprite(const long ID, const char * const str)
     {
-        return checkBounds(ID, 0, MAXWPNS-1, str);
+        return checkBounds(ID, 0, (q30_active() ? Q30_SPRITES : MAXWPNS)-1, str);
     }
     
     static INLINE int checkSFXID(const long ID, const char * const str)
