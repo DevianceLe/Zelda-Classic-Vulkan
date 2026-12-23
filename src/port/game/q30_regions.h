@@ -156,6 +156,10 @@ extern int q30_draw_cam_x, q30_draw_cam_y;
 void q30_region_begin_sprites();    // sets them from the camera
 void q30_region_end_sprites();      // back to 0
 
+// What combo_tile adds to q30_draw_cam_x/y while scripts' drawings are drawn (tiles.h's combotile_add_x/y):
+// upstream adds the viewport to the script's own coordinates, whatever they are drawn on. 0 without a camera.
+void q30_region_script_eyes(int *x, int *y);
+
 // A 2.55/3.0 script's screen drawing (do_primitives): where it goes for its Screen->DrawOrigin
 // (upstream's get_draw_origin_offset). (xoff, yoff) is what the drawing call passes for the
 // playing field's top-left, less the camera when do_layer moved it (q30_draw_cam_x/y), or on the
@@ -291,6 +295,7 @@ enum
     Q30_EACH_COMBO_SCRIPTS, Q30_EACH_FFC_WAITDRAW, Q30_EACH_COMBO_WAITDRAW,
     Q30_EACH_COMBO_CYCLE,   // combos cycling, and (another screen) its combo triggers' timers
     Q30_EACH_AUTO_TRIGGERS, // its combos' automatic triggers (Link's frame)
+    Q30_EACH_AUTO_FFCS,     // and its FFCs'
     Q30_EACH_LIGHT          // its light targets and Light-> triggers (q30_light_update)
 };
 

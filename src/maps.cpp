@@ -2122,7 +2122,8 @@ static void update_ffc_movement(int)
         
         q30_ffc_solidity(i);        // (2.55/3.0)
 
-        if(tmpscr->fflink[i] ? !tmpscr->ffdelay[tmpscr->fflink[i]] : !tmpscr->ffdelay[i])
+        // (a linked FFC waits for the delay of the one it is linked to; 2.53 looks at the one after that)
+        if(tmpscr->fflink[i] ? !tmpscr->ffdelay[tmpscr->fflink[i] - (q30_active() ? 1 : 0)] : !tmpscr->ffdelay[i])
         {
             if(tmpscr->fflink[i]&&(tmpscr->fflink[i]-1)!=i)
             {
@@ -2457,9 +2458,17 @@ void do_scrolling_layer(BITMAP *bmp, int type, mapscr* layer, int x, int y, bool
                     
                     if(!!(layer->ffflags[i]&ffOVERLAY) == (type==-4)) //what exactly is this supposed to mean?
                     {
-                        // (2.55/3.0: upstream's draw_ffc takes the rounded pixel)
+                        // (2.55/3.0: upstream's draw_ffc takes the rounded pixel, of where it goes on
+                        // the bitmap: a half above the play field or left of it rounds down or right)
                         int tx=q30_ffc_px(layer->ffx[i]);
                         int ty=q30_ffc_px(layer->ffy[i])+playing_field_offset;
+
+                        if(q30_active())
+                        {
+                            tx=q30_zfix_int(layer->ffx[i]-x*10000L)+x;
+                            ty=q30_zfix_int(layer->ffy[i]+(playing_field_offset-y)*10000L)+y;
+                        }
+
                         bool trans=(layer->ffflags[i]&ffTRANS)!=0;
                         
                         // (2.55/3.0: and what a script set of it as a sprite)

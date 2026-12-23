@@ -10499,6 +10499,9 @@ void load_control_state()
         control_state[17]= STICK_2_X.pos - js_stick_2_x_offset > STICK_PRECISION;
     }
     
+    void q30_cutscene_input();      // q30_triggers.cpp: a 2.55/3.0 cutscene's locked buttons
+    q30_cutscene_input();
+    
     button_press[0]=rButton(Up,button_hold[0]);
     button_press[1]=rButton(Down,button_hold[1]);
     button_press[2]=rButton(Left,button_hold[2]);

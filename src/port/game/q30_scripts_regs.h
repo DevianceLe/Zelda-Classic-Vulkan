@@ -2600,7 +2600,9 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
         ret = zasm30_frame().draw_origin_target;
         return true;
     case Z30R_SHOWNMSG:
-        ret = (msgstr >= 0 ? msgstr : 0) * 10000;
+        // (0 once a string that a "go to" string code brought up has printed in one go: upstream only
+        // marks it as on the screen in its second frame)
+        ret = (msg_active || msg_onscreen ? msgstr : 0) * 10000;
         return true;
     case Z30R_PUSHBLOCKLAYER:
         ret = zasm30_store_get(arg, 0, 0) * 10000;

@@ -334,6 +334,17 @@ static inline int q30_sprite_pixel(fix f, bool region_axis = false)
     return r;
 }
 
+// Whether real_x's pixel to the right for directions 9 and 13 applies. 2.53 gives it to positions with
+// a fraction; 2.55/3.0 test the same 16 bits of zfix's value, which counts 1/10000ths, so there
+// whole pixels get it as well.
+static inline bool q30_sprite_nudge(fix f)
+{
+    if(quest_header_zelda_version < 0x255)
+        return (f.v&0xFFFF) != 0;
+
+    return ((int)floor(double(f) * 10000.0 + 0.5) & 0xFFFF) != 0;
+}
+
 int sprite::real_x(fix fx)
 {
     int rx=q30_sprite_pixel(fx, true);
@@ -342,7 +353,7 @@ int sprite::real_x(fix fx)
     {
     case 9:
     case 13:
-        if(fx.v&0xFFFF)
+        if(q30_sprite_nudge(fx))
             ++rx;
             
         break;

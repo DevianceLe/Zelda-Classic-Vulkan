@@ -5184,6 +5184,7 @@ int main(int argc, char* argv[])
 
         setup_combo_animations();
         setup_combo_animations2();
+        q30_cutscene_clear();       // (2.55/3.0: a game starts and ends without a cutscene, as upstream)
         
         while(!Quit)
         {
@@ -5208,6 +5209,7 @@ int main(int argc, char* argv[])
             test_save_reload_tick();
         }
         
+        q30_cutscene_clear();
         tmpscr->flags3=0;
         Playing=Paused=false;
         

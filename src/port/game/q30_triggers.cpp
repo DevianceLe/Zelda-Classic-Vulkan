@@ -46,9 +46,10 @@ extern int directWpn;               // link.cpp: the item Link attacks with dire
 extern int q30_shooter_sprite;      // weapons.cpp
 extern bool q30_shooter_sprite_used;
 
+// (a string that has finished printing doesn't, though it's still on the screen: upstream's msgstr::active)
 static bool msgstr_blocking_step()
 {
-    return msgstr != 0 && get_bit(quest_rules, qr_MSGFREEZE);
+    return msg_active && get_bit(quest_rules, qr_MSGFREEZE);
 }
 
 // A save point combo's own save menu (q30_scripts_sys.h): false when it names none
@@ -639,6 +640,7 @@ void q30_slope_audit()
 void q30_sprite_values(sprite *s, int *v);
 void q30_weapon_autorotate(sprite *s);      // (q30_scripts_live.h)
 int q30_sprite_fakez_px(long uid);          // (q30_scripts_live.h)
+const Q30GuyData *q30_guy_data(int guy);    // (q30_scripts_data.h)
 extern bool (*q30_sprite_draw_hook)(sprite *, BITMAP *, int, int);
 extern void (*q30_sprite_shadow_hook)(sprite *, int *, int *, int *, int *, int *);
 
@@ -669,6 +671,14 @@ static void sprite_blit(int drawstyle, BITMAP *dest, BITMAP *src, int x, int y)
         draw_sprite(dest, src, x, y);
 }
 
+// upstream's sprdrawflagALWAYSOLDDRAWS: the enemy editor's ENEMY_FLAG12
+static bool sprite_flag12(sprite *s)
+{
+    enemy *e = dynamic_cast<enemy *>(s);
+    const Q30GuyData *g = e ? q30_guy_data(e->id & 0xFFF) : NULL;
+    return g && (g->editorflags & 0x800);
+}
+
 static bool q30_sprite_draw(sprite *s, BITMAP *dest, int sx, int sy)
 {
     int v[6];
@@ -679,16 +689,22 @@ static bool q30_sprite_draw(sprite *s, BITMAP *dest, int sx, int sy)
     int rot = v[0] % 360, scale = v[1], fl = v[2];
     bool scaled = scale != 0 && scale != 100, quarter = fl >= 4;
 
-    // upstream's sprite::draw: quests before 2.55 build 42, and those with qr_OLDSPRITEDRAWS, draw
-    // sprites the old way (drawzcboss), never turned or scaled
-    if(quest_header_zelda_version < 0x255 || (quest_header_zelda_version == 0x255 && q255_header_build < 42) || q30_quest_rule(648))
+    if(!rot && !scaled && !quarter && s->drawstyle != 1)
+        return false;
+
+    // upstream's sprite::draw: quests before 2.55 build 42, those with qr_OLDSPRITEDRAWS and enemies
+    // with the editor's flag 12 draw sprites the old way (drawzcboss), never turned or scaled
+    if(quest_header_zelda_version < 0x255 || (quest_header_zelda_version == 0x255 && q255_header_build < 42) || q30_quest_rule(648) || sprite_flag12(s))
     {
         rot = 0;
         scaled = false;
+
+        if(!quarter)
+            return false;
     }
 
-    if(!rot && !scaled && !quarter)
-        return false;
+    // (otherwise a translucent sprite goes on from here even when it isn't turned: upstream blends
+    // it with draw_trans_sprite, which can choose another colour than overtiletranslucent16)
 
     static int trace_left = getenv("ZC_Q30_TRACE_SPRITES") ? 40 : 0;   // diagnostics: which sprites draw turned
 
@@ -798,6 +814,14 @@ static bool q30_sprite_draw(sprite *s, BITMAP *dest, int sx, int sy)
         clear_bitmap(scratch);
         rotate_scaled_sprite(scratch, tmp, 0, 0, ftofix(rot * 0.7111111111111), ftofix(scaled ? scale / 100.0 : 1.0));
         sprite_blit(s->drawstyle, dest, scratch, ox, oy);
+    }
+    else if(e == 2)
+    {
+        // (only the middle 32 columns, as the old way does)
+        BITMAP *mid = create_bitmap_ex(8, 32, 32);
+        blit(tmp, mid, 8, 0, 0, 0, 32, 32);
+        sprite_blit(s->drawstyle, dest, mid, sx - 8, sy - 16);
+        destroy_bitmap(mid);
     }
     else
         sprite_blit(s->drawstyle, dest, tmp, ox, oy);
@@ -8421,6 +8445,31 @@ bool q30_trig_screen_has_auto(const mapscr *base, const mapscr *layers)
     return false;
 }
 
+// The screen's FFCs' automatic triggers: upstream goes over them (for_some_ffcs) once the combos
+// of every screen are done, whatever their layer. (do_trigger refuses changers, and every FFC
+// with qr_OLD_FFC_FUNCTIONALITY.)
+static void auto_ffc_triggers_here(int)
+{
+    for(int i = 0; i < tmpscr[0].ffc_count(); ++i)
+        if(q30_combo(tmpscr[0].ffdata[i]))
+            execute(H(i), cond_auto, NULL);
+}
+
+// Whether another screen of the region has FFCs with automatic triggers (Q30_EACH_AUTO_FFCS)
+bool q30_trig_screen_has_auto_ffc(const mapscr *base)
+{
+    for(int i = 0; i < base->ffc_count(); ++i)
+    {
+        const Q30Combo *c = q30_combo(base->ffdata[i]);
+
+        for(size_t q = 0; c && q < c->triggers.size(); ++q)
+            if(c->triggers[q].flags.get(Q30TF_AUTOMATIC))
+                return true;
+    }
+
+    return false;
+}
+
 void q30_light_update();
 static void lift_frame();
 static void new_darkroom_palette();
@@ -8464,6 +8513,9 @@ if(g_pending_warp_type >= 0)
 
     if(!q30_region_each_screen(Q30_EACH_AUTO_TRIGGERS, auto_triggers_here, 0))
         auto_triggers_here(0);
+
+    if(!q30_region_each_screen(Q30_EACH_AUTO_FFCS, auto_ffc_triggers_here, 0))
+        auto_ffc_triggers_here(0);
 
     // step triggers
     if(Link.getAction() != freeze && !msgstr_blocking_step() && !Link.q30_step_blocked())
@@ -8684,7 +8736,7 @@ static bool can_pitfall()
     int act = Link.getAction();
     return !((q30_sideview_gravity(&tmpscr[0]) && !ignoreSideview) || act == rafting || act == drowning || Link.getZ() > (fix)0 || Link.getFall() < (fix)0
              || Link.getHoverClk() || Link.getEaten() || Link.getInWallm() || pull_link || toogam
-             || Link.getLadderX() || Link.getLadderY() || msgstr || q30_has_platform());
+             || Link.getLadderX() || Link.getLadderY() || q30_has_platform());
 }
 
 // All of Link's box is over pits: he falls (the start of upstream's HeroClass::pitfall).
@@ -9536,7 +9588,7 @@ bool q30_trig_buttons(int d)
     if(!q30_active())
         return false;
 
-    if(Link.getAction() == freeze || msgstr != 0)
+    if(Link.getAction() == freeze)
         return false;
 
     int x = int(Link.getX()), y = int(Link.getY());
@@ -9557,6 +9609,11 @@ bool q30_trig_buttons(int d)
         check_chest(cLOCKBLOCK, d, x, y);
         check_chest(cBOSSLOCKBLOCK, d, x, y);
     }
+
+    // (signs and buttons wait for a string that is to be dismissed; one that stays on the screen, with
+    // qr_MSGDISAPPEAR off, stops nothing: upstream's checksigns)
+    if(msg_active || (msg_onscreen && get_bit(quest_rules, qr_MSGDISAPPEAR)))
+        return false;
 
     int bx, by, bx2, by2;
     push_points(d, x, y, bx, by, bx2, by2);
@@ -13398,7 +13455,7 @@ static void new_darkroom_palette()
 
 // ---- cutscene locks -----------------------------------------------------------------
 
-static bool g_cutscene = false;
+static bool g_cutscene = false, g_cutscene_nof6 = false;
 static long g_cutscene_btns = 0;
 static int g_cutscene_err = 0;
 
@@ -13412,6 +13469,7 @@ void q30_cutscene_flags(const Q30Combo *c)
 
     g_cutscene = true;
     g_cutscene_btns = c->attributes[0];
+    g_cutscene_nof6 = (c->usrflags & 0x2) != 0;
     g_cutscene_err = a_int(c->attributes[8]);
 }
 
@@ -13420,9 +13478,21 @@ void q30_cutscene_clear()
     g_cutscene = false;
 }
 
+// F6 while a cutscene that refuses it goes on: only its error sound (upstream's onTryQuit)
+bool q30_cutscene_blocks_f6()
+{
+    if(!g_cutscene || !g_cutscene_nof6 || !q30_active())
+        return false;
+
+    q30_sfx_no_repeat(g_cutscene_err, 128);
+    return true;
+}
+
+// The buttons the cutscene doesn't allow read as up, for the scripts and the messages too. (Not
+// in a save menu, where Playing is off: the player must be able to choose.)
 void q30_cutscene_input()
 {
-    if(!g_cutscene || !q30_active())
+    if(!g_cutscene || !q30_active() || !Playing)
         return;
 
     if(game->get_life() <= 0)
@@ -13442,8 +13512,8 @@ void q30_cutscene_input()
         }
     }
 
-    if(blocked && g_cutscene_err)
-        sfx(g_cutscene_err);
+    if(blocked)
+        q30_sfx_no_repeat(g_cutscene_err, 128);
 }
 
 // ---- flags at a position, past 2.53's range ---------------------------------------------

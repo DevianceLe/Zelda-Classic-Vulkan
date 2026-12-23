@@ -445,7 +445,7 @@ void zasm30_live_owned_released(long uid)
         }
         else if(!z30_counted())
         {
-            if(z30_bitmap(v) && v >= 1000)
+            if(z30_bitmap_peek(v) && v >= 1000)
                 z30_free_bitmap(v);
             else if(Z30File *f = z30_file(v, false))
                 z30_file_release(f);
@@ -2024,7 +2024,7 @@ static bool zasm30_live_command(word cmd)
     {
         const long v = get_register(sarg1);
 
-        if(v >= 1000 && z30_bitmap(v))      // (never the system bitmaps)
+        if(v >= 1000 && z30_bitmap_peek(v))     // (never the system bitmaps)
             z30_own_value(v, sarg2);
         return true;
     }

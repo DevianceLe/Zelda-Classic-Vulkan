@@ -2423,14 +2423,29 @@ void zasm30_do_polygon(BITMAP *bmp, int i, int *sdci, int xoffset, int yoffset);
 void zasm30_do_screen_blit(BITMAP *bmp, int i, int *sdci, int xoffset, int yoffset);   // q30_scripts_cmds.h
 void zasm30_do_screen_grab(BITMAP *bmp, int *sdci, int xoffset, int yoffset);   // q30_scripts_cmds.h
 bool zasm30_draw_origin_offset(int origin, int target, int xoff, int yoff, int &x, int &y);    // q30_scripts_cmds.h
+void zasm30_run_waiting_draws();                        // q30_scripts_cmds.h
 bool zasm30_draw_cmd(BITMAP *bmp, int *sdci, std::vector<long> *v, int xoffset, int yoffset, bool offscreen);   // q30_draws.h
 int q30_screen_hidden_layers(int index, bool script);   // q30_scripts_data.h
 int q30_region_origin();                                 // q30_regions.cpp
 
 static bool q30_only_pending_offscreen = false;     // q30_clear_script_draws, below
 
+// 2.55/3.0: where the eyeball combos scripts draw look from, in a scrolling region (0 elsewhere)
+struct ScriptEyes
+{
+    ScriptEyes()
+    {
+        q30_region_script_eyes(&combotile_add_x, &combotile_add_y);
+    }
+    ~ScriptEyes()
+    {
+        combotile_add_x = combotile_add_y = 0;
+    }
+};
+
 void do_primitives(BITMAP *targetBitmap, int type, mapscr *, int xoff, int yoff)
 {
+    zasm30_run_waiting_draws();     // (what 2.55/3.0 scripts drew on their own bitmaps)
     color_map = &trans_table2;
     
     //was this next variable ever used? -- DN
@@ -2458,6 +2473,7 @@ void do_primitives(BITMAP *targetBitmap, int type, mapscr *, int xoff, int yoff)
     const int type_mul_10000 = type * 10000;
     const int numDrawCommandsToProcess = script_drawing_commands.Count();
     int xoffset=xoff, yoffset=yoff;
+    const ScriptEyes eyes;
     
     // 2.55/3.0 commands under that rule (upstream 433422341): once one on this layer drew to a
     // bitmap, the later ones drawn to the screen lose the playing field offset, as in the old

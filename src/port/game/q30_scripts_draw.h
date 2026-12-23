@@ -1,9 +1,10 @@
 // 2.55/3.0 drawing commands 2.53 has no command for, the command half (upstream ffscript.cpp's
 // do_drawing_command for them): Screen-> commands are queued with the frame's other drawing,
-// bitmap-> commands draw on a script's own bitmap at once (as this engine's other bitmap
-// commands do) and are queued when their bitmap is the screen or a render target. The drawing
-// itself is q30_draws.h (script_drawing.cpp). Also Graphics->ConvertFromRGB / ConvertToRGB,
-// bitmap->CountColor and paldata->LoadBitmapPalette. Included once, from q30_scripts_cmds.h.
+// bitmap-> commands draw on a script's own bitmap at once or in their layer's turn (as this
+// engine's other bitmap commands, z30_give_bitmap_command) and are queued when their bitmap is
+// the screen or a render target. The drawing itself is q30_draws.h (script_drawing.cpp). Also
+// Graphics->ConvertFromRGB / ConvertToRGB, bitmap->CountColor and paldata->LoadBitmapPalette.
+// Included once, from q30_scripts_cmds.h.
 
 #ifndef ZC_Q30_SCRIPTS_DRAW_H
 #define ZC_Q30_SCRIPTS_DRAW_H
@@ -30,6 +31,7 @@ static BITMAP *z30d_script_bitmap_id(long id, BITMAP *screen_bmp)
     if(id >= 10 && id <= 16)
         return zscriptDrawingRenderTarget->GetBitmapPtr(id - 10);
 
+    z30_run_waiting(id);
     std::map<long, BITMAP *>::iterator it = zasm30_bitmaps.find(id);
     return it == zasm30_bitmaps.end() ? NULL : it->second;
 }
@@ -197,7 +199,8 @@ static void z30d_mapdata_combos(long ref, std::vector<long> &out)
 }
 
 // bitmap-> command: [Z30D_TARGET] the bitmap the script called it on (at SPR + nargs).
-// A script's own bitmap: drawn at once from its top-left. The screen (RT_SCREEN, or the pointer
+// A script's own bitmap: drawn from its top-left, at once or in its layer's turn
+// (z30_give_bitmap_command). The screen (RT_SCREEN, or the pointer
 // Game->LoadBitmapID(RT_SCREEN) gives): queued, drawn with the frame's other drawing from the
 // script's draw origin. A render target: queued, drawn into it. Upstream draws nothing on an
 // RT_CURRENT pointer, a render target never made, or a freed bitmap.
@@ -247,25 +250,21 @@ static void z30d_bitmap(int cmd, int nargs, const std::vector<long> *v = NULL)
         return;
     }
 
-    BITMAP *b = z30d_script_bitmap_id(ref, NULL);
-
-    if(!b)
+    if(!z30_bitmap_peek(ref))
         return;
 
-    int sdci[20];
-    memset(sdci, 0, sizeof(sdci));
-    sdci[0] = ZASM30_DRAW_BASE + cmd;
-
-    for(int k = 1; k <= nargs; ++k)
-        sdci[k] = SH::read_stack(SPR + (nargs - k));
-
-    sdci[Z30D_TARGET] = (int)ref;
-    std::vector<long> copy;
+    Z30BitmapCommand c;
+    z30_read_bitmap_command(c, ZASM30_DRAW_BASE + cmd, nargs);
+    c.sdci[Z30D_TARGET] = (int)ref;
 
     if(v)
-        copy = *v;
+        c.v = *v;
 
-    zasm30_draw_cmd(b, sdci, &copy, 0, 0, false);
+    // (a 3D drawing's texture can be another bitmap, which may be gone by then: always at once)
+    if(cmd == Z30C_BMPQUAD3DR || cmd == Z30C_BMPTRIANGLE3DR)
+        z30_do_bitmap_command(z30_bitmap(ref), c);
+    else
+        z30_give_bitmap_command(ref, c);
 }
 
 // bitmap->DrawLayerSolid and the other four: upstream draws them on the screen whatever the

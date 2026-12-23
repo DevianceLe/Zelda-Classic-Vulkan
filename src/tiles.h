@@ -73,6 +73,7 @@ void overblock8(BITMAP *dest,int tile,int x,int y,int csets[],int flip,int mask)
 
 int combo_tile(const newcombo &c, int x, int y);
 int combo_tile(int cmbdat, int x, int y);
+extern int combotile_add_x, combotile_add_y;    // added to combo_tile's x and y (2.55/3.0 script drawings in a region)
 
 // The player sets this for 2.55/3.0 quests (zelda.cpp, at game start): their combos can be
 // "editor only" (animflags 0x20), which the game never draws, and "transparent" (0x08).

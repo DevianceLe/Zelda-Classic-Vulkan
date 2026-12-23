@@ -47,7 +47,22 @@ static std::map<long, BITMAP *> zasm30_bitmaps;
 // width and height it cleared, so Width and Height read 0 until the bitmap is made again.
 static std::set<long> zasm30_bitmap_unsized;
 
-static BITMAP *z30_bitmap(long ref)
+// Upstream keeps every bitmap-> command until its layer is drawn, so those on a lower layer come
+// first, whatever order the script gave them in. Here they run at once, except most of those on a
+// layer above 0: they wait here, by bitmap, and run in their layers' order when something else
+// needs the bitmap (z30_bitmap) or the frame's drawing starts (zasm30_run_waiting_draws).
+struct Z30BitmapCommand
+{
+    int sdci[20];               // as zasm30_draw_now or zasm30_draw_cmd takes it
+    std::string text;
+    std::vector<long> v;
+};
+
+static std::map<long, std::vector<Z30BitmapCommand> > z30_waiting_draws;
+static void z30_run_waiting(long ref);
+
+// The bitmap as it is, for a check or its size: what waits for it goes on waiting.
+static BITMAP *z30_bitmap_peek(long ref)
 {
     // Game->LoadBitmapID(RT_SCREEN .. RT_BITMAP6) gives 9..16. 3.0 (upstream GetScriptBitmap):
     // 10..16 the render targets 0..6, 9 the screen, which only drawing time has (Blit puts it
@@ -57,6 +72,12 @@ static BITMAP *z30_bitmap(long ref)
 
     std::map<long, BITMAP *>::iterator it = zasm30_bitmaps.find(ref);
     return it == zasm30_bitmaps.end() ? NULL : it->second;
+}
+
+static BITMAP *z30_bitmap(long ref)
+{
+    z30_run_waiting(ref);
+    return z30_bitmap_peek(ref);
 }
 
 static long z30_new_bitmap(int w, int h)
@@ -79,6 +100,7 @@ static long z30_new_bitmap(int w, int h)
 static void z30_free_bitmap(long ref)
 {
     zasm30_bitmap_unsized.erase(ref);
+    z30_waiting_draws.erase(ref);
 
     std::map<long, BITMAP *>::iterator it = zasm30_bitmaps.find(ref);
 
@@ -113,6 +135,7 @@ static void zasm30_sweep_bitmaps(bool sweep)
             if(it->first >= 1000 && !zasm30_bitmap_marks.count(it->first))
             {
                 destroy_bitmap(it->second);
+                z30_waiting_draws.erase(it->first);
                 zasm30_object_id_free(it->first);
                 zasm30_bitmaps.erase(it++);
             }
@@ -1194,13 +1217,13 @@ static bool zasm30_family_get(const long arg, long &ret)
     {
     case Z30R_BITMAPWIDTH:
     {
-        BITMAP *b = z30_bitmap(Z30_REF(BITMAP));
+        BITMAP *b = z30_bitmap_peek(Z30_REF(BITMAP));
         ret = b ? (zasm30_bitmap_unsized.count(Z30_REF(BITMAP)) ? 0 : b->w * 10000) : -10000;
         return true;
     }
     case Z30R_BITMAPHEIGHT:
     {
-        BITMAP *b = z30_bitmap(Z30_REF(BITMAP));
+        BITMAP *b = z30_bitmap_peek(Z30_REF(BITMAP));
         ret = b ? (zasm30_bitmap_unsized.count(Z30_REF(BITMAP)) ? 0 : b->h * 10000) : -10000;
         return true;
     }
@@ -1840,27 +1863,121 @@ static long z30_name_lookup(int table, const std::string &name)
 
 // The drawing primitive runs right away on the bitmap, with its arguments as a 2.53 command.
 void zasm30_draw_now(BITMAP *bmp, int *sdci, std::string *str);
+bool zasm30_draw_cmd(BITMAP *bmp, int *sdci, std::vector<long> *v, int xoffset, int yoffset, bool offscreen);  // q30_draws.h
+bool q30_layer_is_bg(const mapscr *scr, int layer);     // maps.cpp
 
-static void z30_user_bitmap_draw(int command, int base_command, int numargs)
+static void z30_read_bitmap_command(Z30BitmapCommand &c, int command, int numargs)
 {
-    long sdci[20];
-    memset(sdci, 0, sizeof(sdci));
-    sdci[0] = base_command;
+    memset(c.sdci, 0, sizeof(c.sdci));
+    c.sdci[0] = command;
 
     for(int k = 1; k <= numargs; ++k)
-        sdci[k] = SH::read_stack(SPR + (numargs - k));
+        c.sdci[k] = SH::read_stack(SPR + (numargs - k));
+}
 
-    BITMAP *bmp = z30_bitmap(SH::read_stack(SPR + numargs));
+static void z30_do_bitmap_command(BITMAP *bmp, Z30BitmapCommand &c)
+{
+    switch(c.sdci[0])
+    {
+    case ZASM30_DRAW_BASE + Z30C_CLEARBITMAP:
+        clear_bitmap(bmp);
+        break;
+
+    case ZASM30_DRAW_BASE + Z30C_BITMAPCLEARTOCOLOR:
+        clear_to_color(bmp, c.sdci[2] / 10000);
+        break;
+
+    case ZASM30_DRAW_BASE + Z30C_BMPREPLCOLOR:
+    case ZASM30_DRAW_BASE + Z30C_BMPSHIFTCOLOR:
+        z30_replace_colors(bmp, c.sdci[2] / 10000, c.sdci[3] / 10000, c.sdci[4] / 10000,
+                           c.sdci[0] == ZASM30_DRAW_BASE + Z30C_BMPSHIFTCOLOR);
+        break;
+
+    default:
+        if(c.sdci[0] >= ZASM30_DRAW_BASE)
+            zasm30_draw_cmd(bmp, c.sdci, &c.v, 0, 0, false);
+        else
+            zasm30_draw_now(bmp, c.sdci, &c.text);
+        break;
+    }
+}
+
+static bool z30_lower_layer(const Z30BitmapCommand &a, const Z30BitmapCommand &b)
+{
+    return a.sdci[1] < b.sdci[1];
+}
+
+// Runs what waits for this bitmap, the lower layers first, each in the order it was given.
+static void z30_run_waiting(long ref)
+{
+    std::map<long, std::vector<Z30BitmapCommand> >::iterator it = z30_waiting_draws.find(ref);
+
+    if(it == z30_waiting_draws.end())
+        return;
+
+    std::vector<Z30BitmapCommand> run;
+    run.swap(it->second);
+    z30_waiting_draws.erase(it);
+    BITMAP *bmp = z30_bitmap_peek(ref);
 
     if(!bmp)
         return;
 
-    string text;
+    std::stable_sort(run.begin(), run.end(), z30_lower_layer);
+    COLOR_MAP *saved_map = color_map;
+
+    for(size_t n = 0; n < run.size(); ++n)
+        z30_do_bitmap_command(bmp, run[n]);
+
+    color_map = saved_map;
+}
+
+// The same for every bitmap: when a frame's drawing starts (do_primitives). Nothing for 2.53 quests.
+void zasm30_run_waiting_draws()
+{
+    while(!z30_waiting_draws.empty())
+        z30_run_waiting(z30_waiting_draws.begin()->first);
+}
+
+// A script draws on its bitmap: at once, or kept with those waiting for it.
+static void z30_give_bitmap_command(long ref, Z30BitmapCommand &c)
+{
+    static int given_frame = 0;
+
+    if(given_frame != frame)        // (left from a frame that wasn't drawn)
+    {
+        zasm30_run_waiting_draws();
+        given_frame = frame;
+    }
+
+    BITMAP *bmp = z30_bitmap_peek(ref);
+
+    if(!bmp)
+        return;
+
+    // (layer 2 or 3 as a background is drawn before layer 0: not kept)
+    const int layer = c.sdci[1] / 10000;
+
+    if(c.sdci[1] > 0 && zasm30_bitmaps.count(ref) && !((layer == 2 || layer == 3) && q30_layer_is_bg(tmpscr, layer)))
+        z30_waiting_draws[ref].push_back(c);
+    else
+        z30_do_bitmap_command(bmp, c);
+}
+
+static void z30_user_bitmap_draw(int command, int base_command, int numargs)
+{
+    const long ref = SH::read_stack(SPR + numargs);
+
+    if(!z30_bitmap_peek(ref))
+        return;
+
+    Z30BitmapCommand c;
+    z30_read_bitmap_command(c, base_command, numargs);
 
     if(base_command == DRAWSTRINGR)
-        ArrayH::getString(zasm30_aptr(sdci[8]), text);
+        ArrayH::getString(zasm30_aptr(c.sdci[8]), c.text);
 
-    zasm30_draw_now(bmp, (int *)sdci, &text);
+    z30_give_bitmap_command(ref, c);
 }
 
 BITMAP *q30_load_image(const char *path);  // q30_image.cpp
@@ -2406,8 +2523,8 @@ bool zasm30_draw_origin_offset(int origin, int target, int xoff, int yoff, int &
 
 // bitmap->Blit(layer, RT_SCREEN, sx, sy, sw, sh, dx, dy, dw, dh, rotation, cx, cy, mode, lit, mask):
 // upstream defers every bitmap command to drawing time and runs them in order, so the blit sees
-// the bitmap as the commands before it left it. Here bitmap commands run at once, so the source
-// rectangle is copied now and drawn onto the layer with the frame's other screen drawing.
+// the bitmap as the commands before it left it. Here bitmap commands have run by the time the
+// bitmap is read (z30_bitmap), so the source rectangle is copied now and drawn onto the layer with the frame's other screen drawing.
 // Screen->DrawOrigin places dx, dy (zasm30_capture_draw_origin). Rotation, a pivot, flips and a
 // lit colour are drawn as upstream's bmp_do_drawbitmapexr draws them (q30_scripts_bmpblit.h), on
 // a sub-bitmap the size of the whole source bitmap, which the command keeps.
@@ -4235,6 +4352,7 @@ static bool zasm30_command(word cmd)
         }
 
         zasm30_bitmap_unsized.erase(ref);
+        z30_waiting_draws.erase(ref);
         BITMAP *&b = zasm30_bitmaps[ref];
 
         if(b)
@@ -4255,15 +4373,9 @@ static bool zasm30_command(word cmd)
     case Z30C_BITMAPCLEARTOCOLOR:
     {
         const int numargs = cmd == Z30C_CLEARBITMAP ? 1 : 2;
-        BITMAP *bmp = z30_bitmap(SH::read_stack(SPR + numargs));
-
-        if(bmp)
-        {
-            if(cmd == Z30C_CLEARBITMAP)
-                clear_bitmap(bmp);
-            else
-                clear_to_color(bmp, SH::read_stack(SPR) / 10000);
-        }
+        Z30BitmapCommand c;
+        z30_read_bitmap_command(c, ZASM30_DRAW_BASE + cmd, numargs);
+        z30_give_bitmap_command(SH::read_stack(SPR + numargs), c);
         return true;
     }
     case Z30C_BMPRECTR: z30_user_bitmap_draw(cmd, RECTR, 12); return true;
@@ -4914,7 +5026,7 @@ static bool zasm30_command(word cmd)
     }
 
     case Z30C_ISVALIDBITMAP:
-        set_register(sarg1, z30_bitmap(get_register(sarg1)) ? 10000 : 0);
+        set_register(sarg1, z30_bitmap_peek(get_register(sarg1)) ? 10000 : 0);
         return true;
 
     case Z30C_ISALLOCATEDBITMAP:
@@ -4946,11 +5058,9 @@ static bool zasm30_command(word cmd)
     case Z30C_BMPREPLCOLOR:
     case Z30C_BMPSHIFTCOLOR:
     {
-        BITMAP *bmp = z30_bitmap(SH::read_stack(SPR + 4));
-
-        if(bmp)
-            z30_replace_colors(bmp, SH::read_stack(SPR + 2) / 10000, SH::read_stack(SPR + 1) / 10000,
-                               SH::read_stack(SPR) / 10000, cmd == Z30C_BMPSHIFTCOLOR);
+        Z30BitmapCommand c;
+        z30_read_bitmap_command(c, ZASM30_DRAW_BASE + cmd, 4);
+        z30_give_bitmap_command(SH::read_stack(SPR + 4), c);
         return true;
     }
     case Z30C_BMPMASKDRAW:

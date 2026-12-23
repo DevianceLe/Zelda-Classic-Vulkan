@@ -723,7 +723,8 @@ void q30_draw_darkness(BITMAP *dest, bool late);
 void q30_draw_scroll_darkness(BITMAP *dest, int sx, int sy, bool late);
 void q30_cutscene_flags(const Q30Combo *c);
 void q30_cutscene_clear();
-void q30_cutscene_input();                  // call after the control state is read
+void q30_cutscene_input();                  // as the control state is read (load_control_state)
+bool q30_cutscene_blocks_f6();
 bool q30_sideview_platform_at(int x, int y);
 bool q30_unsafe_ground(int x, int y);
 // Upstream's newer respawn points (no qr_OLD_RESPAWN_POINTS): the last safe ground Link stood on.
@@ -930,5 +931,6 @@ void q30_trig_update_other();
 bool q30_trig_screen_busy(const mapscr *base, const mapscr *layers);
 // Whether it has automatic triggers to run (or a layer above 2 that ends upstream's visit).
 bool q30_trig_screen_has_auto(const mapscr *base, const mapscr *layers);
+bool q30_trig_screen_has_auto_ffc(const mapscr *base);
 
 #endif

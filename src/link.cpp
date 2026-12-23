@@ -6433,7 +6433,6 @@ bool LinkClass::animate(int)
     else if(q30_dot_clk)
         q30_dot_clk = 0;
 
-    q30_cutscene_input();
     q30_slopes_begin();
 
     if(q30_ss && !q30_is_side_swim())   // (2.55/3.0 sideview swimming, left some other way)
@@ -12646,6 +12645,11 @@ void LinkClass::q30_free_walk(int push)
         if(shiftdir == up) dy = -side;
         else if(shiftdir == down) dy = side;
     }
+
+    // a step of 0 (Hero->Step = 0, or a combo that stops him) isn't walking: Link stands as he is
+    // (upstream's new_engine_move and moveOld2 return at once)
+    if(new_movement && !still && dx == 0 && dy == 0)
+        return;
 
     if(q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT2) && q30_water_hop(dx, dy))
         return;

@@ -1697,10 +1697,18 @@ void overblocktranslucent8(BITMAP *dest,int tile,int x,int y,int csets[],int fli
 //  cmbdat: fffffsss cccccccc
 //          (f:flags, s:cset, c:combo)
 
+// 2.55/3.0: an eyeball combo drawn through a scrolling region's camera looks at Link from its place in
+// the region, as upstream's (which adds the viewport to it). All 0 for 2.53 quests and in ZQuest.
+extern int q30_draw_cam_x, q30_draw_cam_y;          // sprite.cpp
+int combotile_add_x = 0, combotile_add_y = 0;       // (script drawings': do_primitives)
+
 int combo_tile(const newcombo &c, int x, int y)
 {
     int drawtile=c.tile;
     int tframes=zc_max(1, c.frames);
+
+    x += q30_draw_cam_x + combotile_add_x;
+    y += q30_draw_cam_y + combotile_add_y;
     
     switch(combo_class_buf[c.type].directional_change_type)
     {

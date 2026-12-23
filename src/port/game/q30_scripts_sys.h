@@ -359,6 +359,9 @@ bool q30_try_quit()
     if(q30_quest_rule(362))     // qr_DISABLE_F6
         return true;
 
+    if(q30_cutscene_blocks_f6())
+        return true;
+
     if(q30_quest_rule(Z30_QR_OLD_F6))
         f_Quit(qQUIT);
     else

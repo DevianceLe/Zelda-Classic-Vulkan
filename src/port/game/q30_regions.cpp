@@ -1883,6 +1883,18 @@ void q30_region_end_sprites()
     q30_draw_region_round = false;
 }
 
+// (the viewport as it stands, not looked up: some script drawings run before it has moved this frame)
+void q30_region_script_eyes(int *x, int *y)
+{
+    *x = *y = 0;
+
+    if(camera_used() && !q30_scroll_on())
+    {
+        *x = g_cam_vx - q30_region_offset_x() - q30_draw_cam_x;
+        *y = g_cam_vy - q30_region_offset_y() - q30_draw_cam_y;
+    }
+}
+
 // (the tiles are drawn whatever the clip rectangle is, so the picture is put back outside the maze's
 // screen afterwards)
 BITMAP *q30_region_maze_sprites_begin(BITMAP *bmp)
@@ -2415,6 +2427,9 @@ bool has_work(const RegionScreen *rs, int scr, int what)
 
     case Q30_EACH_AUTO_TRIGGERS:
         return q30_trig_screen_has_auto(&m, rs->layers);
+
+    case Q30_EACH_AUTO_FFCS:
+        return q30_trig_screen_has_auto_ffc(&m);
 
     case Q30_EACH_LIGHT:
         return q30_light_screen_work(&m, rs->layers);
