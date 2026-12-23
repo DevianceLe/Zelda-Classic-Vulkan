@@ -4341,6 +4341,21 @@ bool trigger_type_effects(const H &h, const Q30Combo *c, const Q30Trigger &t, si
         trigger_save(c);
         break;
 
+    case Q30C_SWITCHHOOK:       // Link and it change places
+        return q30_switchhook_block(h.is_ffc() ? -1 : h.pos, h.is_ffc() ? h.ffc : -1);
+
+    case cSPINTILE1:
+    {
+        int x, y;
+        h_xy(h, x, y);
+        addenemy(x, y, (h_cset(h) << 12) + eSPINTILE1, animated_combo_table[cid][1] + zc_max(1, combobuf[cid].frames));
+
+        if(!q30_version_rule(574) && h_data(h) == cid)      // qr_BROKEN_SPINTILE_COMBO_CHANGE
+            change_combo(h, cid + 1);
+
+        break;
+    }
+
     default:
         used_bit = false;
     }
@@ -9327,6 +9342,11 @@ void q30_set_water_drown_clk(int v)
 
 // Hero->FallCombo (upstream's fallCombo): the pit of the last fall, which its end looks at
 int q30_pit_combo() { return g_pit_combo; }
+
+// Hero->DrownCombo (upstream's drownCombo): the water Link is drowning in, set as he starts to
+static int g_drown_combo = 0;
+int q30_drown_combo() { return g_drown_combo; }
+void q30_set_drown_combo(int cid) { g_drown_combo = (cid > 0 && cid < MAXCOMBOS) ? cid : 0; }
 void q30_set_pit_combo(int cid) { g_pit_combo = cid; }
 
 bool q30_lava_drowning()
@@ -9445,7 +9465,35 @@ bool q30_player_drown_end(int *damage, int *inv_timer, bool *warped)
         return true;
     }
 
-    int water = MAPCOMBO(int(Link.getX()) + 7, int(Link.getY()) + 12);
+    int water = g_drown_combo ? g_drown_combo : Link.q30_drown_water(false);
+    H at(0, -1);
+    bool found = false;
+
+    // the combo itself, if it is still there (for its "ComboType Causes->" triggers)
+    {
+        const int px = int(Link.getX()) + 7, py = int(Link.getY()) + 12;
+
+        for(int i = 0; i < tmpscr[0].ffc_count() && water && !found; ++i)
+            if(ffc_at(i, px, py) && tmpscr[0].ffdata[i] == water)
+            {
+                at = H(i);
+                found = true;
+            }
+
+        if(px >= 0 && py >= 0 && px < 256 && py < 176)
+            for(int lyr = 2; lyr >= 0 && water && !found; --lyr)
+            {
+                H h(lyr, (py >> 4) * 16 + (px >> 4));
+
+                if(h_scr(h) && h_data(h) == water)
+                {
+                    at = h;
+                    found = true;
+                }
+            }
+    }
+
+    g_drown_combo = 0;
 
     if(q30_generic_listening(Z30EV_PLAYER_DROWN))
     {
@@ -9474,6 +9522,9 @@ bool q30_player_drown_end(int *damage, int *inv_timer, bool *warped)
     if(getenv("ZC_Q30_TRACE"))     // diagnostics: what the drowning cost
         al_trace("q30: drowning ends on combo %d (type %d): damage %d, invincible %d frames\n", water,
                  c ? (int)c->type : -1, *damage, *inv_timer);
+
+    if(found)
+        execute(at, cond_flag, (void *)(intptr_t)Q30TF_CMBTYPECAUSES);
 
     return true;
 }
@@ -13507,6 +13558,11 @@ static void draw_darkness_view(BITMAP *dest, const Q30ViewScreen *view, int n, c
     {
         weapon *w = (weapon *)Lwpns.spr(i);
 
+        const int fam = w->parentitem >= 0 ? (int)q30_item_family(w->parentitem) : -1;
+
+        if((fam == itype_candle || fam == itype_dinsfire) && q30_item_flag(w->parentitem, ITEM_FLAG2))      // ("doesn't emit light")
+            continue;
+
         if(w->isLit)
             dark_shape(int(w->x) + 8 - vx, int(w->y) + 8 - vy, 0, q30_default_light_radius());
     }
@@ -16213,6 +16269,63 @@ void q30_switchhook_tick()
 
 static bool switch_weapon_check(weapon *w);
 
+// the switch hook's head at this place: 2 a switch starts, 1 it is Link's own square, 0 nothing
+static int switchhook_at(int pitem, weapon *w, int tx, int ty)
+{
+    const int wx = int(w->x);
+
+    if(tx < 0 || ty < 0 || tx > 255 || ty > 175)
+        return 0;
+
+    // an FFC showing a switch-hook block (upstream trigger_switchhookblock on an FFC): Link and
+    // the FFC change places
+    for(int i = 0; i < tmpscr[0].ffc_count(); ++i)
+    {
+        if(!tmpscr[0].ffdata[i] || !ffc_at(i, tx, ty))
+            continue;
+
+        const Q30Combo *c = h_combo(H(i));
+
+        if(!c || c->type != Q30C_SWITCHHOOK)
+            continue;
+
+        sw_start((int)itemsbuf[pitem].misc5, pitem, -1, NULL, NULL, i);
+
+        if(item_usesound2(pitem))
+            sfx(item_usesound2(pitem), pan(wx));
+
+        stop_sfx(itemsbuf[pitem].usesound);
+        w->step = 0;
+        return 2;
+    }
+
+    int target = ((ty >> 4) << 4) + (tx >> 4);
+    bool found = false;
+
+    for(int q = sw_maxlayer(); q >= 0 && !found; --q)
+    {
+        H h(q, target);
+        found = h_scr(h) && hookable(h_combo(h));
+    }
+
+    if(!found)
+        return 0;
+
+    int player = sw_link_pos();
+
+    if(player < 0 || player == target)
+        return 1;       // on its own square: the head ends (its end lets Link go)
+
+    sw_start((int)itemsbuf[pitem].misc5, pitem, target, NULL);
+
+    if(item_usesound2(pitem))
+        sfx(item_usesound2(pitem), pan(wx));
+
+    stop_sfx(itemsbuf[pitem].usesound);
+    w->step = 0;
+    return 2;
+}
+
 // The hook's tip, before it moves this frame: a switchable combo, a grabbable item or an FFC
 // showing a switch-hook block starts the switch. Returns 0 to carry on, 1 if the head should
 // end this frame (weapons.cpp then removes it), 2 while a switch holds it still.
@@ -16265,66 +16378,15 @@ int q30_switchhook_frame(weapon *w)
         return 2;
     }
 
-    int wx = int(w->x), wy = int(w->y), tx, ty;
+    const int wx = int(w->x), wy = int(w->y), d = w->dir;
 
-    switch(w->dir)
+    if(d > right && d <= r_down)        // diagonally: what is beside it, then what is above or below it
     {
-    case up: tx = wx + 2; ty = wy + 7; break;
-    case down: tx = wx + 12; ty = wy + 12; break;
-    case left: tx = wx + 6; ty = wy + 13; break;
-    default: tx = wx + 9; ty = wy + 13; break;
+        const int r = switchhook_at(pitem, w, wx + ((d == l_up || d == l_down) ? 6 : 9), wy + 13);
+        return r ? r : switchhook_at(pitem, w, wx + ((d == l_up || d == r_up) ? 2 : 12), wy + ((d == l_up || d == r_up) ? 7 : 12));
     }
 
-    if(tx < 0 || ty < 0 || tx > 255 || ty > 175)
-        return 0;
-
-    // an FFC showing a switch-hook block (upstream trigger_switchhookblock on an FFC): Link and
-    // the FFC change places
-    for(int i = 0; i < tmpscr[0].ffc_count(); ++i)
-    {
-        if(!tmpscr[0].ffdata[i] || !ffc_at(i, tx, ty))
-            continue;
-
-        const Q30Combo *c = h_combo(H(i));
-
-        if(!c || c->type != Q30C_SWITCHHOOK)
-            continue;
-
-        sw_start((int)itemsbuf[pitem].misc5, pitem, -1, NULL, NULL, i);
-
-        if(item_usesound2(pitem))
-            sfx(item_usesound2(pitem), pan(wx));
-
-        stop_sfx(itemsbuf[pitem].usesound);
-        w->step = 0;
-        return 2;
-    }
-
-    int target = ((ty >> 4) << 4) + (tx >> 4);
-    bool found = false;
-
-    for(int q = sw_maxlayer(); q >= 0 && !found; --q)
-    {
-        H h(q, target);
-        found = h_scr(h) && hookable(h_combo(h));
-    }
-
-    if(!found)
-        return 0;
-
-    int player = sw_link_pos();
-
-    if(player < 0 || player == target)
-        return 1;       // on its own square: the head ends (its end lets Link go)
-
-    sw_start((int)itemsbuf[pitem].misc5, pitem, target, NULL);
-
-    if(item_usesound2(pitem))
-        sfx(item_usesound2(pitem), pan(wx));
-
-    stop_sfx(itemsbuf[pitem].usesound);
-    w->step = 0;
-    return 2;
+    return switchhook_at(pitem, w, wx + (d == up ? 2 : d == down ? 12 : d == left ? 6 : 9), wy + (d == up ? 7 : d == down ? 12 : 13));
 }
 
 bool q30_switchhook_held(const weapon *w)
@@ -16926,6 +16988,23 @@ bool q30_trig_screen_busy(const mapscr *base, const mapscr *layers)
     }
 
     return false;
+}
+
+// A triggered switch hook block (upstream's trigger_switchhookblock): no hookshot, the game's own style of switching
+bool q30_switchhook_block(int pos, int ffc)
+{
+    if(g_sw.active)
+        return false;
+
+    sw_start(g_init_switch_style, -1, pos, NULL, NULL, ffc);
+
+    if(pos >= 0 && !g_sw.layerbits)
+    {
+        sw_end();
+        return false;
+    }
+
+    return true;
 }
 
 // Scripts' switches (upstream's SWITCHNPC, SWITCHITM, SWITCHLW, SWITCHEW and SWITCHCMB):

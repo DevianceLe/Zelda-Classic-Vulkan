@@ -235,6 +235,7 @@ void q30_blast_combos(weapon *w, std::set<std::pair<int, int> > &out)
 // 2.55/3.0 without qr_BROKEN_HORIZONTAL_WEAPON_ANIM (236): a weapon facing sideways animates from
 // its sideways tile (upstream's _handle_loadsprite: o_tile = tile after each update_weapon_frame)
 static bool q30_horiz_base() { return q30_active() && !q30_quest_rule(236); }
+static bool q30_diagonal(int d) { return q30_active() && d >= l_up && d <= r_down; }
 
 // a flashing weapon's cset and the beam shards' flicker: 2.55/3.0 from upstream's global frame counter
 extern int q30_game_frame_base;     // zelda.cpp (upstream's global_frame = frame - this during the frame)
@@ -1044,7 +1045,7 @@ weapon::weapon(fix X,fix Y,fix Z,int Id,int Type,int pow,int Dir, int Parentitem
         }
         
         if(itemid >-1)
-            defaultw = itemsbuf[itemid].wpn;
+            defaultw = q30_diagonal(dir) ? itemsbuf[itemid].wpn5 : itemsbuf[itemid].wpn;
         else
             defaultw = wHSHEAD;
             
@@ -1084,6 +1085,17 @@ weapon::weapon(fix X,fix Y,fix Z,int Id,int Type,int pow,int Dir, int Parentitem
             hxofs=2;
             hxsz=12;
             break;
+
+        case l_up: case r_up: case l_down: case r_down:
+            if(!q30_active())
+                break;
+
+            update_weapon_frame(((frames>1)?frames:0),o_tile); if(q30_horiz_base()) o_tile=tile;
+            flip = dir - l_up;
+            xofs-=3;
+            yofs+=3;
+            hxsz=hysz=12;
+            break;
         }
         
         break;
@@ -1097,7 +1109,7 @@ weapon::weapon(fix X,fix Y,fix Z,int Id,int Type,int pow,int Dir, int Parentitem
         }
         
         if(itemid >-1)
-            defaultw = itemsbuf[itemid].wpn4;
+            defaultw = q30_diagonal(dir) ? itemsbuf[itemid].wpn6 : itemsbuf[itemid].wpn4;
         else
             defaultw = wHSHANDLE;
             
@@ -1135,6 +1147,17 @@ weapon::weapon(fix X,fix Y,fix Z,int Id,int Type,int pow,int Dir, int Parentitem
             hxofs=2;
             hxsz=12;
             break;
+
+        case l_up: case r_up: case l_down: case r_down:
+            if(!q30_active())
+                break;
+
+            update_weapon_frame(((frames>1)?frames:0),o_tile); if(q30_horiz_base()) o_tile=tile;
+            flip = dir - l_up;
+            xofs-=3;
+            yofs+=3;
+            hxsz=hysz=12;
+            break;
         }
         
         break;
@@ -1147,7 +1170,7 @@ weapon::weapon(fix X,fix Y,fix Z,int Id,int Type,int pow,int Dir, int Parentitem
         }
         
         if(itemid >-1)
-            defaultw = (dir<left) ? itemsbuf[itemid].wpn3 : itemsbuf[itemid].wpn2;
+            defaultw = q30_diagonal(dir) ? itemsbuf[itemid].wpn7 : (dir<left) ? itemsbuf[itemid].wpn3 : itemsbuf[itemid].wpn2;
         else
             defaultw = (dir<left) ? wHSCHAIN_V : wHSCHAIN_H;
             
@@ -1177,6 +1200,17 @@ weapon::weapon(fix X,fix Y,fix Z,int Id,int Type,int pow,int Dir, int Parentitem
             LOADGFX(defaultw);
             xofs-=10;
             yofs=playing_field_offset+4;
+            break;
+
+        case l_up: case r_up: case l_down: case r_down:
+            if(!q30_active())
+                break;
+
+            LOADGFX(defaultw);
+            update_weapon_frame(((frames>1)?frames:0),o_tile); if(q30_horiz_base()) o_tile=tile;
+            flip = dir - l_up;
+            xofs += (dir == l_up || dir == l_down) ? 10 : -10;
+            yofs += (dir == l_up || dir == r_up) ? 7 : -7;
             break;
         }
     }
@@ -2250,6 +2284,64 @@ static void q30_reflected_fire(weapon *w)
 
 // 2.55/3.0 qr_WEAPONS_EXTRA_DEATH_FRAME (upstream's weapon_dying_frame): a weapon that dies
 // stays one more frame, not drawn and touching nothing, then goes (melee weapons go at once).
+// 2.55/3.0, the hookshot's flag 2 (upstream's "allow diagonal"): its parts wait a frame, then with two directions held
+// they turn that way, once. True for the frame they wait.
+bool weapon::q30_aim_hookshot_part(int frame)
+{
+    int item = parentitem;
+
+    if(item < 0)
+        item = current_item_id(itype_hookshot);
+
+    if(item < 0 || !q30_item_flag(item, ITEM_FLAG2))
+        return false;
+
+    if(frame == 0)
+        return true;
+
+    if(frame != 1 || !(Up() || Down()) || !(Left() || Right()))
+        return false;
+
+    const bool upwards = Up(), toleft = Left();
+    const int ld = Link.getDir();
+    LOADGFX(id == wHookshot ? itemsbuf[item].wpn5 : id == wHSHandle ? itemsbuf[item].wpn6 : itemsbuf[item].wpn7);
+    dir = upwards ? (toleft ? l_up : r_up) : (toleft ? l_down : r_down);
+    update_weapon_frame(((frames>1)?frames:0),o_tile);
+
+    if(q30_horiz_base())
+        o_tile = tile;
+
+    misc2 = 1;
+
+    if(id == wHSChain)
+        return false;
+
+    flip = dir - l_up;
+
+    // where it is drawn from there: x and y with Link facing up or down, then left or right (by its own direction)
+    static const signed char head[4][4] = { { -2, 7, 5, -5 }, { 0, 7, -3, -8 }, { -2, -5, 5, -2 }, { 1, -8, -3, 2 } };
+    static const signed char handle[4][4] = { { 2, 7, 6, -1 }, { -3, 5, -8, 0 }, { 0, -8, 5, -6 }, { 0, -8, -5, -3 } };
+    const signed char *o = (id == wHookshot ? head : handle)[dir - l_up];
+
+    if(ld == (upwards ? up : down))
+    {
+        xofs += o[0];
+        yofs += o[1];
+    }
+    else if(ld == (toleft ? left : right))
+    {
+        xofs += o[2];
+        yofs += o[3];
+    }
+
+    return false;
+}
+
+static bool q30_aim_hookshot(weapon *w, int frame)
+{
+    return q30_active() && w->q30_aim_hookshot_part(frame);
+}
+
 bool weapon::animate(int index)
 {
     q30_stepped = true;
@@ -3379,6 +3471,12 @@ bool weapon::animate_body(int)
             }
         }
         
+        if(q30_aim_hookshot(this, clk))
+        {
+            ++clk;
+            return false;
+        }
+
         // Hookshot grab and retract code
         if(misc==0)
         {
@@ -3500,6 +3598,29 @@ int maxlength=parentitem>-1 ? 16*itemsbuf[parentitem].misc1 : 0;
                 }
             }
 
+            // 2.55/3.0, flying diagonally: what is beside it, then what is above or below it
+            if(q30_diagonal(dir))
+            {
+                const bool old = get_bit(quest_rules, qr_OLDHOOKSHOTGRAB) && !q30_weapon_is_switchhook(this);
+                const bool toleft = dir == l_up || dir == l_down, upwards = dir == l_up || dir == r_up;
+                const int hx[2] = { (int)x + (toleft ? 6 : 9), (int)x + (upwards ? 2 : 12) };
+                const int hy[2] = { (int)y + (old ? 7 : 13), (int)y + (upwards ? 7 : 12) }, wy = (int)y + 13;
+                bool wall = false;
+                q30_hookshot_let_go();
+
+                for(int n = 0; n < 2 && !hooked; ++n)
+                {
+                    if(!q30_weapon_is_switchhook(this))     // (it has its own: q30_switchhook_frame, above)
+                        hooked = q30_hookshot_grabs(hx[n], hy[n]);
+
+                    if(_walkflag(hx[n], wy, 1) && !ishookshottable(hx[n], wy))
+                        wall = true;
+                }
+
+                if(wall && !hooked)
+                    dead = 1;
+            }
+
             // 2.55/3.0: the other things it holds on to, at the same place
             if(q30_active() && dir>=up && dir<=right)
             {
@@ -3597,10 +3718,25 @@ int maxlength=parentitem>-1 ? 16*itemsbuf[parentitem].misc1 : 0;
     }
     break;
     
+    case wHSChain:      // (2.55/3.0: a link of a diagonal chain; else it only waits)
+        if(q30_aim_hookshot(this, clk))
+        {
+            ++clk;
+            return false;
+        }
+
+        break;
+
     case wHSHandle:
         if(hookshot_used==false)
         {
             dead=0;
+        }
+
+        if(q30_aim_hookshot(this, clk))
+        {
+            ++clk;
+            return false;
         }
         
         if(blocked())  //no hookshot handle area?

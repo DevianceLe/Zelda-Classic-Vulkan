@@ -703,6 +703,9 @@ bool q30_pit_falling();
 void q30_set_pit_fall_clk(int v);           // Hero->Falling = v, Hero->Drowning = v
 void q30_set_water_drown_clk(int v);
 int q30_pit_combo();                        // the pit Link fell in (upstream's fallCombo)
+int q30_drown_combo();                      // the water he drowns in (upstream's drownCombo; 0 none)
+void q30_set_drown_combo(int cid);
+bool q30_switchhook_block(int pos, int ffc); // a triggered switch hook block (pos or ffc is -1)
 void q30_set_pit_combo(int cid);
 // Before Link moves (upstream's pitslide): the fall into a pit, or its pull; true when he can't move.
 bool q30_pit_slide();

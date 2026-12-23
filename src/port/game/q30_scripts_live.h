@@ -12,6 +12,8 @@
 #include "tiles.h"
 
 int q30_pit_combo();                    // q30_triggers.cpp: the pit Link fell in (upstream's fallCombo)
+int q30_drown_combo();                  // and the water he drowns in
+void q30_set_drown_combo(int cid);
 void q30_set_pit_combo(int cid);
 void q30_set_item_slot(int itm, int slot, int force);  // link.cpp: Hero->SetItemSlot()
 long q30_item_cooldown(int itm);                       // link.cpp: an item's cooldown (Hero->ItemCooldown[])
@@ -1329,8 +1331,8 @@ static bool z30_live_hero(const long arg, bool write, long value, long &ret)
         else ret = q30_jump_state(1, false, 0) * 10000;
         return true;
     case Z30R_HERODROWNCMB:
-        if(write) z30_lf_set(Z30LF_HERO, arg, 0, vbound(value / 10000, 0, MAXCOMBOS - 1));
-        else ret = z30_lf_get(Z30LF_HERO, arg, 0, 0) * 10000;
+        if(write) q30_set_drown_combo(vbound(value / 10000, 0, MAXCOMBOS - 1));
+        else ret = q30_drown_combo() * 10000;
         return true;
     case Z30R_HEROFLASHINGCSET:
         if(!write) ret = z30_hero_flashing_cset() * 10000;

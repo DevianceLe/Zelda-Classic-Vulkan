@@ -50,6 +50,7 @@ public:
     weapon(fix X,fix Y,fix Z,int Id,int Type,int pow,int Dir, int Parentid, int prntid, bool isDummy=false);
     virtual ~weapon();
     void LOADGFX(int wpn);
+    bool q30_aim_hookshot_part(int frame);     // 2.55/3.0: the hookshot's flag 2, fired diagonally
     bool Dead();
     bool clip();
     bool blocked();

@@ -250,7 +250,6 @@ class LinkClass : public sprite
     bool q30_walk_solid(double wx, double wy, int d2);
     bool q30_can_move(double dx, double dy);
     bool q30_move_xy(double dx, double dy, bool shove);
-    int q30_drown_water(bool drownonly = true);
     bool q30_drown_fall();
     bool q30_check_prescroll();
     void q30_water_passive_damage(int waterid, int px, int py, int compat);
@@ -480,6 +479,7 @@ void reset_swordcharge();
     bool q30_nomove_action();           // upstream's nomove_action
     void q30_keep_diving();             // a "dive under" combo above him (q30_triggers.cpp)
     void q30_set_dive(int d);           // 2.55/3.0: upstream's set_dive (d > 0 diving, < 0 cool-down)
+    int q30_drown_water(bool drownonly = true); // the water combo he is in (upstream's onWater)
     void q30_tick_diving();             // 2.55/3.0: upstream's tick_diving (the flippers' button)
     bool q30_sv_ladder();               // 2.55/3.0: on a sideview ladder (Hero->Climbing)
     void q30_set_sv_ladder(bool on);    // upstream's setOnSideviewLadder
