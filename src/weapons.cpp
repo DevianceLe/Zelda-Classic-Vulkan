@@ -3404,6 +3404,8 @@ int maxlength=parentitem>-1 ? 16*itemsbuf[parentitem].misc1 : 0;
             
             if(findentrance(x,y,mfHOOKSHOT,true)) dead=1;
             
+            const int q30_dead = dead;
+
             if(dir==up)
             {
                 if((combobuf[MAPCOMBO(x+2,y+7)].type==cHSGRAB))
@@ -3495,6 +3497,28 @@ int maxlength=parentitem>-1 ? 16*itemsbuf[parentitem].misc1 : 0;
                 if(!hooked && _walkflag(x+9,y+13,1) && !ishookshottable((int)x+9,(int)y+13))
                 {
                     dead=1;
+                }
+            }
+
+            // 2.55/3.0: the other things it holds on to, at the same place
+            if(q30_active() && dir>=up && dir<=right)
+            {
+                const int side = get_bit(quest_rules, qr_OLDHOOKSHOTGRAB) ? 7 : 13;
+                const int hx = (int)x + (dir==up ? 2 : dir==down ? 12 : dir==left ? 6 : 9);
+                const int hy = (int)y + (dir==up ? 7 : dir==down ? 12 : side);
+                q30_hookshot_let_go();
+
+                if(q30_weapon_is_switchhook(this))      // (it has its own: q30_switchhook_frame, above)
+                {
+                    if(hooked && _walkflag(hx,hy,1) && !ishookshottable(hx,hy))
+                        dead = 1;
+
+                    hooked = false;
+                }
+                else if(q30_hookshot_grabs(hx, hy) && !hooked)
+                {
+                    hooked = true;
+                    dead = q30_dead;
                 }
             }
         }

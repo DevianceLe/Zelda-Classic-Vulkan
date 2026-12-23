@@ -8825,6 +8825,15 @@ bool LinkClass::startwpn(int itemid)
                 }
             }
         }
+
+        // 2.55/3.0: nor beside the other things it holds on to; the switch hook doesn't mind them
+        if(q30_item_is_switchhook(itemid))
+            use_hookshot = !(dir==up && _walkflag(x+2,y+4,1) && !ishookshottable(int(x),int(y+4)));
+        else if(q30_hookshot_grabs((int)x + (dir==up ? 2 : dir==down ? 12 : dir==left ? -7 : 23),
+                              (int)y + (dir==up ? -7 : dir==down ? 23 : 12)))
+            use_hookshot=false;
+
+        q30_hookshot_let_go();
         
         if(use_hookshot)
         {

@@ -745,6 +745,10 @@ bool q30_solid_ffc_box(int x, int y, int w, int h);     // a solid FFC of the sc
 bool q30_solid_ffc_at(int x, int y);                    // ... or this point
 bool q30_solid_ffc_point(double x, double y);
 double q30_fall_onto_ffc(double x, double y, double d); // how much of a fall by d is left when Link lands on one
+bool q30_item_is_switchhook(int item);
+bool q30_hookshot_grabs(int x, int y);                  // the hookshot holds on at x, y (upstream's check_hshot)
+void q30_hookshot_let_go();                             // ... and no FFC takes Link along any more
+bool q30_hookshot_on_ffc(int i);                        // it holds on to the current screen's FFC i
 void q30_ffc_moved(int i, bool push);                   // the current screen's FFC i has moved, or was put somewhere
 void q30_ffc_solidity(int i);                           // ... may have become solid, or stopped being: no push by that
 void q30_ffc_unseen(int *oldx, int *oldy);

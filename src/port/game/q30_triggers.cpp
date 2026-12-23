@@ -15214,6 +15214,11 @@ long q30_item_switch_family(int itemid)
     return (q30_active() && q30_item_family(itemid) == Q30_ITYPE_SWITCHHOOK) ? (long)itype_hookshot : (long)itemsbuf[itemid].family;
 }
 
+bool q30_item_is_switchhook(int itemid)
+{
+    return q30_active() && itemid >= 0 && q30_item_family(itemid) == Q30_ITYPE_SWITCHHOOK;
+}
+
 bool q30_switchhook_defer_cost(int itemid)
 {
     if(!q30_active() || itemid < 0 || q30_item_family(itemid) != Q30_ITYPE_SWITCHHOOK || !(itemsbuf[itemid].flags & 0x8000))
@@ -15245,6 +15250,76 @@ static bool is_push_flag30(int f)
     }
 
     return false;
+}
+
+// The hookshot (upstream's check_hshot): besides 2.53's grab combos, combos of any type with the general
+// flag "Hookshot Grabbable" and, unless qr_OLD_FFC_FUNCTIONALITY is on, FFCs. An FFC it holds on to takes
+// Link along when it moves (upstream's ffcdata::hooked; q30_ffc_moved).
+static int g_hook_ffc = -1, g_hook_ffc_scr = -1;
+
+static bool hookshot_grabs_combo(int cmb)
+{
+    if(cmb <= 0)
+        return false;
+
+    const Q30Combo *c = q30_combo(cmb);
+    return combobuf[cmb].type == cHSGRAB || (c && (c->genflags & 0x1));
+}
+
+bool q30_hookshot_grabs(int x, int y)
+{
+    if(!q30_active())
+        return false;
+
+    if(!rule(qr30_OLD_FFC_FUNCTIONALITY))
+    {
+        for(int i = 0, n = tmpscr[0].ffc_count(); i < n; ++i)
+            if(ffc_at(i, x, y) && hookshot_grabs_combo(tmpscr[0].ffdata[i]))
+            {
+                g_hook_ffc = i;
+                g_hook_ffc_scr = currscr;
+                return true;
+            }
+
+        if(q30_region_find_ffc([&](const mapscr &m, int i, int ox, int oy, int scr) {
+            const int fx = q30_zfix_int(m.ffx[i]) + ox, fy = q30_zfix_int(m.ffy[i]) + oy;
+
+            if(x < fx || x > fx + (m.ffwidth[i] & 63) || y < fy || y > fy + (m.ffheight[i] & 63)
+                    || (m.ffflags[i] & (ffCHANGER | ffETHEREAL)) || !hookshot_grabs_combo(m.ffdata[i]))
+                return false;
+
+            g_hook_ffc = i;
+            g_hook_ffc_scr = scr;
+            return true; }))
+            return true;
+    }
+
+    const int layers = q30_quest_rule(Q30_QR_HOOKSHOTALLLAYER) ? 6 : get_bit(quest_rules, qr_HOOKSHOTLAYERFIX) ? 2 : 0;
+
+    for(int l = 0; l <= layers; ++l)
+        if(hookshot_grabs_combo(MAPCOMBO2(l - 1, x, y)))
+            return true;
+
+    return false;
+}
+
+void q30_hookshot_let_go()
+{
+    g_hook_ffc = g_hook_ffc_scr = -1;
+}
+
+bool q30_hookshot_on_ffc(int i)
+{
+    if(g_hook_ffc != i || g_hook_ffc_scr != currscr)
+        return false;
+
+    if(Lwpns.idFirst(wHookshot) < 0)
+    {
+        q30_hookshot_let_go();
+        return false;
+    }
+
+    return true;
 }
 
 static bool hookable(const Q30Combo *c)
