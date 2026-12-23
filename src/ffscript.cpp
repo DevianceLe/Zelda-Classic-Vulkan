@@ -5663,7 +5663,9 @@ else \
         GET_COMBO_VAR(cset,  "Screen->ComboC") break;
         
     case COMBOFD:
-        GET_COMBO_VAR(sflag, "Screen->ComboF") break;
+        GET_COMBO_VAR(sflag, "Screen->ComboF")
+        ret = q30_flag_number(ret / 10000) * 10000;
+        break;
         
 // (a 2.55/3.0 quest's script gets upstream's type and flag numbers: q30_script_combo_get)
 #define GET_COMBO_VAR_BUF(member, str, what) \
@@ -5758,6 +5760,8 @@ else \
             else if(layr>-1)
                 ret=tmpscr2[layr].sflag[pos]*10000;
             else ret=TheMaps[scr].sflag[pos]*10000;
+
+            ret = q30_flag_number(ret / 10000) * 10000;
         }
         else
             ret = -10000;
@@ -5801,6 +5805,8 @@ else \
             else if(layr>-1)
                 ret=combobuf[tmpscr2[layr].data[pos]].flag*10000;
             else ret=combobuf[TheMaps[scr].data[pos]].flag*10000;
+
+            ret = q30_flag_number(ret / 10000) * 10000;
         }
         else
             ret = -10000;
@@ -7899,7 +7905,7 @@ if(GuyH::loadNPC(ri->guyref, str) == SH::_NoError) \
         mapscr *cs = zasm30_combo_screen(&pos, &cur);
         
         if(pos >= 0 && pos < 176)
-            cs->sflag[pos]=(value/10000);
+            cs->sflag[pos]=q30_flag_number((byte)(value/10000));
     }
     break;
     
@@ -8038,15 +8044,16 @@ case COMBODDM:
         
         if(!(pos >= 0 && pos < 176 && scr >= 0 && sc < MAPSCRS && m < map_count)) break;
         
-        TheMaps[scr].sflag[pos]=value/10000;
+        const byte fl = (byte)q30_flag_number((byte)(value/10000));
+        TheMaps[scr].sflag[pos]=fl;
         
         if(scr==(currmap*MAPSCRS+currscr))
-            tmpscr->sflag[pos] = value/10000;
+            tmpscr->sflag[pos] = fl;
             
         int layr = whichlayer(scr);
         
         if(layr>-1)
-            tmpscr2[layr].sflag[pos]=value/10000;
+            tmpscr2[layr].sflag[pos]=fl;
     }
     break;
     
@@ -8096,7 +8103,10 @@ case COMBODDM:
         if(!(pos >= 0 && pos < 176 && scr >= 0 && sc < MAPSCRS && m < map_count))
             break;
             
-        combobuf[TheMaps[scr].data[pos]].flag=value/10000;
+        if(zasm30_ffscript_version)
+            q30_script_combo_set(TheMaps[scr].data[pos], 1, value / 10000);
+        else
+            combobuf[TheMaps[scr].data[pos]].flag=value/10000;
     }
     break;
     

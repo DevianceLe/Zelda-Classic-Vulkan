@@ -1049,6 +1049,8 @@ void delete_fireball_shooter(mapscr *s, int i)
     }
 }
 
+word q30_next_combo(int id) { return id + 1 < MAXCOMBOS ? id + 1 : id; }    // (for 2.55/3.0's "Next" secrets)
+
 int findtrigger(int scombo, bool ff)
 {
     int checkflag=0;
@@ -1278,6 +1280,11 @@ void hidden_entrance(int tmp,bool , bool high16only,int single) //Perhaps better
                     ft=sSTRIKE;
                     break;
                     
+                case 165:       // 2.55/3.0's mfSECRETSNEXT: the next combo
+                    ft = sSTRIKE + 1;     // (upstream's sSECNEXT)
+                    putit = q30_active();
+                    break;
+                
                 default:
                     putit = false;
                     break;
@@ -1290,8 +1297,15 @@ void hidden_entrance(int tmp,bool , bool high16only,int single) //Perhaps better
                         ft=msflag;
                         
                     screen_combo_modify_preroutine(s,i);
+
+                    if(ft == sSTRIKE + 1)
+                        s->data[i] = q30_next_combo(s->data[i]);
+                    else
+                    {
                     s->data[i] = s->secretcombo[ft];
                     s->cset[i] = s->secretcset[ft];
+                    }
+
                     newflag = s->secretflag[ft];
                     screen_combo_modify_postroutine(s,i);
                 }
@@ -1432,6 +1446,11 @@ void hidden_entrance(int tmp,bool , bool high16only,int single) //Perhaps better
                         ft=sSTRIKE;
                         break;
                         
+                    case 165:       // 2.55/3.0's mfSECRETSNEXT: the next combo
+                        ft = sSTRIKE + 1;     // (upstream's sSECNEXT)
+                        putit = q30_active();
+                        break;
+                    
                     default:
                         putit = false;
                         break;
@@ -1443,8 +1462,14 @@ void hidden_entrance(int tmp,bool , bool high16only,int single) //Perhaps better
                         if(msflag!=0)
                             ft=msflag;
                             
+                        if(ft == sSTRIKE + 1)
+                            t[j].data[i] = q30_next_combo(t[j].data[i]);
+                        else
+                        {
                         t[j].data[i] = t[j].secretcombo[ft];
                         t[j].cset[i] = t[j].secretcset[ft];
+                        }
+
                         newflag2 = t[j].secretflag[ft];
                         int c=t[j].data[i];
                         int cs=t[j].cset[i];
@@ -1583,6 +1608,11 @@ void hidden_entrance(int tmp,bool , bool high16only,int single) //Perhaps better
                     ft=sSTRIKE;
                     break;
                     
+                case 165:       // 2.55/3.0's mfSECRETSNEXT: the next combo
+                    ft = sSTRIKE + 1;     // (upstream's sSECNEXT)
+                    putit = q30_active();
+                    break;
+                
                 default:
                     putit = false;
                     break;
@@ -1590,8 +1620,13 @@ void hidden_entrance(int tmp,bool , bool high16only,int single) //Perhaps better
                 
                 if(putit)  //Change the ffc's combo
                 {
+                    if(ft == sSTRIKE + 1)
+                        s->ffdata[i] = q30_next_combo(s->ffdata[i]);
+                    else
+                    {
                     s->ffdata[i] = s->secretcombo[ft];
                     s->ffcset[i] = s->secretcset[ft];
+                    }
                 }
             }
         }

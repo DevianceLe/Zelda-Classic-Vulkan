@@ -441,6 +441,10 @@ bool in_region(int sdx, int sdy, int *scr)
     return true;
 }
 
+}
+word q30_next_combo(int id);        // maps.cpp
+namespace
+{
 // 2.53's hidden_entrance: the secret a trigger flag (inherent or placed) changes its combo to, -1 none
 int secret_for_flag(int flag)
 {
@@ -473,6 +477,7 @@ int secret_for_flag(int flag)
     case mfWAND: return sWAND;
     case mfHAMMER: return sHAMMER;
     case mfSTRIKE: return sSTRIKE;
+    case 165: return sSTRIKE + 1;       // mfSECRETSNEXT: sSECNEXT
     }
 
     return -1;
@@ -509,8 +514,14 @@ void copy_secret_combos(mapscr *s, bool high16)
             if(msflag)
                 ft = msflag;
 
-            s->data[i] = s->secretcombo[ft];
-            s->cset[i] = s->secretcset[ft];
+            if(ft == sSTRIKE + 1)       // (the combo after it)
+                s->data[i] = q30_next_combo(s->data[i]);
+            else
+            {
+                s->data[i] = s->secretcombo[ft];
+                s->cset[i] = s->secretcset[ft];
+            }
+
             newflag = s->secretflag[ft];
         }
 
@@ -549,7 +560,9 @@ void copy_secret_ffcs(mapscr *s, bool high16)
     {
         const int ft = secret_for_flag(combobuf[s->ffdata[i]].flag);
 
-        if(ft >= 0)
+        if(ft == sSTRIKE + 1)
+            s->ffdata[i] = q30_next_combo(s->ffdata[i]);
+        else if(ft >= 0)
         {
             s->ffdata[i] = s->secretcombo[ft];
             s->ffcset[i] = s->secretcset[ft];

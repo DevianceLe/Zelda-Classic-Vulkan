@@ -2189,6 +2189,7 @@ int q30_items_end();                // q30_triggers.cpp: past 255 for a 2.55/3.0
 bool q30_bunny_allows(int itemid);
 bool q30_below_returns(int tmp = 0);    // q30_triggers.cpp: 2.55/3.0 fBELOWRETURN
 bool q30_lens_does(int what);           // q30_triggers.cpp: the lens's 2.55 flags, or the rules
+word q30_next_combo(int id);            // maps.cpp
 bool q30_msg_blit(BITMAP *dest, int dy, int h);    // q30_msg.cpp: 2.55/3.0 strings, translucent ones too
 
 int current_item(int item_type, bool checkenabled)           //item currently being used
@@ -2645,6 +2646,14 @@ void draw_lens_under(BITMAP *dest, bool layer)
                     }
                 }
                 
+                if(q30_active() && checkflag >= mfMAX && checkflag != mfPUSHED)    // (2.55/3.0's own flags: only "Next" shows)
+                {
+                    if(checkflag == 165 && !hints)
+                        putcombo(dest,x,y,q30_next_combo(tmpscr->data[i]),tmpscr->cset[i]);
+
+                    continue;
+                }
+
                 switch(checkflag)
                 {
                 case 0:

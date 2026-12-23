@@ -196,7 +196,7 @@ Q30Combo *q30_combo_for_write(int id)
     {
         g_combos[id] = new Q30Combo;
         g_combos[id]->type = combobuf[id].type;
-        g_combos[id]->flag = combobuf[id].flag;
+        g_combos[id]->flag = (byte)q30_flag_number(combobuf[id].flag);
         g_combos[id]->walk = combobuf[id].walk | 0xF0;
     }
 
@@ -218,7 +218,7 @@ int q30_script_combo_get(int id, int what)
     switch(what)
     {
     case 0:  return c ? c->type : combobuf[id].type;
-    case 1:  return c ? c->flag : (combobuf[id].flag == mfPUSHED ? 104 : combobuf[id].flag);
+    case 1:  return c ? c->flag : q30_flag_number(combobuf[id].flag);
     case 2:  return (c ? c->walk : combobuf[id].walk) & 0x0F;
     default: return c ? (c->walk >> 4) : 0x0F;
     }
@@ -248,7 +248,7 @@ void q30_script_combo_set(int id, int what, int value)
         if(c || value >= mfMAX)
             q30_combo_for_write(id)->flag = (byte)value;
 
-        combobuf[id].flag = value == 104 ? mfPUSHED : (value >= mfMAX ? mfNONE : value);
+        combobuf[id].flag = (byte)q30_flag_number(value);
         break;
 
     case 2:
@@ -274,7 +274,7 @@ int q30_combo_type(int id)
 int q30_combo_flag(int id)
 {
     const Q30Combo *c = q30_combo(id);
-    return c ? c->flag : combobuf[id].flag;
+    return c ? c->flag : q30_flag_number(combobuf[id].flag);
 }
 
 bool q30_only_gentrig(int id)
@@ -11091,26 +11091,23 @@ void q30_draw_beams(BITMAP *dest)
         masked_blit(g_beam_bmp, dest, 0, 0, -cx, playing_field_offset - cy, 256, 176);
 }
 
-static std::map<int, byte> g_true_sflags;
-
 static void bottle_rooms_clear();
 
 void q30_clear_placed_flags()
 {
-    g_true_sflags.clear();
     bottle_rooms_clear();
 }
 
-void q30_note_placed_flag(int screen_index, int pos, byte flag)
+void q30_note_placed_flag(int, int, byte) {}     // (sflag holds them all: q30_loaded_flag)
+
+int q30_flag_number(int flag)
 {
-    if(flag && pos >= 0 && pos < 176)
-        g_true_sflags[screen_index * 176 + pos] = flag;
+    return q30_active() && (flag == 104 || flag == mfPUSHED) ? 104 + mfPUSHED - flag : flag;
 }
 
-int q30_true_placed_flag(int screen_index, int pos)
+byte q30_loaded_flag(byte flag)     // (only 2.55 and 3.0 quests are read through this)
 {
-    std::map<int, byte>::const_iterator it = g_true_sflags.find(screen_index * 176 + pos);
-    return it == g_true_sflags.end() ? 0 : it->second;
+    return flag == 104 || flag == mfPUSHED ? (byte)(104 + mfPUSHED - flag) : flag;
 }
 
 // ---- true item families --------------------------------------------------------------
@@ -12968,24 +12965,7 @@ static bool layer_has_flag(const H &h, int flag)
     if(q30_combo_flag(h_data(h)) == flag)
         return true;
 
-    if(m->sflag[h.pos] == flag)     // (one a script placed: Screen->ComboF[] holds these numbers)
-        return true;
-
-    int index;
-
-    if(h.layer == 0)
-        index = currmap * MAPSCRS + currscr;
-    else
-    {
-        int lm = tmpscr[0].layermap[h.layer - 1];
-
-        if(!lm)
-            return false;
-
-        index = (lm - 1) * MAPSCRS + tmpscr[0].layerscreen[h.layer - 1];
-    }
-
-    return q30_true_placed_flag(index, h.pos) == flag;
+    return m->sflag[h.pos] == flag;
 }
 
 static bool flag_at_point(int x, int y, int flag, int maxlayer)
@@ -13555,11 +13535,10 @@ void q30_test_list_features()
             if((m.flags7 & fSIDEVIEW) && lad_shown < 12)
             {
                 int lad = 0, plat = 0;
-                const int mi = DMaps[dm].map * MAPSCRS + s;
 
                 for(int p = 0; p < 176; ++p)
                 {
-                    const int pf = q30_true_placed_flag(mi, p), cf = q30_combo_flag(m.data[p]);
+                    const int pf = m.sflag[p], cf = q30_combo_flag(m.data[p]);
                     lad += (pf == Q30MF_SIDEVIEWLADDER || cf == Q30MF_SIDEVIEWLADDER) ? 1 : 0;
                     plat += (pf == Q30MF_SIDEVIEWPLATFORM || cf == Q30MF_SIDEVIEWPLATFORM) ? 1 : 0;
                 }

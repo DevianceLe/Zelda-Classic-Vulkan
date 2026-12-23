@@ -667,8 +667,12 @@ bool q30_respawn_unsafe(int x, int y);      // on a pit's edge, sliding on ice, 
 void q30_draw_beams(BITMAP *dest);          // light beams, over the playing field
 // Upstream's placed flag numbers, which the map reader can note for flags 2.53 can't hold.
 void q30_clear_placed_flags();
-void q30_note_placed_flag(int screen_index, int pos, byte flag);
-int q30_true_placed_flag(int screen_index, int pos);
+void q30_note_placed_flag(int screen_index, int pos, byte flag);     // (the editor's; the player keeps them in sflag)
+byte q30_loaded_flag(byte flag);            // a 2.55/3.0 quest's flag as sflag, secretflag and combobuf hold it
+// Upstream's mfPUSHED is 104 and its next flag 105; here they are the other way round (2.53's mfPUSHED
+// is 105). Every other number is the same. For what scripts read and write, both ways; 2.53 quests
+// get the number as it is.
+int q30_flag_number(int flag);
 int q30_ice_move(bool u, bool d, bool l, bool r);    // 0: not on ice; else Link's move was handled here
 int q30_link_gravity();
 int q30_link_terminalv();

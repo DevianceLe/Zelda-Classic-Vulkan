@@ -2713,7 +2713,7 @@ static void z30_bmp_draw_screen_flags()
 
         for(int i = 0; i < 176 && i < (int)m->sflag.size(); ++i)
         {
-            const int c = m->sflag[i];
+            const int c = q30_flag_number(m->sflag[i]);
 
             if(c || broken)
                 rectfill(b, ox + ((i & 15) << 4), oy + (i & 0xF0), ox + ((i & 15) << 4) + 15, oy + (i & 0xF0) + 15, c);

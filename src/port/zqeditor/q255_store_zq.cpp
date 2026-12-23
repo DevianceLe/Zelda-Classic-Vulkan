@@ -405,6 +405,12 @@ void q30_set_light_init(int dith_type, int dith_arg, int dith_perc, int light_ra
 
 void q30_clear_placed_flags() { zq255.placed_flags.clear(); }
 
+// (what 2.53's flag lists can show; the true numbers are kept beside them)
+byte q30_loaded_flag(byte flag)
+{
+    return flag == 104 ? (byte)mfPUSHED : flag < mfMAX ? flag : (byte)mfNONE;
+}
+
 void q30_note_placed_flag(int screen_index, int pos, byte flag)
 {
     zq255.placed_flags[screen_index * 176 + pos] = flag;

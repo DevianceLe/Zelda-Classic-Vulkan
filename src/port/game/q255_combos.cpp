@@ -885,13 +885,7 @@ static void read_combo_new(Q255Section &s, word v, newcombo &c, Q30Combo &x, dwo
 // Upstream's flag number to this engine's.
 static byte map_combo_flag(byte flag)
 {
-    if(flag == 104)             // 2.55's mfPUSHED
-        return mfPUSHED;
-
-    if(flag >= mfMAX)
-        return mfNONE;
-
-    return flag;
+    return q30_loaded_flag(flag);
 }
 
 static bool is_cuttable_type(int type)

@@ -34,7 +34,7 @@
 // minimap/largemap tiles: 32 bits in the file from v11, and only NEWMAXTILES exist; out of range becomes 0 (no map graphic)
 // combo numbers (screen, secret, under, FFC): a word can reach 65535 but MAXCOMBOS is 65280; the rest become combo 0
 // enemy ids at or above MAXGUYS become 0; door type 16 ("no door") becomes dWALL
-// combo flags: 104 (the new number of mfPUSHED) becomes 2.53's mfPUSHED, everything else from 104 up becomes mfNONE
+// combo flags: 104 (the new number of mfPUSHED) becomes 2.53's mfPUSHED; in the editor everything else from 104 up becomes mfNONE
 // room types past 2.53's (the bottle shop) become rNONE; pNOSPAWN (6) becomes pRANDOM with the enemy list emptied
 // item (word from v39), and the item a special item or grumble room names in catchall: ids of MAXITEMS and up give no item
 // screen sfx (word from v38): ids above 255 go to an unused sound slot (see q255_resolve_high_screen_sfx)
@@ -105,10 +105,7 @@ static word clamp_combo(word combo)
 
 static byte map_combo_flag(byte flag)
 {
-    if(flag == FLAG_PUSHED_NEW)
-        return (byte)mfPUSHED;
-
-    return flag < mfMAX ? flag : (byte)mfNONE;
+    return q30_loaded_flag(flag);
 }
 
 static byte map_room(byte room)
@@ -228,7 +225,7 @@ static void read_flags(Q255Section &s, byte *dst, int n)
         dst[i] = map_combo_flag(dst[i]);
 }
 
-// The screen's placed flags. The ones 2.53 can't hold become mfNONE in sflag, and the
+// The screen's placed flags. In the editor the ones 2.53 can't hold become mfNONE in sflag, and the
 // true number is kept beside it (only for screens that are stored in TheMaps).
 static void read_placed_flags(Q255Section &s, mapscr *t)
 {

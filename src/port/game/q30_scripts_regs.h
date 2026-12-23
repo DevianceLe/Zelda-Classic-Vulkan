@@ -2148,10 +2148,12 @@ static bool zasm30_plain_reg(const long arg, long &ret, const long value, const 
                   : arg == Z30R_MAPDATASECRETFLAG ? m->secretflag[n] : arg == Z30R_SCREENDATATILEWARPTYPE ? m->tilewarptype[n]
                   : m->tilewarpscr[n];
 
+        const bool flag = arg == Z30R_MAPDATASECRETFLAG;
+
         if(write)
-            f = (byte)vbound(v, 0L, 255L);
+            f = (byte)(flag ? q30_flag_number((int)vbound(v, 0L, 255L)) : vbound(v, 0L, 255L));
         else
-            ret = long(f) * 10000;
+            ret = long(flag ? q30_flag_number(f) : f) * 10000;
         return true;
     }
 
@@ -2520,7 +2522,7 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     case Z30R_SCREENDATAENEMY: ret = (Z30_INDEX >= 0 && Z30_INDEX < 10) ? tmpscr->enemy[Z30_INDEX] * 10000 : 0; return true;
     case Z30R_SCREENDATASECRETCOMBO: ret = (Z30_INDEX >= 0 && Z30_INDEX < 128) ? tmpscr->secretcombo[Z30_INDEX] * 10000 : 0; return true;
     case Z30R_SCREENDATASECRETCSET: ret = (Z30_INDEX >= 0 && Z30_INDEX < 128) ? tmpscr->secretcset[Z30_INDEX] * 10000 : 0; return true;
-    case Z30R_SCREENDATASECRETFLAG: ret = (Z30_INDEX >= 0 && Z30_INDEX < 128) ? tmpscr->secretflag[Z30_INDEX] * 10000 : 0; return true;
+    case Z30R_SCREENDATASECRETFLAG: ret = (Z30_INDEX >= 0 && Z30_INDEX < 128) ? q30_flag_number(tmpscr->secretflag[Z30_INDEX]) * 10000 : 0; return true;
     case Z30R_SCREENDATAWARPRETX: ret = (Z30_INDEX >= 0 && Z30_INDEX < 4) ? tmpscr->warpreturnx[Z30_INDEX] * 10000 : 0; return true;
     case Z30R_SCREENDATAWARPRETY: ret = (Z30_INDEX >= 0 && Z30_INDEX < 4) ? tmpscr->warpreturny[Z30_INDEX] * 10000 : 0; return true;
     case Z30R_SCREENDATATWARPRETSQR: ret = ((tmpscr->warpreturnc >> (Z30_INDEX * 2)) & 3) * 10000; return true;
@@ -2604,7 +2606,7 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
             {
             case Z30R_MAPDATACOMBODD: ret = m->data[n] * 10000; break;
             case Z30R_MAPDATACOMBOCD: ret = m->cset[n] * 10000; break;
-            case Z30R_MAPDATACOMBOFD: ret = m->sflag[n] * 10000; break;
+            case Z30R_MAPDATACOMBOFD: ret = q30_flag_number(m->sflag[n]) * 10000; break;
             case Z30R_MAPDATACOMBOTD: ret = q30_script_combo_get(m->data[n], 0) * 10000; break;
             case Z30R_MAPDATACOMBOID: ret = q30_script_combo_get(m->data[n], 1) * 10000; break;
             }
@@ -3588,7 +3590,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     // outside the combos)
     case Z30R_SCREENDATASECRETCOMBO: if(Z30_INDEX >= 0 && Z30_INDEX < 128 && !zasm30_bad_combo(value)) tmpscr->secretcombo[Z30_INDEX] = (word)(value / 10000); return true;
     case Z30R_SCREENDATASECRETCSET: if(Z30_INDEX >= 0 && Z30_INDEX < 128) tmpscr->secretcset[Z30_INDEX] = (byte)(value / 10000); return true;
-    case Z30R_SCREENDATASECRETFLAG: if(Z30_INDEX >= 0 && Z30_INDEX < 128) tmpscr->secretflag[Z30_INDEX] = (byte)(value / 10000); return true;
+    case Z30R_SCREENDATASECRETFLAG: if(Z30_INDEX >= 0 && Z30_INDEX < 128) tmpscr->secretflag[Z30_INDEX] = (byte)q30_flag_number((byte)(value / 10000)); return true;
     case Z30R_SCREENDATAWARPRETX: if(Z30_INDEX >= 0 && Z30_INDEX < 4) tmpscr->warpreturnx[Z30_INDEX] = (byte)vbound(value / 10000, 0, 255); return true;
     case Z30R_SCREENDATAWARPRETY: if(Z30_INDEX >= 0 && Z30_INDEX < 4) tmpscr->warpreturny[Z30_INDEX] = (byte)vbound(value / 10000, 0, 255); return true;
     case Z30R_SCREENDATATWARPRETSQR:
@@ -3691,7 +3693,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
             {
             case Z30R_MAPDATACOMBODD: m->data[n] = vbound(value / 10000, 0, MAXCOMBOS - 1); break;
             case Z30R_MAPDATACOMBOCD: m->cset[n] = vbound(value / 10000, 0, 15); break;
-            case Z30R_MAPDATACOMBOFD: m->sflag[n] = vbound(value / 10000, 0, 255); break;
+            case Z30R_MAPDATACOMBOFD: m->sflag[n] = q30_flag_number(vbound(value / 10000, 0, 255)); break;
             case Z30R_MAPDATACOMBOTD: q30_script_combo_set(m->data[n], 0, value / 10000); break;
             case Z30R_MAPDATACOMBOID: q30_script_combo_set(m->data[n], 1, value / 10000); break;
             }
