@@ -42,9 +42,35 @@ Zelda Classic is a game engine and quest editor for making and playing custom ad
 
 ## Downloads
 
-Get the latest Windows zips (x86, x64, ARM64), Linux `.tar.gz` (x86_64, aarch64), macOS `.tar.gz` (one program for Apple Silicon and Intel), Switch zip and Android APK from the [Releases page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest). Earlier builds are in [`downloads/`](downloads/).
+Get the latest Windows zips (x86, x64, ARM64), Linux `.tar.gz` (x86_64, aarch64), Switch zip and Android APK from the [Releases page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest).
+
+X.15.1 came out without a macOS file. The newest macOS download is in [X.15](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/tag/vX.15), one program for Apple Silicon and Intel. The first builds of this port are in [`downloads/`](downloads/).
 
 Want to know if a quest works? See the **[quest compatibility list](COMPATIBILITY.md)**.
+
+## New since X.15.1
+
+These changes are in the source but not in a download yet. They will come with X.16.
+
+**Playing 2.55 and 3.0 Nightly quests**
+
+- No quest rule or script variable that 3.0's player reads is left out any more (counted by name; not every one has been tried)
+- Freeform combos can be solid, carry Link like a platform, count as water, and be grabbed by the hookshot
+- Push blocks have their own speed, push limits and sounds. They push what is in their way, slide on ice, drown, and fall in sideview
+- Enemies follow 3.0's defenses and their own flags. Large ones keep their whole body off walls, they can drown, and some stay dead for good
+- Items ask for both of their costs, from any counter. The stepladder, hookshot, hover boots, raft, bombs and whatever Link carries over his head follow the quest's rules
+- Water, ice, damage combos, armos and graves go by the settings of the quest and of the combo
+- 3.0's cutscene combos walk Link and move the camera, and quests that ask for it get 3.0's newer drawing order
+- Scripts start with the values set for their exported variables, and many script commands that did nothing now work
+
+**Editing 2.55 and 3.0 Nightly quests in ZQuest**
+
+- All 128 freeform combos of a 3.0 screen, with links between any of them
+- The weapon data of combos, and a script's exported variables wherever the script is set
+- 3.0's save menus, what generic, global and Hero scripts start with, the levels' switch states, and the selector of a subscreen widget
+- A screen's lens layers, flags, states and other settings that 2.53's windows have no box for
+
+Most of this was tried with test scripts, or by saving and reloading. Much of it hasn't been compared with 3.0's own player yet, or seen in the quests that use it. The [compatibility page](COMPATIBILITY.md#what-still-doesnt-work) says what was tried.
 
 ## Mission statement
 
@@ -86,6 +112,7 @@ What that means in practice:
 
 **Written, but not yet confirmed in play on 2.55 and 3.0 Nightly quests**
 
+- Most of what is [new since X.15.1](#new-since-x151)
 - The hero's timed lifting and the bug net's backswing
 - Liquid that hurts or heals the hero, drowning or falling at the screen edge, and the magic mirror's portal in scrolling regions
 - The Roc's Feather's extra jumps, coyote time and power setting, and the enemies' own fire, bomb and summon sounds
@@ -93,6 +120,7 @@ What that means in practice:
 **Still to do**
 
 - 6 of 3.0's script values still read differently, none of them used by a quest in the collection: values that come from the machine's own settings or clock, a stack write past the stack's end, and one line 3.0's own test run prints only because it stops in the middle of a wipe
+- 3.0's combo and item wizards in ZQuest
 
 The [compatibility page](COMPATIBILITY.md#what-still-doesnt-work) has the full list of what still doesn't work, including known bugs.
 
@@ -138,21 +166,21 @@ The programs are written to `build/Release`. They need the game data beside them
 
 For 64-bit Windows, use `-A x64` instead of `-A Win32` (and a separate build folder). For Windows on ARM, use `-A ARM64`, which needs Visual Studio's ARM64 C++ tools.
 
-To build the player on macOS (Xcode's command line tools and CMake), for both Apple Silicon and Intel at once:
+To build the player and ZQuest on macOS, for both Apple Silicon and Intel at once, you need Xcode's command line tools, CMake and Homebrew's `bison` (the one that comes with macOS is too old for ZQuest's ZScript compilers):
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DZC_ZPLAYER_ONLY=ON -DZC_PORT_SDL=ON "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DZC_ZPLAYER_ONLY=ON -DZC_PORT_SDL=ON "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 "-DBISON_EXECUTABLE=$(brew --prefix bison)/bin/bison"
 ```
 
 ```bash
-cmake --build build --target zplayer
+cmake --build build --target zplayer zqeditor
 ```
 
-It needs the same game data and `soundfont.sf2` beside it, plus `libMoltenVK.dylib` from the [MoltenVK releases](https://github.com/KhronosGroup/MoltenVK/releases).
+They need the same game data and `soundfont.sf2` beside them, plus `libMoltenVK.dylib` from the [MoltenVK releases](https://github.com/KhronosGroup/MoltenVK/releases).
 
 The Android player is a Gradle project in [`android/`](android/). It targets `arm64-v8a` and `x86_64`.
 
-To build the player on Linux, install the tools and libraries (these are the Debian 13 names):
+To build the player and ZQuest on Linux, install the tools and libraries (these are the Debian 13 names):
 
 ```bash
 sudo apt install build-essential cmake ninja-build pkg-config flex bison libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxfixes-dev libxkbcommon-dev libwayland-dev wayland-protocols libdrm-dev libgbm-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev libvulkan-dev
@@ -163,10 +191,10 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DZC_ZPLAYER_ONLY=ON -DZ
 ```
 
 ```bash
-cmake --build build --target zplayer
+cmake --build build --target zplayer zqeditor
 ```
 
-The program is written to `build/zplayer`. It needs the same game data beside it, plus a General MIDI `soundfont.sf2` for MIDI music.
+The programs are written to `build/`. They need the same game data beside them, plus a General MIDI `soundfont.sf2` for MIDI music. Leave out `zqeditor` if you only want to play.
 
 The Switch build uses devkitPro's `devkitpro/devkita64` container:
 
@@ -187,7 +215,7 @@ cmake --build build-switch --target zplayer_nro
 | 2.53.1 and earlier | Plays exactly as before | Opens and saves as 2.53 |
 | 2.55 and 3.0 Nightlies | Plays; never saved as an older quest | Edits and saves in its own version, or as 3.0 Nightly; compiles its ZScript |
 
-Every change has to pass the 2.53 checks. Re-saved reference quests must match byte for byte, and [replays](tests/replay/) must produce identical frames. For 2.55 and 3.0 Nightly quests, the openings of the 93 newer quests in the collection are compared with ZC 3.0's own player after every change, and the [feature test suite](tests/feature_suite/README.txt) checks each ported feature against 3.0 on the same input: every one of its 31 features that isn't random matches 3.0 exactly (the other 7 differ only where the scene is random), and 933 of the 939 3.0 script commands it calls behave as 3.0's, with none left unhandled (none of the rest is used by a quest in the collection). A deeper comparison plays up to five spots in each of those 93 quests (442 in all) against 3.0: 389 match exactly, 38 differ only where the scene is random, and 15 still differ. A much longer one plays 11 spots of 900 frames in each (984 in all: walks, items, the subscreen, screen edges): 464 match exactly, 413 differ only where the scene is random, and 107 still differ. Both players run each spot twice with different random seeds, so a difference only counts where neither side's own randomness explains it; both comparisons run on a group of test machines.
+Every change has to pass the 2.53 checks. Re-saved reference quests must match byte for byte, and [replays](tests/replay/) must produce identical frames. For 2.55 and 3.0 Nightly quests, the openings of the 93 newer quests in the collection are compared with ZC 3.0's own player after every change, and the [feature test suite](tests/feature_suite/README.txt) checks each ported feature against 3.0 on the same input: every one of its 31 features that isn't random matches 3.0 exactly (the other 7 differ only where the scene is random), and 933 of the 939 3.0 script commands it calls behave as 3.0's, with none left unhandled (none of the rest is used by a quest in the collection). A deeper comparison plays up to five spots in each of those 93 quests (442 in all) against 3.0: 441 match exactly. The one that doesn't is a clock that shows the real time. A much longer one plays 11 spots of 900 frames in each (984 in all: walks, items, the subscreen, screen edges): 943 match exactly, 38 differ only where the scene is random, and 3 still differ (that clock, and one spot each in Infinite Quest and The Colossal Tower). Both players run each spot twice with different random seeds, so a difference only counts where neither side's own randomness explains it; both comparisons run on a group of test machines.
 
 ## Repository layout
 
@@ -211,13 +239,13 @@ The original Allegro `zelda` and `zquest` targets stay in the tree only as a ref
 
 ## Releasing
 
-Every push to `main` builds Windows, Android, Linux and Nintendo Switch. To publish a new release:
+Every push to `main` builds Windows, Android, Linux, macOS and Nintendo Switch. To publish a new release:
 
 1. Change the number in `VERSION`.
 2. Update `packaging/RELEASE_NOTES.md`.
 3. Commit and push.
 
-GitHub builds it and publishes a release for that version. If a release with that number already exists, nothing is published. A version ending in `-PRE` (for example `2.53.444.4-PRE`) is built on every push but never published, so work in progress can be pushed safely.
+GitHub builds it and publishes a release for that version. If a release with that number already exists, nothing is published. If the macOS build fails or GitHub has no Mac free for it, the release goes out without a macOS file. A version ending in `-PRE` (for example `2.53.444.4-PRE`) is built on every push but never published, so work in progress can be pushed safely.
 
 ## Credits
 
