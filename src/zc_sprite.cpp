@@ -413,6 +413,9 @@ static int g_next_block_layer = 0;
 // combo: its speed (0: a plain block, 32 frames of half a pixel) and what is left to go, in 1/10000 pixel.
 static int g_block_step = 0, g_next_block_step = 0;
 static int g_block_left = 0;
+// A block falling in sideview (upstream's grav_falling): its speed and what is left to the next combo, in 1/100 pixel
+static bool g_block_falls = false;
+static int g_block_fall_step = 0, g_block_fall_left = 0;
 // frames left of a block's fall into a pit or drowning: no other can be pushed meanwhile
 static int g_block_gone_clk = 0;
 
@@ -433,6 +436,7 @@ void q30_mblock_clear()
 {
     g_block_layer = g_next_block_layer = 0;
     g_block_step = g_next_block_step = g_block_left = g_block_gone_clk = 0;
+    g_block_falls = false;
     q30_block_info_drop();
 }
 
@@ -645,6 +649,7 @@ static void block_landed(movingblock &mb)
     blockmoving = false;
     g_block_layer = 0;
     g_block_step = g_block_left = 0;
+    g_block_falls = false;
     land_block(b);
     mb.trigger = b.trigger;
 
@@ -981,9 +986,50 @@ static bool block_slides(int bx, int by, int d)
     return !flag_here(g_block_layer, nx, ny + 8, mfNOBLOCKS);
 }
 
+// upstream's movingblock::check_side_fall: does nothing hold the block that is on this combo? In sideview, with
+// qr_PUSHBLOCKS_FALL_IN_SIDEVIEW, or for a generic block its flag 11.
+static bool block_can_fall(int bx, int by)
+{
+    if(!q30_sideview_gravity(tmpscr) || q30_link_gravity() <= 0)
+        return false;
+
+    const Q30Combo *c = g_block_step > 0 ? q30_combo(mblock2.bcombo) : NULL;
+
+    if(c ? !(c->usrflags & 0x400) : !q30_quest_rule(448))
+        return false;
+
+    const int ty = by + 24;
+    return ty < 176 && !flag_here(g_block_layer, bx, ty, mfNOBLOCKS) && !q30_sideview_platform_at(bx, ty) && !_walkflag(bx, ty, 2);
+}
+
 // A frame of a 2.55/3.0 quest's moving block; true once it stops for good
 static bool block_moves(movingblock &mb)
 {
+    if(g_block_falls)
+    {
+        const int ex = int(floor(double(mb.x) + 0.5)), ey = int(floor(double(mb.y) + g_block_fall_left / 100.0 + 0.5));
+        g_block_fall_left -= g_block_fall_step;
+        g_block_fall_step = zc_min(g_block_fall_step + q30_link_gravity(), q30_link_terminalv());
+
+        if(g_block_fall_left > 0)
+        {
+            mb.y = (fix)(ey - g_block_fall_left / 100.0);
+            return false;
+        }
+
+        mb.x = (fix)ex;
+        mb.y = (fix)ey;
+
+        if(block_can_fall(ex, ey))
+        {
+            g_block_fall_left = 1600;
+            return false;
+        }
+
+        mb.clk = 0;
+        return true;
+    }
+
     const int dx = mb.dir == left ? -1 : mb.dir == right ? 1 : 0, dy = mb.dir == up ? -1 : mb.dir == down ? 1 : 0;
     int bx, by;
 
@@ -1016,6 +1062,16 @@ static bool block_moves(movingblock &mb)
         by = int(mb.y);
     }
 
+    if(block_can_fall(bx, by))      // (it goes on down from here, faster and faster)
+    {
+        g_block_fall_step = mb.dir == down ? zc_min((g_block_step > 0 ? g_block_step / 100 : 50) + q30_link_gravity(), q30_link_terminalv()) : 0;
+        g_block_fall_left = 1600;
+        g_block_falls = true;
+        mb.dir = down;
+        mb.clk = 32;
+        return false;
+    }
+
     const bool sinks = q30_pitfall_at(bx + 8, by + 8) || (q30_quest_rule(446) && q30_water_at(bx + 8, by + 8));
 
     if(!sinks && block_slides(bx, by, mb.dir))
@@ -1043,6 +1099,7 @@ void movingblock::push(fix bx,fix by,int d2,int f)
     g_block_step = g_next_block_step;
     g_next_block_step = 0;
     g_block_left = 160000;
+    g_block_falls = false;
     mapscr *m = block_screen(g_block_layer);
     trigger=false;
     endx=x=bx;
@@ -1066,6 +1123,13 @@ void movingblock::push(fix bx,fix by,int d2,int f)
     cs     = (isdungeon() && !get_bit(quest_rules, qr_PUSHBLOCKCSETFIX)) ? 9 : oldcset;
     tile = combobuf[bcombo].tile;
     flip = combobuf[bcombo].flip;
+    if(q30_active() && dir == down && block_can_fall(int(bx), int(by)))     // (pushed off what held it)
+    {
+        g_block_falls = true;
+        g_block_fall_step = g_block_step > 0 ? g_block_step / 100 : 50;
+        g_block_fall_left = 1600;
+    }
+
     //   cs = ((*di)&0x700)>>8;
     *di = m->undercombo;
     *ci = m->undercset;
