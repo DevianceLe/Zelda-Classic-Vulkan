@@ -91,6 +91,20 @@ static void q30_respawn_here()
 }
 void q30_respawn_warp(int dmap, int scr);   // q30_triggers.cpp
 
+// Hero->RespawnDMap and RespawnScreen: which 0 the DMap, 1 the screen on its map
+int q30_respawn_place(int which, bool write, int v)
+{
+    if(q30_respawn_dmap < 0)
+        q30_respawn_here();
+
+    int &place = which ? q30_respawn_scr : q30_respawn_dmap;
+
+    if(write)
+        place = v;
+
+    return place;
+}
+
 int link_count = -1;
 int link_animation_speed = 1; //lower is faster animation
 int z3step = 2;
@@ -2888,6 +2902,8 @@ bool q30_hero_nostep = false;
 
 // ---- 2.55/3.0: the hit flicker (init data: speed, colour, transparency passes) -------------------
 static int q30_flicker_speed = 1, q30_flicker_color = 0, q30_flicker_transp = 0;
+static int q30_flicker_now = 0, q30_flicker_passes = 0;     // what q30_flicker_end uses
+int q30_own_flicker(enemy *e, bool transp);                 // q30_scripts_live.h: a script's, for an enemy or Link (NULL); -1 none
 static BITMAP *q30_flicker_bmp = NULL;
 
 void q30_set_sprite_flicker(int speed, int color, int transp)
@@ -2908,7 +2924,7 @@ bool q30_flicker_phase(bool hero)
 // qr_ENEMIESFLICKER: 0 as ever, 1 not at all, 2 in the flicker colour. 2.53 hides every other
 // frame; a newer quest flickers at its flicker speed (upstream's is_hitflickerframe: Link on the
 // second half of each period, enemies on the first), to its flicker colour if it has one.
-int q30_hit_flicker(bool hero, bool alive)
+int q30_hit_flicker(bool hero, bool alive, enemy *e)
 {
     if(!q30_active())
         return (frame & 1) == (hero ? 1 : 0) ? 1 : 0;
@@ -2916,10 +2932,15 @@ int q30_hit_flicker(bool hero, bool alive)
     if(!q30_flicker_phase(hero) || (hero && !q30_hero_can_flicker()))      // (Hero->CanFlicker off: drawn as ever)
         return 0;
 
-    if(!q30_flicker_color)
-        return 1;
+    // (its own colour and passes, where a script set them; colour 0 once the sprite is dead: drawn as ever)
+    const int own = q30_own_flicker(e, false), passes = q30_own_flicker(e, true);
+    q30_flicker_now = !alive ? 0 : own < 0 ? q30_flicker_color : own;
+    q30_flicker_passes = passes < 0 ? q30_flicker_transp : passes;
 
-    return alive ? 2 : 0;   // (upstream: colour 0 once the sprite is dead, drawn as ever)
+    if(q30_flicker_now)
+        return 2;
+
+    return q30_flicker_color ? 0 : 1;
 }
 
 // The flicker colour's drawing: the sprite goes onto a cleared bitmap the size of dest, then every
@@ -2961,11 +2982,11 @@ void q30_flicker_end(BITMAP *dest)
             if(!c)
                 continue;
 
-            if(q30_flicker_transp)
-                for(int q = 0; q < q30_flicker_transp; ++q)
-                    c = trans_table2.data[c][q30_flicker_color];
+            if(q30_flicker_passes)
+                for(int q = 0; q < q30_flicker_passes; ++q)
+                    c = trans_table2.data[c][q30_flicker_now];
             else
-                c = (byte)q30_flicker_color;
+                c = (byte)q30_flicker_now;
 
             dst[x] = c;
         }
@@ -4126,6 +4147,7 @@ void LinkClass::checkstab()
                             || (attack==wHammer && items.spr(j)->hit(x,y-8,z,wxsz,wysz,1)))
                     {
                         int pickup = ((item*)items.spr(j))->pickup;
+                        Q30PickupString q30_pstr = q30_item_string(items.spr(j)->id, items.spr(j)->getUID());
                         
                         // 2.55/3.0 quests: COLLECT_ITEM for an item the sword, wand or hammer
                         // touches (upstream HeroClass::checkstab: how 1, melee; the weapon). A
@@ -4133,7 +4155,7 @@ void LinkClass::checkstab()
                         if(q30_generic_listening(Z30EV_COLLECT_ITEM))
                         {
                             const long it_uid = items.spr(j)->getUID();
-                            long ev[8] = { items.spr(j)->id * 10000L, pickup * 10000L, 0, 0, 0, it_uid, 1 * 10000L, w->getUID() };
+                            long ev[8] = { items.spr(j)->id * 10000L, pickup * 10000L, q30_pstr.str * 10000L, q30_pstr.flags * 10000L, 0, it_uid, 1 * 10000L, w->getUID() };
                             q30_throw_generic_event(Z30EV_COLLECT_ITEM, ev, 8);
 
                             if(ev[4])
@@ -4146,6 +4168,8 @@ void LinkClass::checkstab()
                                 items.spr(j)->id = ev[0] / 10000;   // the item taken (the sprite goes below)
 
                             pickup = (pickup & (ipCHECK|ipDUMMY)) | (ev[1] / 10000);
+                            q30_pstr.str = ev[2] / 10000;
+                            q30_pstr.flags = ev[3] / 10000;
                         }
 
                         // (a 3.0 scrolling region: the state is its own screen's, as upstream's screen_spawned)
@@ -4160,6 +4184,8 @@ void LinkClass::checkstab()
                             setmapflag();
 
                         homescr = q30_home;
+                        q30_item_pickup_secrets(pickup);    // (2.55/3.0)
+                        const int q30_taken = items.spr(j)->id;
                             
                         if(itemsbuf[items.spr(j)->id].collect_script)
                         {
@@ -4184,6 +4210,9 @@ void LinkClass::checkstab()
                             }
                         }
                         
+                        if(q30_item_pickup_string(q30_pstr, q30_taken, false))  // (2.55/3.0)
+                            break;
+
                         --j;
                     }
                 }
@@ -24385,7 +24414,8 @@ void LinkClass::checkitems(int index)
             id2 = q30_held;
     }
 
-    int q30_pstr_item = id2;    // 2.55/3.0: whose pickup string shows (-1: none)
+    // 2.55/3.0: the string it shows (a script may have given this one another)
+    Q30PickupString q30_pstr = q30_item_string(id2, q30_held > -1 ? 0 : items.spr(index)->getUID());
     int q30_shop = -1;
     const bool q30_bottle_buy = (pickup&ipCHECK) && PriceIndex > -1 && q30_bottle_shop_here(&q30_shop);
 
@@ -24432,7 +24462,12 @@ void LinkClass::checkitems(int index)
         again = nextitem>-1 && q30_quest_rule(260);
 
         if(nextitem>-1)
+        {
             id2 = nextitem;
+
+            if(q30_quest_rule(259))     // qr_ITEMCOMBINE_NEW_PSTR
+                q30_pstr = q30_item_string(id2, 0);
+        }
     }
     
     if(pickup&ipCHECK)                                        // check restrictions
@@ -24515,7 +24550,7 @@ void LinkClass::checkitems(int index)
         }
 
         pickup |= ipHOLDUP;
-        q30_pstr_item = -1;     // upstream: no pickup string for a bottle bought
+        q30_pstr.str = 0;       // upstream: no pickup string for a bottle bought
     }
 
     // 2.55+ quests: the COLLECT_ITEM generic script event (upstream HeroClass::checkitems). The
@@ -24524,7 +24559,7 @@ void LinkClass::checkitems(int index)
     {
         const long uid = items.spr(index)->getUID();
         // item id, pickup flags, pickup string, string flags, nullify, the itemsprite, how (collected), the lweapon
-        long ev[8] = { id2 * 10000L, pickup * 10000L, 0, 0, 0, uid, 0, 0 };
+        long ev[8] = { id2 * 10000L, pickup * 10000L, q30_pstr.str * 10000L, q30_pstr.flags * 10000L, 0, uid, 0, 0 };
 
         q30_throw_generic_event(Z30EV_COLLECT_ITEM, ev, 8);
 
@@ -24535,6 +24570,8 @@ void LinkClass::checkitems(int index)
             id2 = ev[0] / 10000;
 
         pickup = (pickup & (ipCHECK|ipDUMMY)) | (ev[1] / 10000);
+        q30_pstr.str = ev[2] / 10000;
+        q30_pstr.flags = ev[3] / 10000;
     }
 
     // (a 3.0 scrolling region: the state is its own screen's, as upstream's screen_spawned)
@@ -24640,7 +24677,7 @@ void LinkClass::checkitems(int index)
                     q30_shop_str = q30_bottle_shop(q30_shop)->str[PriceIndex];
             }
 
-            q30_item_pickup_string(q30_pstr_item, id2, true, q30_shop_str);
+            q30_item_pickup_string(q30_pstr, id2, true, q30_shop_str);
         }
         
         if(itemsbuf[id2].family!=itype_triforcepiece || !(itemsbuf[id2].flags & ITEM_GAMEDATA))
@@ -24725,7 +24762,7 @@ void LinkClass::checkitems(int index)
         }
 
         // 2.55/3.0: a shop's string for what was bought, then the item's pickup string
-        q30_item_pickup_string(q30_pstr_item, id2, false,
+        q30_item_pickup_string(q30_pstr, id2, false,
                                (tmpscr[tmp].room == rSHOP && PriceIndex >= 0 && PriceIndex < 3) ? q30_shop_string(tmpscr[tmp].catchall, PriceIndex) : 0);
 
         clear_bitmap(pricesdisplaybuf);

@@ -73,6 +73,7 @@ struct Q30SaveMenu
 #ifdef ZC_PLAYER_BUILD
 void q30_savemenus_clear();             // as a quest is read
 Q30SaveMenu *q30_savemenu_slot(int index);  // 0-based; NULL past the 32
+int q30_savemenu_special(bool f6, bool write, int v);     // one of them, for scripts
 void q30_savemenu_set_special(int game_over, int f6);   // savemenu_game_over, savemenu_f6 (1-based, 0 none)
 // The hero just died (Quit is qGAMEOVER): the quest's game over save menu, if it has one, as
 // upstream's game loop runs it. Nothing for quests without one.

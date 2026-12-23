@@ -503,7 +503,7 @@ void q30_bunny_check(bool on);              // off while the subscreen draws or 
 void q30_bunny_reset();                     // a game starts or continues
 void q30_set_bunny_ltm(long ltm);           // readers
 void q30_set_sprite_flicker(int speed, int color, int transp);    // readers (init data)
-int q30_hit_flicker(bool hero, bool alive);     // link.cpp: 0 drawn, 1 hidden, 2 in the flicker colour
+int q30_hit_flicker(bool hero, bool alive, class enemy *e = NULL);     // link.cpp: 0 drawn, 1 hidden, 2 in the flicker colour
 bool q30_flicker_phase(bool hero);              // link.cpp: this frame is one a hurt Link / enemy flickers in
 bool q30_hero_can_flicker();                    // q30_scripts_live.h: Hero->CanFlicker, npc->CanFlicker
 bool q30_npc_can_flicker(long uid);
@@ -560,7 +560,9 @@ bool q30_lens_does(int what);               // 0 qr_LENSHINTS, 1 qr_RAFTLENS, 2 
 void q30_item_pickup_info(int item, long *pickup, int *mode, int *pstring, int *psflags);
 // checkitems / the bug net: the pickup string of sprite_item (-1 none) for item, after a shop's
 // string if any; true if a string was shown
-bool q30_item_pickup_string(int sprite_item, int item, bool held, int shop_pstr = 0);
+struct Q30PickupString { int str, flags; };
+Q30PickupString q30_item_string(int id, long uid);      // the item's string, or what a script gave that sprite (uid 0: none)
+bool q30_item_pickup_string(const Q30PickupString &s, int item, bool held, int shop_pstr = 0);
 void q30_set_shop_string(int shop, int slot, int str);     // readers; shop -1 clears
 int q30_shop_string(int shop, int slot);    // 0 for 2.53 quests
 // A shop's item (QMisc.shop's byte, or a 2.55/3.0 quest's item of 256 and up the reader kept).

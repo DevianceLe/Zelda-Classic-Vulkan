@@ -718,6 +718,25 @@ bool q30_item_quiet(long uid, bool hold)
 
 // Hero->CanFlicker and npc->CanFlicker (upstream's sprite::can_flicker, on to start): off, a hurt sprite
 // neither flickers nor flashes
+// The flicker colour or transparency passes a script gave an enemy, or Link (NULL); -1 none (link.cpp)
+int q30_own_flicker(enemy *e, bool transp)
+{
+    if(!e)
+        return (int)z30_lf_get(Z30LF_HERO, transp ? Z30R_HEROFLICKERTRANSP : Z30R_HEROFLICKERCOLOR, 0, -1);
+
+    return (int)z30_lf_get(e->q30_uid(), transp ? Z30R_NPCFLICKERTRANSP : Z30R_NPCFLICKERCOLOR, 0, -1);
+}
+
+// The pickup string and flags a script gave an item sprite; those it didn't are left as they are
+bool q30_live_item_string(long uid, int *str, int *flags)
+{
+    *str = (int)z30_lf_get(uid, Z30R_ITEMPSTRING, 0, *str);
+    *flags = (int)z30_lf_get(uid, Z30R_ITEMPSTRINGFLAGS, 0, *flags);
+    return true;
+}
+
+int q30_respawn_place(int which, bool write, int v);        // link.cpp
+int q30_savemenu_special(bool f6, bool write, int v);       // q30_scripts_sys.h
 bool q30_hero_can_flicker() { return z30_lf_get(Z30LF_HERO, Z30R_LINKCANFLICKER, 0, 1) != 0; }
 bool q30_npc_can_flicker(long uid) { return z30_lf_get(uid, Z30R_NPCCANFLICKER, 0, 1) != 0; }
 
@@ -1184,8 +1203,8 @@ static bool z30_live_npc_reg(const long arg, bool write, long value, long &ret)
         return true;
     }
     case Z30R_NPCMOVESTATUS:
-        if(write) z30_lf_set(uid, arg, 0, vbound(value / 10000, 0, 3));
-        else ret = z30_lf_get(uid, arg, 0, 0) * 10000;
+        if(write) e->movestatus = (byte)vbound(value / 10000, 0, 3);
+        else ret = e->movestatus * 10000;
         return true;
     case Z30R_NPCORIGINALHP:
         if(write) e->set_starting_hp(value / 10000);
@@ -1348,13 +1367,22 @@ static bool z30_live_hero(const long arg, bool write, long value, long &ret)
     case Z30R_HEROPULLDIR:      // read-only
         if(!write) ret = q30_live_state(Z30LS_PULLDIR, false, 0) * 10000;
         return true;
-    // The respawn point: here always on this screen (upstream's respawn_dmap and _scr follow it)
-    case Z30R_HERORESPAWNDMAP: case Z30R_HERORESPAWNSCR:
-        if(!write) ret = (arg == Z30R_HERORESPAWNDMAP ? currdmap : currscr) * 10000;
+    // The respawn point's place (upstream's respawn_dmap and _scr)
+    case Z30R_HERORESPAWNDMAP:
+        if(write) q30_respawn_place(0, true, vbound(value / 10000, 0, MAXDMAPS - 1));
+        else ret = q30_respawn_place(0, false, 0) * 10000;
+        return true;
+    case Z30R_HERORESPAWNSCR:
+        if(write) q30_respawn_place(1, true, vbound(value / 10000, 0, 0x7F));
+        else ret = q30_respawn_place(1, false, 0) * 10000;
         return true;
     case Z30R_HERORESPAWNDMSCR:
-        if(!write) ret = (currscr - DMaps[currdmap].xoff) * 10000;
+    {
+        const int off = DMaps[q30_respawn_place(0, false, 0)].xoff;
+        if(write) q30_respawn_place(1, true, vbound(value / 10000 + off, 0, 0x7F));
+        else ret = (q30_respawn_place(1, false, 0) - off) * 10000;
         return true;
+    }
     case Z30R_HERORESPAWNX: case Z30R_HERORESPAWNY:
         if(write)
             Link.q30_set_respawn(arg == Z30R_HERORESPAWNX ? fix(value / 10000.0) : fix(Link.getEntryX()),
@@ -1441,14 +1469,23 @@ static bool z30_live_game(const long arg, bool write, long value, long &ret)
     case Z30R_GAMEASUBOPEN: case Z30R_GAMEMSUBOPEN:     // (scripts don't run here while a subscreen is open)
         return true;
     case Z30R_GAMEMAXCHEAT:
-        if(write) z30_lf_set(Z30LF_GAME, arg, 0, vbound(value / 10000, 0, 4));
-        else ret = zc_max(z30_lf_get(Z30LF_GAME, arg, 0, (long)game->get_cheat()), (long)cheat) * 10000;
+        // (kept in the save, as upstream; the cheats' own menu still asks for the quest's codes)
+        if(write)
+        {
+            game->set_cheat((byte)vbound(value / 10000, 0, 4));
+            cheat = zc_min((int)cheat, (int)game->get_cheat());
+        }
+        else ret = zc_max((int)game->get_cheat(), (int)cheat) * 10000;
         return true;
     case Z30R_GAMEMOUSECURSOR:  // (no game cursor is shown here: kept for the script)
         if(write) z30_lf_set(Z30LF_GAME, arg, 0, value / 10000);
         else ret = z30_lf_get(Z30LF_GAME, arg, 0, 1) * 10000;     // ZCM_BLANK
         return true;
-    case Z30R_TYPINGMODE: case Z30R_GAME_SAVEMENU_F6: case Z30R_GAME_SAVEMENU_GAMEOVER:
+    case Z30R_GAME_SAVEMENU_F6: case Z30R_GAME_SAVEMENU_GAMEOVER:
+        if(write) q30_savemenu_special(arg == Z30R_GAME_SAVEMENU_F6, true, value / 10000);
+        else ret = q30_savemenu_special(arg == Z30R_GAME_SAVEMENU_F6, false, 0) * 10000;
+        return true;
+    case Z30R_TYPINGMODE:
         if(write) z30_lf_set(Z30LF_GAME, arg, 0, arg == Z30R_TYPINGMODE ? (value != 0) : value / 10000);
         else ret = z30_lf_get(Z30LF_GAME, arg, 0, 0) * (arg == Z30R_TYPINGMODE ? 10000 : 10000);
         return true;

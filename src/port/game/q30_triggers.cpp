@@ -14499,22 +14499,31 @@ static bool item_msg_played(int item)
 
 extern int q30_enqueued_str;   // guys.cpp
 
-bool q30_item_pickup_string(int sprite_item, int item, bool held, int shop_pstr)
+bool q30_live_item_string(long uid, int *str, int *flags);  // q30_scripts_live.h
+
+Q30PickupString q30_item_string(int id, long uid)
+{
+    Q30PickupString s = { 0, 0 };
+
+    if(!q30_active() || id < 0 || id >= Q30_MAX_ITEMS)
+        return s;
+
+    s.str = g_item_pickup[id].pstring;
+    s.flags = g_item_pickup[id].psflags;
+
+    if(uid)
+        q30_live_item_string(uid, &s.str, &s.flags);
+
+    return s;
+}
+
+bool q30_item_pickup_string(const Q30PickupString &s, int item, bool held, int shop_pstr)
 {
     if(!q30_active() || item < 0 || item >= Q30_MAX_ITEMS)
         return false;
 
-    // the string of the item as it lay (none for -1); an upgraded item's own with
-    // qr_ITEMCOMBINE_NEW_PSTR
-    int pstr = 0, flags = 0;
-
-    if(sprite_item >= 0 && sprite_item < Q30_MAX_ITEMS)
-    {
-        const Q30ItemPickup &p = g_item_pickup[(item != sprite_item && rule(Q30_QR_ITEMCOMBINE_NEW_PSTR)) ? item : sprite_item];
-        pstr = p.pstring;
-        flags = p.psflags;
-    }
-
+    int pstr = s.str;
+    const int flags = s.flags;
     const bool pstr_ok = pstr > 0 && pstr < msg_count;
     const bool shop_ok = shop_pstr > 0 && shop_pstr < msg_count;
 
@@ -14731,6 +14740,7 @@ static void net_catch()
 
         const int pickup = ptr->pickup;
         const int caught = ptr->id;
+        const Q30PickupString pstring = q30_item_string(caught, ptr->getUID());
 
         if(pickup & ipONETIME)
             setmapflag(mITEM);
@@ -14765,7 +14775,7 @@ static void net_catch()
                 w2->dragging -= 1;
         }
 
-        if(q30_item_pickup_string(caught, caught, false))
+        if(q30_item_pickup_string(pstring, caught, false))
             break;      // upstream stops at a shown string
 
         --j;

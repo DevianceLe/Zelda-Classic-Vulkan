@@ -49,6 +49,16 @@ Q30SaveMenu *q30_savemenu_slot(int index)
     return (index >= 0 && index < Q30_NUM_SAVE_MENUS) ? &zasm30_save_menus[index] : NULL;
 }
 
+int q30_savemenu_special(bool f6, bool write, int v)
+{
+    int &menu = f6 ? zasm30_savemenu_f6 : zasm30_savemenu_game_over;
+
+    if(write)
+        menu = vbound(v, 0, (int)Q30_NUM_SAVE_MENUS);
+
+    return menu;
+}
+
 void q30_savemenu_set_special(int game_over, int f6)
 {
     zasm30_savemenu_game_over = game_over;

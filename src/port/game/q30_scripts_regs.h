@@ -1298,6 +1298,8 @@ static void z30_gameover_reset()
         zasm30_gameover_text[i].clear();
 }
 
+static void z30_lf_set(long uid, long reg, long idx, long v);   // q30_scripts_live.h
+
 // As upstream's SetSaveScreenSetting: each value bounded, the three extras not writable.
 static void z30_gameover_write(int index, int v)
 {
@@ -3331,7 +3333,7 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     case Z30R_ITEMSCRIPTFLIP: { Zasm30SpriteState *st = z30_state_of(z30_item_ref()); ret = st ? st->script_flip * 10000 : -10000; return true; }
     case Z30R_ITEMMOVEFLAGS: { item *it = z30_item_ref(); Zasm30SpriteState *st = it ? zasm30_item_state(it) : NULL; ret = (st && z30_flag_get(st->move_flags, Z30_INDEX, 11)) ? 10000 : 0; return true; }
     case Z30R_ITEMSHADOWSPR: { item *it = z30_item_ref(); ret = it ? z30_shadow_spr(it, Z30S_ITEM, z30_state_of(it)) * 10000 : 0; return true; }
-    case Z30R_ITEMPSTRING: { Zasm30SpriteState *st = z30_state_of(z30_item_ref()); ret = st ? st->pstring * 10000 : -10000; return true; }
+    case Z30R_ITEMPSTRING: { item *it = z30_item_ref(); ret = it ? q30_item_string(it->id, it->getUID()).str * 10000 : -10000; return true; }
     case Z30R_ITEMSPRITESCRIPT: { Zasm30SpriteState *st = z30_state_of(z30_item_ref()); ret = st ? st->script * 10000 : -10000; return true; }
     case Z30R_ITEMSPRITEINITD:
     {
@@ -4466,7 +4468,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_ITEMSCRIPTFLIP: { Zasm30SpriteState *st = z30_state_of(z30_item_ref()); if(st) st->script_flip = vbound(value / 10000, -1, 127); return true; }
     case Z30R_ITEMMOVEFLAGS: { item *it = z30_item_ref(); Zasm30SpriteState *st = it ? zasm30_item_state(it) : NULL; if(st) z30_flag_set(st->move_flags, Z30_INDEX, 11, value != 0); return true; }
     case Z30R_ITEMSHADOWSPR: { Zasm30SpriteState *st = z30_state_of(z30_item_ref()); if(st) st->shadow_spr = vbound(value / 10000, 0, 255); return true; }
-    case Z30R_ITEMPSTRING: { Zasm30SpriteState *st = z30_state_of(z30_item_ref()); if(st) st->pstring = vbound(value / 10000, 0, msg_count - 1); return true; }
+    case Z30R_ITEMPSTRING: { item *it = z30_item_ref(); if(it) z30_lf_set(it->getUID(), Z30R_ITEMPSTRING, 0, vbound(value / 10000, 0, msg_count - 1)); return true; }
     case Z30R_ITEMSPRITESCRIPT:
     {
         item *it = z30_item_ref();

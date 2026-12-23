@@ -5368,6 +5368,26 @@ static bool zasm30_command(word cmd)
 
     // -- screen effects: Screen->ZapIn/ZapOut/WavyIn/WavyOut and Screen->Zap/Wavy(out): the
     // warp effects 2.53 already has, run right away as upstream does --------------------------
+    case Z30C_SETCONTINUESCREEN:    // (as upstream runs these two: this one the texts, the other the settings)
+    {
+        const long line = get_register(sarg1) / 10000;
+
+        if(line >= 0 && line <= 3)
+            z30_gameover_text_write((int)line, get_register(sarg2));
+
+        return true;
+    }
+    case Z30C_SETCONTINUESTRING:
+    {
+        const long what = get_register(sarg1) / 10000;
+
+        if(what < 0 || what > 11)
+            set_register(sarg1, -10000);
+        else
+            z30_gameover_write((int)what, get_register(sarg2) / 10000);
+
+        return true;
+    }
     case Z30C_ZAPIN: zapin(); return true;
     case Z30C_ZAPOUT: zapout(); return true;
     case Z30C_WAVYIN: wavyin(); return true;

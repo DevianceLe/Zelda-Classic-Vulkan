@@ -3104,7 +3104,7 @@ void enemy::draw(BITMAP *dest)
     {
         if(family !=eeGANON && hclk>0 && get_bit(quest_rules,qr_ENEMIESFLICKER) && !q30_steady)
         {
-            const int fl = q30_hit_flicker(false, hp > 0);   // (2.53: drawn every other frame)
+            const int fl = q30_hit_flicker(false, hp > 0, this);   // (2.53: drawn every other frame)
 
             if(fl == 0)
                 sprite::draw(dest);
@@ -17177,7 +17177,8 @@ void check_collisions()
                                 {
                                     item *it = (item*)items.spr(j);
                                     const long it_uid = it->getUID();
-                                    long ev[8] = { it->id * 10000L, it->pickup * 10000L, 0, 0, 0, it_uid, 3 * 10000L, w->getUID() };
+                                    const Q30PickupString ps = q30_item_string(it->id, it_uid);
+                                    long ev[8] = { it->id * 10000L, it->pickup * 10000L, ps.str * 10000L, ps.flags * 10000L, 0, it_uid, 3 * 10000L, w->getUID() };
                                     q30_throw_generic_event(Z30EV_COLLECT_ITEM, ev, 8);
 
                                     if(ev[4] || j >= items.Count() || items.spr(j)->getUID() != it_uid)
