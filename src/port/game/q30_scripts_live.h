@@ -740,6 +740,56 @@ int q30_savemenu_special(bool f6, bool write, int v);       // q30_scripts_sys.h
 bool q30_hero_can_flicker() { return z30_lf_get(Z30LF_HERO, Z30R_LINKCANFLICKER, 0, 1) != 0; }
 bool q30_npc_can_flicker(long uid) { return z30_lf_get(uid, Z30R_NPCCANFLICKER, 0, 1) != 0; }
 
+// ---- Game->OverrideItems[] in the save: an array at the end of game->globalRAM, as Screen->Data[] has one
+// (q30_scripts_save.h). Layout: magic, then the 512 values; a game that never sets one has none.
+static const long Z30_OVERRIDE_MAGIC = 0x51333056;     // "Q30V"
+
+static ZScriptArray *z30_override_array()
+{
+    for(size_t i = game ? game->globalRAM.size() : 0; i > 0; --i)
+    {
+        ZScriptArray &a = game->globalRAM[i - 1];
+
+        if(a.Size() == 513 && a[0] == Z30_OVERRIDE_MAGIC)
+            return &a;
+    }
+
+    return NULL;
+}
+
+static void z30_override_save(long type, long v)
+{
+    ZScriptArray *a = z30_override_array();
+
+    if(!a)
+    {
+        if(!game || v == -2)
+            return;
+
+        game->globalRAM.resize(game->globalRAM.size() + 1);
+        a = &game->globalRAM.back();
+        a->Resize(513);
+        (*a)[0] = Z30_OVERRIDE_MAGIC;
+
+        for(dword n = 1; n < 513; ++n)
+            (*a)[n] = -2;
+    }
+
+    (*a)[(dword)type + 1] = v;
+}
+
+static void z30_override_load()
+{
+    ZScriptArray *a = z30_override_array();
+
+    for(long n = 0; a && n < 512; ++n)
+        if((*a)[(dword)n + 1] != -2)
+        {
+            z30_lf_set(Z30LF_GAME, Z30R_GAMEOVERRIDEITEMS, n, vbound((*a)[(dword)n + 1], -1, Q30_MAX_ITEMS - 1));
+            z30_items_overridden = true;
+        }
+}
+
 // Game->OverrideItems[type] (upstream's current_item_id): the item standing for its type, -1 none, -2 not overridden
 int q30_override_item(int type)
 {
@@ -1535,6 +1585,7 @@ static bool z30_live_game(const long arg, bool write, long value, long &ret)
                 const long v = value / 10000;
                 z30_lf_set(Z30LF_GAME, arg, n, (v < -1 || v >= Q30_MAX_ITEMS) ? -2 : v);
                 z30_items_overridden = true;
+                z30_override_save(n, (v < -1 || v >= Q30_MAX_ITEMS) ? -2 : v);
             }
             else ret = z30_lf_get(Z30LF_GAME, arg, n, -2) * 10000;
         }

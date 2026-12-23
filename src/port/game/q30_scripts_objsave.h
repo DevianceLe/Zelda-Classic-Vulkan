@@ -663,6 +663,9 @@ void zasm30_objects_load(bool first)
     z30_scrdata_game_init(first);
     zasm30_global_types.clear();
 
+    if(!first)
+        z30_override_load();
+
     ZScriptArray *a = first ? NULL : z30_objsave_array(game);
 
     if(!a || (*a)[1] != Z30_OBJSAVE_VERSION)
