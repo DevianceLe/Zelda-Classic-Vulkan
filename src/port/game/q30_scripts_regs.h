@@ -2432,7 +2432,7 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
         return true;
     case Z30R_LWPNDEGANGLE:
     {
-        weapon *w = (weapon *)Lwpns.getByUID(ri->lwpn);
+        weapon *w = z30_lwpn_ref();
         ret = w ? (long)(w->angle * (180.0 / PI) * 10000) : 0;
         return true;
     }
@@ -3486,7 +3486,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_EWPNUNBL: zasm30_store_set(arg, ri->ewpn, 0, value / 10000); return true;
     case Z30R_LWPNDEGANGLE:
     {
-        weapon *w = (weapon *)Lwpns.getByUID(ri->lwpn);
+        weapon *w = z30_lwpn_ref();
         if(w) { w->angular = true; w->angle = zc_script_radians(value); }
         return true;
     }

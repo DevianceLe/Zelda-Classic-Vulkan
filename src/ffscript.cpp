@@ -3706,6 +3706,9 @@ weapon *checkLWpn(long eid, const char *what)
     weapon *s = (weapon *)Lwpns.getByUID(eid);
     
     if(s == NULL)
+        s = q30_lifted_weapon(eid);     // (2.55/3.0: the one Link holds up is in no list)
+        
+    if(s == NULL)
     {
     
         Z_eventlog("Script attempted to reference a nonexistent LWeapon!\n");
