@@ -3241,7 +3241,7 @@ attack:
             }
             else if(action==swimming || action==swimhit || hopclk==0xFF)
             {
-		    if ( emulation_patches[emuCOPYSWIMSPRITES] ) 
+		    if ( (emulation_patches[emuCOPYSWIMSPRITES] || q30_quest_rule(278)) ) 
 		    {
 			linktile(&tile, &flip, &extend, ls_walk, dir, zinit.linkanimationstyle);
 		    }
@@ -3262,7 +3262,7 @@ attack:
                 
                 if(diveclk>30)
                 {
-		    if ( emulation_patches[emuCOPYSWIMSPRITES] ) 
+		    if ( (emulation_patches[emuCOPYSWIMSPRITES] || q30_quest_rule(278)) ) 
 		    {
 			linktile(&tile, &flip, &extend, ls_walk, dir, zinit.linkanimationstyle);
 		    }
@@ -3343,7 +3343,7 @@ attack:
             }
             else if(action==swimming || action==swimhit || hopclk==0xFF)
             {
-		    if ( emulation_patches[emuCOPYSWIMSPRITES] ) 
+		    if ( (emulation_patches[emuCOPYSWIMSPRITES] || q30_quest_rule(278)) ) 
 		    {
 			linktile(&tile, &flip, &extend, ls_walk, dir, zinit.linkanimationstyle);
 		    }
@@ -3355,7 +3355,7 @@ attack:
                 
                 if(diveclk>30)
                 {
-		    if ( emulation_patches[emuCOPYSWIMSPRITES] ) 
+		    if ( (emulation_patches[emuCOPYSWIMSPRITES] || q30_quest_rule(278)) ) 
 		    {
 			linktile(&tile, &flip, &extend, ls_walk, dir, zinit.linkanimationstyle);
 		    }
@@ -3415,7 +3415,7 @@ attack:
             }
             else if(action == swimming || action==swimhit || hopclk==0xFF)
             {
-		    if ( emulation_patches[emuCOPYSWIMSPRITES] ) 
+		    if ( (emulation_patches[emuCOPYSWIMSPRITES] || q30_quest_rule(278)) ) 
 		    {
 			linktile(&tile, &flip, &extend, ls_walk, dir, zinit.linkanimationstyle);
 		    }
@@ -3427,7 +3427,7 @@ attack:
                 
                 if(diveclk>30)
                 {
-		    if ( emulation_patches[emuCOPYSWIMSPRITES] ) 
+		    if ( (emulation_patches[emuCOPYSWIMSPRITES] || q30_quest_rule(278)) ) 
 		    {
 			linktile(&tile, &flip, &extend, ls_walk, dir, zinit.linkanimationstyle);
 		    }
@@ -4101,6 +4101,12 @@ if ( quakescr >= 0 )
         
         for(int q=0; q<Q30_MAXFFCS; q++)
             set_bit(ffcgrid, q, 0);
+
+        if(dir==up && q30_quest_rule(605))      // qr_OLD_210_HAMMER_POUND_REACH: from Link, not from the hammer
+        {
+            wx=int(x);
+            wy=int(y)-13;
+        }
             
         if(dir==up && (int(x)&15)==0)
         {
@@ -5019,6 +5025,8 @@ void LinkClass::checkhit()
                     
                 case down:
                     if(hit_walkflag(x,y+16,2)||(int(x)&7?hit_walkflag(x+16,y+16,1):0))   action=none;
+                    // (2.55/3.0: nor down through a platform, qr_KNOCKBACK_THROUGH_PLATFORMS off)
+                    else if(q30_active() && !q30_version_rule(596) && isSideview() && q30_sideview_solid(0, false, 0))   action=none;
                     else ++y;
                     
                     break;
@@ -5743,6 +5751,9 @@ void LinkClass::addsparkle(int wpn)
             if(w->misc==1 && w->clk2>256 && w->clk2<272)
                 direction=(q30_active() && (direction < 0 || direction > 7)) ? -1 : oppositeDir[direction];    // (2.55/3.0: as upstream 2.55.18)
         }
+
+        if(itemtype==itype_brang && q30_quest_rule(279))    // qr_WRONG_BRANG_TRAIL_DIR
+            direction = 0;
         
         if(q30_active())    // 2.55/3.0 (upstream's addsparkle): the x offset is drawn before the y one
         {
@@ -6152,7 +6163,8 @@ bool LinkClass::animate(int)
         {
             if(fall > 0)
             {
-                if((iswater(MAPCOMBO(x,y+8)) && ladderx<=0 && laddery<=0) || COMBOTYPE(x,y+8)==cSHALLOWWATER)
+                // (2.55/3.0, qr_OLD_LANDING_SFX off: the combos' own landing sounds, in q30_trig_land)
+                if((!q30_active() || q30_version_rule(444)) && ((iswater(MAPCOMBO(x,y+8)) && ladderx<=0 && laddery<=0) || COMBOTYPE(x,y+8)==cSHALLOWWATER))
                     sfx(WAV_ZN1SPLASH,int(x));
                     
                 stomping = true;
@@ -8228,7 +8240,7 @@ bool LinkClass::doattack()
     itemid = current_item_id(attack==wHammer ? itype_quakescroll : itype_spinscroll);
     
     bool doCharge=true;
-    if(z!=0)
+    if(z!=0 && !q30_active())   // (2.55/3.0: he goes on charging in the air)
         doCharge=false;
     if(attack==wSword)
     {
@@ -8242,7 +8254,9 @@ bool LinkClass::doattack()
     }
     else if(attack==wHammer)
     {
-        if(!(attackclk==HAMMERCHARGEFRAME && isWpnPressed(itype_hammer)))
+        if(q30_active() && attackclk==HAMMERCHARGEFRAME && charging>=normalcharge && z>0 && !q30_version_rule(591))
+            ;   // 2.55/3.0: let go in the air, the hammer waits for the ground (qr_QUAKE_HAMMER_IN_AIR off)
+        else if(!(attackclk==HAMMERCHARGEFRAME && isWpnPressed(itype_hammer)))
             doCharge=false;
         else if(charging<=normalcharge)
         {
@@ -9621,7 +9635,8 @@ void LinkClass::movelink()
                 }
                 
                 //walkable if Ladder can be placed or is already placed vertically
-                if(isSideview() && !toogam && !(can_deploy_ladder() || (ladderx && laddery && ladderdir==up)) && !q30_on_svladder)
+                // (2.55/3.0: a ladder he only carries doesn't count, qr_OLD_LADDER_ITEM_SIDEVIEW off)
+                if(isSideview() && !toogam && !((can_deploy_ladder() && (!q30_active() || q30_quest_rule(283))) || (ladderx && laddery && ladderdir==up)) && !q30_on_svladder)
                 {
                     walkable=false;
                 }
@@ -12718,6 +12733,9 @@ int LinkClass::q30_push_move(int dx, int dy)
 
     for(int guard = 0; (dx || dy) && guard < 4096; ++guard)
     {
+        if(!q30_version_rule(586) && q30_pit_fully_over())      // (qr_BROKEN_PLAYER_SOLIDPUSH off)
+            break;
+
         if(dy)
         {
             int cy = abs(dy) >= 10000 ? q30_sign(dy) * 10000 : dy;
@@ -12912,6 +12930,17 @@ void LinkClass::q30_slopes_push()
     }
 }
 
+// The sound of setting off on the raft: the screen's secret sound, or the raft's own (qr_RAFT_SOUND)
+static void q30_raft_sfx(int x)
+{
+    const int raft = q30_quest_rule(332) ? current_item_id(itype_raft) : -1;
+
+    if(raft >= 0)
+        sfx(itemsbuf[raft].usesound, pan(x));
+    else
+        sfx(tmpscr->secretsfx);
+}
+
 void LinkClass::q30_board_raft(int tx, int ty)
 {
     int cx = (tx+8)&0xF0, cy = (ty+8)&0xF0;
@@ -12922,7 +12951,7 @@ void LinkClass::q30_board_raft(int tx, int ty)
         {
             reset_swordcharge();
             action=rafting;
-            sfx(tmpscr->secretsfx);
+            q30_raft_sfx(int(x));
             dir=i;
             break;
         }
@@ -13722,10 +13751,13 @@ LinkClass::WalkflagInfo LinkClass::walkflag(int wx,int wy,int cnt,byte d2)
                 // * otherwise, walk on ladder(+hookshot) combos.
                 else if(wtrx==wtrx8 && (isstepable(MAPCOMBO(wx, wy)) || isstepable(MAPCOMBO(wx+8,wy)) || wtrx==true))
                 {
+                    if(!q30_quest_rule(276))    // (qr_OLD_210_WATER)
+                    {
                     //if Link could swim on a tile instead of using the ladder,
                     //refuse to use the ladder to step over that tile. -DD
                     wtrx  = isstepable(MAPCOMBO(wx, wy)) && unwalkablex;
                     wtrx8 = isstepable(MAPCOMBO(wx+8,wy)) && unwalkablex8;
+                    }
                 }
             }
             // No water; how about ladder combos?
@@ -15494,7 +15526,7 @@ void LinkClass::checkspecial2(int *ls)
     // 2.10 quests: the arrival spot only stays safe while Link stands exactly on it.
     // Any step off it, aligned or not, ends the protection (2.10 checked this before
     // its alignment test).
-    const bool warp210 = quest_header_zelda_version <= 0x210;
+    const bool warp210 = quest_header_zelda_version <= 0x210 || q30_quest_rule(281);    // (qr_210_WARPRETURN)
     const bool on_warp210 = warp210 && warpy!=-1 && warpx!=-1
                             && (int(y)&0xF8)==warpy && x==warpx;
     if(warp210 && !on_warp210 && !toogam)
@@ -16211,7 +16243,7 @@ void LinkClass::checkspecial2(int *ls)
                 {
                     reset_swordcharge();
                     action=rafting;
-                    sfx(tmpscr->secretsfx);
+                    q30_raft_sfx(int(x));
                 }
                 else if(q30_quest_rule(Q30_QR_BETTER_RAFT))
                     q30_board_raft(tx,ty);
@@ -16246,7 +16278,7 @@ void LinkClass::checkspecial2(int *ls)
                 {
                     reset_swordcharge();
                     action=rafting;
-                    sfx(tmpscr->secretsfx);
+                    q30_raft_sfx(int(x));
                 }
                 else if(q30_quest_rule(Q30_QR_BETTER_RAFT))
                     q30_board_raft(tx,ty);
@@ -16281,7 +16313,7 @@ void LinkClass::checkspecial2(int *ls)
                 {
                     reset_swordcharge();
                     action=rafting;
-                    sfx(tmpscr->secretsfx);
+                    q30_raft_sfx(int(x));
                 }
                 else if(q30_quest_rule(Q30_QR_BETTER_RAFT))
                     q30_board_raft(tx,ty);

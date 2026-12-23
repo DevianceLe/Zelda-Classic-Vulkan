@@ -9051,6 +9051,8 @@ void q30_trig_land()
     int x = int(Link.getX()), y = int(Link.getY());
     int rposes[4] = {((y + 8) >> 4) * 16 + (x >> 4), ((y + 8) >> 4) * 16 + ((x + 15) >> 4),
                      ((y + 15) >> 4) * 16 + (x >> 4), ((y + 15) >> 4) * 16 + ((x + 15) >> 4)};
+    const bool old_sfx = q30_version_rule(444);     // qr_OLD_LANDING_SFX: only the splash (link.cpp)
+    bool played = old_sfx;
 
     for(int r = 0; r < 4; ++r)
     {
@@ -9071,12 +9073,18 @@ void q30_trig_land()
             if(!c)
                 continue;
 
-            if(c->sfx_landing)
+            if(c->sfx_landing && !old_sfx)
+            {
                 sfx(c->sfx_landing, pan(x));
+                played = true;
+            }
 
             execute(h, cond_land_here, NULL);
         }
     }
+
+    if(!played && q30_misc_sfx(12))     // sfxHERO_LANDS
+        sfx(q30_misc_sfx(12), pan(x));
 
     for_all_positions(land_anywhere_visit, NULL);
 }
@@ -13858,7 +13866,7 @@ bool q30_lens_does(int what)
 
     switch(what)
     {
-    case 0: return !q30_item_flag(lens, ITEM_FLAG2) && q30_item_flag(lens, ITEM_FLAG1);
+    case 0: return q30_item_flag(lens, ITEM_FLAG1) && !(q30_version_rule(593) && q30_item_flag(lens, ITEM_FLAG2));  // (qr_BROKEN_LENS_HINTS_SECRETS)
     case 1: return q30_item_flag(lens, ITEM_FLAG4);
     default: return q30_item_flag(lens, ITEM_FLAG5);
     }
@@ -15654,9 +15662,18 @@ static void q30_set_version_rules()
         { 428, 56, 0 },         // qr_BROKEN_LIGHTBEAM_HITBOX
         { 432, 60, 0 },         // qr_SEPARATE_BOMBABLE_TAPPING_SFX
         { 437, 63, 0 },         // qr_BROKEN_GENERIC_PUSHBLOCK_LOCKING
+        { 444, 73, 0 },         // qr_OLD_LANDING_SFX
         { 449, 77, 0 },         // qr_BROKEN_ICY_FLOOR_SIDEVIEW
+        { 456, 82, 0 },         // qr_EW_ROCKS_HARDCODED_BREAK_ON_SOLID
         { 459, 83, 11 },        // qr_BROKEN_BLOCKHOLE_PITFALLS
         { 467, 89, 0 },         // qr_BROKEN_ARMOS_GRAVE_BIGHITBOX_COLLISION
+        { 485, 78, 0 },         // qr_SCRIPTS_SCREEN_DRAW_LIGHT_NO_OFFSET
+        { 572, 105, 14 },       // qr_BROKEN_0_DAMAGE_BRANG_HSHOT
+        { 574, 106, 14 },       // qr_BROKEN_SPINTILE_COMBO_CHANGE
+        { 586, 112, 15 },       // qr_BROKEN_PLAYER_SOLIDPUSH
+        { 591, 113, 0 },        // qr_QUAKE_HAMMER_IN_AIR
+        { 593, 114, 0 },        // qr_BROKEN_LENS_HINTS_SECRETS
+        { 596, 115, 15 },       // qr_KNOCKBACK_THROUGH_PLATFORMS
         { 481, 74, 9 },         // qr_BROKEN_SCRIPTS_SCROLLING_HERO_POSITION
         { 492, 123, 17 },       // qr_OLD_SCRIPTS_TRUNCATE_TO_ARRAY_SIZE
         { 493, 124, 20 },       // qr_BROKEN_NEWER_MOVEMENT_WATER_HOPS

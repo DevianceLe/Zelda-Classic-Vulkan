@@ -1118,6 +1118,14 @@ void q30_install_enemy_fall_hook()
     g_q30_falls.clear();
 }
 
+// 2.55/3.0: enemies may go off the screen by the quest's rule (qr_OUTOFBOUNDSENEMIES) or by the
+// enemy editor's flag 11, but not by both
+static bool q30_may_leave_screen(int id)
+{
+    const Q30GuyData *g = q30_active() ? q30_guy_data(id & 0xFFF) : NULL;
+    return g && q30_quest_rule(168) != ((g->editorflags & 0x400) != 0);
+}
+
 bool enemy::animate(int index)
 {
     q30_pit_trace(this);
@@ -1133,7 +1141,9 @@ bool enemy::animate(int index)
     oy = ny;
     
     // Maybe they fell off the bottom in sideview, or were moved by a script.
-    if(OUTOFBOUNDS)
+    // (2.55/3.0: not those that may leave the screen, by a move flag or by the rule or the editor's flag)
+    if(OUTOFBOUNDS && !(q30_active() && ((q30_npc_moveflags(this) & 0x2000)
+                                         || (q30_may_leave_screen(id) && int(y)<=32767 && int(y)>=-32767 && int(x)>=-32767 && int(x)<=32767))))
         hp=-1000;
         
     //fall down (2.55/3.0: upstream's enemycanfall(id) || moveflags obeys gravity, at the screen's gravity)
@@ -2400,7 +2410,16 @@ int enemy::takehit(weapon *w)
         {
             stunclk=160;
             
-            if(enemyHitWeapon>-1 ? itemsbuf[enemyHitWeapon].power : current_item_power(itype_brang))
+            // (2.55/3.0: the weapon's own power as the defence left it, qr_BROKEN_0_DAMAGE_BRANG_HSHOT off)
+            if(q30_active() && !q30_version_rule(572))
+            {
+                if(power)
+                {
+                    hp -= power;
+                    goto hitclock;
+                }
+            }
+            else if(enemyHitWeapon>-1 ? itemsbuf[enemyHitWeapon].power : current_item_power(itype_brang))
             {
                 hp -= (enemyHitWeapon>-1 ? itemsbuf[enemyHitWeapon].power : current_item_power(itype_brang))*zc_hero_dmgmult();
                 goto hitclock;
@@ -2427,7 +2446,15 @@ int enemy::takehit(weapon *w)
         {
             stunclk=160;
             
-            if(enemyHitWeapon>-1 ? itemsbuf[enemyHitWeapon].power : current_item_power(itype_hookshot))
+            if(q30_active() && !q30_version_rule(572))
+            {
+                if(power)
+                {
+                    hp -= power;
+                    goto hitclock;
+                }
+            }
+            else if(enemyHitWeapon>-1 ? itemsbuf[enemyHitWeapon].power : current_item_power(itype_hookshot))
             {
                 hp -= (enemyHitWeapon>-1 ? itemsbuf[enemyHitWeapon].power : current_item_power(itype_hookshot))*zc_hero_dmgmult();
                 goto hitclock;
@@ -2538,6 +2565,9 @@ hitclock:
                 
             if(item>=0 && (itemsbuf[item].flags&ITEM_FLAG1))
                 return 0;
+
+            if(q30_quest_rule(214))     // qr_ARROWS_ALWAYS_PENETRATE
+                return 0;
         }
         
         else
@@ -2546,6 +2576,9 @@ hitclock:
                 item=current_item_id(itype_sword);
                 
             if(item>=0 && (itemsbuf[item].flags&ITEM_FLAG3))
+                return 0;
+
+            if(q30_quest_rule(215))     // qr_SWORDBEAMS_ALWAYS_PENETRATE
                 return 0;
         }
     }
@@ -2937,6 +2970,12 @@ bool enemy::hit(weapon *w)
 
 void enemy::fix_coords(bool bound)
 {
+    if(q30_may_leave_screen(id))
+        return;
+
+    if(q30_active() && (q30_npc_moveflags(this) & 0x2000))     // (move_ignore_screenedge)
+        bound = false;
+
     if(bound)
     {
         int rl, rt, rr, rb;     // the screen, or a 3.0 scrolling region
@@ -14353,6 +14392,10 @@ void loadguys()
             // Before 2.11 these rooms only went away in caves (handled above); on other
             // screens Door Repair charged on every visit and the money or potion/heart
             // container guy came back.
+            // (2.55/3.0: qr_OLD_SECRETMONEY, qr_OLD_DOORREPAIR and qr_OLD_POTION_OR_HC)
+            if(q30_quest_rule(tmpscr->room==rMONEY ? 284 : tmpscr->room==rREPAIR ? 285 : 286))
+                break;
+
             if(getmapflag() && !(quest_header_zelda_version < 0x211 && currscr<128) && !q30_below_returns())
                 Guy=0;
 
@@ -14722,6 +14765,10 @@ void screen_combo_modify_postroutine(mapscr *s, int pos)
 void awaken_spinning_tile(mapscr *s, int pos)
 {
     addenemy((pos&15)<<4,pos&0xF0,(s->cset[pos]<<12)+eSPINTILE1,animated_combo_table[s->data[pos]][1]+zc_max(1,combobuf[s->data[pos]].frames));
+
+    // 2.55/3.0: the next combo takes its place (qr_BROKEN_SPINTILE_COMBO_CHANGE off)
+    if(q30_active() && !q30_version_rule(574))
+        s->data[pos]++;
 }
 
 

@@ -2595,7 +2595,7 @@ bool weapon::animate_body(int)
     
     case wArrow:
     {
-        if(dead>0)
+        if(dead>0 && !q30_quest_rule(274))  // (2.55/3.0, qr_ARROWCLIP: a stopping arrow still sets things off)
         {
             break;
         }
@@ -3750,7 +3750,7 @@ mirrors:
         {
             onhit(true);
         }
-        else if(id==ewRock)
+        else if(id==ewRock && (!q30_active() || q30_version_rule(456)))    // (2.55/3.0: else only by the weapon's own flag)
         {
             if(_walkflag(x,y,2) || _walkflag(x,y+8,2))
             {
@@ -4019,6 +4019,9 @@ reflect:
             return;
         }
     }
+
+    if(q30_quest_rule(191))     // 2.55/3.0, qr_WEAPONSMOVEOFFSCREEN
+        return;
     
 offscreenCheck:
     switch(id)

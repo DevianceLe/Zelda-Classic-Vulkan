@@ -41,11 +41,17 @@ extern sprite_list  items;
   return;
   }
   */
+bool q30_quest_rule(int id);     // q30_triggers.cpp
+
 bool addfairy(fix x, fix y, int misc3, int id)
 {
     addenemy(x,y,eITEMFAIRY,id);
     ((enemy*)guys.spr(guys.Count()-1))->dstep=misc3;
     ((enemy*)guys.spr(guys.Count()-1))->step=(misc3/100.0);
+
+    if(q30_quest_rule(273))     // 2.55/3.0, qr_FAIRYDIR: it sets off any way, not always up
+        ((enemy*)guys.spr(guys.Count()-1))->dir = (unsigned)zc_game_rand() % 8;
+
     movefairy(x,y,id);
     return true;
 }

@@ -666,6 +666,12 @@ static void z30_drawlight_command(int cmd)
     if(l.origin == Z30_DRAW_ORIGIN_DEFAULT)
         l.origin = q30_region_on() ? Z30_DRAW_ORIGIN_REGION : Z30_DRAW_ORIGIN_PLAYING_FIELD;
 
+    if(q30_version_rule(485))   // qr_SCRIPTS_SCREEN_DRAW_LIGHT_NO_OFFSET: always from the playing field
+    {
+        l.origin = Z30_DRAW_ORIGIN_PLAYING_FIELD;
+        l.target = 0;
+    }
+
     zasm30_lights.push_back(l);
 }
 
