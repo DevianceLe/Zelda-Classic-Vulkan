@@ -750,9 +750,11 @@ static bool q30_ss_drowns(int cid)
     return c && (itemsbuf[flippers].fam_type < c->attributes[8] / 10000 || ((c->usrflags & 0x1) && !q30_item_flag(flippers, ITEM_FLAG3)));
 }
 
-// In such a screen every iswater(MAPCOMBO(x, y)) of this file asks q30_ss_water(x, y): MAPCOMBO
-// notes the point it looks up, and iswater takes it when handed that very combo. Anywhere else,
-// and for a combo that didn't just come from MAPCOMBO, it is maps.cpp's iswater as ever.
+// In a 2.55/3.0 quest every iswater(MAPCOMBO(x, y)) of this file asks q30_ss_water(x, y), as all of
+// upstream's ask iswaterex_z3 (qr_NO_SOLID_SWIM, the combo's effect squares, and qr_SMARTER_WATER's
+// layers, bridges and FFCs): MAPCOMBO notes the point it looks up, and iswater takes it when handed
+// that very combo. In a 2.53 quest, and for a combo that didn't just come from MAPCOMBO, it is
+// maps.cpp's iswater as ever.
 static int q30_mc_x = 0, q30_mc_y = 0, q30_mc_combo = -1;
 
 static inline int q30_mapcombo(int x, int y)
@@ -767,16 +769,7 @@ static inline bool q30_iswater(int combo)
     const bool noted = combo == q30_mc_combo;
 
     q30_mc_combo = -1;
-
-    if(noted && isSideview() && q30_quest_rule(244))
-        return q30_ss_water(q30_mc_x, q30_mc_y) != 0;
-
-    int r;  // (a 3.0 scrolling region: a point past the screen's edge is the region's screen there's)
-
-    if(noted && q30_region_look(q30_mc_x, q30_mc_y, [](int x, int y, void *) -> int { return iswater(MAPCOMBO(x, y)); }, NULL, &r))
-        return r != 0;
-
-    return iswater(combo);
+    return noted && q30_active() ? q30_ss_water(q30_mc_x, q30_mc_y) != 0 : iswater(combo);
 }
 
 #define MAPCOMBO(x, y) q30_mapcombo((x), (y))
