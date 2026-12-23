@@ -44,7 +44,7 @@ static void zasm30_store_set(long reg, long ref, long idx, long value)
 }
 
 // Game->Suspend[] (upstream's FFCore.system_suspend[susptLAST], cleared by FFScript::init as a
-// game starts or continues). game_loop holds Link back under susptHERO (5); scripts read the rest.
+// game starts or continues). game_loop, the script engines, the lens, the quake and the weapons' pictures ask it.
 static bool z30_system_suspend[68];
 
 bool q30_game_suspended(long type)

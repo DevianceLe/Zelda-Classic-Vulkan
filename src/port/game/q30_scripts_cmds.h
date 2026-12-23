@@ -2819,7 +2819,9 @@ static bool z30_run_generic_frozen(word script)
         load_control_state();
         zasm30_run(SCRIPT_GENERICFROZEN, script, depth);
         clear_bitmap(framebuf);
-        animate_combos();
+
+        if(!q30_game_suspended(Z30SUS_COMBOANIM))
+            animate_combos();
 
         if(menu)
             blit(menu, framebuf, 0, 0, 0, 0, framebuf->w, framebuf->h);

@@ -19822,7 +19822,7 @@ void LinkClass::scrollscr(int scrolldir, int destscr, int destdmap)
         action = lastaction;
     }
 
-    if(global_wait && !waitdraw_old250)
+    if(global_wait && !waitdraw_old250 && !q30_game_suspended(Z30SUS_GLOBALGAME))
     {
         ZScriptVersion::RunScript(SCRIPT_GLOBAL, GLOBAL_SCRIPT_GAME);
         global_wait=false;
@@ -20252,7 +20252,7 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
             q30_scroll_waitdraw_pass = false;
             action = lastaction;
 
-            if(!waitdraw_old250)
+            if(!waitdraw_old250 && !q30_game_suspended(Z30SUS_GLOBALGAME))
                 global_wait=false;
         }
 

@@ -829,7 +829,7 @@ static void zasm30_item_run_command(int id, long mode)
 
 static void zasm30_item_engine(bool waitdraw)
 {
-    if(!q30_items_keep_running())
+    if(!q30_items_keep_running() || q30_game_suspended(Z30SUS_ITEMSCRIPTENGINE))
         return;
 
     for(int q = 0; q < q30_items_end(); ++q)
@@ -1029,6 +1029,10 @@ static void zasm30_run_sprite(byte type, word script, sprite *spr, bool waitdraw
     if(script == 0 || !zasm30_script_for(type, script))
         return;
 
+    if(q30_game_suspended(type == SCRIPT_NPC ? Z30SUS_NPCSCRIPTS : type == SCRIPT_LWPN ? Z30SUS_LWEAPONSCRIPTS
+                          : type == SCRIPT_EWPN ? Z30SUS_EWEAPONSCRIPTS : Z30SUS_ITEMSPRITESCRIPTS))
+        return;
+
     // what is being switched with Link runs no script (unless qr_SWITCHOBJ_RUN_SCRIPT)
     if(q30_switch_hooked(spr, -1) && !q30_quest_rule(258))
         return;
@@ -1126,6 +1130,27 @@ void q30_run_lweapon_scripts(bool waitdraw)
     }
 }
 
+// qr_WEAPONS_EXTRA_SPAWN_FRAME: a weapon's script runs before its first frame too
+bool q30_run_weapon_spawn_script(weapon *w)
+{
+    if(!zasm30_ffscript_version)
+        return false;
+
+    const long uid = w->getUID();
+    const bool lw = Lwpns.getByUID(uid) != NULL;
+
+    if(!lw && !Ewpns.getByUID(uid))
+        return false;
+
+    Zasm30SpriteState *st = lw ? zasm30_lweapon_state(w) : zasm30_eweapon_state(w);
+
+    if(!st->script)
+        return false;
+
+    zasm30_run_sprite(lw ? SCRIPT_LWPN : SCRIPT_EWPN, st->script, w, false);
+    return (lw ? Lwpns : Ewpns).getByUID(uid) == NULL;
+}
+
 // qr_LIFTED_WEAPONS_RUN_SCRIPTS: the weapon Link holds up is in no list, so it is run on its own
 void q30_run_held_weapon_script(weapon *w)
 {
@@ -1217,7 +1242,8 @@ void q30_run_hero_active()
         if(Zasm30SpriteState *hero = zasm30_sprite_state_if(Link.getUID()))
             zasm30_fake_gravity(*hero);
 
-        zasm30_run_hero(2);
+        if(!q30_game_suspended(Z30SUS_HEROACTIVE))
+            zasm30_run_hero(2);
     }
 }
 
@@ -1252,7 +1278,10 @@ static void zasm30_menu_script(byte type, word script, long key)
         }
 
         clear_bitmap(framebuf);
-        animate_combos();
+
+        if(!q30_game_suspended(Z30SUS_COMBOANIM))
+            animate_combos();
+
         doScriptMenuDraws();
         advanceframe(true);
     }
@@ -1330,7 +1359,7 @@ void q30_run_dmap_active()
     zasm30_reset_dmap_if_changed();
     const Q30ScriptRef *ref = q30_dmap_script(currdmap, q30_dmap_active);
 
-    if(ref && ref->script)
+    if(ref && ref->script && !q30_game_suspended(Z30SUS_DMAPSCRIPT))
         zasm30_run(SCRIPT_DMAP, ref->script, 0);
 }
 
@@ -1342,7 +1371,7 @@ void q30_run_passive_subscreen()
     zasm30_reset_dmap_if_changed();
     const Q30ScriptRef *ref = q30_dmap_script(currdmap, q30_dmap_passive_subscreen);
 
-    if(ref && ref->script)
+    if(ref && ref->script && !q30_game_suspended(Z30SUS_DMAPSCRIPT))
         zasm30_run(SCRIPT_PASSIVESUB, ref->script, 0);
 }
 
@@ -1412,7 +1441,7 @@ static void zasm30_combo_scripts_here(int waitdraw)
 
 void q30_run_combo_scripts(bool waitdraw)
 {
-    if(!zasm30_ffscript_version)
+    if(!zasm30_ffscript_version || q30_game_suspended(Z30SUS_COMBOSCRIPTS))
         return;
 
     if(!q30_region_each_screen(waitdraw ? Q30_EACH_COMBO_WAITDRAW : Q30_EACH_COMBO_SCRIPTS, zasm30_combo_scripts_here, waitdraw))
@@ -1440,7 +1469,7 @@ static void zasm30_ffc_waitdraw_here(int)
 
 void q30_run_ffc_waitdraw()
 {
-    if(!zasm30_ffscript_version)
+    if(!zasm30_ffscript_version || q30_game_suspended(Z30SUS_FFCSCRIPTS))
         return;
 
     if(!q30_region_each_screen(Q30_EACH_FFC_WAITDRAW, zasm30_ffc_waitdraw_here, 0))
@@ -1460,7 +1489,7 @@ static void zasm30_screen_waitdraw_here(int)
 
 void q30_run_screen_waitdraw()
 {
-    if(!zasm30_ffscript_version)
+    if(!zasm30_ffscript_version || q30_game_suspended(Z30SUS_SCREENSCRIPTS))
         return;
 
     if(!q30_region_each_screen(Q30_EACH_SCREEN_SCRIPT, zasm30_screen_waitdraw_here, 0))
@@ -1473,6 +1502,9 @@ static void zasm30_run_waitdraw_half(byte type, word script, long key)
     std::map<std::pair<int,long>, Zasm30Instance*>::iterator it = zasm30_instances.find(std::make_pair((int)type, key));
 
     if(!script || it == zasm30_instances.end() || !it->second->waitdraw || !it->second->doscript)
+        return;
+
+    if(q30_game_suspended(type == SCRIPT_LINK ? Z30SUS_HEROACTIVE : Z30SUS_DMAPSCRIPT))
         return;
 
     it->second->waitdraw = false;
@@ -1554,18 +1586,21 @@ void q30_warp_script_check()
 
     if(q30_scripts_draw_in_warps())     // (runWarpScripts(false), then (true))
     {
-        if(g_doscript)
+        const bool held = q30_game_suspended(Z30SUS_GLOBALGAME);
+
+        if(g_doscript && !held)
         {
             ZScriptVersion::RunScript(SCRIPT_GLOBAL, GLOBAL_SCRIPT_GAME);
             ++q30_warp_global_runs;
         }
 
         zasm30_item_engine(false);
-        zasm30_run_hero(2);         // the hero's active script alone (no FakeZ step: not a frame)
+        if(!q30_game_suspended(Z30SUS_HEROACTIVE))
+            zasm30_run_hero(2);     // the hero's active script alone (no FakeZ step: not a frame)
         q30_run_dmap_active();
         q30_run_passive_subscreen();
 
-        if(global_wait)
+        if(global_wait && !held)
         {
             ZScriptVersion::RunScript(SCRIPT_GLOBAL, GLOBAL_SCRIPT_GAME);
             global_wait = false;
@@ -1777,10 +1812,14 @@ void q30_scroll_script_frame(bool waitdraw)
 {
     if(waitdraw)
     {
-        if(global_wait && g_doscript)
-            ZScriptVersion::RunScript(SCRIPT_GLOBAL, GLOBAL_SCRIPT_GAME);
+        if(!q30_game_suspended(Z30SUS_GLOBALGAME))
+        {
+            if(global_wait && g_doscript)
+                ZScriptVersion::RunScript(SCRIPT_GLOBAL, GLOBAL_SCRIPT_GAME);
 
-        global_wait = false;
+            global_wait = false;
+        }
+
         q30_scroll_scripts(true);
         q30_run_screen_waitdraw();
         zasm30_generic_passive(Z30T_POST_SCREEN_WAITDRAW);
@@ -1789,12 +1828,12 @@ void q30_scroll_script_frame(bool waitdraw)
         return;
     }
 
-    if(!zasm30_screen_preload.empty() && !q30_region_each_screen(Q30_EACH_SCREEN_SCRIPT, zasm30_run_screen_preload, 0))
+    if(!zasm30_screen_preload.empty() && !q30_game_suspended(Z30SUS_SCREENSCRIPTS) && !q30_region_each_screen(Q30_EACH_SCREEN_SCRIPT, zasm30_run_screen_preload, 0))
         zasm30_run_screen_preload(0);
 
     zasm30_generic_passive(Z30T_POST_FFCS);
 
-    if(g_doscript)
+    if(g_doscript && !q30_game_suspended(Z30SUS_GLOBALGAME))
         ZScriptVersion::RunScript(SCRIPT_GLOBAL, GLOBAL_SCRIPT_GAME);
 
     zasm30_generic_passive(Z30T_POST_GLOBAL_ACTIVE);

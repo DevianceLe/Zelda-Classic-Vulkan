@@ -3031,7 +3031,7 @@ bool q30_run_scripted_active_subscreen()
 
         clear_bitmap(framebuf);
 
-        if(currdmap == script_dmap)
+        if(currdmap == script_dmap && !q30_game_suspended(Z30SUS_COMBOANIM))
             animate_combos();
 
         if(menu_bg)

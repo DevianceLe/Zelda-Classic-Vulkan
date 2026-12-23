@@ -290,6 +290,15 @@ void q30_combo_store(int id, Q30Combo *data);
 void q30_set_quest_rules(const byte *rules, size_t bytes);
 void q30_sfx_no_repeat(int id, int x);       // a sound that waits for its last playing to end
 void q30_stand_effects(bool walking, bool sideview);     // the sounds and sprites of the combos under Link's feet
+// Game->Suspend[]: the kinds, as in upstream's enum of system_suspend
+enum { Z30SUS_COMBOANIM, Z30SUS_GUYS, Z30SUS_LWEAPONS, Z30SUS_EWEAPONS, Z30SUS_ITEMS, Z30SUS_HERO, Z30SUS_UPDATEFFC,
+       Z30SUS_DECORATIONS, Z30SUS_PARTICLES, Z30SUS_PALCYCLE, Z30SUS_LAKES, Z30SUS_COLLISIONS, Z30SUS_CONTROLSTATE,
+       Z30SUS_ONEFRAMECONDS, Z30SUS_SCRIPTDRAWCLEAR, Z30SUS_QUAKE, Z30SUS_GLOBALGAME, Z30SUS_NPCSCRIPTS,
+       Z30SUS_LWEAPONSCRIPTS, Z30SUS_EWEAPONSCRIPTS, Z30SUS_ITEMSPRITESCRIPTS, Z30SUS_FFCSCRIPTS, Z30SUS_HEROACTIVE,
+       Z30SUS_ITEMSCRIPTENGINE, Z30SUS_DMAPSCRIPT, Z30SUS_SCREENSCRIPTS, Z30SUS_SUBSCREENSCRIPTS, Z30SUS_COMBOSCRIPTS,
+       Z30SUS_CONVEYORSITEMS = 60, Z30SUS_DRAGGINGITEM, Z30SUS_ROAMINGITEM, Z30SUS_LENS, Z30SUS_HOOKSHOT,
+       Z30SUS_MOVINGBLOCKS, Z30SUS_MAGICCAST, Z30SUS_SCREENDRAW };
+bool q30_game_suspended(long type);         // (never for 2.53: only a 2.55/3.0 script sets one)
 bool q30_version_rule(int id);      // a rule upstream turns on by the version a quest was saved in
 bool q30_script_rule_get(long id);      // Game->FFRules[]: every rule upstream has
 void q30_script_rule_set(long id, bool on);

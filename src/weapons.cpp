@@ -128,6 +128,7 @@ void q30_weapon_burn_frame(weapon *w);     // the burning sprite for the fire it
 void q30_weapon_clear_script(weapon *w);   // its script ends (qr_BOMB_BOOMS_CLEAR_SCRIPTS)
 void q30_weapon_default_moveflags(weapon *w);  // q30_weapon_fx.h: 3.0 height, gravity, landing and solids
 void q30_weapon_fall(weapon *w);
+bool q30_run_weapon_spawn_script(weapon *w);    // its script, once more as it starts; true if that removed it
 void q30_weapon_solid(weapon *w);
 bool q30_weapon_no_collision(weapon *w);
 void q30_weapon_blast_flags(weapon *w, int how);
@@ -381,6 +382,7 @@ int weapon::seekEnemy2(int j)
 weapon::weapon(weapon const & other):
     sprite(other),
     q30_stepped(other.q30_stepped),
+    q30_started(other.q30_started),
     q30_dying_frame(other.q30_dying_frame),
     q30_ref_o_tile(other.q30_ref_o_tile),
     q30_wind_ends(other.q30_wind_ends),
@@ -546,6 +548,7 @@ bool q30_enemy_sprite_anims();      // guys.cpp: 2.55/3.0 without qr_HARDCODED_E
 weapon::weapon(fix X,fix Y,fix Z,int Id,int Type,int pow,int Dir, int Parentitem, int prntid, bool isDummy) : sprite(), parentid(prntid)
 {
     q30_stepped = true;
+    q30_started = false;
     q30_dying_frame = false;
     q30_ref_o_tile = 0;
     q30_wind_ends = Type==1;
@@ -1792,6 +1795,14 @@ bool weapon::blocked(int xOffset, int yOffset)
 bool weapon::animate(int index)
 {
     q30_stepped = true;
+
+    if(!q30_started)
+    {
+        q30_started = true;
+
+        if(q30_active() && q30_quest_rule(451) && q30_run_weapon_spawn_script(this))    // qr_WEAPONS_EXTRA_SPAWN_FRAME
+            return false;
+    }
 
     if(q30_dying_frame)
     {
@@ -4301,7 +4312,7 @@ void weapon::draw(BITMAP *dest)
             return;
         }
 
-    const bool step = q30_stepped || !q30_active() || q30_version_rule(471);     // (else drawn again: the picture stays)
+    const bool step = (q30_stepped || !q30_active() || q30_version_rule(471)) && !q30_game_suspended(id < wEnemyWeapons ? Z30SUS_LWEAPONS : Z30SUS_EWEAPONS);     // (else drawn again: the picture stays)
     q30_stepped = false;
 
     if(flash==1)

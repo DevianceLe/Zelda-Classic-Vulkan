@@ -1964,6 +1964,9 @@ void update_freeform_combos()
 {
     ffscript_engine(false);
 
+    if(q30_game_suspended(Z30SUS_UPDATEFFC))
+        return;
+
     // In a 3.0 scrolling region the FFCs of every screen of it move (q30_regions.h); anywhere
     // else this screen's, as before.
     if(!q30_region_each_screen(Q30_EACH_FFC_MOVE, update_ffc_movement, 0))

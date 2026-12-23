@@ -820,7 +820,6 @@ bool q30_show_bottom_8px();     // q30_triggers.cpp
 void q30_reset_subscr_speed();  // zc_subscr.cpp
 bool q30_msg_more_icon(int str, int *x, int *y, int *sprite);  // q30_core.cpp (q30.h)
 void q30_reset_step_statics();                             // link.cpp
-bool q30_game_suspended(long type);                         // Game->Suspend[] (q30_scripts_regs.h)
 void q30_clear_game_suspend();
 std::vector<long> q30_take_hi_counters(bool firstplay);    // q30_triggers.cpp
 void q30_put_hi_counters(const std::vector<long> &v);
@@ -3595,15 +3594,22 @@ void game_loop()
 
     q30_skip_script_draws = q30_early_clear && !q30_draws_frozen_msg && freezemsg;
 
-    if(q30_early_clear && (!freezemsg || q30_draws_frozen_msg))
+    if(q30_early_clear && (!freezemsg || q30_draws_frozen_msg) && !q30_game_suspended(Z30SUS_SCRIPTDRAWCLEAR))
     {
         script_drawing_commands.Clear();
     }
 
     q30_gen_timing(Z30T_START_FRAME);
-    animate_combos();
+
+    // (each q30_game_suspended here: a 2.55/3.0 script's Game->Suspend[])
+    if(!q30_game_suspended(Z30SUS_COMBOANIM))
+        animate_combos();
+
     q30_gen_timing(Z30T_POST_COMBO_ANIM);
-    load_control_state();
+
+    if(!q30_game_suspended(Z30SUS_CONTROLSTATE))
+        load_control_state();
+
     q30_gen_timing(Z30T_POST_POLL_INPUT);
 
     if(!q30_early_clear && !freezemsg)
@@ -3621,7 +3627,7 @@ void game_loop()
     // Arbitrary Rule 637: neither 'freeze' nor 'freezeff' freeze the global script.
     // Newer quests: the game's first frame runs it even under the screen's opening string, which
     // upstream only starts after the opening wipe (so its scripts set up their counters first).
-    if((!freezemsg || q30_global_first_frame) && g_doscript)
+    if((!freezemsg || q30_global_first_frame) && g_doscript && !q30_game_suspended(Z30SUS_GLOBALGAME))
     {
         ZScriptVersion::RunScript(SCRIPT_GLOBAL, GLOBAL_SCRIPT_GAME);
     }
@@ -3642,33 +3648,50 @@ void game_loop()
 
     if(!freeze && !freezemsg)
     {
-        mblock2.animate(0);
+        if(!q30_game_suspended(Z30SUS_MOVINGBLOCKS))
+            mblock2.animate(0);
+
         q30_gen_timing(Z30T_POST_PUSHBLOCK);
         q30_run_itemsprite_scripts(false);
         q30_gen_timing(Z30T_POST_ITEMSPRITE_SCRIPT);
-        items.animate();
-        items.check_conveyor();
+
+        if(!q30_game_suspended(Z30SUS_ITEMS))
+            items.animate();
+
+        if(!q30_game_suspended(Z30SUS_CONVEYORSITEMS))
+            items.check_conveyor();
+
         q30_gen_timing(Z30T_POST_ITEMSPRITE_ANIMATE);
         {
             void q31_enemy_trace_pre();     // guys.cpp: diagnostics (ZC_ENEMY_TRACE)
             q31_enemy_trace_pre();
         }
-        guys.animate();
+
+        if(!q30_game_suspended(Z30SUS_GUYS))
+            guys.animate();
+
         {
             void q31_enemy_trace_frame();   // guys.cpp: diagnostics (ZC_ENEMY_TRACE)
             q31_enemy_trace_frame();
         }
         q30_gen_timing(Z30T_POST_NPC_ANIMATE);
-        roaming_item();
-        dragging_item();
-        Ewpns.animate();
+
+        if(!q30_game_suspended(Z30SUS_ROAMINGITEM))
+            roaming_item();
+
+        if(!q30_game_suspended(Z30SUS_DRAGGINGITEM))
+            dragging_item();
+
+        if(!q30_game_suspended(Z30SUS_EWEAPONS))
+            Ewpns.animate();
+
         q30_gen_timing(Z30T_POST_EWPN_ANIMATE);
         q30_run_eweapon_scripts(false);
         q30_gen_timing(Z30T_POST_EWPN_SCRIPT);
         checklink = true;
         
         // 2.55/3.0: Game->Suspend[susptHERO] holds Link and the camera that follows him back
-        const bool q30_hero_held = q30_game_suspended(5);
+        const bool q30_hero_held = q30_game_suspended(Z30SUS_HERO);
         for(int i = 0; i < (q30_hero_held ? 0 : gofast ? 8 : 1); i++)
         {
             if(Link.animate(0))
@@ -3698,14 +3721,25 @@ void game_loop()
         q30_gen_timing(Z30T_POST_PLAYER_ANIMATE);
 	Link.cleanupByrna();
 
-        do_magic_casting();
+        if(!q30_game_suspended(Z30SUS_MAGICCAST))
+            do_magic_casting();
+
         q30_gen_timing(Z30T_POST_CASTING);
-        Lwpns.animate();
+
+        if(!q30_game_suspended(Z30SUS_LWEAPONS))
+            Lwpns.animate();
+
         q30_run_lweapon_scripts(false);
         q30_gen_timing(Z30T_POST_LWPN_ANIMATE);
-        decorations.animate();
-        particles.animate();
-        update_hookshot();
+
+        if(!q30_game_suspended(Z30SUS_DECORATIONS))
+            decorations.animate();
+
+        if(!q30_game_suspended(Z30SUS_PARTICLES))
+            particles.animate();
+
+        if(!q30_game_suspended(Z30SUS_HOOKSHOT))
+            update_hookshot();
         
         if(conveyclk<=0)
         {
@@ -3713,20 +3747,27 @@ void game_loop()
         }
         
         --conveyclk;
-        check_collisions();
-        dryuplake();
-        cycle_palette();
+
+        if(!q30_game_suspended(Z30SUS_COLLISIONS))
+            check_collisions();
+
+        if(!q30_game_suspended(Z30SUS_LAKES))
+            dryuplake();
+
+        if(!q30_game_suspended(Z30SUS_PALCYCLE))
+            cycle_palette();
+
         q30_gen_timing(Z30T_POST_COLLISIONS_PALETTECYCLE);
     }
     else if(freezemsg)
     {
         for(int i=0; i<guys.Count(); i++)
-            if(((enemy*)guys.spr(i))->ignore_msg_freeze())
+            if(((enemy*)guys.spr(i))->ignore_msg_freeze() && !q30_game_suspended(Z30SUS_GUYS))
                 guys.spr(i)->animate(i);
     }
 
     q30_gen_timing(Z30T_WAITDRAW);
-    if(global_wait)
+    if(global_wait && !q30_game_suspended(Z30SUS_GLOBALGAME))
     {
         ZScriptVersion::RunScript(SCRIPT_GLOBAL, GLOBAL_SCRIPT_GAME);
         global_wait=false;
@@ -3735,7 +3776,10 @@ void game_loop()
     q30_run_waitdraw_scripts();
 
     q30_gen_timing(Z30T_PRE_DRAW);  // newer quests: upstream runs it as draw_screen starts
-    draw_screen(tmpscr);
+
+    if(!q30_game_suspended(Z30SUS_SCREENDRAW))
+        draw_screen(tmpscr);
+
     q30_gen_timing(Z30T_POST_DRAW);
     
     if(q30_msg_engine())
@@ -3887,7 +3931,7 @@ void game_loop()
             }
         }
         
-        if(lensclk)
+        if(lensclk && !q30_game_suspended(Z30SUS_LENS))
         {
             draw_lens_over();
             --lensclk;
@@ -3897,7 +3941,7 @@ void game_loop()
         q30_apply_field_offset();
 
         // Earthquake!
-        if(quakeclk>0)
+        if(quakeclk>0 && !q30_game_suspended(Z30SUS_QUAKE))
         {
             if(q30_active())    // 2.55/3.0: upstream's trig and global frame counter (frame - q30_game_frame_base)
                 playing_field_offset=original_playing_field_offset+((int)(q30_sin((double)(--quakeclk*2-(frame-q30_game_frame_base)))*4));

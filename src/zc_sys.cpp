@@ -10737,6 +10737,13 @@ void zc_run_drunk_rng()
     }
 }
 
+// a script wrote Link's input: with qr_FIXDRUNKINPUTS it counts as written, not inverted
+void zc_input_written(int control)
+{
+    if(zc_rng_upstream && q30_quest_rule(659))
+        zc_drunk_toggle[control] = false;
+}
+
 // a Drunk* input: upstream's toggle for 2.55/3.0 quests (idx -1: a control upstream never makes drunk),
 // 2.53's roll for the others
 #define ZC_DRUNK_INPUT(idx, plain) (zc_rng_upstream ? (((idx) >= 0 && zc_drunk_toggle[idx]) ? !(plain) : (plain)) \

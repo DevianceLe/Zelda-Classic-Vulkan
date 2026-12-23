@@ -15809,6 +15809,7 @@ static void q30_set_version_rules()
         { 599, 117, 15 },       // qr_BROKEN_LARGE_ARMOS_ANIM
         { 688, 35, 0 },         // qr_ZS_NO_NEG_ARRAY
         { 441, 67, 0 },         // qr_OLD_HERO_WARP_RETSQUARE
+        { 693, 80, 0 },         // qr_ZS_OLD_SUSPEND_FFC
         { 691, 69, 0 },         // qr_SETENEMYWEAPONSOUNDSONWPNCHANGE
         { 430, 59, 0 },         // qr_SCRIPT_CONTHP_IS_HEARTS
         { 479, 97, 13 },        // qr_DRAWCOMBO_IGNORES_FRAME

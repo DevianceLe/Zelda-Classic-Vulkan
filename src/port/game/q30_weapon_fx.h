@@ -95,7 +95,13 @@ static void z30_wpn_burn_load(weapon *w, Zasm30SpriteState &st, int state)
     z30_lf_set(uid, Z30WF_LAST_BURN, 0, state);
     w->LOADGFX((int)z30_lf_get(uid, 1 + Z30W_SPRITES, state, 0));
 
-    if((w->id == wArrow || w->id == ewArrow) && (w->dir == left || w->dir == right))
+    const bool arrow = w->id == wArrow || w->id == ewArrow;
+    const int dir = st.auto_rotate && q30_quest_rule(455) ? right : w->dir;     // (qr_BETTER_ENGINE_AUTOROTATE: it is turned as it's drawn)
+
+    if(arrow)
+        w->flip = dir == down ? 2 : dir == left ? 1 : 0;
+
+    if(arrow && (dir == left || dir == right))
     {
         w->update_weapon_frame(((w->frames > 1) ? w->frames : 1), w->o_tile);
 

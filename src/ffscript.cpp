@@ -2315,6 +2315,7 @@ static void zasm30_drop_instance(int type, long key)
 
 // Run a script type that keeps its state in the instance table.
 static int zasm30_run(byte type, word script, long key, bool stack_only = false);
+void zc_input_written(int control);     // zc_sys.cpp
 
 // The stack pointer, for GC roots and saved state.
 static inline long zasm30_frame_sp(const refInfo &r, const Zasm30Frame &f) { return f.wstack.empty() ? (long)r.sp : f.sp; }
@@ -6388,42 +6389,52 @@ void set_register(const long arg, const long value)
 //Input States
     case INPUTSTART:
         control_state[6]=((value/10000)!=0)?true:false;
+        zc_input_written(6);
         break;
         
     case INPUTMAP:
         control_state[9]=((value/10000)!=0)?true:false;
+        zc_input_written(9);
         break;
         
     case INPUTUP:
         control_state[0]=((value/10000)!=0)?true:false;
+        zc_input_written(0);
         break;
         
     case INPUTDOWN:
         control_state[1]=((value/10000)!=0)?true:false;
+        zc_input_written(1);
         break;
         
     case INPUTLEFT:
         control_state[2]=((value/10000)!=0)?true:false;
+        zc_input_written(2);
         break;
         
     case INPUTRIGHT:
         control_state[3]=((value/10000)!=0)?true:false;
+        zc_input_written(3);
         break;
         
     case INPUTA:
         control_state[4]=((value/10000)!=0)?true:false;
+        zc_input_written(4);
         break;
         
     case INPUTB:
         control_state[5]=((value/10000)!=0)?true:false;
+        zc_input_written(5);
         break;
         
     case INPUTL:
         control_state[7]=((value/10000)!=0)?true:false;
+        zc_input_written(7);
         break;
         
     case INPUTR:
         control_state[8]=((value/10000)!=0)?true:false;
+        zc_input_written(8);
         break;
         
     case INPUTEX1:
@@ -13646,22 +13657,26 @@ int ffscript_engine(const bool preload)
         q30_trig_screen_load_flush();                   // the screen-load triggers init_game deferred
     }
 
+    // Game->Suspend[]: with qr_ZS_OLD_SUSPEND_FFC the screen scripts stop with the FFCs' and not by their own kind
+    const bool ffcs_held = q30_game_suspended(Z30SUS_FFCSCRIPTS);
+    const bool screens_held = q30_version_rule(693) ? ffcs_held : q30_game_suspended(Z30SUS_SCREENSCRIPTS);
+
     // In a 3.0 scrolling region every screen of it runs its screen script, then every screen its
     // FFC scripts, as upstream (q30_regions.h); anywhere else, the current screen as before.
     if(!preload)
     {
         zasm30_apply_pending_warp();
 
-        if(!q30_region_each_screen(Q30_EACH_SCREEN_SCRIPT, zasm30_run_screen_script_here, 0))
+        if(!screens_held && !q30_region_each_screen(Q30_EACH_SCREEN_SCRIPT, zasm30_run_screen_script_here, 0))
             zasm30_run_screen_script();
     }
-    else if(!zasm30_screen_preload.empty())
+    else if(!zasm30_screen_preload.empty() && !screens_held)
     {
         if(!q30_region_each_screen(Q30_EACH_SCREEN_SCRIPT, zasm30_run_screen_preload, 0))
             zasm30_run_screen_preload(0);
     }
 
-    if(!q30_region_each_screen(preload ? Q30_EACH_FFC_PRELOAD : Q30_EACH_FFC_SCRIPTS, zasm30_run_ffc_scripts, preload))
+    if(!ffcs_held && !q30_region_each_screen(preload ? Q30_EACH_FFC_PRELOAD : Q30_EACH_FFC_SCRIPTS, zasm30_run_ffc_scripts, preload))
         zasm30_run_ffc_scripts(preload);
     
     return 0;
