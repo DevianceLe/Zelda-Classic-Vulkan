@@ -49,6 +49,9 @@ Region g_reg = { false, -1, 0, 0, 0, 1, 1, 0, 0 };
 // the live screen Link last left (its combos as he left them). In a region whose screens are
 // live ("every screen of a region live", below) each is a whole screen kept running: its
 // combos and FFCs here, what runs on it in `scripts` and `trig`, its FFC changers' state.
+// the screens kept here, by their data: which one is being drawn (q30_screen_index)
+std::map<const mapscr *, int> g_drawn_index;
+
 struct RegionScreen
 {
     mapscr base;
@@ -61,7 +64,11 @@ struct RegionScreen
     int ffoldx[Q30_MAXFFCS], ffoldy[Q30_MAXFFCS];       // (q30_solid.cpp's)
     unsigned char ffsolid[Q30_MAXFFCS];
 
-    RegionScreen() : live(false), scripts(NULL), trig(NULL) { no_changers(); }
+    RegionScreen(int index) : live(false), scripts(NULL), trig(NULL)
+    {
+        g_drawn_index[&base] = index;
+        no_changers();
+    }
 
     // a copy (the screens a scroll keeps drawing) is only its combos and FFCs, nothing running
     RegionScreen(const RegionScreen &o) : base(o.base), live(false), scripts(NULL), trig(NULL)
@@ -69,6 +76,8 @@ struct RegionScreen
         for(int i = 0; i < 6; ++i)
             layers[i] = o.layers[i];
 
+        std::map<const mapscr *, int>::const_iterator it = g_drawn_index.find(&o.base);
+        g_drawn_index[&base] = it != g_drawn_index.end() ? it->second : -1;
         no_changers();
     }
 
@@ -79,6 +88,8 @@ struct RegionScreen
 
         if(trig)
             q30_trig_state_delete(trig);
+
+        g_drawn_index.erase(&base);
     }
 
     // as loadscr leaves them: no changer met yet
@@ -719,7 +730,7 @@ RegionScreen *region_screen(int scr)
     if(index >= TheMaps.size())
         return NULL;
 
-    RegionScreen *rs = new RegionScreen;
+    RegionScreen *rs = new RegionScreen((int)index);
     rs->base = TheMaps[index];
     rs->base.q30_extend_ffcs();     // all 128 FFC slots, as loadscr gives the current screen
 
@@ -1191,6 +1202,29 @@ void q30_apply_field_offset()
     for(size_t l = 0; l < sizeof(lists) / sizeof(lists[0]); ++l)
         for(int i = 0; i < lists[l]->Count(); ++i)
             lists[l]->spr(i)->yofs += d;
+}
+
+// The screen a mapscr being drawn holds, as an index into TheMaps: the current one, a scroll's old one
+// (tmpscr[1]), a region's others. -1: not known
+static int g_scroll_from_index = -1, g_scroll_to_index = -1;
+
+int q30_screen_index(const mapscr *s)
+{
+    if(!q30_active())
+        return -1;
+    if(s == &tmpscr[0])
+        return g_scroll_to_index >= 0 ? g_scroll_to_index : currmap * MAPSCRS + currscr;
+    if(s == &tmpscr[1])
+        return g_scroll_from_index;
+
+    std::map<const mapscr *, int>::const_iterator it = g_drawn_index.find(s);
+    return it == g_drawn_index.end() ? -1 : it->second;
+}
+
+void q30_scroll_screens(int from, int to)
+{
+    g_scroll_from_index = from;
+    g_scroll_to_index = to;
 }
 
 int q30_region_origin() { return g_reg.on ? g_reg.origin : currscr; }
@@ -2379,7 +2413,7 @@ void q30_region_keep_current()
     g_handoff = true;   // the next screen loading is the hand-off: the camera goes on as it is
 
     std::map<int, RegionScreen *>::iterator it = g_screens.find(currscr);
-    RegionScreen *rs = it != g_screens.end() ? it->second : (g_screens[currscr] = new RegionScreen);
+    RegionScreen *rs = it != g_screens.end() ? it->second : (g_screens[currscr] = new RegionScreen(g_reg.map * MAPSCRS + currscr));
     rs->base = tmpscr[0];
 
     for(int i = 0; i < 6; ++i)
@@ -2754,7 +2788,7 @@ void region_make_live(int destdmap)
             if(scr == here || (size_t)g_reg.map * MAPSCRS + scr >= TheMaps.size())
                 continue;
 
-            RegionScreen *rs = new RegionScreen;
+            RegionScreen *rs = new RegionScreen(g_reg.map * MAPSCRS + scr);
             rs->live = true;
             rs->scripts = zasm30_screen_state_new(&rs->base);
             rs->trig = q30_trig_state_new();

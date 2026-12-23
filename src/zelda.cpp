@@ -2206,6 +2206,10 @@ int init_game()
         initZScriptArrayRAM(firstplay);
         q30_put_hi_counters(q30_counters);
         q30_put_hi_items(q30_items);
+
+        if(firstplay)
+            q30_new_game_level_states();    // (2.55/3.0: the init data's, now that the arrays are there)
+
         zasm30_extra_gd_load(firstplay ? NULL : game);  // (2.55/3.0: global variables past 255, from the save)
         zasm30_objects_load(firstplay);                 // (and what its scripts made)
     }
@@ -3740,6 +3744,10 @@ void game_loop()
         q30_gen_timing(Z30T_POST_EWPN_ANIMATE);
         q30_run_eweapon_scripts(false);
         q30_gen_timing(Z30T_POST_EWPN_SCRIPT);
+
+        if(!q30_game_suspended(Z30SUS_ONEFRAMECONDS))
+            q30_npc_hit_clear();
+
         checklink = true;
         
         // 2.55/3.0: Game->Suspend[susptHERO] holds Link and the camera that follows him back

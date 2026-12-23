@@ -756,7 +756,9 @@ static bool z30_glow_hidden(sprite *s)
     if(item *i = dynamic_cast<item *>(s))   // (as item::draw)
         return (i->pickup & ipNODRAW) || i->tile == 0 || q30_item_force_grab(i->getUID())
                || ((i->pickup & ipFADE) && fadeclk >= 0 && !(fadeclk & 1))
-               || (i->clk2 <= 32 && (i->clk2 & 2) && itemsbuf[i->id].family != itype_fairy);
+               || (!q30_sprite_sinks(i) && i->clk2 % (q30_item_flicker_speed() * 2) >= q30_item_flicker_speed()
+                   && ((i->clk2 <= q30_item_spawn_flicker() && itemsbuf[i->id].family != itype_fairy)
+                       || ((i->pickup & ipTIMER) && i->clk2 >= q30_item_timeout_dur() - q30_item_timeout_flicker())));
 
     return false;
 }

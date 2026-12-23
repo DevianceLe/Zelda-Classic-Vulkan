@@ -104,6 +104,46 @@ static byte clamp_byte(long v)
 long q30_init_shove = 65000;
 word q30_sprite_z_thresholds[5] = { 0, 0, 0, 0, 0 };
 
+// The init data 2.53's zinitdata has no room for, or only a byte (upstream's zinitdata of the same names):
+// read into g_read_more, kept in g_kept_more
+struct Q255InitMore
+{
+    word spawn_flicker, timeout_dur, timeout_flicker;   // items: flicker as they appear, how long timed ones last, ...
+    byte flicker_speed, drain;                          // ... and how fast; the magic items use, in times
+    long air_drag, gravity;                             // 1/10000 px
+    word ctr[7], mctr[7];                               // the first counters, uncut
+    dword switches[MAXLEVELS];                          // level states
+    word litems[MAXLEVELS];                             // level items, all 16 bits of them (v42+)
+    bool has_litems;
+
+    void clear()
+    {
+        spawn_flicker = 32, timeout_dur = 512, timeout_flicker = 0;
+        flicker_speed = drain = 2;
+        air_drag = 100, gravity = 1600;
+        memset(ctr, 0, sizeof(ctr));
+        memset(mctr, 0, sizeof(mctr));
+        memset(switches, 0, sizeof(switches));
+        memset(litems, 0, sizeof(litems));
+        has_litems = false;
+    }
+
+    Q255InitMore() { clear(); }
+};
+static Q255InitMore g_read_more, g_kept_more;
+
+// Items, in frames: how long they flicker as they appear (and can't be taken), how long timed ones last,
+// how long those flicker at the end, and the flicker's half period. 2.53's own for its quests.
+int q30_item_spawn_flicker() { return q30_active() ? g_kept_more.spawn_flicker : 32; }
+int q30_item_timeout_dur() { return q30_active() ? g_kept_more.timeout_dur : 512; }
+int q30_item_timeout_flicker() { return q30_active() ? g_kept_more.timeout_flicker : 0; }
+int q30_item_flicker_speed() { return q30_active() ? zc_max(1, (int)g_kept_more.flicker_speed) : 2; }
+long q30_init_air_drag() { return g_kept_more.air_drag; }
+long q30_init_gravity() { return g_kept_more.gravity; }
+int q30_init_magic_drain() { return g_kept_more.drain; }
+dword q30_init_level_state(int level) { return level >= 0 && level < MAXLEVELS ? g_kept_more.switches[level] : 0; }
+int q30_init_level_items(int level) { return level >= 0 && level < MAXLEVELS && g_kept_more.has_litems ? g_kept_more.litems[level] : -1; }
+
 static void walk_items(Q255Section &s, size_t count, size_t each)
 {
     if(each && count > s.left() / each)
@@ -308,7 +348,10 @@ static word g_kept_ctr[Q30_MAX_COUNTERS], g_kept_mctr[Q30_MAX_COUNTERS];
 
 word q30_init_counter(int c, bool max)
 {
-    if(c < 7 || c >= Q30_MAX_COUNTERS)
+    if(c >= 0 && c < 7)
+        return max ? g_kept_more.mctr[c] : g_kept_more.ctr[c];
+
+    if(c < 0 || c >= Q30_MAX_COUNTERS)
         return 0;
 
     return max ? g_kept_mctr[c] : g_kept_ctr[c];
@@ -469,7 +512,10 @@ static void read_init_new(Q255Section &s, zinitdata &temp)
         {
             word litems = v >= 44 ? s.igetw() : (word)s.getc();
             set_level_items(temp, q, (litems & 2) != 0, (litems & 4) != 0, (litems & 16) != 0, (litems & 1) != 0);
+            g_read_more.litems[q] = litems;
         }
+
+        g_read_more.has_litems = true;
     }
     else
     {
@@ -568,7 +614,8 @@ static void read_init_new(Q255Section &s, zinitdata &temp)
     if(v >= 49)
         g_init_msg_advance_delay = s.getc();    // message advance delay
 
-    temp.gravity = clamp_byte(s.igetl_s() / 100);
+    g_read_more.gravity = s.igetl_s();
+    temp.gravity = clamp_byte(g_read_more.gravity / 100);
     long swim_grav = s.igetl_s();   // swim gravity (sideview swimming's sinking)
     temp.terminalv = s.igetw();
     temp.link_swim_speed = s.getc();
@@ -606,6 +653,7 @@ static void read_init_new(Q255Section &s, zinitdata &temp)
     }
 
     byte drain = s.getc();
+    g_read_more.drain = drain;
     set_bit(temp.misc, idM_DOUBLEMAGIC, drain <= 1 ? 1 : 0);
 
     {
@@ -723,7 +771,7 @@ static void read_init_new(Q255Section &s, zinitdata &temp)
     if(v >= 38)
         s.read(g_init_flicker, 3);  // sprite flicker: speed, colour, transparency passes
     if(v >= 39)
-        s.skip(4);  // air drag
+        g_read_more.air_drag = s.igetl_s();
 
     // Some z3 builds wrote only the region mapping byte at v40; nothing else follows it there.
     int light_wave_rate = 0, light_wave_size = 0;   // how dark rooms' lights pulse (none before v40)
@@ -757,9 +805,30 @@ static void read_init_new(Q255Section &s, zinitdata &temp)
             q30_set_init_bottle_slots(slots, 256);
     }
     if(v >= 44)
-        skip_bounded_w(s, 4);   // level switch states
+    {
+        // level switch states: a bounded_vec<word, dword>
+        if(s.igetw())
+        {
+            const byte pairs = s.getc();
+            const word count = s.igetw();
+
+            for(int i = 0; i < count && !s.failed; ++i)
+            {
+                const word lvl = pairs ? s.igetw() : (word)i;
+                const dword val = s.igetl();
+
+                if(lvl < MAXLEVELS)
+                    g_read_more.switches[lvl] = val;
+            }
+        }
+    }
     if(v >= 45)
-        s.skip(7);      // item flicker and timeout
+    {
+        g_read_more.spawn_flicker = s.igetw();
+        g_read_more.timeout_dur = s.igetw();
+        g_read_more.timeout_flicker = s.igetw();
+        g_read_more.flicker_speed = s.getc();
+    }
     for(int i = 0; i < 5; ++i)  // sprite Z thresholds (Game->LayerZThreshold[]), v46+
     {
         const word t = v >= 46 ? s.igetw() : i < 3 ? (word)temp.jump_link_layer_threshold : 0xFFFF;
@@ -818,6 +887,8 @@ static void read_init_new(Q255Section &s, zinitdata &temp)
         q255_init_maxlife = mcounter[0];
     }
 
+    memcpy(g_read_more.ctr, counter, sizeof(counter));
+    memcpy(g_read_more.mctr, mcounter, sizeof(mcounter));
     temp.cont_heart = percent ? cont_heart : cont_heart / hp;
     temp.rupies = counter[1];
     temp.max_rupees = mcounter[1];
@@ -866,6 +937,7 @@ int q255_read_initdata(Q255Section &s)
     memset(g_init_ctr, 0, sizeof(g_init_ctr));
     memset(g_init_mctr, 0, sizeof(g_init_mctr));
     g_init_msg_advance_delay = 50;
+    g_read_more.clear();
 
     if(s.keep)
         q255_initdata_version = v;
@@ -880,6 +952,7 @@ int q255_read_initdata(Q255Section &s)
         if(s.keep)
         {
             memcpy(&zinit, &temp, sizeof(zinitdata));
+            g_kept_more = g_read_more;
             link_animation_speed = (zinit.linkanimationstyle == las_zelda3slow) ? 2 : 1;
             q30_set_light_init(g_init_light[0], g_init_light[1], g_init_light[2], g_init_light[3], g_init_light[4], g_init_light[5]);
         q30_set_bunny_ltm(g_init_bunny_ltm);
@@ -953,6 +1026,7 @@ int q255_read_initdata(Q255Section &s)
     temp.max_rupees = s.igetw();
     temp.max_keys = s.igetw();
     temp.gravity = s.getc();    // replaced by the long from v26
+    g_read_more.gravity = temp.gravity * 100L;
     temp.terminalv = s.igetw();
     temp.msg_speed = s.getc();
     temp.transition_type = s.getc();
@@ -961,12 +1035,18 @@ int q255_read_initdata(Q255Section &s)
 
     if(v >= 19)
     {
-        temp.bombs = clamp_byte(s.igetw());
-        temp.super_bombs = clamp_byte(s.igetw());
-        temp.max_bombs = clamp_byte(s.igetw());
+        temp.bombs = clamp_byte(g_read_more.ctr[2] = s.igetw());
+        temp.super_bombs = clamp_byte(g_read_more.ctr[6] = s.igetw());
+        temp.max_bombs = clamp_byte(g_read_more.mctr[2] = s.igetw());
         s.skip(2);  // max super bombs
-        temp.arrows = clamp_byte(s.igetw());
-        temp.max_arrows = clamp_byte(s.igetw());
+        temp.arrows = clamp_byte(g_read_more.ctr[3] = s.igetw());
+        temp.max_arrows = clamp_byte(g_read_more.mctr[3] = s.igetw());
+    }
+    else
+    {
+        g_read_more.ctr[2] = temp.bombs, g_read_more.mctr[2] = temp.max_bombs;
+        g_read_more.ctr[6] = temp.super_bombs;
+        g_read_more.ctr[3] = temp.arrows, g_read_more.mctr[3] = temp.max_arrows;
     }
 
     {
@@ -1007,7 +1087,8 @@ int q255_read_initdata(Q255Section &s)
 
         if(v > 25)
         {
-            temp.gravity = clamp_byte(s.igetl_s() / 100);
+            g_read_more.gravity = s.igetl_s();
+            temp.gravity = clamp_byte(g_read_more.gravity / 100);
             swim_grav = s.igetl_s();
         }
 
@@ -1036,8 +1117,11 @@ int q255_read_initdata(Q255Section &s)
     if(v > 31)
     {
         byte drain = s.getc();
+        g_read_more.drain = drain;
         set_bit(temp.misc, idM_DOUBLEMAGIC, drain <= 1 ? 1 : 0);
     }
+    else
+        g_read_more.drain = get_bit(temp.misc, idM_DOUBLEMAGIC) ? 1 : 2;
 
     if(v > 32)
     {
@@ -1122,6 +1206,10 @@ int q255_read_initdata(Q255Section &s)
         q255_init_life = temp.start_heart * hp;
         q255_init_maxlife = temp.hc * hp;
         memcpy(&zinit, &temp, sizeof(zinitdata));
+        g_read_more.ctr[1] = temp.rupies, g_read_more.mctr[1] = temp.max_rupees;
+        g_read_more.ctr[5] = temp.keys, g_read_more.mctr[5] = temp.max_keys;
+        g_read_more.ctr[4] = temp.magic, g_read_more.mctr[4] = temp.max_magic;
+        g_kept_more = g_read_more;
         link_animation_speed = (zinit.linkanimationstyle == las_zelda3slow) ? 2 : 1;
         q30_set_light_init(g_init_light[0], g_init_light[1], g_init_light[2], g_init_light[3], g_init_light[4], g_init_light[5]);
         q30_set_bunny_ltm(g_init_bunny_ltm);

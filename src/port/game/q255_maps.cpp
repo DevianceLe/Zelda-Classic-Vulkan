@@ -40,7 +40,7 @@
 // screen sfx (word from v38): ids above 255 go to an unused sound slot (see q255_resolve_high_screen_sfx)
 // FFC hitbox and tile sizes (separate from v24): clamped to the 1-64 and 1-4 that ffwidth and ffheight can hold
 // FFC flags: the player keeps 2.53's bits and upstream's 11 to 15, the editor all
-// lens_show, lens_hide (v28+): one layer goes into lens_layer, 2.53 cannot hide more than one or the base layer (player only)
+// lens_show, lens_hide (v28+): kept with the screen's extras (player only)
 // DMap title (a word-sized string from v20): the first 20 characters, space padded as 2.53 expects
 
 #include "precompiled.h" //always first
@@ -621,22 +621,6 @@ static short map_screen_music(long music)
     return (music == -2 || music == 0) ? (short)-2 : (short)-1;
 }
 
-#ifdef ZC_PLAYER_BUILD
-static byte map_lens(byte lens_layer, byte show, byte hide)
-{
-    for(int layer = 1; layer <= 6; ++layer)
-    {
-        if(show & (1 << layer))
-            return (byte)((layer - 1) | llLENSSHOWS);
-
-        if(hide & (1 << layer))
-            return (byte)((layer - 1) | llLENSHIDES);
-    }
-
-    return lens_layer;
-}
-#endif
-
 // The v23+ format: a "has" dword says which groups of fields the screen wrote,
 // and the rest keep their defaults. t may be scratch left over from another
 // screen, so nothing here decides what to read from a field of t.
@@ -951,8 +935,7 @@ static void read_screen_new(Q255Section &s, mapscr *t, int screen, const word *a
             const byte show = s.getc();
             const byte hide = s.getc();
 #ifdef ZC_PLAYER_BUILD
-            t->lens_layer = map_lens(t->lens_layer, show, hide);
-
+            // (lens_layer itself counts only with qr_OLD_LENS_LAYEREFFECT: maps.cpp's do_layer)
             if(s.keep && g_screen_index >= 0 && (show || hide))
                 q30_set_screen_extras(g_screen_index, show, hide, 0, 0, 0, 0, Q30_SCREEN_EXTRA_LENS);
 #else

@@ -5515,7 +5515,7 @@ long get_register(const long arg)
 	//{
 	//	inx = vbound(inx,0,255);
 	//}
-        ret=game->lvlitems[(ri->d[0])/10000]*10000;
+        ret=q30_level_items((ri->d[0])/10000)*10000;
     }
         break;
     
@@ -6835,12 +6835,13 @@ void set_register(const long arg, const long value)
         {
             int newpickup = value/10000;
             // Values that the questmaker should not use, ever
-            newpickup &= ~(ipBIGRANGE | ipCHECK | ipMONEY | ipBIGTRI | ipNODRAW | ipFADE);
+            if(!q30_active())   // (2.55/3.0 scripts may)
+                newpickup &= ~(ipBIGRANGE | ipCHECK | ipMONEY | ipBIGTRI | ipNODRAW | ipFADE);
             
             // If making an item timeout, set its timer
             if(newpickup & ipFADE)
             {
-                (((item*)(s))->clk2) = 512;
+                (((item*)(s))->clk2) = q30_item_timeout_dur();
             }
             
             // If making it a carried item,
@@ -7823,7 +7824,10 @@ if(GuyH::loadNPC(ri->guyref, str) == SH::_NoError) \
 	//	inx = vbound(inx,0,255);
 	//}    
         //game->lvlitems[inx]= quest_header_zelda_build < 32 ? (value/10000) :  vbound(value/10000, 0, 255);
-        game->lvlitems[(ri->d[0])/10000]= vbound(value/10000, 0, 255);
+        if(q30_active())
+            q30_set_level_items((ri->d[0])/10000, value/10000);
+        else
+            game->lvlitems[(ri->d[0])/10000]= vbound(value/10000, 0, 255);
         //let older quests roll over?
     }
     break;

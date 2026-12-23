@@ -851,6 +851,21 @@ int q30_trigger_group_count(int group);
 // Hero->HitBy[] and the other per-frame facts about the Hero (q30_scripts_regs.h).
 void q30_hero_hit_clear();
 void q30_hero_hit(int kind, int index, sprite *s);
+// Items' timing in frames, from the quest's init data (q255_init.cpp; 2.53's own for its quests)
+int q30_item_spawn_flicker();
+int q30_item_timeout_dur();
+int q30_item_timeout_flicker();
+int q30_item_flicker_speed();
+long q30_init_air_drag();                       // (the init data's, for Game->Gravity[])
+long q30_init_gravity();
+dword q30_init_level_state(int level);
+int q30_init_level_items(int level);            // -1: what 2.53's fields hold
+bool q30_sprite_sinks(sprite *s);               // it falls into a pit or drowns (never in a 2.53 quest)
+int q30_level_items(int level);                 // the level's items: 16 bits of them in 2.55/3.0 quests
+void q30_set_level_items(int level, int v);
+void q30_new_game_level_states();               // a new game's level items and states, from the init data
+void q30_npc_hit_clear();                       // npc->HitBy[]: a new frame
+void q30_npc_hit(sprite *e, weapon *w);         // ... and Link's weapon w hurt the enemy e
 // Generic script events (upstream's GENSCR_EVENT_*) and the states that end or restart generic
 // scripts (GENSCR_ST_*), in q30_scripts_engine.h. They do nothing for 2.53 quests.
 enum

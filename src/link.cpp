@@ -4337,6 +4337,9 @@ void LinkClass::checkstab()
                 q30_dmg = q30_dmg * itemsbuf[q30_atkring].misc2 + itemsbuf[q30_atkring].misc1;
 
             int h = hit_enemy(i,attack,q30_dmg*zc_hero_dmgmult(),wx,wy,dir,directWpn);
+
+            if(h < 0)
+                q30_npc_hit(guys.spr(i), w);    // (npc->HitBy[]; nothing in 2.53 quests)
             
             if(h<0 && whimsypower)
             {
@@ -4357,7 +4360,7 @@ void LinkClass::checkstab()
                 }
             }
             
-            if(h==2)
+            if(h==2 || (h==-2 && q30_active()))
                 break;
         }
     }
@@ -4367,9 +4370,12 @@ void LinkClass::checkstab()
     {
         for(int j=0; j<items.Count(); j++)
         {
-            if(((item*)items.spr(j))->pickup & ipTIMER)
+            // 2.55/3.0: what can be grabbed (pickup 8192) goes at once, and nothing that sinks
+            const bool q30_grab = q30_active() && (((item*)items.spr(j))->pickup & 8192);
+
+            if((((item*)items.spr(j))->pickup & ipTIMER) || q30_grab)
             {
-                if(((item*)items.spr(j))->clk2 >= 32)
+                if((((item*)items.spr(j))->clk2 >= q30_item_spawn_flicker() || q30_grab) && !q30_sprite_sinks(items.spr(j)))
                 {
                     // 2.55+ bottle fillers can't be taken without an empty bottle to fill
                     if(q30_item_family(items.spr(j)->id) == 271 && q30_active() && !q30_has_bottle(0))
@@ -21614,6 +21620,8 @@ void LinkClass::scrollscr(int scrolldir, int destscr, int destdmap)
         fixed_door = false;
     }
     
+    const int q30_from = currmap * MAPSCRS + currscr;
+
     switch(scrolldir)
     {
     case up:
@@ -21687,6 +21695,8 @@ void LinkClass::scrollscr(int scrolldir, int destscr, int destdmap)
     break;
     }
 
+    struct Q30ScrollScreens { ~Q30ScrollScreens() { q30_scroll_screens(-1, -1); } } q30_scroll_screens_end;     // (however it ends)
+    q30_scroll_screens(q30_from, (destdmap >= 0 && destdmap < MAXDMAPS ? DMaps[destdmap].map : currmap) * MAPSCRS + currscr);
     q30_scroll_loaded(delay != 0);  // the new screen is in: Game->Scrolling says where it scrolls
     cx += q30_scroll_extra_steps(step);     // (2.55/3.0 up/down into or out of a tall view: further)
 
@@ -22307,6 +22317,7 @@ fade((specialcave > 0) ? (specialcave >= GUYCAVE) ? 10 : 11 : currcset, true, fa
     lighting(false, false); // No, we don't need to set naturaldark...
     
     homescr=currscr;
+    q30_scroll_screens(-1, -1);
     init_dmap();
     putscr(scrollbuf,0,0,newscr);
     putscrdoors(scrollbuf,0,0,newscr);
@@ -24567,7 +24578,8 @@ void getitem(int id, bool nosound)
     if(q30_active() && q30_item_rec(id) && q30_item_rec(id)->pickup_litems)
     {
         const Q30ItemRec *rec = q30_item_rec(id);
-        game->lvlitems[rec->pickup_litem_level < 0 ? dlevel : zc_min((int)rec->pickup_litem_level, MAXLEVELS-1)] |= (byte)rec->pickup_litems;
+        const int lvl = rec->pickup_litem_level < 0 ? dlevel : zc_min((int)rec->pickup_litem_level, MAXLEVELS-1);
+        q30_set_level_items(lvl, q30_level_items(lvl) | rec->pickup_litems);
     }
 
     if(itemsbuf[id].playsound&&!nosound)
@@ -24886,7 +24898,7 @@ void LinkClass::checkitems(int index)
     if((q30_bottle_buy || (q30_active() && q30_item_family(id2) == 271)) && !q30_has_bottle(0))
         return;
 
-    if((pickup&ipTIMER) && (((item*)items.spr(index))->clk2 < 32))
+    if((pickup&ipTIMER) && (((item*)items.spr(index))->clk2 < q30_item_spawn_flicker()) && !(q30_active() && (pickup&8192)))
         if((items.spr(index)->id!=iFairyMoving)&&(items.spr(index)->id!=iFairyMoving))
             // wait for it to stop flashing, doesn't check for other items yet
             return;

@@ -758,7 +758,7 @@ static bool z30_cond_ok(const Q30SubCond &c)
         if(lvl >= 0 && lvl < MAXLEVELS)
         {
             const bool inv = (gf & REQ_INVERT_LITEM) != 0;
-            const int have = game->lvlitems[lvl] & c.litems;
+            const int have = q30_level_items(lvl) & c.litems;
             if(gf & REQ_ANY_LITEM)
             {
                 if(inv ? have == c.litems : have == 0)

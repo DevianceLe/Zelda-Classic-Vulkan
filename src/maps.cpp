@@ -44,6 +44,7 @@ bool q30_msg_blit(BITMAP *dest, int dy, int h);    // q30_msg.cpp: 2.55/3.0 stri
 bool q30_msg_blit_screen(BITMAP *dest, int dy, int h, int stage);  // ... at their draw layer
 bool q30_screen_lens_hides(int index, int layer, bool lens);    // (the same place) and the ones the Lens of Truth hides or shows
 int q30_screen_hidden_layers(int index, bool script);   // q30_scripts_data.h: a 2.55/3.0 screen's hidden layers
+int q30_screen_index(const mapscr *s);          // q30_regions.cpp: which screen this is while drawn, -1 not known (2.53 quests: always)
 static mapscr *q30_layer_draws_only = NULL;   // do_layer: this screen's script drawing on the layer without its combos
 
 
@@ -3046,24 +3047,33 @@ void do_layer(BITMAP *bmp, int type, mapscr* layer, int x, int y, int tempscreen
         break;
     }
     
-    if(type==(int)(layer->lens_layer&7) && ((layer->lens_layer&llLENSSHOWS && !lensclk) || (layer->lens_layer&llLENSHIDES && lensclk)))
+    if(type==(int)(layer->lens_layer&7) && ((layer->lens_layer&llLENSSHOWS && !lensclk) || (layer->lens_layer&llLENSHIDES && lensclk))
+       && (!q30_active() || q30_version_rule(420)))
     {
         showlayer = false;
     }
-    else if(type >= 0 && type <= 5 && layer == tmpscr && q30_screen_lens_hides(currmap * MAPSCRS + currscr, type + 1, lensclk != 0))
+
+    // 2.55/3.0: any number of layers, and any screen drawn (a region's others, the two of a scroll):
+    // the combos by its own settings, scripts' drawing by the region's top-left screen's
+    bool q30_combos = true, q30_draws = true;
+
+    if(type >= 0 && type <= 5 && q30_active())
     {
-        showlayer = false;      // (2.55/3.0: any number of layers)
+        const int index = q30_screen_index(layer);
+
+        q30_combos = index < 0 || !(q30_screen_lens_hides(index, type + 1, lensclk != 0)
+                                    || (q30_screen_hidden_layers(index, false) & (1 << (type + 1))));
+        q30_draws = !q30_screen_lens_hides(currmap * MAPSCRS + q30_region_origin(), type + 1, lensclk != 0);
     }
     
     if(showlayer)
     {
         // a 2.55/3.0 screen's hidden layer: its combos aren't drawn, its script drawing still is
         // (upstream do_layer; none for 2.53 quests)
-        if(layer != q30_layer_draws_only &&
-           !(type >= 0 && type <= 5 && layer == tmpscr && (q30_screen_hidden_layers(currmap * MAPSCRS + currscr, false) & (1 << (type + 1)))))
+        if(layer != q30_layer_draws_only && q30_combos)
             do_scrolling_layer(bmp, type, layer, x, y, scrolling, tempscreen);
 
-        if(drawprimitives && type >= 0 && type <= 5)
+        if(drawprimitives && type >= 0 && type <= 5 && q30_draws)
         {
             // (a scrolling region's camera moves them with the screen; 0 otherwise)
             do_primitives(bmp, type+1, layer, -q30_draw_cam_x,  playing_field_offset - q30_draw_cam_y);
@@ -3779,7 +3789,7 @@ void draw_screen(mapscr* this_screen, bool showlink)
         q30_draw_script_layer(lower, Q30_SPLAYER_LENS_UNDER_1);
     }
     
-    if(show_layer_0)
+    if(show_layer_0 && !(q30_active() && q30_screen_lens_hides(currmap * MAPSCRS + currscr, 0, lensclk != 0)))
         do_primitives(lower, 0, this_screen, -q30_draw_cam_x, playing_field_offset-q30_draw_cam_y);
         
     for(pcounter=0; pcounter<particles.Count(); pcounter++)
@@ -5432,9 +5442,16 @@ void loadscr2(int tmp,int scr,int)
 
 void putscr(BITMAP* dest,int x,int y, mapscr* scrn)
 {
-    // (a 2.55/3.0 screen's hidden layer 0 is left black, as upstream's putscr)
-    if(scrn->valid==0||!show_layer_0||(scrn == tmpscr && ((q30_screen_hidden_layers(currmap * MAPSCRS + currscr, false) & 1)
-                                                          || q30_screen_lens_hides(currmap * MAPSCRS + currscr, 0, lensclk != 0))))
+    // (a 2.55/3.0 screen's hidden layer 0 is left black, as upstream's putscr; one the Lens of Truth
+    // hides isn't drawn at all, so the background layers show)
+    const int q30_index = q30_active() ? q30_screen_index(scrn) : -1;
+
+    if(q30_index >= 0 && scrn->valid && show_layer_0 && (q30_layer_is_bg(scrn, 2) || q30_layer_is_bg(scrn, 3))
+       && q30_screen_lens_hides(q30_index, 0, lensclk != 0))
+        return;
+
+    if(scrn->valid==0||!show_layer_0||(q30_index >= 0 && ((q30_screen_hidden_layers(q30_index, false) & 1)
+                                                          || q30_screen_lens_hides(q30_index, 0, lensclk != 0))))
     {
         rectfill(dest,x,y,x+255,y+175,0);
         return;

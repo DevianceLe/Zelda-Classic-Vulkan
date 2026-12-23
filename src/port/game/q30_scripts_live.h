@@ -62,8 +62,9 @@ void q30_clear_skip_credits() { zasm30_skip_credits = false; }
 static void zasm30_live_reset()
 {
     zasm30_skip_credits = false;
-    zasm30_air_drag = 100;
-    zasm30_gravity_set = false;
+    zasm30_air_drag = q30_init_air_drag();
+    zasm30_gravity_written = q30_init_gravity();
+    zasm30_gravity_set = true;
     zasm30_ewpn_parent.clear();
     zasm30_script_kb.clear();
     zasm30_owned.clear();

@@ -13487,7 +13487,7 @@ int esGleeok::takehit(weapon *w)
     int ret = enemy::takehit(w);
     
     if(ret==-1)
-        return 2; // force it to wait a frame before checking sword attacks again
+        return q30_active() ? -2 : 2; // force it to wait a frame before checking sword attacks again
         
     return ret;
 }
@@ -17407,11 +17407,14 @@ void q30_weapon_collision_check(weapon *w)
             int h = e->takehit(w);
 
             if(h < 0)
+            {
+                q30_npc_hit(e, w);
                 w->q30_hit_pierce(true);
+            }
             else if(h)
                 w->onhit(false);
 
-            if(h==2)
+            if(abs(h)==2)
                 break;
         }
 
@@ -17469,6 +17472,7 @@ void check_collisions()
                     else*/
                     if(h < 0 && q30_active())
                     {
+                        q30_npc_hit(e, w);          // (npc->HitBy[])
                         w->q30_hit_pierce(true);    // (2.55/3.0: the weapon's pierces)
                     }
                     else if(h)
@@ -17476,7 +17480,7 @@ void check_collisions()
                         w->onhit(false);
                     }
                     
-                    if(h==2)
+                    if(h==2 || (h==-2 && q30_active()))
                     {
                         break;
                     }
@@ -17515,7 +17519,10 @@ void check_collisions()
                         {
                             bool priced = ((item*)items.spr(j))->PriceIndex >-1;
 
-                            if((((item*)items.spr(j))->pickup & ipTIMER && ((item*)items.spr(j))->clk2 >= 32)
+                            if(q30_sprite_sinks(items.spr(j)))
+                                continue;
+
+                            if((((item*)items.spr(j))->pickup & ipTIMER && ((item*)items.spr(j))->clk2 >= q30_item_spawn_flicker())
                                     || (q30_take_any(q30_take, q30_pitem, (item*)items.spr(j)) && !priced && !(((item*)items.spr(j))->pickup & ipDUMMY)))
                             {
                                 // 2.55/3.0 quests: COLLECT_ITEM as the boomerang or hookshot takes
@@ -17546,7 +17553,7 @@ void check_collisions()
                                       add_grenade(w->x,w->y,w->z,(enemyHitWeapon>-1 ? itemsbuf[enemyHitWeapon].power : current_item_power(itype_brang))>0,w->parentid);
                                       w->dummy_bool[0]=false;
                                     }*/
-                                    ((item*)items.spr(j))->clk2=256;
+                                    ((item*)items.spr(j))->clk2=q30_item_timeout_dur()/2;
                                     w->dragging=j;
                                 }
                             }
@@ -17564,7 +17571,10 @@ void check_collisions()
                         {
                             bool priced = ((item*)items.spr(j))->PriceIndex >-1;
 
-                            if((((item*)items.spr(j))->pickup & ipTIMER && ((item*)items.spr(j))->clk2 >= 32)
+                            if(q30_sprite_sinks(items.spr(j)))
+                                continue;
+
+                            if((((item*)items.spr(j))->pickup & ipTIMER && ((item*)items.spr(j))->clk2 >= q30_item_spawn_flicker())
                                     || (q30_take_any(q30_take, q30_pitem, (item*)items.spr(j)) && !priced))
                             {
                                 if(itemsbuf[items.spr(j)->id].collect_script)

@@ -815,6 +815,12 @@ int q30_weapon_falling(weapon *w)
     return 1;
 }
 
+bool q30_sprite_sinks(sprite *s)
+{
+    const Zasm30SpriteState *st = q30_active() ? zasm30_sprite_state_if(s->getUID()) : NULL;
+    return st && (st->fall_clk > 0 || st->drown_clk > 0);
+}
+
 // 1 while it falls (drawn as a plain sprite), 2 in the fall's extra death frame (not drawn)
 int q30_weapon_fall_draw(weapon *w)
 {

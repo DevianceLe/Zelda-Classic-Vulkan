@@ -948,6 +948,14 @@ static bool z30_hitby_is_uid(long n)
     return (n >= 4 && n <= 7) || (n >= 13 && n <= 15);
 }
 
+// npc->HitBy[]: the weapon of Link's that hurt it this frame, by the enemy's uid (upstream's enemy::hitby)
+struct Z30NpcHit
+{
+    long v[Z30_HITBY_COUNT];
+    Z30NpcHit() { memset(v, 0, sizeof(v)); }
+};
+static std::map<long, Z30NpcHit> z30_npc_hits;
+
 // (Hero->ScriptTile and friends: at the top, the sprite registers reach them too)
 static long zasm30_hero_move_flags = 0;
 static long &z30_hero_moveflags() { return zasm30_hero_move_flags; }
@@ -2435,8 +2443,15 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     case Z30R_NPCDEATHSPR: { Zasm30SpriteState *st = zasm30_sprite_state_if(ri->guyref); ret = st ? st->death_spr * 10000 : 0; return true; }
     case Z30R_NPCSCRIPT: { Zasm30SpriteState *st = zasm30_sprite_state_if(ri->guyref); ret = st ? st->script * 10000 : -10000; return true; }
     case Z30R_NPCHITBY:
-        ret = zasm30_store_get(arg, ri->guyref, Z30_INDEX);
+    {
+        const long n = Z30_INDEX;
+        std::map<long, Z30NpcHit>::const_iterator it = z30_npc_hits.find(ri->guyref);
+        ret = 0;
+
+        if(n >= 0 && n < Z30_HITBY_COUNT && it != z30_npc_hits.end())
+            ret = z30_hitby_is_uid(n) ? it->second.v[n] : it->second.v[n] * 10000;
         return true;
+    }
     case Z30R_NPCBEHAVIOUR:     // (the enemy editor's flags for its type, its own copy)
     {
         enemy *e = (enemy *)guys.getByUID(ri->guyref);
@@ -3498,8 +3513,13 @@ static bool zasm30_set_register_inner(const long arg, const long value)
         return true;
     }
     case Z30R_NPCHITBY:
-        zasm30_store_set(arg, ri->guyref, Z30_INDEX, value);
+    {
+        const long n = Z30_INDEX;
+
+        if(n >= 0 && n < Z30_HITBY_COUNT && guys.getByUID(ri->guyref))
+            z30_npc_hits[ri->guyref].v[n] = z30_hitby_is_uid(n) ? value : value / 10000;
         return true;
+    }
     case Z30R_NPCBEHAVIOUR:
     {
         enemy *e = (enemy *)guys.getByUID(ri->guyref);
@@ -4593,6 +4613,30 @@ void q30_hero_hit(int kind, int index, sprite *s)
         break;
     }
     }
+}
+
+// npc->HitBy[] starts anew (upstream's clear_script_one_frame_conditions)
+void q30_npc_hit_clear()
+{
+    z30_npc_hits.clear();
+}
+
+// Link's weapon w has hurt the enemy e (upstream: check_enemy_lweapon_collision and checkstab)
+void q30_npc_hit(sprite *e, weapon *w)
+{
+    if(!q30_active() || !e || !w)
+        return;
+
+    Z30NpcHit &h = z30_npc_hits[e->getUID()];
+
+    for(int i = 0; i < Lwpns.Count(); ++i)
+        if(Lwpns.spr(i) == w)
+            h.v[2] = i + 1;                                             // HIT_BY_LWEAPON
+
+    h.v[6] = h.v[15] = w->getUID();                                     // HIT_BY_LWEAPON_UID, _ENGINE_UID
+    h.v[12] = w->id;                                                    // HIT_BY_LWEAPON_TYPE
+    h.v[8] = w->parentitem;                                             // HIT_BY_LWEAPON_PARENT_ID
+    h.v[9] = w->parentitem >= 0 ? q30_item_family(w->parentitem) : -1;  // HIT_BY_LWEAPON_PARENT_FAMILY
 }
 
 bool q30_no_active_subscreen()

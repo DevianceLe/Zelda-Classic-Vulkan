@@ -1856,6 +1856,7 @@ std::vector<byte> g_xdoors;                 // [mi*4 + dir]: bits per door index
 std::map<int, std::vector<byte> > g_posstates;
 
 dword g_lvlswitches[MAXLEVELS];
+byte g_litems_hi[MAXLEVELS];                // level items 8-15 (game->lvlitems has a byte)
 long g_gswitch_timers[256];                 // 0 off, -1 on until toggled, >0 frames left
 
 // The Magic Mirror's portal (upstream's savedportal): where it stands (srcdmap and srcscr, -1 for
@@ -2028,6 +2029,14 @@ void states_flush()
             out.push_back(1);
         }
 
+    for(int i = 0; i < MAXLEVELS; ++i)
+        if(g_litems_hi[i])
+        {
+            out.push_back(12);
+            out.push_back(i);
+            out.push_back(g_litems_hi[i]);
+        }
+
     ZScriptArray *a = state_array();
 
     if(!a)
@@ -2068,6 +2077,7 @@ void states_sync()
     g_xdoors.assign(g_xdoors.size(), 0);
     g_posstates.clear();
     memset(g_lvlswitches, 0, sizeof(g_lvlswitches));
+    memset(g_litems_hi, 0, sizeof(g_litems_hi));
     memset(g_gswitch_timers, 0, sizeof(g_gswitch_timers));
     memset(g_item_msg_played, 0, sizeof(g_item_msg_played));
     memset(g_saved_btn, 0, sizeof(g_saved_btn));
@@ -2155,6 +2165,10 @@ void states_sync()
                 g_no_enemies.resize(MAXMAPS2 * MAPSCRSNORMAL, 0);
                 g_no_enemies[key] = 1;
             }
+            break;
+
+        case 12:
+            if(key >= 0 && key < MAXLEVELS) g_litems_hi[key] = (byte)val;
             break;
         }
     }
@@ -3487,10 +3501,10 @@ bool conditions(const H &h, size_t idx, bool &hasitem, bool side_effects)
     {
         int lvl = t.trigdmlevel > -1 ? t.trigdmlevel : cur_dlevel();
 
-        if(t.flags.get(Q30TF_LITEM_COND) && (t.trig_levelitems & game->lvlitems[lvl]) != t.trig_levelitems)
+        if(t.flags.get(Q30TF_LITEM_COND) && (t.trig_levelitems & q30_level_items(lvl)) != t.trig_levelitems)
             return false;
 
-        if(t.flags.get(Q30TF_LITEM_REVCOND) && (t.trig_levelitems & game->lvlitems[lvl]) == t.trig_levelitems)
+        if(t.flags.get(Q30TF_LITEM_REVCOND) && (t.trig_levelitems & q30_level_items(lvl)) == t.trig_levelitems)
             return false;
 
         if((t.req_level_state & g_lvlswitches[lvl]) != t.req_level_state)
@@ -3857,11 +3871,11 @@ void results(const H &h, const Q30Trigger &t, size_t idx, bool &hasitem, bool &u
         bool set_it = t.flags.get(Q30TF_LITEM_SET), unset_it = t.flags.get(Q30TF_LITEM_UNSET);
 
         if(set_it && unset_it)
-            game->lvlitems[lvl] ^= (byte)t.trig_levelitems;
+            q30_set_level_items(lvl, q30_level_items(lvl) ^ t.trig_levelitems);
         else if(set_it)
-            game->lvlitems[lvl] |= (byte)t.trig_levelitems;
+            q30_set_level_items(lvl, q30_level_items(lvl) | t.trig_levelitems);
         else if(unset_it)
-            game->lvlitems[lvl] &= (byte)~t.trig_levelitems;
+            q30_set_level_items(lvl, q30_level_items(lvl) & ~t.trig_levelitems);
     }
 
     // graphics
@@ -7525,6 +7539,43 @@ void q30_clear_secrets_note()
 bool q30_secrets_triggered()
 {
     return g_secrets_triggered;
+}
+
+int q30_level_items(int level)
+{
+    if(level < 0 || level >= MAXLEVELS)
+        return 0;
+
+    return game->lvlitems[level] | (q30_active() ? g_litems_hi[level] << 8 : 0);
+}
+
+void q30_set_level_items(int level, int v)
+{
+    if(level < 0 || level >= MAXLEVELS)
+        return;
+
+    game->lvlitems[level] = (byte)v;
+
+    if(q30_active() && g_litems_hi[level] != (byte)(v >> 8))
+        (states_mark(), g_litems_hi[level]) = (byte)(v >> 8);
+}
+
+void q30_new_game_level_states()
+{
+    if(!q30_active())
+        return;
+
+    states_sync();
+
+    for(int i = 0; i < MAXLEVELS; ++i)
+    {
+        const int litems = q30_init_level_items(i);
+        g_lvlswitches[i] = q30_init_level_state(i);
+        g_litems_hi[i] = litems >= 0 ? (byte)(litems >> 8) : 0;
+
+        if(g_lvlswitches[i] || g_litems_hi[i])
+            states_mark();
+    }
 }
 
 dword q30_level_state(int level)
@@ -15226,7 +15277,7 @@ static void net_catch()
         if(!((ptr->pickup & Q30_IP_CANGRAB) || (ptr->pickup & ipTIMER) || fairy))
             continue;
 
-        if(!((ptr->pickup & Q30_IP_CANGRAB) || ptr->clk2 >= 32 || fairy))
+        if(!((ptr->pickup & Q30_IP_CANGRAB) || ptr->clk2 >= q30_item_spawn_flicker() || fairy) || q30_sprite_sinks(ptr))
             continue;
 
         if(!ptr->hit(g_net_x, g_net_y, g_net_z, 16, 16, 1))
@@ -16493,18 +16544,18 @@ int q30_switchhook_frame(weapon *w)
     {
         item *it = (item *)items.spr(j);
 
-        if(!it->hit(w))
+        if(!it->hit(w) || q30_sprite_sinks(it))
             continue;
 
         const bool key = itemsbuf[it->id].family == itype_key || itemsbuf[it->id].family == itype_lkey;
-        const bool grab = ((it->pickup & ipTIMER) && it->clk2 >= 32)
+        const bool grab = ((it->pickup & ipTIMER) && it->clk2 >= q30_item_spawn_flicker())
                           || ((q30_item_flag(pitem, ITEM_FLAG4) || (it->pickup & Q30_IP_CANGRAB) || (key && q30_item_flag(pitem, Q30_ITEM_FLAG7)))
                               && it->PriceIndex < 0 && !(it->pickup & ipDUMMY));
 
         if(!grab)
             continue;
 
-        it->clk2 = 256;     // half the time a timed item lasts: it doesn't vanish mid-switch
+        it->clk2 = q30_item_timeout_dur() / 2;  // half the time a timed item lasts: it doesn't vanish mid-switch
         sw_start((int)itemsbuf[pitem].misc5, pitem, -1, NULL, it);
 
         if(item_usesound2(pitem))

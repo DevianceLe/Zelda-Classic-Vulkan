@@ -2045,7 +2045,7 @@ bool parsemsgcode(const Command &command_in)
             return true;
         }
 
-        if(((game->lvlitems[level] & (1 << flag)) != 0) == value)
+        if(((q30_level_items(level) & (1 << flag)) != 0) == value)
         {
             last_arg = 3;
             goto switched;
@@ -2072,10 +2072,7 @@ bool parsemsgcode(const Command &command_in)
             return true;
         }
 
-        if(value)
-            game->lvlitems[level] |= (1 << flag);
-        else
-            game->lvlitems[level] &= ~(1 << flag);
+        q30_set_level_items(level, value ? q30_level_items(level) | (1 << flag) : q30_level_items(level) & ~(1 << flag));
         return true;
     }
 

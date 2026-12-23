@@ -1940,6 +1940,8 @@ word q30_init_counter(int c, bool max);
 enum { Q30_INIT_MAX_COUNTERS = 107 };
 void q30_reset_high_items(gamedata *g);     // link.cpp: the items 256 and up a new game starts with
 void q30_getitem_starting(int id);          // link.cpp: getitem(id, true), no passive script run yet
+int q30_init_magic_drain();                 // q255_init.cpp: the magic drain rate (any number of times)
+int q30_init_level_items(int level);        // (and the level items, -1 when 2.53's fields have them)
 #endif
 
 void resetItems(gamedata *game2, zinitdata *zinit2, bool lvlitems)
@@ -1956,6 +1958,13 @@ void resetItems(gamedata *game2, zinitdata *zinit2, bool lvlitems)
     if(quest_header_zelda_version >= 0x255)
         for(int c=7; c<Q30_INIT_MAX_COUNTERS; ++c)
             game2->set_maxcounter(q30_init_counter(c, true), c);
+
+    if(quest_header_zelda_version >= 0x255 && zinit2 == &zinit)     // (past 255: zinitdata has bytes)
+    {
+        game2->set_maxbombs(q30_init_counter(2, true));
+        game2->set_maxcounter(q30_init_counter(2, true)/zc_max(1,zinit2->bomb_ratio), 6);
+        game2->set_maxarrows(q30_init_counter(3, true));
+    }
 #endif
 
     //set up the items
@@ -2037,6 +2046,20 @@ void resetItems(gamedata *game2, zinitdata *zinit2, bool lvlitems)
     if(quest_header_zelda_version >= 0x255)
         for(int c=7; c<Q30_INIT_MAX_COUNTERS; ++c)
             game2->set_counter(q30_init_counter(c, false), c);
+
+    if(quest_header_zelda_version >= 0x255 && zinit2 == &zinit)
+    {
+        static const int cut[4] = { 2, 3, 5, 6 };   // bombs, arrows, keys, super bombs
+
+        for(int i=0; i<4; ++i)
+            game2->set_counter(q30_init_counter(cut[i], false), cut[i]);
+
+        game2->set_magicdrainrate(q30_init_magic_drain());
+
+        for(int i=0; i<MAXLEVELS && lvlitems; ++i)
+            if(q30_init_level_items(i) >= 0)
+                game2->lvlitems[i] = (byte)q30_init_level_items(i);     // (the higher bits: q30_new_game_states)
+    }
 #endif
 
     //flush the cache again (in case bombs became illegal to use by setting bombs to 0)

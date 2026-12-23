@@ -39,12 +39,18 @@ int (*q30_bottle_tile_hook)(int item, int frames) = NULL;
 // pickupflag); for 2.53 quests it returns them unchanged.
 int (*q30_item_pickup_hook)(int item, int pickup) = NULL;
 
+int q30_item_timeout_dur();         // q255_init.cpp: how long an item that times out lasts (512 frames in a 2.53 quest)
+
 #ifdef ZC_PLAYER_BUILD
 bool q30_active();                  // q30_triggers.cpp: a 2.55/3.0 quest
 bool q30_quest_rule(int id);        // (and its rules)
 bool q30_new_item_hitboxes();       // q30_triggers.cpp: 2.55/3.0 items' whole-tile hit boxes
 void q30_item_apply_size(sprite *s, int item, bool in_place);    // (and their own sizes)
 int q30_items_end();                // q30_triggers.cpp: past 255 for a newer quest with more items
+int q30_item_spawn_flicker();       // q255_init.cpp: the quest's item timing (2.53's own for its quests)
+int q30_item_timeout_flicker();
+int q30_item_flicker_speed();
+bool q30_sprite_sinks(sprite *s);   // q30_weapon_fx.h: a 2.55/3.0 sprite falling into a pit or drowning
 // How far loops over every item go: a 2.55/3.0 quest's items 256 and up too (the player's
 // itemsbuf has room for them; MAXITEMS for 2.53 quests and in ZQuest).
 #define ITEMS_END q30_items_end()
@@ -264,7 +270,7 @@ bool item::animate(int)
     
     if(pickup&ipTIMER)
     {
-        if(++clk2 == 512)
+        if(++clk2 == q30_item_timeout_dur())
         {
             return true;
         }
@@ -292,6 +298,29 @@ void item::draw(BITMAP *dest)
         return;
 #endif
         
+#ifdef ZC_PLAYER_BUILD
+    if(q30_active())
+    {
+        const int speed = q30_item_flicker_speed();
+        const bool sinks = q30_sprite_sinks(this);      // (into a pit or water: no flicker)
+
+        if(!sinks && (pickup&ipFADE) && fadeclk>=0 && !(fadeclk&1))
+            return;
+
+        if(!sinks && clk2%(speed*2) >= speed)
+        {
+            if(clk2<=q30_item_spawn_flicker() && itemsbuf[id].family!=itype_fairy)
+                return;
+
+            if((pickup&ipTIMER) && clk2>=q30_item_timeout_dur()-q30_item_timeout_flicker())
+                return;     // (about to go)
+        }
+
+        sprite::draw(dest);
+        return;
+    }
+#endif
+
     if(!(pickup&ipFADE) || fadeclk<0 || fadeclk&1)
     {
         if(clk2>32 || (clk2&2)==0 || itemsbuf[id].family == itype_fairy)

@@ -27,6 +27,8 @@ void q30_region_screen_loaded(int destdmap = -1);
 void q30_region_forget();           // a quest was loaded or a game ended
 bool q30_region_handing_off();      // the screen loading is a hand-off inside the region (until the call above)
 
+int q30_screen_index(const mapscr *s);  // which screen a mapscr being drawn is (into TheMaps), -1 not known
+void q30_scroll_screens(int from, int to);  // a scroll goes from one to the other (-1, -1: it is over)
 int q30_region_origin();            // the region's top-left screen (currscr when not in one)
 int q30_region_id();                // its id (1-9; 0 when not in one)
 int q30_region_width();             // in pixels (256 when not in one)
