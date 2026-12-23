@@ -9090,6 +9090,10 @@ bool LinkClass::q30_slide_on(bool walks)
     return true;
 }
 
+// Where Link got off the raft last (upstream's raftwarpx and raftwarpy; -1: he has left it since): a dock there
+// doesn't take him in another direction again (qr_BETTER_RAFT)
+static int g_raft_x = -1, g_raft_y = -1;
+
 void LinkClass::movelink()
 {
     int xoff=int(x)&7;
@@ -9138,6 +9142,8 @@ void LinkClass::movelink()
             return;
         }
         
+        g_raft_x = int(x);
+        g_raft_y = int(y);
         setEntryPoints(x,y);
     }
     
@@ -12980,8 +12986,44 @@ static void q30_raft_sfx(int x)
         sfx(tmpscr->secretsfx);
 }
 
+static bool q30_just_landed(int x, int y)
+{
+    const bool low = q30_quest_rule(331);
+    return g_raft_x != -1 && g_raft_y != -1 && x >= g_raft_x-8 && x <= g_raft_x+7
+           && y >= g_raft_y-(low ? 12 : 8) && y <= g_raft_y+(low ? 3 : 7);
+}
+
+// qr_BETTER_RAFT_2: a dock counts by two points in the lower part of Link's box
+void LinkClass::q30_dock(int tx, int ty)
+{
+    if(!current_item(itype_raft) || action==rafting || action==swimhit || action==gothit || z!=0
+            || (!combo_class_buf[COMBOTYPE(tx+8,ty+11)].dock && !combo_class_buf[combobuf[MAPFFCOMBO(tx+8,ty+11)].type].dock))
+        return;
+
+    const int f1[3] = { MAPFLAG(tx+6,ty+11), MAPCOMBOFLAG(tx+6,ty+11), MAPFFCOMBOFLAG(tx+6,ty+11) };
+    const int f2[3] = { MAPFLAG(tx+9,ty+11), MAPCOMBOFLAG(tx+9,ty+11), MAPFFCOMBOFLAG(tx+9,ty+11) };
+
+    for(int i=0; i<3 && action!=rafting; i++)
+    {
+        if(f1[i]!=f2[i] || (f1[i]!=mfRAFT && f1[i]!=mfRAFT_BRANCH))
+            continue;
+
+        if(isRaftFlag(nextflag(tx,ty+11,dir,false))||isRaftFlag(nextflag(tx,ty+11,dir,true)))
+        {
+            reset_swordcharge();
+            action=rafting;
+            q30_raft_sfx(int(x));
+        }
+        else if(q30_quest_rule(Q30_QR_BETTER_RAFT))
+            q30_board_raft(tx,ty+3);
+    }
+}
+
 void LinkClass::q30_board_raft(int tx, int ty)
 {
+    if(q30_just_landed(int(x), int(y)))
+        return;
+
     int cx = (tx+8)&0xF0, cy = (ty+8)&0xF0;
 
     for(int i=0; i<4; i++)
@@ -15658,16 +15700,29 @@ void LinkClass::checkspecial2(int *ls)
         }
     }
     
+    if(!q30_just_landed(int(x), int(y)))
+        g_raft_x = g_raft_y = -1;
+
+    const bool low_dock = q30_quest_rule(331);  // (qr_BETTER_RAFT_2: a dock counts on a spot he just warped to too, unless he faces up)
+
     // check if he's standing on a warp he just came out of
     if(warp210)
     {
         if(on_warp210)
+        {
+            if(low_dock && dir!=up)
+                q30_dock(int(x), int(y));
+
             return;
+        }
     }
     else if(((int)y>=warpy-8&&(int)y<=warpy+7)&&warpy!=-1)
     {
         if(((int)x>=warpx-8&&(int)x<=warpx+7)&&warpx!=-1)
         {
+            if(low_dock && dir!=up)
+                q30_dock(int(x), int(y));
+
             return;
         }
     }
@@ -16215,6 +16270,9 @@ void LinkClass::checkspecial2(int *ls)
             type!=cPIT && type!=cSWIMWARP && type!=cRESET &&
             !(type==cDIVEWARP && diveclk>30))
     {
+        if(low_dock)
+            q30_dock(tx,ty);
+
         switch(flag)
         {
         case mfDIVE_ITEM:
@@ -16231,7 +16289,7 @@ void LinkClass::checkspecial2(int *ls)
         case mfRAFT_BRANCH:
         
             //        if(current_item(itype_raft) && action!=rafting && action!=swimhit && action!=gothit && type==cOLD_DOCK)
-            if(current_item(itype_raft) && action!=rafting && action!=swimhit && action!=gothit && z==0 && combo_class_buf[type].dock)
+            if(!low_dock && current_item(itype_raft) && action!=rafting && action!=swimhit && action!=gothit && z==0 && combo_class_buf[type].dock)
             {
                 if(isRaftFlag(nextflag(tx,ty,dir,false))||isRaftFlag(nextflag(tx,ty,dir,true)))
                 {
@@ -16266,7 +16324,7 @@ void LinkClass::checkspecial2(int *ls)
         case mfRAFT_BRANCH:
         
             //        if(current_item(itype_raft) && action!=rafting && action!=swimhit && action!=gothit && type==cOLD_DOCK)
-            if(current_item(itype_raft) && action!=rafting && action!=swimhit && action!=gothit && z==0 && combo_class_buf[type].dock)
+            if(!low_dock && current_item(itype_raft) && action!=rafting && action!=swimhit && action!=gothit && z==0 && combo_class_buf[type].dock)
             {
                 if((isRaftFlag(nextflag(tx,ty,dir,false))||isRaftFlag(nextflag(tx,ty,dir,true))))
                 {
@@ -16301,7 +16359,7 @@ void LinkClass::checkspecial2(int *ls)
         case mfRAFT_BRANCH:
         
             //      if(current_item(itype_raft) && action!=rafting && action!=swimhit && action!=gothit && type==cOLD_DOCK)
-            if(current_item(itype_raft) && action!=rafting && action!=swimhit && action!=gothit && z==0 && combo_class_buf[type].dock)
+            if(!low_dock && current_item(itype_raft) && action!=rafting && action!=swimhit && action!=gothit && z==0 && combo_class_buf[type].dock)
             {
                 if((isRaftFlag(nextflag(tx,ty,dir,false))||isRaftFlag(nextflag(tx,ty,dir,true))))
                 {

@@ -277,6 +277,7 @@ class LinkClass : public sprite
     bool q30_step_blocked(int d, double s, int cd, double cs);
     bool q30_fit_step(int d, double &step, int cd, double cs);
     void q30_board_raft(int tx, int ty);
+    void q30_dock(int tx, int ty);
     void q30_slash_layer(int bx, int by, int layer);
     void q30_pound_layer(int bx, int by, int layer);
     // 2.55+ slopes (link.cpp); no data members, so the class layout is unchanged
