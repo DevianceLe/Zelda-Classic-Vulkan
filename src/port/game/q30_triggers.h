@@ -618,6 +618,9 @@ int q30_pitfall_at(int x, int y);           // the pitfall combo at a point, or 
 bool q30_switch_block_land(int x, int y, int combo, int cset, int layer, int placed_flag, int dir, bool force_many, bool *hole);
 // Slashing a ->Next combo: 0 as 2.53, 1 skip the 16-31 secret flag, 2 skip every flag.
 int q30_slash_next_skip(int type);
+int q30_armos_enemy(int cid);           // an armos or grave combo's own enemy, else -1
+void q30_step_effect_here(int pos);     // Link walks on a step effect combo at this position
+bool q30_heavy_boots();                 // link.cpp: whether Link has heavy (iron) boots
 long q30_item_family(int item);             // upstream's family number for any item
 void q30_clear_item_families();
 void q30_set_item_family(int item, long family);   // families 2.53 can't hold; reader only

@@ -388,7 +388,7 @@ public:
     virtual void drawshadow(BITMAP* dest, bool translucent);
     virtual void draw(BITMAP* dest);
     virtual bool animate(int index);
-    bool dowarp(int type, int index);
+    bool dowarp(int type, int index, int q30_sfx = 0, bool q30_trig = false);  // (2.55/3.0: the warp combo's sound)
     
     void linkstep();
     void stepforward(int steps, bool adjust);
@@ -486,6 +486,9 @@ void reset_swordcharge();
     void setHeldItem(int newitem);
     bool isDiving();
     bool q30_step_blocked();     // 2.55/3.0: checkspecial2's early returns that also stop generic step triggers
+    void q30_do_hit(int hdir, int iframes);     // 2.55/3.0: upstream's doHit (hdir -1: no knockback)
+    bool q30_trigger_damage(int cid);           // ... trigger_damage_combo: a trigger set a damage combo off
+    void q30_step_damage(int dmg);              // ... a step effect combo's direct damage
     bool isSwimming();
     void q30_side_swim_cast_tile();     // 2.55/3.0: the casting sprite while sideview swimming
     void q30_maze_screen_loaded();      // 2.55/3.0: a maze with options begins (loadscr)

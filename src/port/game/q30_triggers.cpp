@@ -2665,6 +2665,20 @@ void q30_autograb_take()
             }
 }
 
+static void cut_fx(int cid, int type, int fx, int fy, int bx, int sx = -1000, int sy = 0);
+
+// 2.55/3.0: the enemy an armos or grave combo holds, if it names its own (flag 1: attribute 8, or with flag 2
+// that or attribute 9), else -1
+int q30_armos_enemy(int cid)
+{
+    const Q30Combo *c = q30_combo(cid);
+
+    if(!c || !(c->usrflags & 0x1))
+        return -1;
+
+    return (int)a_int(c->attributes[8 + ((c->usrflags & 0x2) ? zc_game_rand() % 2 : 0)]);
+}
+
 namespace
 {
 
@@ -3074,6 +3088,7 @@ bool g_respawn_forced = false;
 int g_stun_clk = 0;
 int g_pending_warp_type = -1, g_pending_warp_index = 0;
 static bool g_pending_warp_pit = false;     // a pitfall's "Direct Warp": Link keeps his place (upstream's setpit)
+static int g_pending_warp_sfx = 0;          // the warp combo's own sound
 int g_pending_clear = 0;
 
 void do_weapon_fx(weapon *w, const Q30Trigger &t)
@@ -3550,7 +3565,7 @@ void do_ex_trigger(const H &h, size_t idx)
         trig_copycat_from(cid, h, t.trigcopycat);
 }
 
-void trigger_type_effects(const H &h, const Q30Combo *c, const Q30Trigger &t, size_t idx,
+bool trigger_type_effects(const H &h, const Q30Combo *c, const Q30Trigger &t, size_t idx,
                           weapon *w, int special, int cid, bool &used_bit);
 
 void results(const H &h, const Q30Trigger &t, size_t idx, bool &hasitem, bool &used_bit, int special, PosInfo &timer,
@@ -4038,8 +4053,11 @@ bool run_trigger_core(const H &h, size_t idx, int special, weapon *w)
 
     if(dorun)
     {
-        if(t.flags.get(Q30TF_CMBTYPEFX) || c->type == Q30C_CUSTOMBLOCK)
-            trigger_type_effects(h, c, t, idx, w, special, cid, used_bit);
+        // (a step without its item, a chest or lock that stays shut, an armos that can't wake or a
+        // shooter that doesn't fire ends the trigger here: none of its other effects run)
+        if((t.flags.get(Q30TF_CMBTYPEFX) || c->type == Q30C_CUSTOMBLOCK)
+           && !trigger_type_effects(h, c, t, idx, w, special, cid, used_bit))
+            return false;
 
         if(!check_bit)
             results(h, t, idx, hasitem, used_bit, special, timer, cid, ocs, w);
@@ -4097,11 +4115,11 @@ void trigger_stepfx(const H &h, const Q30Combo *c, bool stepped);
 void trigger_sign(const Q30Combo *c);
 void do_cswitch(const Q30Combo *c, weapon *w);
 void do_generic_effect(const H &h, const Q30Combo *c, int cid, weapon *w);
-void trigger_cuttable(const H &h, const Q30Combo *c);
+void trigger_cuttable(const H &h, const Q30Combo *c, int cid);
 bool trigger_step(const H &h, const Q30Combo *c);
 bool trigger_chest(const H &h, const Q30Combo *c);
 bool trigger_lockblock(const H &h, const Q30Combo *c);
-void trigger_armos_grave(const H &h, const Q30Combo *c);
+bool trigger_armos_grave(const H &h, const Q30Combo *c, int cid);
 
 // A save point combo's "Cmb Type Effects" (upstream combos.cpp trigger_save): flag 1 refills life
 // to attribute 8 percent, flag 2 magic to attribute 9 percent, then attribute 10's save menu
@@ -4134,9 +4152,12 @@ void trigger_save(const Q30Combo *c)
         save_game(continue_point, save_type);
 }
 
-// A warp can't run while triggers are being walked: Link's frame picks it up.
-void queue_warp(int type)
+// A warp can't run while triggers are being walked: Link's frame picks it up. As upstream's
+// trigger_warp: only the auto warps use the side warps, a pit (and a warp with the screen's direct
+// warp flag) keeps Link where he is, and a warp set to none does nothing.
+void queue_warp(const Q30Combo *c)
 {
+    const int type = c->type;
     int letter;
 
     switch(type)
@@ -4148,42 +4169,22 @@ void queue_warp(int type)
     default: letter = 0;
     }
 
-    bool side = (type >= cAWARPA && type <= cAWARPR) || (type >= cSWARPA && type <= cSWARPR);
-    g_pending_warp_type = side ? 1 : 0;
+    const bool autowarp = type == cAWARPA || type == cAWARPB || type == cAWARPC || type == cAWARPD || type == cAWARPR;
+    const bool sensitive = type == cSWARPA || type == cSWARPB || type == cSWARPC || type == cSWARPD || type == cSWARPR;
+    const bool pit = type == cPIT || type == cPITB || type == cPITC || type == cPITD || type == cPITR;
+    const mapscr &s = tmpscr[currscr < 128 ? 0 : 1];
+
+    if((autowarp ? s.sidewarptype[letter] : s.tilewarptype[letter]) == wtNOWARP)
+        return;
+
+    g_pending_warp_type = autowarp ? 1 : 0;
     g_pending_warp_index = letter;
+    g_pending_warp_pit = pit || (autowarp && (tmpscr[0].flags5 & fDIRECTAWARP)) || (sensitive && (tmpscr[0].flags5 & fDIRECTSWARP));
+    g_pending_warp_sfx = (int)a_int(c->attributes[8]);
 }
 
-void trigger_damage(const Q30Combo *c)
-{
-    if(Link.getHClk())
-        return;
-
-    int dmg = (c->usrflags & 0x1) ? -a_int(c->attributes[0]) : combo_class_buf[c->type].modify_hp_amount;
-
-    if(dmg >= 0)
-        return;
-
-    int boots = current_item_id(itype_boots);
-
-    if(boots >= 0 && !(tmpscr[0].flags5 & fDAMAGEWITHBOOTS) && (4 << itemsbuf[boots].power) >= -dmg
-       && checkmagiccost(boots))
-    {
-        paymagiccost(boots);
-        return;
-    }
-
-    int ring = current_item_id(itype_ring);
-    int hurt = -dmg;
-
-    if(ring >= 0 && itemsbuf[ring].power > 0)
-        hurt = zc_max(1, hurt / itemsbuf[ring].power);
-
-    game->set_life(zc_max(0, (int)game->get_life() - hurt));
-    Link.setHClk(48);
-    sfx(WAV_OUCH, pan(int(Link.getX())));
-}
-
-void trigger_type_effects(const H &h, const Q30Combo *c, const Q30Trigger &t, size_t idx,
+// The effects of the combo's type ("->ComboType Effects"). False: they failed, and with them the trigger.
+bool trigger_type_effects(const H &h, const Q30Combo *c, const Q30Trigger &t, size_t idx,
                           weapon *w, int special, int cid, bool &used_bit)
 {
     int type = c->type;
@@ -4212,7 +4213,7 @@ void trigger_type_effects(const H &h, const Q30Combo *c, const Q30Trigger &t, si
     int key = h.is_ffc() ? 2000 + h.ffc : h.layer * 176 + h.pos;
 
     if(w && wpn_done(w, key))
-        return;
+        return true;
 
     used_bit = true;
 
@@ -4237,24 +4238,20 @@ void trigger_type_effects(const H &h, const Q30Combo *c, const Q30Trigger &t, si
     case cSLASHTOUCHY: case cSLASHITEMTOUCHY: case cBUSHTOUCHY: case cFLOWERSTOUCHY:
     case cTALLGRASSTOUCHY: case cSLASHNEXTTOUCHY: case cSLASHNEXTITEMTOUCHY:
     case cBUSHNEXTTOUCHY:
-        trigger_cuttable(h, c);
+        trigger_cuttable(h, c, cid);
         break;
 
     case cSTEP: case cSTEPSAME: case cSTEPALL:
-        trigger_step(h, c);
-        break;
+        return trigger_step(h, c);
 
     case cCHEST: case cLOCKEDCHEST: case cBOSSCHEST:
-        trigger_chest(h, c);
-        break;
+        return trigger_chest(h, c);
 
     case cLOCKBLOCK: case cBOSSLOCKBLOCK:
-        trigger_lockblock(h, c);
-        break;
+        return trigger_lockblock(h, c);
 
     case cARMOS: case cBSGRAVE: case cGRAVE:
-        trigger_armos_grave(h, c);
-        break;
+        return trigger_armos_grave(h, c, cid);
 
     case Q30C_STEPSFX:
         trigger_stepfx(h, c, false);
@@ -4266,20 +4263,19 @@ void trigger_type_effects(const H &h, const Q30Combo *c, const Q30Trigger &t, si
     case cPIT: case cPITB: case cPITC: case cPITD: case cPITR:
     case cAWARPA: case cAWARPB: case cAWARPC: case cAWARPD: case cAWARPR:
     case cSWARPA: case cSWARPB: case cSWARPC: case cSWARPD: case cSWARPR:
-        queue_warp(type);
+        queue_warp(c);
         break;
 
     case cDAMAGE1: case cDAMAGE2: case cDAMAGE3: case cDAMAGE4:
     case cDAMAGE5: case cDAMAGE6: case cDAMAGE7:
-        trigger_damage(c);
+        Link.q30_trigger_damage(cid);
         break;
 
     case Q30C_SHOOTER:
     {
         int x, y;
         h_xy(h, x, y);
-        trigger_shooter(c, x, y);
-        break;
+        return trigger_shooter(c, x, y);
     }
 
     case Q30C_CUTSCENETRIG:
@@ -4293,6 +4289,8 @@ void trigger_type_effects(const H &h, const Q30Combo *c, const Q30Trigger &t, si
     default:
         used_bit = false;
     }
+
+    return true;
 }
 
 // ---- generic combos ---------------------------------------------------------------
@@ -4324,16 +4322,12 @@ void do_generic_effect(const H &h, const Q30Combo *c, int cid, weapon *w)
 
     if(c->usrflags & 0x1)           // decoration
     {
-        int dtype = -1;
+        const int dtype = (int)a_int(c->attributes[8]);
 
-        if(c->usrflags & 0x200)
-            dtype = a_int(c->attributes[8]);
-
-        switch(dtype)
+        if(!(c->usrflags & 0x200))
+            q30_combo_sprite_at(x, y, dtype);       // its own sprite
+        else switch(dtype)
         {
-        case -1:
-            break;              // sprite: comboSprite, not available here
-
         case 2:
             decorations.add(new dFlowerClippings((fix)x, (fix)y, dFLOWERCLIPPINGS, 0));
             break;
@@ -5125,11 +5119,25 @@ void handle_shooter(const Q30Combo *c, PosInfo &timer, int wx, int wy)
     }
 }
 
+// Upstream's trigger_stepfx_add_weapon_and_load_gfx: the weapon gets the combo's sprite (attribute 11)
+// and, with flag 10, the weapon data's screen edge ranges.
+void stepfx_weapon(sprite_list &list, const Q30Combo *c, weapon *wpn)
+{
+    if(!list.add(wpn))
+        return;
+
+    if(a_int(c->attributes[11]) > 0 && a_int(c->attributes[11]) < MAXWPNS)
+        wpn->LOADGFX((int)a_int(c->attributes[11]));
+
+    if(c->usrflags & 0x200)
+        q30_vp_weapon_ranges(wpn->getUID(), c->misc_weap.viewport_suspend_range, c->misc_weap.viewport_despawn_range);
+}
+
 void trigger_stepfx(const H &h, const Q30Combo *c, bool stepped)
 {
     int tx, ty;
     h_xy(h, tx, ty);
-    sfx(a_int(c->attributes[8]), pan(tx));
+    q30_sfx_no_repeat((int)a_int(c->attributes[8]), tx);
 
     if(!(c->usrflags & 0x1))
         return;
@@ -5157,26 +5165,29 @@ void trigger_stepfx(const H &h, const Q30Combo *c, bool stepped)
     case ewFireball: case ewArrow: case ewBrang: case ewSword: case ewRock: case ewMagic:
     case ewBomb: case ewSBomb: case ewLitBomb: case ewLitSBomb: case ewFireTrail: case ewFlame:
     case ewWind: case ewFlame2: case ewFlame2Trail: case ewIce: case ewFireball2:
-        Ewpns.add(new weapon((fix)tx, (fix)ty, (fix)0, wpn, 0, damg, wpdir, -1, -1));
+        stepfx_weapon(Ewpns, c, new weapon((fix)tx, (fix)ty, (fix)0, wpn, 0, damg, wpdir, -1, -1));
         break;
 
     case wBeam: case wBrang: case wBomb: case wSBomb: case wLitBomb: case wLitSBomb: case wArrow:
     case wWhistle: case wBait: case wMagic: case wWind: case wRefMagic: case wRefFireball: case wRefRock:
-    case wRefBeam: case wFire: case wSSparkle: case wFSparkle:
-        Lwpns.add(new weapon((fix)tx, (fix)ty, (fix)0, wpn, wlvl, damg, wpdir, parent, Link.getUID()));
+    case wRefBeam: case wFire:
+        stepfx_weapon(Lwpns, c, new weapon((fix)tx, (fix)ty, (fix)0, wpn, wlvl, damg, wpdir, parent, Link.getUID()));
         break;
 
+    case wSSparkle: case wFSparkle:
     case wScript1: case wScript2: case wScript3: case wScript4: case wScript5:
     case wScript6: case wScript7: case wScript8: case wScript9: case wScript10:
-        if(c->usrflags & 0x2)
-            Lwpns.add(new weapon((fix)tx, (fix)ty, (fix)0, wpn, wlvl, damg, wpdir, parent, Link.getUID()));
-        else
-            Ewpns.add(new weapon((fix)tx, (fix)ty, (fix)0, wpn, 0, damg, wpdir, -1, -1));
+        if(wpn != wSSparkle && wpn != wFSparkle && !(c->usrflags & 0x2))
+            stepfx_weapon(Ewpns, c, new weapon((fix)tx, (fix)ty, (fix)0, wpn, 0, damg, wpdir, -1, -1));
+        else if(!(c->usrflags & 0x8))
+            stepfx_weapon(Lwpns, c, new weapon((fix)tx, (fix)ty, (fix)0, wpn, wlvl, damg, wpdir, parent, Link.getUID()));
+        else if(stepped)        // flag 4: it hurts Link itself, with no weapon
+            Link.q30_step_damage(damg);
 
         break;
 
     default:
-        Ewpns.add(new weapon((fix)tx, (fix)ty, (fix)0, ewLitBomb, 0, damg, up, -1, -1));
+        stepfx_weapon(Ewpns, c, new weapon((fix)tx, (fix)ty, (fix)0, ewLitBomb, 0, damg, up, -1, -1));
         break;
     }
 
@@ -5200,19 +5211,23 @@ bool is_cuttable(int t)
     return false;
 }
 
-void trigger_cuttable(const H &h, const Q30Combo *c)
+void trigger_cuttable(const H &h, const Q30Combo *c, int cid)
 {
     int type = c->type;
 
-    if(!is_cuttable(type) || h.is_ffc())
+    mapscr *scr = h_scr(h);
+
+    if(!is_cuttable(type) || !scr)
         return;
 
-    mapscr *scr = h_scr(h);
+    // (an FFC has no placed flag to set)
+    byte noflag = 0;
+    byte *sflag = h.is_ffc() ? &noflag : &scr->sflag[h.pos];
     int flag = h_sflag(h);
     int flag2 = c->flag;
     int x, y;
     h_xy(h, x, y);
-    bool skip_secrets = isCuttableNextType(type);
+    bool skip_secrets = q30_slash_next_skip(type) != 0;     // (not with qr_OLD_SLASHNEXT_SECRETS)
     bool done = false;
 
     if(!skip_secrets)
@@ -5223,13 +5238,13 @@ void trigger_cuttable(const H &h, const Q30Combo *c)
         {
             h_set_data(h, scr->secretcombo[flag - mfSECRETS01 + 4]);
             h_set_cset(h, scr->secretcset[flag - mfSECRETS01 + 4]);
-            scr->sflag[h.pos] = scr->secretflag[flag - mfSECRETS01 + 4];
+            *sflag = scr->secretflag[flag - mfSECRETS01 + 4];
         }
         else if(flag == mfARMOS_SECRET || flag2 == mfARMOS_SECRET)
         {
             h_set_data(h, scr->secretcombo[sSTAIRS]);
             h_set_cset(h, scr->secretcset[sSTAIRS]);
-            scr->sflag[h.pos] = scr->secretflag[sSTAIRS];
+            *sflag = scr->secretflag[sSTAIRS];
             sfx(scr->secretsfx);
         }
         else if((flag >= mfSWORD && flag <= mfXSWORD) || flag == mfSTRIKE || (flag2 >= mfSWORD && flag2 <= mfXSWORD) || flag2 == mfSTRIKE)
@@ -5243,7 +5258,7 @@ void trigger_cuttable(const H &h, const Q30Combo *c)
         {
             h_set_data(h, scr->secretcombo[flag2 - mfSECRETS01 + 4]);
             h_set_cset(h, scr->secretcset[flag2 - mfSECRETS01 + 4]);
-            scr->sflag[h.pos] = scr->secretflag[flag2 - mfSECRETS01 + 4];
+            *sflag = scr->secretflag[flag2 - mfSECRETS01 + 4];
         }
         else
             done = false;
@@ -5257,7 +5272,7 @@ void trigger_cuttable(const H &h, const Q30Combo *c)
         {
             h_set_data(h, scr->undercombo);
             h_set_cset(h, scr->undercset);
-            scr->sflag[h.pos] = 0;
+            *sflag = 0;
         }
     }
 
@@ -5287,20 +5302,7 @@ void trigger_cuttable(const H &h, const Q30Combo *c)
             items.add(new item((fix)x, (fix)y, (fix)0, it, ipBIGRANGE + ipTIMER, 0));
     }
 
-    if(get_bit(quest_rules, qr_MORESOUNDS))
-    {
-        if(c->usrflags & 0x4)
-            sfx(a_int(c->attributes[10]), pan(x));
-        else if(isBushType(type) || isFlowersType(type) || isGrassType(type))
-            sfx(WAV_ZN1GRASSCUT);
-    }
-
-    if(isBushType(type))
-        decorations.add(new dBushLeaves((fix)x, (fix)y, dBUSHLEAVES, 0));
-    else if(isFlowersType(type))
-        decorations.add(new dFlowerClippings((fix)x, (fix)y, dFLOWERCLIPPINGS, 0));
-    else if(isGrassType(type))
-        decorations.add(new dGrassClippings((fix)x, (fix)y, dGRASSCLIPPINGS, 0));
+    cut_fx(cid, type, x, y, x);     // its sound, and its own clippings or sprite
 }
 
 bool is_step_type(int t)
@@ -5316,6 +5318,9 @@ bool trigger_step(const H &h, const Q30Combo *c)
     int req_item = a_int(c->attributes[9]);
 
     if(req_item > 0 && req_item < q30_items_end() && !game->get_item(req_item))
+        return false;
+
+    if((c->usrflags & 0x1) && !q30_heavy_boots())
         return false;
 
     if(a_int(c->attributes[8]))
@@ -5521,7 +5526,7 @@ bool trigger_chest(const H &h, const Q30Combo *c)
         itemflag = c->flag == mfARMOS_ITEM;
     else
     {
-        for(int i = 6; i >= 0; --i)
+        for(int i = rule(231) ? 2 : 6; i >= 0; --i)     // qr_OLD_CHEST_COLLISION
         {
             H other(i, h.pos);
 
@@ -5545,7 +5550,7 @@ bool trigger_chest(const H &h, const Q30Combo *c)
 
     if(itemflag && !itemstate)
     {
-        int pflags = ipflag | ipBIGRANGE | ipHOLDUP;
+        int pflags = ipflag | ipBIGRANGE | ipHOLDUP | q30_item_secret_flag();
         int itid = a_int(c->attributes[18]);
 
         if(itid <= -10 && itid >= -17)
@@ -5621,65 +5626,58 @@ bool trigger_lockblock(const H &h, const Q30Combo *c)
     return true;
 }
 
-void trigger_armos_grave(const H &h, const Q30Combo *c)
+// Upstream's trigger_armos_grave: the enemy comes out as when Link touches the combo, but not while one
+// is on its way out, with more than 10 enemies about, or on a layer (unless qr_ARMOS_GRAVE_ON_LAYERS)
+bool trigger_armos_grave(const H &h, const Q30Combo *c, int cid)
 {
     if(h.is_ffc())
-        return;
+        return true;
+
+    if((h.layer > 0 && !rule(465)) || (!h.layer && guygrid[h.pos]))
+        return false;
+
+    int mains = 0;
+
+    for(int i = 0; i < guys.Count(); ++i)
+        if(((enemy *)guys.spr(i))->mainguy)
+            ++mains;
+
+    if(mains > 10)
+        return false;
 
     int tx, ty;
     h_xy(h, tx, ty);
-    int id2 = 0;
-    bool nextcmb = false;
-    int eclk = -14;
+    const bool armos = c->type == cARMOS;
+    int id2 = q30_armos_enemy(cid), eclk = -14;
 
-    switch(c->type)
-    {
-    case cARMOS:
-        if(c->usrflags & 0x1)
-            id2 = a_int(c->attributes[8 + ((c->usrflags & 0x2) ? (zc_game_rand() % 2) : 0)]);
-        else
-        {
-            for(int i = 0; i < eMAXGUYS; ++i)
-                if(guysbuf[i].family == eeWALK && guysbuf[i].misc9 == e9tARMOS)
-                {
-                    id2 = i;
+    if(id2 < 0)     // the first enemy with the "armos" or "ghini" flag
+        for(int i = 0; i < eMAXGUYS; ++i)
+            if(guysbuf[i].flags2 & (armos ? cmbflag_armos : cmbflag_ghini))
+            {
+                id2 = i;
 
-                    if(guysbuf[i].family == eeWALK && guysbuf[i].misc9 == e9tARMOS)
-                        eclk = 0;
-
-                    break;
-                }
-        }
-
-        break;
-
-    case cBSGRAVE:
-        nextcmb = true;
-
-    case cGRAVE:
-        if(c->usrflags & 0x1)
-            id2 = a_int(c->attributes[8 + ((c->usrflags & 0x2) ? (zc_game_rand() % 2) : 0)]);
-        else
-        {
-            for(int i = 0; i < eMAXGUYS; ++i)
-                if(guysbuf[i].family == eeGHINI)
-                {
-                    id2 = i;
+                if(!armos || (guysbuf[i].family == eeWALK && guysbuf[i].misc9 == e9tARMOS))
                     eclk = 0;
-                    break;
-                }
-        }
 
-        if(nextcmb)
-            change_combo(h, h_data(h) + 1);
+                break;
+            }
 
-        break;
+    if(c->type == cBSGRAVE)
+        change_combo(h, h_data(h) + 1);
 
-    default:
-        return;
-    }
+    if(!h.layer)
+        guygrid[h.pos] = 61;
 
-    addenemy(tx, ty + 3, id2, eclk);
+    if(id2 <= 0 || id2 >= eMAXGUYS || !addenemy(tx, ty + 3, id2, eclk))
+        return false;
+
+    enemy *e = (enemy *)guys.spr(guys.Count() - 1);
+    e->did_armos = h.layer > 0;     // (the enemy takes the screen's armos away, not a layer's)
+
+    if(armos)
+        e->flags2 |= cmbflag_armos;
+
+    return true;
 }
 
 // A chest or lock block with the exstate bit set removes the rest of its screen's copies.
@@ -6648,6 +6646,7 @@ void q30_trig_screen_load()
     g_wpn_burn.clear();
     g_large_active.clear();
     g_pending_warp_type = -1;
+    g_pending_warp_pit = false;
     g_stun_clk = 0;
     g_pending_clear = 0;
 
@@ -7529,7 +7528,7 @@ static void cut_drop(int cid, int x, int y, bool ffc)
 
 // a cut combo's sound (qr_MORESOUNDS: its own with cflag3, else the bush sound for bushes, flowers
 // and grass) and its clippings or sprite (cflag1, cflag10)
-static void cut_fx(int cid, int type, int fx, int fy, int bx, int sx = -1000, int sy = 0)
+static void cut_fx(int cid, int type, int fx, int fy, int bx, int sx, int sy)     // (declared above, with its defaults)
 {
     const Q30Combo *c = q30_combo(cid);
     const dword uf = c ? c->usrflags : 0;
@@ -8407,7 +8406,7 @@ if(g_pending_warp_type >= 0)
         }
 
         g_pending_warp_pit = false;
-        Link.dowarp(type, index);
+        Link.dowarp(type, index, g_pending_warp_sfx, true);
         return;
     }
 
@@ -8546,33 +8545,19 @@ if(g_pending_warp_type >= 0)
             }
         }
     }
+}
 
-    // stepped-on sfx combos, landmines
-    {
-        int rpos = (((y + 8) >> 4) << 4) + ((x + 8) >> 4);
-        static int last_pos = -1;
+// Link walks on a step effect combo (upstream's checkspecial2: every frame, the screen's own only)
+void q30_step_effect_here(int pos)
+{
+    if(!q30_active() || pos < 0 || pos > 175)
+        return;
 
-        if(rpos != last_pos)
-        {
-            last_pos = rpos;
+    H h(0, pos);
+    const Q30Combo *c = h_combo(h);
 
-            if(rpos >= 0 && rpos < 176 && int(Link.getZ()) <= 0)
-            {
-                for(int lyr = 0; lyr < 7; ++lyr)
-                {
-                    H h(lyr, rpos);
-
-                    if(!h_scr(h))
-                        continue;
-
-                    const Q30Combo *c = h_combo(h);
-
-                    if(c && c->type == Q30C_STEPSFX)
-                        trigger_stepfx(h, c, true);
-                }
-            }
-        }
-    }
+    if(c && c->type == Q30C_STEPSFX)
+        trigger_stepfx(h, c, true);
 }
 
 // ---- pitfalls -------------------------------------------------------------------
@@ -8997,6 +8982,7 @@ bool q30_player_drown_end(int *damage, int *inv_timer, bool *warped)
             g_pending_warp_type = 0;
             g_pending_warp_index = zc_max(0, zc_min(3, a_int(c->attributes[9])));
             g_pending_warp_pit = (c->usrflags & 0x2) != 0;
+            g_pending_warp_sfx = 0;
 
             if(warped)
                 *warped = true;
@@ -9849,7 +9835,7 @@ void q30_ffc_push_damage(int, int cid)
     const Q30Combo *c = q30_combo(cid);
 
     if(c && combo_class_buf[c->type].modify_hp_amount < 0)
-        trigger_damage(c);
+        Link.q30_trigger_damage(cid);
 }
 
 bool q30_ice_sliding()
@@ -15846,6 +15832,7 @@ static void q30_set_version_rules()
         { 410, 42, 0 },         // qr_BROKEN_MOVING_BOMBS
         { 411, 43, 0 },         // qr_OLD_BOMB_HITBOXES
         { 435, 62, 0 },         // qr_OLD_BROKEN_WARPEX_MUSIC
+        { 467, 89, 0 },         // qr_BROKEN_ARMOS_GRAVE_BIGHITBOX_COLLISION
         { 436, 63, 0 },         // qr_BROKEN_LIFTSWIM
         { 438, 64, 0 },         // qr_BROKEN_FLAME_ARROW_REFLECTING
         { 460, 84, 11 },        // qr_CUSTOM_WEAPON_BROKEN_SIZE
@@ -15863,7 +15850,6 @@ static void q30_set_version_rules()
         { 445, 73, 0 },         // qr_FIRE_LEVEL_TRIGGERS_ARENT_WEAPONS
         { 456, 82, 0 },         // qr_EW_ROCKS_HARDCODED_BREAK_ON_SOLID
         { 459, 83, 11 },        // qr_BROKEN_BLOCKHOLE_PITFALLS
-        { 467, 89, 0 },         // qr_BROKEN_ARMOS_GRAVE_BIGHITBOX_COLLISION
         { 471, 90, 0 },         // qr_OLD_WEAPON_DRAW_ANIMATE_TIMING
         { 490, 122, 17 },       // qr_BROKEN_FFC_WRAP_CHANGERS
         { 566, 99, 13 },        // qr_NO_DEATH_EVENTS_FOR_SEGMENTED_ENEMY_CORES

@@ -5577,12 +5577,100 @@ bool LinkClass::checkdamagecombos(int dx, int dy)
     return checkdamagecombos(dx,dx,dy,dy);
 }
 
+// 2.55/3.0: the combo at a point of a layer (-1: the screen) if it can hurt Link there, else -1. Upstream
+// only counts it under its effect squares and where no bridge covers it.
+static int q30_damage_at(int cx, int cy, void *l)
+{
+    const int lyr = *(int *)l;
+    const int cid = lyr > -1 ? MAPCOMBO2(lyr, cx, cy) : MAPCOMBO(cx, cy);
+    const Q30Combo *c = q30_combo(cid);
+    const int b = ((cx & 8) ? 4 : 1) << ((cy & 8) ? 1 : 0);
+
+    if((c && !((c->walk >> 4) & b)) || q30_has_bridge_above(cx, cy, 0))
+        return -1;
+
+    return cid;
+}
+
+// 2.55/3.0: a warp, step or secret trigger combo's own sound (attribute 8), 0 for none
+static int q30_warp_sfx(int cid)
+{
+    const Q30Combo *c = q30_combo(cid);
+    return c ? (int)(c->attributes[8] / 10000) : 0;
+}
+
+// 2.55/3.0: whether a step combo gives way under Link: it may need an item (attribute 9) or the heavy
+// boots (flag 1). Plays its sound if so.
+static bool q30_step_on(int cid, int px)
+{
+    const Q30Combo *c = q30_combo(cid);
+
+    if(!c)
+        return true;
+
+    const int req = (int)(c->attributes[9] / 10000);
+
+    if((req > 0 && req < q30_items_end() && !game->get_item(req)) || ((c->usrflags & 0x1) && !q30_heavy_boots()))
+        return false;
+
+    if(q30_warp_sfx(cid) > 0)
+        sfx(q30_warp_sfx(cid), pan(px));
+
+    return true;
+}
+
+// 2.55/3.0 (upstream's checkspecial2): Link doesn't touch the screen's combo at a point a bridge covers
+// (unless qr_OLD_BRIDGE_COMBO_COVER)
+static bool q30_bridge_covered(int px, int py)
+{
+    return q30_active() && !q30_cut_old_bridges() && q30_has_bridge_above(px, py, 0);
+}
+
+// ... nor what a combo only triggers use would do. The combos at checkspecial2's corners (an FFC
+// before the screen's), with the types of those he doesn't touch cleared.
+static void q30_special_corners(int *types, int *cids, int x1, int x2, int y1, int y2)
+{
+    if(!q30_active())
+        return;
+
+    for(int i=0; i<4; i++)
+    {
+        const int px = i<2 ? x1 : x2, py = (i&1) ? y2 : y1, ff = MAPFFCOMBO(px,py);
+        cids[i] = ff ? ff : MAPCOMBO(px,py);
+
+        if(q30_only_gentrig(cids[i]) || (!ff && q30_bridge_covered(px,py)))
+        {
+            types[i] = cNONE;
+            cids[i] = -1;
+        }
+    }
+}
+
+// 2.55/3.0: how much a damage combo changes Link's life: its class's amount, or with flag 1 attribute 0's.
+// kb: set for one that knocks him back (flag 2: it doesn't).
+static int q30_damage_amount(int cid, bool &kb)
+{
+    const Q30Combo *c = cid < 0 ? NULL : q30_combo(cid);
+    const int amount = cid < 0 ? 0 : combo_class_buf[combobuf[cid].type].modify_hp_amount;
+
+    if(!amount || (c && c->only_gentrig))
+        return 0;
+
+    if(!c || !(c->usrflags & 0x2))
+        kb = true;
+
+    return c && (c->usrflags & 0x1) ? -(int)(c->attributes[0] / 10000) : amount;
+}
+
 bool LinkClass::checkdamagecombos(int dx1, int dx2, int dy1, int dy2, int layer, bool solid, bool do_health_check) //layer = -1, solid = false (without do_health_check: only whether it would hurt)
 {
     if(hclk || superman)
         return false;
         
     int hp_mod[4];
+    const int q30_px[4] = { dx1, dx1, dx2, dx2 }, q30_py[4] = { dy1, dy2, dy1, dy2 };
+    int q30_cids[4] = { 0, 0, 0, 0 }, q30_best = 0;     // 2.55/3.0: the combos there, and the one that hurts most
+    bool q30_kb = !q30_active();
     // the combo on the layer at a point (a 3.0 scrolling region: past the screen's edge, the region's screen there)
     auto q30_cmb = [](int cx, int cy, void *l) -> int { const int lyr = *(int *)l; return lyr>-1?MAPCOMBO2(lyr,cx,cy):MAPCOMBO(cx,cy); };
     
@@ -5591,6 +5679,19 @@ bool LinkClass::checkdamagecombos(int dx1, int dx2, int dy1, int dy2, int layer,
     hp_mod[2]=combo_class_buf[combobuf[q30_region_at(dx2,dy1,q30_cmb,&layer)].type].modify_hp_amount;
     hp_mod[3]=combo_class_buf[combobuf[q30_region_at(dx2,dy2,q30_cmb,&layer)].type].modify_hp_amount;
     
+    if(q30_active())
+    {
+        // (upstream's _effectflag leaves out the last 7 pixels of the screen with 2.53's walk)
+        const int edge = (q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT2) || get_bit(quest_rules, qr_LTTPWALK)) ? 0 : 7;
+        const int maxx = q30_region_width() - q30_region_offset_x() - edge, maxy = q30_region_height() - q30_region_offset_y() - edge;
+
+        for(int i=0; i<4; i++)
+        {
+            q30_cids[i] = (q30_px[i] < maxx && q30_py[i] < maxy) ? q30_region_at(q30_px[i],q30_py[i],q30_damage_at,&layer) : -1;
+            hp_mod[i] = q30_damage_amount(q30_cids[i], q30_kb);
+        }
+    }
+
     int hp_modtotal=0;
     
     for(int i=0; i<4; i++)
@@ -5606,10 +5707,22 @@ bool LinkClass::checkdamagecombos(int dx1, int dx2, int dy1, int dy2, int layer,
             hp_modtotal = zc_min(hp_modtotal, hp_mod[i]);
     }
     
+    for(int i=3; i>=0; i--)
+        if(hp_mod[i] == hp_modtotal)
+            q30_best = q30_cids[i];
+    
     hp_mod[0]=combo_class_buf[combobuf[MAPFFCOMBO(dx1,dy1)].type].modify_hp_amount;
     hp_mod[1]=combo_class_buf[combobuf[MAPFFCOMBO(dx1,dy2)].type].modify_hp_amount;
     hp_mod[2]=combo_class_buf[combobuf[MAPFFCOMBO(dx2,dy1)].type].modify_hp_amount;
     hp_mod[3]=combo_class_buf[combobuf[MAPFFCOMBO(dx2,dy2)].type].modify_hp_amount;
+
+    if(q30_active())
+        for(int i=0; i<4; i++)
+        {
+            q30_cids[i] = MAPFFCOMBO(q30_px[i],q30_py[i]);
+            hp_mod[i] = q30_damage_amount(q30_cids[i], q30_kb);
+        }
+
     int hp_modtotalffc = 0;
     
     for(int i=0; i<4; i++)
@@ -5627,6 +5740,11 @@ bool LinkClass::checkdamagecombos(int dx1, int dx2, int dy1, int dy2, int layer,
     
     int hp_modmin = zc_min(hp_modtotal, hp_modtotalffc);
     
+    if(hp_modtotalffc < hp_modtotal)
+        for(int i=3; i>=0; i--)
+            if(hp_mod[i] == hp_modtotalffc)
+                q30_best = q30_cids[i];
+    
     bool global_ring = (get_bit(quest_rules,qr_RINGAFFECTDAMAGE) != 0);
     bool current_ring = ((tmpscr->flags6&fTOGGLERINGDAMAGE) != 0);
     
@@ -5636,14 +5754,15 @@ bool LinkClass::checkdamagecombos(int dx1, int dx2, int dy1, int dy2, int layer,
     
     if(hp_modmin<0)
     {
-        if((itemid<0) || (tmpscr->flags5&fDAMAGEWITHBOOTS) || (4<<current_item_power(itype_boots)<(abs(hp_modmin))) || (solid && bootsnosolid) || !checkmagiccost(itemid))
+        // (2.55/3.0: boots with flag 3 don't protect him, nor does any item a bunny can't use)
+        if((itemid<0) || (tmpscr->flags5&fDAMAGEWITHBOOTS) || (4<<current_item_power(itype_boots)<(abs(hp_modmin))) || (solid && bootsnosolid)
+           || (q30_active() && (q30_item_flag(itemid, ITEM_FLAG3) || !q30_bunny_allows(itemid))) || !checkmagiccost(itemid))
         {
             if(!do_health_check)
                 return true;
 
-            int q30_hdir = dir^1, q30_iframes = 48;
-            const int q30_hit = q30_hit_events(-hp_modmin, global_ring!=current_ring, q30_hdir, q30_iframes, 4,
-                                               q30_region_at(dx1,dy1,q30_cmb,&layer));
+            int q30_hdir = q30_kb ? dir^1 : -1, q30_iframes = 48;   // (-1: no knockback)
+            const int q30_hit = q30_hit_events(-hp_modmin, global_ring!=current_ring, q30_hdir, q30_iframes, 4, q30_best);
 
             if(q30_hit == 0)    // a script nullified the hit
                 return false;
@@ -5681,6 +5800,74 @@ bool LinkClass::checkdamagecombos(int dx1, int dx2, int dy1, int dy2, int layer,
     }
     
     return false;
+}
+
+// 2.55/3.0: upstream's doHit: Link's hit action, invincibility and sound (hdir -1: no knockback)
+void LinkClass::q30_do_hit(int hdir, int iframes)
+{
+    hitdir = hdir;
+
+    if(action != rafting && action != freeze)
+        action = (action == swimming || hopclk == 0xFF || q30_is_side_swim()) ? swimhit : gothit;
+
+    hclk = iframes;
+    q30_lift_on_hit();
+
+    if(charging > 0 || spins > 0 || attack == wSword || attack == wHammer)
+    {
+        spins = charging = attackclk = 0;
+        attack = none;
+        tapping = false;
+    }
+
+    sfx(q30_hero_hurt_sfx(), pan(int(x)));
+}
+
+// 2.55/3.0: upstream's trigger_damage_combo: a damage combo that a trigger set off hurts Link wherever he
+// is, with his boots, rings and the hit events as when he stands on it, but never knocks him back
+bool LinkClass::q30_trigger_damage(int cid)
+{
+    const Q30Combo *c = q30_combo(cid);
+
+    if(!c || hclk || superman || q30_pit_falling())
+        return false;
+
+    const int hurt = (c->usrflags & 0x1) ? (int)(c->attributes[0] / 10000) : -combo_class_buf[combobuf[cid].type].modify_hp_amount;
+
+    if(hurt <= 0)
+        return false;
+
+    const int itemid = current_item_id(itype_boots);
+
+    if(itemid >= 0 && !q30_item_flag(itemid, ITEM_FLAG3) && !(tmpscr->flags5&fDAMAGEWITHBOOTS) && (4<<itemsbuf[itemid].power) >= hurt
+       && !((c->walk & 0xF) && (itemsbuf[itemid].flags & ITEM_FLAG1)) && q30_bunny_allows(itemid) && checkmagiccost(itemid))
+    {
+        paymagiccost(itemid);   // (the boots protected him)
+        return false;
+    }
+
+    const bool ring = (get_bit(quest_rules,qr_RINGAFFECTDAMAGE) != 0) != ((tmpscr->flags6&fTOGGLERINGDAMAGE) != 0);
+    int hdir = -1, iframes = 48;
+    const int hit = q30_hit_events(hurt, ring, hdir, iframes, 4, cid);
+
+    if(hit == 0)    // a script nullified the hit
+        return false;
+
+    if(hit < 0 && NayrusLoveShieldClk<=0)
+        game->set_life(zc_max(game->get_life()-(ring ? ringpower(hurt) : hurt),0));
+
+    q30_do_hit(hdir, iframes);
+    return true;
+}
+
+// 2.55/3.0: a step effect combo that hurts Link itself, with no weapon (upstream's trigger_stepfx)
+void LinkClass::q30_step_damage(int dmg)
+{
+    if(action == rafting || action == freeze || hclk)
+        return;
+
+    game->set_life(zc_max(game->get_life()-ringpower(dmg),0));
+    q30_do_hit(-1, 48);
 }
 
 void LinkClass::hitlink(int hit2)
@@ -7052,12 +7239,42 @@ bool LinkClass::animate(int)
                 }
                 
                 sdir = dir;
-                dowarp(1,ind);
+                dowarp(1,ind,q30_warp_sfx(tmpscr->data[i]));
             }
         }
         
     }
     
+    // 2.55/3.0: auto warps on the layers (qr_AUTOCOMBO_LAYER_1, _2 and _ANY_LAYER)
+    for(int lyr=1; lyr<=6 && !awarp && q30_active(); lyr++)
+    {
+        if(!q30_quest_rule(346) && (lyr>2 || !q30_quest_rule(lyr==1 ? 232 : 233)))
+            continue;
+
+        if(!tmpscr2[lyr-1].valid || tmpscr2[lyr-1].data.size()<176)
+            continue;
+
+        for(int i=0; i<176 && !awarp; i++)
+        {
+            const int cid = tmpscr2[lyr-1].data[i], ctype = combobuf[cid].type;
+
+            if((ctype!=cAWARPA && ctype!=cAWARPB && ctype!=cAWARPC && ctype!=cAWARPD && ctype!=cAWARPR) || q30_only_gentrig(cid))
+                continue;
+
+            awarp = true;
+
+            if(tmpscr->flags5&fDIRECTAWARP)
+            {
+                didpit=true;
+                pitx=x;
+                pity=y;
+            }
+
+            sdir = dir;
+            dowarp(1, ctype==cAWARPR ? zc_game_rand()%4 : ctype==cAWARPD ? 3 : ctype==cAWARPC ? 2 : ctype==cAWARPB ? 1 : 0, q30_warp_sfx(cid));
+        }
+    }
+
     awarp=false;
     
     for(int i=0; i<tmpscr->ffc_count(); i++)
@@ -15200,6 +15417,10 @@ void LinkClass::fairycircle(int type)
 
 int touchcombo(int x,int y)
 {
+    // (2.55/3.0: not one that only triggers use, nor one under a bridge)
+    if(q30_active() && (q30_only_gentrig(MAPCOMBO(x,y)) || q30_has_bridge_at(x,y,1) || q30_has_bridge_at(x,y,2)))
+        return 0;
+
     switch(combobuf[MAPCOMBO(x,y)].type)
     {
     case cBSGRAVE:
@@ -15330,6 +15551,8 @@ void LinkClass::checktouchblk()
             {
                 guygrid[di]=61; //Note: not 60.
                 int id2=0;
+                const bool q30_armos = combobuf[MAPCOMBO(tx,ty)].type==cARMOS;
+                const int q30_own = q30_armos_enemy(MAPCOMBO(tx,ty));   // (2.55/3.0: the combo's own enemy, else -1)
                 
                 switch(combobuf[MAPCOMBO(tx,ty)].type)
                 {
@@ -15371,8 +15594,19 @@ void LinkClass::checktouchblk()
                     break;
                 }
                 
-                addenemy(tx,ty+3,id2,eclk);
+                if(q30_own>=0)
+                {
+                    id2=q30_own<eMAXGUYS ? q30_own : 0;
+                    eclk=-14;
+                }
+
+                if(!addenemy(tx,ty+3,id2,eclk) && q30_active())
+                    return;
+
                 ((enemy*)guys.spr(guys.Count()-1))->did_armos=false;
+
+                if(q30_active() && q30_armos)   // (it takes the armos away, whatever enemy it is)
+                    ((enemy*)guys.spr(guys.Count()-1))->flags2|=cmbflag_armos;
             }
         }
     }
@@ -15733,7 +15967,12 @@ void LinkClass::checkspecial2(int *ls)
     {
         for(int j=0; j<16; j+=15) for(int k=0; k<2; k++)
         {
-            int stype = combobuf[k>0 ? MAPFFCOMBO(x+j,y+i) : MAPCOMBO(x+j,y+i)].type;
+            const int q30_scid = k>0 ? MAPFFCOMBO(x+j,y+i) : MAPCOMBO(x+j,y+i);
+            int stype = combobuf[q30_scid].type;
+            const int q30_ssfx = q30_warp_sfx(q30_scid);
+
+            if(q30_only_gentrig(q30_scid) || (k==0 && q30_bridge_covered(x+j,y+i)))
+                continue;
             
             if(stype==cSWARPA)
             {
@@ -15745,7 +15984,7 @@ void LinkClass::checkspecial2(int *ls)
                 }
                 
                 sdir=dir;
-                dowarp(0,0);
+                dowarp(0,0,q30_ssfx);
                 return;
             }
             
@@ -15759,7 +15998,7 @@ void LinkClass::checkspecial2(int *ls)
                 }
                 
                 sdir=dir;
-                dowarp(0,1);
+                dowarp(0,1,q30_ssfx);
                 return;
             }
             
@@ -15773,7 +16012,7 @@ void LinkClass::checkspecial2(int *ls)
                 }
                 
                 sdir=dir;
-                dowarp(0,2);
+                dowarp(0,2,q30_ssfx);
                 return;
             }
             
@@ -15787,7 +16026,7 @@ void LinkClass::checkspecial2(int *ls)
                 }
                 
                 sdir=dir;
-                dowarp(0,3);
+                dowarp(0,3,q30_ssfx);
                 return;
             }
             
@@ -15801,13 +16040,14 @@ void LinkClass::checkspecial2(int *ls)
                 }
                 
                 sdir=dir;
-                dowarp(0,zc_game_rand()%4);
+                dowarp(0,zc_game_rand()%4,q30_ssfx);
                 return;
             }
             
             if((stype==cSTRIGNOFLAG || stype==cSTRIGFLAG) && stepsecret!=MAPCOMBO(x+j,y+i))
             {
-                if(stype==cSTRIGFLAG && !isdungeon())
+                // (2.55/3.0, upstream's canPermSecret: in dungeons too with qr_DUNGEON_DMAPS_PERM_SECRETS)
+                if(stype==cSTRIGFLAG && (!isdungeon() || q30_quest_rule(Q30_QR_DUNGEON_DMAPS_PERM_SECRETS)))
                 {
                     if(!didstrig)
                     {
@@ -15817,6 +16057,9 @@ void LinkClass::checkspecial2(int *ls)
                         {
                             setmapflag(mSECRET);
                         }
+
+                        if(q30_ssfx > 0)
+                            sfx(q30_ssfx,pan(int(x)));
                         
                         hidden_entrance(0,true,false);
                         didstrig = true;
@@ -15829,6 +16072,9 @@ void LinkClass::checkspecial2(int *ls)
                         stepsecret = ((int)(y+i)&0xF0)+((int)(x+j)>>4);
                         hidden_entrance(0,true,q30_compat_rule(Q30_QR_STEPTEMP_SECRET_ONLY_16_31));
                         didstrig = true;
+
+                        if(q30_ssfx > 0)
+                            sfx(q30_ssfx,pan(int(x)));
                     }
                 }
             }
@@ -15893,14 +16139,16 @@ void LinkClass::checkspecial2(int *ls)
     
     int types[4];
     types[0]=types[1]=types[2]=types[3]=-1;
+    int q30_cids[4] = { 0, 0, 0, 0 }, q30_warpsfx = 0;      // 2.55/3.0: the combos there, and the warp's sound
+    const bool q30_covered[4] = { q30_bridge_covered(x1,y1), q30_bridge_covered(x1,y2), q30_bridge_covered(x2,y1), q30_bridge_covered(x2,y2) };
     
     //
     // First, let's find flag1 (combo flag), flag2 (inherent flag) and flag3 (FFC flag)...
     //
-    types[0] = MAPFLAG(x1,y1);
-    types[1] = MAPFLAG(x1,y2);
-    types[2] = MAPFLAG(x2,y1);
-    types[3] = MAPFLAG(x2,y2);
+    types[0] = q30_covered[0] ? 0 : MAPFLAG(x1,y1);
+    types[1] = q30_covered[1] ? 0 : MAPFLAG(x1,y2);
+    types[2] = q30_covered[2] ? 0 : MAPFLAG(x2,y1);
+    types[3] = q30_covered[3] ? 0 : MAPFLAG(x2,y2);
     
     if(types[0]==types[1]&&types[2]==types[3]&&types[1]==types[2])
         flag = types[0];
@@ -15910,10 +16158,10 @@ void LinkClass::checkspecial2(int *ls)
         flag = types[0];
         
         
-    types[0] = MAPCOMBOFLAG(x1,y1);
-    types[1] = MAPCOMBOFLAG(x1,y2);
-    types[2] = MAPCOMBOFLAG(x2,y1);
-    types[3] = MAPCOMBOFLAG(x2,y2);
+    types[0] = q30_covered[0] ? 0 : MAPCOMBOFLAG(x1,y1);
+    types[1] = q30_covered[1] ? 0 : MAPCOMBOFLAG(x1,y2);
+    types[2] = q30_covered[2] ? 0 : MAPCOMBOFLAG(x2,y1);
+    types[3] = q30_covered[3] ? 0 : MAPCOMBOFLAG(x2,y2);
     
     if(types[0]==types[1]&&types[2]==types[3]&&types[1]==types[2])
         flag2 = types[0];
@@ -15953,6 +16201,15 @@ void LinkClass::checkspecial2(int *ls)
     if(MAPFFCOMBO(x2,y2))
         types[3] = FFCOMBOTYPE(x2,y2);
         
+    q30_special_corners(types,q30_cids,x1,x2,y1,y2);
+
+    // (2.55/3.0: all of him walks on step effect combos)
+    bool q30_stepfx = q30_active() && action==walking && (!msg_active || !get_bit(quest_rules,qr_MSGFREEZE));
+
+    for(int i=0; i<4; i++)
+        if(q30_cids[i]<0 || q30_combo_type(q30_cids[i])!=Q30C_STEPSFX)
+            q30_stepfx = false;
+
     // Change B, C and D warps into A, for the comparison below...
     for(int i=0; i<4; i++)
     {
@@ -16080,6 +16337,11 @@ void LinkClass::checkspecial2(int *ls)
         if(types[i]==cSTEP) ;
         else if(types[i]==cSTEPSAME) types[i]=cSTEP;
         else if(types[i]==cSTEPALL) types[i]=cSTEP;
+
+        // (2.55/3.0: the sound of the last of them)
+        if(types[i]==cCAVE || types[i]==cCAVE2 || types[i]==cPIT || types[i]==cSTAIR || types[i]==cSWIMWARP || types[i]==cDIVEWARP
+           || types[i]==cSTEP)
+            q30_warpsfx = q30_warp_sfx(q30_cids[i]);
     }
     
     // Special case for step combos; otherwise, they act oddly in some cases
@@ -16117,6 +16379,8 @@ void LinkClass::checkspecial2(int *ls)
     if(MAPFFCOMBO(x2,y2))
         types[3] = FFCOMBOTYPE(x2,y2);
         
+    q30_special_corners(types,q30_cids,x1,x2,y1,y2);
+
     bool setsave=false;
     
     for(int i=0; i<4; i++)
@@ -16226,6 +16490,8 @@ void LinkClass::checkspecial2(int *ls)
     if(MAPFFCOMBO(x2,y2))
         types[3] = FFCOMBOTYPE(x2,y2);
         
+    q30_special_corners(types,q30_cids,x1,x2,y1,y2);
+
     for(int i=0; i<4; i++)
     {
         if(types[i]==cPIT) index=0;
@@ -16244,6 +16510,9 @@ void LinkClass::checkspecial2(int *ls)
             types[i]=cPIT;
             index=3;
         }
+
+        if(types[i]==cPIT)
+            q30_warpsfx = q30_warp_sfx(q30_cids[i]);
     }
     
     if(types[0]==cPIT||types[1]==cPIT||types[2]==cPIT||types[3]==cPIT)
@@ -16305,8 +16574,11 @@ void LinkClass::checkspecial2(int *ls)
         if((((ty+8)&0xF0)+((tx+8)>>4))!=stepsecret || get_bit(quest_rules,qr_TRIGGERSREPEAT))
         {
             stepsecret = (((ty+8)&0xF0)+((tx+8)>>4));
+
+            if(q30_warp_sfx(MAPCOMBO(tx+8,ty+8)) > 0)
+                sfx(q30_warp_sfx(MAPCOMBO(tx+8,ty+8)),pan(int(x)));
             
-            if(type==cTRIGFLAG && !isdungeon())
+            if(type==cTRIGFLAG && (!isdungeon() || q30_quest_rule(Q30_QR_DUNGEON_DMAPS_PERM_SECRETS)))
             {
                 if(!(tmpscr->flags5&fTEMPSECRETS)) setmapflag(mSECRET);
                 
@@ -16339,7 +16611,13 @@ void LinkClass::checkspecial2(int *ls)
         // (2.55/3.0 sideview swimming: upstream's drown_check, by the water Link is in)
         if(q30_active() ? q30_ss_drowns(q30_water_cid) : !current_item(itype_flippers))
         {
+            // (2.55/3.0: the water's own drowning sound, its attribute 12)
+            const Q30Combo *q30_wc = action==drowning || ladderx || laddery ? NULL : q30_combo(q30_water_cid);
             Drown();
+
+            if(q30_wc && q30_wc->attributes[12] >= 10000)
+                sfx((int)(q30_wc->attributes[12]/10000),pan(int(x)));
+
             return;
         }
 
@@ -16361,12 +16639,12 @@ void LinkClass::checkspecial2(int *ls)
         {
             stepnext=((ty+8)&0xF0)+((tx+8)>>4);
             
-            if(COMBOTYPE(tx+8,ty+8)==cSTEP)
+            if(COMBOTYPE(tx+8,ty+8)==cSTEP && q30_step_on(MAPCOMBO(tx+8,ty+8),int(x)))
             {
                 tmpscr->data[stepnext]++;
             }
             
-            if(COMBOTYPE(tx+8,ty+8)==cSTEPSAME)
+            if(COMBOTYPE(tx+8,ty+8)==cSTEPSAME && q30_step_on(MAPCOMBO(tx+8,ty+8),int(x)))
             {
                 int stepc = tmpscr->data[stepnext];
                 
@@ -16379,7 +16657,7 @@ void LinkClass::checkspecial2(int *ls)
                 }
             }
             
-            if(COMBOTYPE(tx+8,ty+8)==cSTEPALL)
+            if(COMBOTYPE(tx+8,ty+8)==cSTEPALL && q30_step_on(MAPCOMBO(tx+8,ty+8),int(x)))
             {
                 for(int k=0; k<176; k++)
                 {
@@ -16396,6 +16674,8 @@ void LinkClass::checkspecial2(int *ls)
             }
         }
     }
+    else if(q30_stepfx)
+        q30_step_effect_here(((ty+8)&0xF0)+((tx+8)>>4));
     else stepnext = -1;
     
     detail_int[0]=tx;
@@ -16658,7 +16938,7 @@ void LinkClass::checkspecial2(int *ls)
         pitx=x;
         pity=y;
         sdir=dir;
-        dowarp(4,0);
+        dowarp(4,0,q30_warpsfx);
     }
     else
     {
@@ -16670,7 +16950,7 @@ void LinkClass::checkspecial2(int *ls)
         }
         
         sdir = dir;
-        dowarp(0,index);
+        dowarp(0,index,q30_warpsfx);
     }
 }
 
@@ -16847,7 +17127,9 @@ static void q30_alloff_limited(int flags)
     clearScriptHelperData();
 }
 
-bool LinkClass::dowarp(int type, int index)
+// (2.55/3.0: q30_sfx is the warp combo's own sound, played once the warp has stopped the others;
+// q30_trig: a trigger set the combo off, whose sound upstream also plays for an entrance or exit)
+bool LinkClass::dowarp(int type, int index, int q30_sfx, bool q30_trig)
 {
     if(index<0)
         return false;
@@ -17084,6 +17366,10 @@ bool LinkClass::dowarp(int type, int index)
         map_bkgsfx(false);
         kill_enemy_sfx();
         ALLOFF();
+
+        if(q30_sfx > 0)
+            sfx(q30_sfx,pan(int(x)));
+
         homescr=currscr;
         currscr=0x81;
         specialcave = PASSAGEWAY;
@@ -17154,6 +17440,8 @@ bool LinkClass::dowarp(int type, int index)
 
         if(script_warp && q30_warpex_sound > 0)
             sfx(q30_warpex_sound);
+        else if(q30_trig && q30_sfx > 0)
+            sfx(q30_sfx);
 
         blackscr(30,false);
         currdmap = wdmap;
@@ -17503,6 +17791,9 @@ bool LinkClass::dowarp(int type, int index)
             if(script_warp && q30_warpex_sound > 0)
                 sfx(q30_warpex_sound);
         }
+
+        if(q30_sfx > 0)
+            sfx(q30_sfx,pan(int(x)));
         
         if(wtype==wtIWARPZAP)
         {
@@ -17647,6 +17938,9 @@ bool LinkClass::dowarp(int type, int index)
 		    
 		    kill_sfx();
 		}
+
+		if(q30_sfx > 0)
+		    sfx(q30_sfx,pan(int(x)));
 			
 		if(wtype==wtIWARPZAP)
 		{
@@ -24629,7 +24923,7 @@ void LinkClass::reset_ladder()
 // Custom speeds (fractional, every attribute-8th frame of newconveyorclk), flag 1 stuns Link while it moves
 // him, flag 3 turns him its way, flag 5 lets the heavy boots stand still on it, flag 7 moves him in the
 // air; upstream's is_on_conveyor counts the custom rate down (2.53's flag is true while it does).
-static bool q30_heavy_boots()
+bool q30_heavy_boots()
 {
     for(int q = 0; q < MAXITEMS; ++q)
         if(game->get_item(q) && itemsbuf[q].family == itype_boots && (itemsbuf[q].flags & ITEM_FLAG2))
