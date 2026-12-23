@@ -414,7 +414,7 @@ static byte q30_layer_grid[2][22];
 // shallow: shallow water counts too (upstream's ShallowCheck: the combo type, or water with its flag 4).
 static bool q30_ignore_dive_under = false;  // (the water as it would be with Link at the surface)
 static bool q30_water_nohero = false;       // (a sprite's water: upstream's iswaterex with hero false)
-static bool q30_water_ffc = false;          // (FFCs count, as in upstream's ripple checks: q30_ripple_water)
+static bool q30_water_ffc = false;          // (without qr_SMARTER_WATER: FFCs count too, as in upstream's ripple checks: q30_ripple_water)
 
 // 2.55/3.0: upstream's getFFCAt, the first FFC at x, y with a combo that is neither a changer
 // nor ethereal (ffcIsAt); -1 for none
@@ -468,7 +468,7 @@ static int q30_ss_water_layer(int layer, int x, int y, bool shallow)   // layer 
         }
     }
 
-    if(q30_water_ffc)   // (upstream: an FFC there that isn't water is land; the first water one is the water)
+    // (upstream, 2.55's too: an FFC there that isn't water is land; the first water one is the water)
     {
         int water = -1;
 
@@ -491,8 +491,17 @@ static int q30_ss_water_layer(int layer, int x, int y, bool shallow)   // layer 
                 water = i;
         }
 
+        // (a 3.0 scrolling region: the FFCs of its other screens, too)
+        const int other = q30_region_ffcombo_at(x, y);
+
+        if(other > 0 && !combo_class_buf[combobuf[other].type].water && !(shallow && combobuf[other].type == cSHALLOWWATER))
+            return 0;
+
         if(water >= 0)
             return tmpscr->ffdata[water];
+
+        if(other > 0)
+            return other;
     }
 
     const int cid = MAPCOMBO2(layer, x, y);

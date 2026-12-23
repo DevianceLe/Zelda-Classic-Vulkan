@@ -13573,20 +13573,7 @@ static void draw_darkness_view(BITMAP *dest, const Q30ViewScreen *view, int n, c
         dark_shape(hx, hy, itemsbuf[lamp].misc1, itemsbuf[lamp].misc2, Link.getDir(), !(itemsbuf[lamp].flags & ITEM_FLAG1));
     }
 
-    for(int i = 0; i < Lwpns.Count(); ++i)
-    {
-        weapon *w = (weapon *)Lwpns.spr(i);
-
-        const int fam = w->parentitem >= 0 ? (int)q30_item_family(w->parentitem) : -1;
-
-        if((fam == itype_candle || fam == itype_dinsfire) && q30_item_flag(w->parentitem, ITEM_FLAG2))      // ("doesn't emit light")
-            continue;
-
-        if(w->isLit)
-            dark_shape(int(w->x) + 8 - vx, int(w->y) + 8 - vy, 0, q30_default_light_radius());
-    }
-
-    q30_script_lights(g_dark_mask, vx, vy);     // q30_scripts_light.h: lights scripts drew, sprite glow
+    q30_script_lights(g_dark_mask, vx, vy);     // q30_scripts_light.h: lights scripts drew, sprites' glow (Link's fire, q30_weapon_default_moveflags)
     q30_darkness_view(0, 0);
 
     // ZC_Q30_DARKDUMP=folder (tests): the mask of frame N as dark_<N>.bmp (white lit, grey the

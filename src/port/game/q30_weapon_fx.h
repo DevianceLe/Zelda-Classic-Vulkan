@@ -248,8 +248,17 @@ void q30_weapon_default_moveflags(weapon *w)
         break;
     }
 
-    // qr_EW_FIRE_EMITS_LIGHT: enemies' fire lights a dark room as Link's does
-    if((w->id == ewFlame || w->id == ewFlame2 || w->id == ewFireTrail) && q30_quest_rule(439))
+    // Link's fire lights a dark room from its first frame, wherever it goes, unless its candle or Din's Fire has flag 2
+    // ("doesn't emit light"); with qr_EW_FIRE_EMITS_LIGHT enemies' fire does, too
+    bool lights = (w->id == ewFlame || w->id == ewFlame2 || w->id == ewFireTrail) && q30_quest_rule(439);
+
+    if(w->id == wFire || w->id == Q30W_REFFIRE || w->id == Q30W_REFFIRE2)
+    {
+        const int fam = w->parentitem >= 0 ? (int)q30_item_family(w->parentitem) : -1;
+        lights = !((fam == itype_candle || fam == itype_dinsfire) && q30_item_flag(w->parentitem, ITEM_FLAG2));
+    }
+
+    if(lights)
     {
         zasm30_sprite_state(w->getUID()).glow_rad = q30_default_light_radius();
         z30_lf_set(w->getUID(), 1 + Z30W_LRAD, 0, q30_default_light_radius());
