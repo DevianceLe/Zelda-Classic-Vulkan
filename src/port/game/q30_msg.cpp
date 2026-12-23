@@ -3050,6 +3050,82 @@ void q30_msg_set_text(int str, const std::string &text, bool ascii)
     g_parsed.erase(str);
 }
 
+// A script reads the text (upstream's MsgStr::serialize): as it is kept if that is the form asked for, else
+// written anew from its parts.
+std::string q30_msg_get_text(int str, bool ascii)
+{
+    const Q30MsgStr &s = str_data(str);
+
+    if(s.ascii == ascii)
+        return s.text;
+
+    const Parsed &p = parsed(str);
+    std::string out;
+    char buf[32];
+
+    for(size_t i = 0; i < p.size(); ++i)
+    {
+        if(ascii)       // ParsedMsgStr::serialize (from bytes: whole numbers only)
+        {
+            if(!p[i].command)
+            {
+                for(size_t k = 0; k < p[i].text.size(); ++k)
+                {
+                    const char c = p[i].text[k];
+
+                    if(c == '\\' || c == '{' || c == '}')
+                        out += '\\';
+
+                    out += c;
+                }
+
+                continue;
+            }
+
+            const SccDefn *defn = find_scc(p[i].cmd.code);
+            out += '\\';
+            out += defn ? defn->name : "";
+
+            for(int j = 0; j < p[i].cmd.num_args; ++j)
+            {
+                sprintf(buf, "\\%d", p[i].cmd.trunc(j));
+                out += buf;
+            }
+
+            out += i + 1 == p.size() ? "\\" : "\\ ";
+            continue;
+        }
+
+        if(!p[i].command)   // ParsedMsgStr::serialize_legacy
+        {
+            out += p[i].text;
+            continue;
+        }
+
+        const SccDefn *defn = find_scc(p[i].cmd.code);
+        const int n = defn && defn->min_args < p[i].cmd.num_args ? defn->min_args : p[i].cmd.num_args;
+        out += (char)((p[i].cmd.code % 254) + 1);
+
+        for(int j = 0; j < n; ++j)
+        {
+            int arg = p[i].cmd.trunc(j);
+
+            if(arg < 0 || arg > 65023)
+                arg = 65023;
+
+            out += (char)((arg % 254) + 1);
+
+            if(arg >= 254)
+            {
+                out += (char)255;
+                out += (char)(arg / 254);
+            }
+        }
+    }
+
+    return out;
+}
+
 // Game->CreateMessage: a string as upstream's init_msgstr leaves it (its box is smaller with old frames).
 void q30_msg_new_string(int str)
 {

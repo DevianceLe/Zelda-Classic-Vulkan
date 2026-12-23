@@ -150,6 +150,7 @@ void q30_msg_set_rules(bool old_frame, bool old_margins);
 void q30_msg_set_string(int str, const Q30MsgStr &s);
 Q30MsgStr *q30_msg_string_edit(int str);    // scripts' messagedata fields; NULL past the last string
 void q30_msg_set_text(int str, const std::string &text, bool ascii);    // a script set the text
+std::string q30_msg_get_text(int str, bool ascii);      // the whole text, its commands as text or as bytes
 void q30_msg_new_string(int str);          // Game->CreateMessage: an empty string
 extern int q30_msg_limit;                  // how many strings the quest can hold (as upstream's array: more if it came with 8192 or more)
 void q30_msg_copy_style(int to, int from); // messagedata->CopyStyle

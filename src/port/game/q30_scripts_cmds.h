@@ -2978,9 +2978,21 @@ static std::string z30_msg_from_ascii(const std::string &s)
     return out;
 }
 
+// (upstream: qr_OLD_SCRIPTS_MESSAGE_DATA_BINARY_ENCODING)
+static bool z30_msg_binary()
+{
+    return q30_quest_rule(Z30_QR_MSG_BINARY_ENCODING) || q255_compat_rule_version < 94;
+}
+
+// the text a script reads
+static std::string z30_msg_get(long id)
+{
+    return q30_msg_engine() ? q30_msg_get_text((int)id, !z30_msg_binary()) : std::string(MsgStrings[id].s);
+}
+
 static void z30_msg_set(long id, const std::string &text)
 {
-    const bool binary = q30_quest_rule(Z30_QR_MSG_BINARY_ENCODING) || q255_compat_rule_version < 94;
+    const bool binary = z30_msg_binary();
     const std::string out = binary ? text.substr(0, MSGSIZE) : z30_msg_from_ascii(text);
 
     memcpy(MsgStrings[id].s, out.data(), out.size());
@@ -4838,7 +4850,7 @@ static bool zasm30_command(word cmd)
         const long id = Z30_REF(MSGDATA);
 
         if(BC::checkMessage(id, "messagedata->Get()") == SH::_NoError)
-            ArrayH::setArray(zasm30_aptr(get_register(sarg1)), string(MsgStrings[id].s), q255_header_version[0] >= 3);    // (as Game->GetMessage)
+            ArrayH::setArray(zasm30_aptr(get_register(sarg1)), z30_msg_get(id), q255_header_version[0] >= 3);    // (as Game->GetMessage)
         return true;
     }
 

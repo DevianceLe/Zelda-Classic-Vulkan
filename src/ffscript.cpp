@@ -2315,6 +2315,7 @@ static void zasm30_drop_instance(int type, long key)
 
 // Run a script type that keeps its state in the instance table.
 static int zasm30_run(byte type, word script, long key, bool stack_only = false);
+static std::string z30_msg_get(long id);   // (2.53: MsgStrings[id].s)
 void zc_input_written(int control);     // zc_sys.cpp
 
 // The stack pointer, for GC roots and saved state.
@@ -9948,7 +9949,7 @@ void do_getmessage(const bool v)
         return;
         
     // (upstream: 3.0 grew the array here before every command did, 2.55 didn't)
-    if(ArrayH::setArray(arrayptr, string(MsgStrings[ID].s), q255_header_version[0] >= 3) == SH::_Overflow)
+    if(ArrayH::setArray(arrayptr, z30_msg_get(ID), q255_header_version[0] >= 3) == SH::_Overflow)
         Z_scripterrlog("Array supplied to 'Game->GetMessage' not large enough\n");
 }
 
