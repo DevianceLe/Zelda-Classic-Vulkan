@@ -22718,6 +22718,8 @@ void getitem(int id, bool nosound)
     if(q30_active() && q30_item_family(id) == 271 && itemsbuf[id].misc1)
         q30_fill_bottle((int)itemsbuf[id].misc1);
 
+    q30_ambush_item(id, true, int(Link.getX()), int(Link.getY()));
+
     // A bundle in a newer quest hands over each item it lists.
     if(q30_item_family(id) == 275)
     {

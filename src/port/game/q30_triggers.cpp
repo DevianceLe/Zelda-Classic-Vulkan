@@ -11384,6 +11384,39 @@ void q30_lift_on_hit()
         q30_drop_lift();
 }
 
+// An enemy ambush item (upstream's handle_ambush_item): enemies come out of it as soon as it is there, or with
+// flag 1 when Link picks it up. Attribute 1 is how many, 6 to 10 which, in turn with flag 2.
+bool q30_ambush_item(int id, bool collected, int x, int y)
+{
+    if(!q30_active() || id < 0 || q30_item_family(id) != 284)
+        return false;
+
+    const itemdata &d = itemsbuf[id];
+
+    if(((d.flags & ITEM_FLAG1) != 0) != collected)
+        return false;
+
+    const long all[5] = { d.misc6, d.misc7, d.misc8, d.misc9, d.misc10 };
+    int which[5], n = 0, made = 0;
+
+    for(int i = 0; i < 5; ++i)
+        if(all[i] > 0 && all[i] < MAXGUYS)
+            which[n++] = (int)all[i];
+
+    if(d.misc1 <= 0 || !n)
+    {
+        Z_eventlog("Enemy ambush item %d has no enemies to make\n", id);
+        return true;
+    }
+
+    for(int q = 0; q < (int)d.misc1; ++q)
+        if(addenemy(x, y, which[(d.flags & ITEM_FLAG2) ? q % n : zc_rand_range(n - 1)], -10))
+            ++made;
+
+    Z_eventlog("Enemy ambush item %d made %d enemies\n", id, made);
+    return true;
+}
+
 bool q30_lift_no_scroll()
 {
     return q30_active() && g_lift_wpn && q30_quest_rule(408) && !q30_weapon_crosses_screens(g_lift_wpn);

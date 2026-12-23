@@ -617,6 +617,7 @@ bool q30_sideview_ladder_at(int x, int y);  // a sideview ladder flag there, lay
 int q30_enemy_fall_clk(long uid);           // guys.cpp: an enemy's pit fall, 70 down to 1 (0: not falling)
 void q30_lift_reset();
 void q30_drop_lift();
+bool q30_ambush_item(int id, bool collected, int x, int y);     // an enemy ambush item (284): its enemies appear, if it is time
 bool q30_lift_no_scroll();                  // what Link holds keeps him on this screen (rule 408)
 void q30_lift_screen_loaded();              // a new screen: what he holds may stay behind (rule 407)
 void q30_lift_on_hit();
