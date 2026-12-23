@@ -11286,6 +11286,12 @@ static int lift_round(fix base, double d)
     return (int)floor((raw + 5000) / 10000.0);
 }
 
+static void break_object(weapon *w, ThrownInfo &t, int x, int y, double z);
+void q30_run_held_weapon_script(weapon *w);     // q30_scripts_engine.h
+bool q30_weapon_crosses_screens(weapon *w);
+void q30_lifted_combo_weapon(weapon *w, const Q30WeaponData &d);
+void q30_weapon_death_fx(weapon *w);
+
 static void handle_lift(bool dec)
 {
     if(!g_lift_wpn)
@@ -11376,6 +11382,66 @@ void q30_lift_on_hit()
 {
     if(q30_active() && g_lift_wpn && (g_lift_flags & LIFT_DROP_HIT))
         q30_drop_lift();
+}
+
+bool q30_lift_no_scroll()
+{
+    return q30_active() && g_lift_wpn && q30_quest_rule(408) && !q30_weapon_crosses_screens(g_lift_wpn);
+}
+
+static void delete_lift()
+{
+    weapon *w = g_lift_wpn;
+    g_lift_wpn = NULL;
+    g_lift_clk = g_lift_tclk = 0;
+    delete w;
+}
+
+void q30_lift_screen_loaded()
+{
+    if(q30_active() && g_lift_wpn && q30_quest_rule(407) && !q30_weapon_crosses_screens(g_lift_wpn))
+        delete_lift();
+}
+
+// upstream HeroClass::animate's lift_wpn part: the fuse of a held bomb, the weapon's script, its end
+static void held_weapon_frame()
+{
+    weapon *w = g_lift_wpn;
+    const long uid = w->getUID();
+    w->q30_stepped = true;      // (its picture moves on although it is in no list)
+
+    if(w->misc > 0 && (w->id == wLitBomb || w->id == wBomb || w->id == wLitSBomb || w->id == wSBomb) && q30_quest_rule(409))
+    {
+        // (it leaves his hands as it goes off: weapon::animate does the blast itself, this frame)
+        if(w->clk == w->misc - 2 && (w->step == 0 || !q30_quest_rule(410)))
+        {
+            q30_drop_lift();
+            return;
+        }
+
+        ++w->clk;
+    }
+
+    if(w->dead > 0)
+        --w->dead;
+
+    if(q30_quest_rule(453))
+    {
+        q30_run_held_weapon_script(w);
+
+        if(!g_lift_wpn || g_lift_wpn->getUID() != uid)      // (the script took it away, or he let go of it)
+            return;
+    }
+
+    if(w->dead == 0)
+    {
+        if(w->id == Q30W_THROWN)
+            break_object(w, g_lift_info, int(w->x), int(w->y), double(w->z));
+        else
+            q30_weapon_death_fx(w);
+
+        delete_lift();
+    }
 }
 
 static bool can_lift(int glove)
@@ -11508,6 +11574,8 @@ static bool lift_combo(const H &base, int glove)
     g_lift_info.drop_set = dropset;
     g_lift_info.drop_flags = pflags;
     g_lift_info.break_solid = (c->liftflags & 0x40) || (c->lift_weap.wflags & 0x4);
+
+    q30_lifted_combo_weapon(w, c->lift_weap);
 
     g_lift_wpn = w;
     g_lift_clk = g_lift_tclk = c->lifttime;
@@ -12404,6 +12472,9 @@ int q30_startwpn(int itemid)
 static void lift_frame()
 {
     if(g_lift_wpn)
+        held_weapon_frame();
+
+    if(g_lift_wpn)
     {
         if(Link.isSwimming() && (g_lift_flags & LIFT_DIS_SWIM) && !q30_version_rule(436))
             q30_drop_lift();
@@ -12423,6 +12494,30 @@ void q30_passive_buttons()
 }
 
 static void q30_add_combo_sprite(int x, int y, int spr);
+
+static void break_object(weapon *w, ThrownInfo &t, int x, int y, double z)
+{
+    if(t.drop_set > -1)
+        t.drop_item = select_dropitem(t.drop_set, x, y);
+
+    if(t.drop_item >= 0 && t.drop_item < q30_items_end())
+        items.add(new item((fix)x, (fix)y, (fix)0, t.drop_item, t.drop_flags, 0));
+
+    switch(t.death_sprite)
+    {
+    case -2: decorations.add(new dBushLeaves((fix)x, (fix)y, dBUSHLEAVES, 0)); break;
+    case -3: decorations.add(new dFlowerClippings((fix)x, (fix)y, dFLOWERCLIPPINGS, 0)); break;
+    case -4: decorations.add(new dGrassClippings((fix)x, (fix)y, dGRASSCLIPPINGS, 0)); break;
+
+    default:    // a sprite of the quest's, played once where the object broke (upstream weapon::do_death_fx's comboSprite)
+        if(t.death_sprite >= 0 && t.death_sprite < MAXWPNS)
+            q30_add_combo_sprite(x, (int)floor(y - (z > 0 ? z : 0) + 0.5), t.death_sprite);
+        break;
+    }
+
+    if(t.death_sfx > 0)
+        sfx(t.death_sfx, pan(x));
+}
 
 static void thrown_tick(weapon *w)
 {
@@ -12488,26 +12583,7 @@ static void thrown_tick(weapon *w)
 
     if(!gone)
     {
-        if(t.drop_set > -1)
-            t.drop_item = select_dropitem(t.drop_set, x, y);
-
-        if(t.drop_item >= 0 && t.drop_item < q30_items_end())
-            items.add(new item((fix)x, (fix)y, (fix)0, t.drop_item, t.drop_flags, 0));
-
-        switch(t.death_sprite)
-        {
-        case -2: decorations.add(new dBushLeaves((fix)x, (fix)y, dBUSHLEAVES, 0)); break;
-        case -3: decorations.add(new dFlowerClippings((fix)x, (fix)y, dFLOWERCLIPPINGS, 0)); break;
-        case -4: decorations.add(new dGrassClippings((fix)x, (fix)y, dGRASSCLIPPINGS, 0)); break;
-
-        default:    // a sprite of the quest's, played once where the object broke (upstream weapon::do_death_fx's comboSprite)
-            if(t.death_sprite >= 0 && t.death_sprite < MAXWPNS)
-                q30_add_combo_sprite(x, (int)floor(y - (t.z > 0 ? t.z : 0) + 0.5), t.death_sprite);
-            break;
-        }
-
-        if(t.death_sfx > 0)
-            sfx(t.death_sfx, pan(x));
+        break_object(w, t, x, y, t.z);
     }
 
     w->dead = 0;

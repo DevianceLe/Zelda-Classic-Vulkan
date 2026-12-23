@@ -5234,6 +5234,10 @@ void loadscr(int tmp,int destdmap, int scr,int ldir,bool overlay=false)
             q30_portals_loadscr();      // 2.55/3.0 scripts' portals
 
         q30_screen_change_events(true); // 2.55+ generic scripts: CHANGE_SCREEN
+
+        if(!handoff)
+            q30_lift_screen_loaded();
+
         // 2.55/3.0 (upstream's loadscr): the screen is charted as it loads, with the DMap it loads
         // into (2.53 charts it after a scroll)
         q30_markBmap_dmap(-1, scr, destdmap);

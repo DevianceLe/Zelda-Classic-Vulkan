@@ -7030,6 +7030,9 @@ bool LinkClass::animate(int)
         }
     }
     
+    if(q30_lift_no_scroll())
+        walk=false;
+
     if(walk)
     {
         hclk=0;
@@ -19020,7 +19023,7 @@ void LinkClass::checkscroll()
     
     if(y<0 && !q30_region_has_neighbour(up))
     {
-        bool doit=!(q30_quest_rule(Q30_QR_NO_SCROLL_WHILE_IN_AIR) && (z>0 || stomping));
+        bool doit=!(q30_quest_rule(Q30_QR_NO_SCROLL_WHILE_IN_AIR) && (z>0 || stomping)) && !q30_lift_no_scroll();
         y=0;
         
         if(nextcombo_wf(up))
@@ -19077,7 +19080,7 @@ void LinkClass::checkscroll()
     
     if(y>160 && !q30_region_has_neighbour(down))
     {
-        bool doit=!(q30_quest_rule(Q30_QR_NO_SCROLL_WHILE_IN_AIR) && (z>0 || stomping));
+        bool doit=!(q30_quest_rule(Q30_QR_NO_SCROLL_WHILE_IN_AIR) && (z>0 || stomping)) && !q30_lift_no_scroll();
         y=160;
         
         if(nextcombo_wf(down))
@@ -19134,7 +19137,7 @@ void LinkClass::checkscroll()
     
     if(x<0 && !q30_region_has_neighbour(left))
     {
-        bool doit=!(q30_quest_rule(Q30_QR_NO_SCROLL_WHILE_IN_AIR) && (z>0 || stomping));
+        bool doit=!(q30_quest_rule(Q30_QR_NO_SCROLL_WHILE_IN_AIR) && (z>0 || stomping)) && !q30_lift_no_scroll();
         x=0;
         
         if(nextcombo_wf(left))
@@ -19199,7 +19202,7 @@ void LinkClass::checkscroll()
     
     if(x>240 && !q30_region_has_neighbour(right))
     {
-        bool doit=!(q30_quest_rule(Q30_QR_NO_SCROLL_WHILE_IN_AIR) && (z>0 || stomping));
+        bool doit=!(q30_quest_rule(Q30_QR_NO_SCROLL_WHILE_IN_AIR) && (z>0 || stomping)) && !q30_lift_no_scroll();
         x=240;
         
         if(nextcombo_wf(right))

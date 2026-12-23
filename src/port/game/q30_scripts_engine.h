@@ -1126,6 +1126,38 @@ void q30_run_lweapon_scripts(bool waitdraw)
     }
 }
 
+// qr_LIFTED_WEAPONS_RUN_SCRIPTS: the weapon Link holds up is in no list, so it is run on its own
+void q30_run_held_weapon_script(weapon *w)
+{
+    if(!zasm30_ffscript_version)
+        return;
+
+    Zasm30SpriteState *st = zasm30_lweapon_state(w);
+
+    if(st->script)
+        zasm30_run_sprite(SCRIPT_LWPN, st->script, w, false);
+}
+
+enum { Z30WF_CARRYABLE_CROSS_SCREEN = 1 << 13 };
+
+// upstream's WFLAG_CARRYABLE_CROSS_SCREEN: the held weapon goes from screen to screen whatever the rules say
+bool q30_weapon_crosses_screens(weapon *w)
+{
+    return zasm30_ffscript_version && (zasm30_lweapon_state(w)->weapon_flags & Z30WF_CARRYABLE_CROSS_SCREEN) != 0;
+}
+
+// An object lifted off a combo has the combo's weapon data: its script, and whether it may leave the screen
+void q30_lifted_combo_weapon(weapon *w, const Q30WeaponData &d)
+{
+    if(!zasm30_ffscript_version)
+        return;
+
+    Zasm30SpriteState *st = zasm30_lweapon_state(w);
+    st->weapon_flags |= d.wflags & Z30WF_CARRYABLE_CROSS_SCREEN;
+    st->script = d.script;
+    memcpy(st->initd, d.initd, sizeof(st->initd));
+}
+
 void q30_run_eweapon_scripts(bool waitdraw)
 {
     if(!zasm30_ffscript_version)
