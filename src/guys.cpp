@@ -1243,7 +1243,7 @@ int q30_water_at(int x, int y);     // link.cpp: upstream's iswaterex for a spri
 static int q30_enemy_pit_old(enemy *e, bool water)
 {
     int (*const at)(int, int) = water ? q30_water_at : q30_pitfall_at;
-    const int near = water ? 8 : 7, far = 15 - near;    // (upstream's check_water has its middle points the other way round)
+    const int mid1 = water ? 8 : 7, mid2 = 15 - mid1;    // (upstream's check_water has its middle points the other way round)
     bool fallen = false;
     int ul = 0, bl = 0, ur = 0, br = 0, ul5 = 0, bl5 = 0, ur5 = 0, br5 = 0;
 
@@ -1251,7 +1251,7 @@ static int q30_enemy_pit_old(enemy *e, bool water)
     {
         const int x = int(e->x), y = int(e->y);
         ul = at(x, y); bl = at(x, y+15); ur = at(x+15, y); br = at(x+15, y+15);
-        ul5 = at(x+near, y+near); bl5 = at(x+near, y+far); ur5 = at(x+far, y+near); br5 = at(x+far, y+far);
+        ul5 = at(x+mid1, y+mid1); bl5 = at(x+mid1, y+mid2); ur5 = at(x+mid2, y+mid1); br5 = at(x+mid2, y+mid2);
         int d = -1;
 
         switch((ul?1:0) + (ur?1:0) + (bl?1:0) + (br?1:0))
