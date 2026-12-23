@@ -58,7 +58,10 @@ bool zq255_strings_record(std::vector<byte> &rec, int *version);
 bool zq255_strings_commit(const std::map<std::string, TapeField> &edits, std::string &why);
 bool zq255_subs_record(std::vector<byte> &rec, int *version);                // zqw_init.cpp
 bool zq255_subs_commit(const std::map<std::string, TapeField> &edits, std::string &why);
-void zq255_screen_fields_sync(int index, bool music, bool lens);
+void zq255_screen_fields_sync(int index);
+void zq255_screen_adopt(int index);
+bool zq255_screen_held(int index, const std::string &key, int64_t &value);
+void zq255_screen_hold(int index, const std::string &key, int64_t bits, int64_t value);
 bool zq255_link_record(std::vector<byte> &rec, int *version);                // zqw_init.cpp
 void zq_music_dump(FILE *f);                                                // zqw_amus.cpp
 bool zq255_has_music_objects();
@@ -124,7 +127,7 @@ const char *kind_word(int kind)
 }
 
 // the screen groups that hold 2.55/3.0-only fields: shown even where the screen has none yet
-const int64_t SCREEN_EXTRA_GROUPS = 0x0001 | 0x0020 | 0x0040 | 0x0400 | 0x0800 | 0x8000;
+const int64_t SCREEN_EXTRA_GROUPS = 0x0001 | 0x0020 | 0x0040 | 0x0100 | 0x0400 | 0x0800 | 0x8000;
 
 // A tape laid out again by its schema (fields a changed flag adds or drops).
 Tape rebuilt(const Tape &t, int kind, int v)
@@ -431,6 +434,13 @@ const char *bit_name(int list, int bit)
         "Enemies don't return (temporary)", "Lock block", "Boss lock block", "Chest", "Locked chest", "Boss chest", "Secrets",
         "Visited", "Light beams", "No enemies return"
     };
+    // a screen's flags8, flags9 and flags10 (core/mapscr.h), named as upstream's Screen Data does
+    static const char *scr8[32] = { NULL, NULL, NULL, NULL, NULL, NULL, "Secrets->Item", "Item->Secrets" };
+    static const char *scr9[32] =
+    {
+        "Item->Secrets: permanent", "Item always returns", "Special item always returns", "Dithered darkness",
+        "Transparent darkness", "Disable Magic Mirror", "Chain 'Enemies->' triggers", "Enemies->Stay Dead"
+    };
     static const char *litem[32] = { "McGuffin", "Map", "Compass", "Boss killed", "Boss key" };
     static const char *btns[32] = { "A", "B", "L", "R", "Ex1", "Ex2", "Ex3", "Ex4" };
     static const char *widg[32] =
@@ -469,6 +479,9 @@ const char *bit_name(int list, int bit)
     case TL_WEAPFLAGS: return bit == 0 ? "Glow radius" : bit == 1 ? "Set step speed" : NULL;
     case TL_WFLAGS: return wflags[bit];
     case TL_FFCFLAGS: return ffc[bit];
+    case TL_SCRFLAGS8: return scr8[bit];
+    case TL_SCRFLAGS9: return scr9[bit];
+    case TL_SCRFLAGS10: return bit == 2 ? "Customize gravity" : NULL;
     case TL_ROOMFLAGS: return bit == 0 ? "Guy always shows" : bit == 1 ? "Guy's fires" : NULL;
     case TL_SIZEFLAGS: return sizeflags[bit];
     case TL_PSTRFLAGS: return bit == 0 ? "Always shown" : bit == 1 ? "Only when held up" : bit == 2 ? "Doesn't mark the item seen" : NULL;
@@ -827,6 +840,9 @@ void flags_field(TapeField &f)
 
     for(int b = 0; b < bits; ++b)
     {
+        if(f.shown && !((f.shown >> b) & 1))
+            continue;   // one 2.53's dialogs show
+
         std::string h, label;
         const bool set = ((uint64_t)f.value >> b) & 1;
 
@@ -1367,7 +1383,7 @@ void tab(const std::string &group);
 
 bool shown_in_tab(const TapeField &f, const std::string &group)
 {
-    return f.group == group && f.kind != TK_HIDDEN && f.kind != TK_BLOB && !(extras_only(g_re.kind) && !f.extra);
+    return f.group == group && f.kind != TK_HIDDEN && f.kind != TK_BLOB && !(extras_only(g_re.kind) && !f.extra && !f.shown);
 }
 
 // upstream's widget types (q255_init.cpp's WIDG_*), for the subscreen editor's lists
@@ -1616,7 +1632,7 @@ void tab(const std::string &group)
         const size_t i = order[oi];
         TapeField &f = g_re.tape.f[i];
 
-        if(f.group != group || f.kind == TK_HIDDEN || f.kind == TK_BLOB || (extras_only(g_re.kind) && !f.extra))
+        if(!shown_in_tab(f, group))
             continue;
 
         const bool wide = f.kind != TK_INT;
@@ -1653,6 +1669,8 @@ void editor_layer(void *)
 
     if(e.kind == KIND_DMAP || e.kind == KIND_SUBWIDGET)
         e.tape = rebuilt(e.tape, e.kind, e.v);      // a flag that adds or drops fields
+    else if(e.kind == KIND_SCREEN && e.v >= 42 && ((e.tape.get("flags10") & 4) != 0) != (e.tape.find("gravity") != NULL))
+        e.tape = rebuilt(e.tape, e.kind, e.v);      // (a screen's gravity; only then, its tape is long)
 
     if(e.kind == KIND_ITEM)
         q30_item_labels((int)e.tape.get("family"), (unsigned)e.tape.get("flags"), g_labels);
@@ -1720,7 +1738,7 @@ void editor_layer(void *)
         {
             const TapeField &f = e.tape.f[i];
 
-            if(f.kind == TK_HIDDEN || f.kind == TK_BLOB || (extras_only(e.kind) && !f.extra))
+            if(f.kind == TK_HIDDEN || f.kind == TK_BLOB || (extras_only(e.kind) && !f.extra && !f.shown))
                 continue;
 
             bool have = false;
@@ -1807,32 +1825,60 @@ void editor_layer(void *)
         e.close = true;
 }
 
-// A screen's edits: the 2.55/3.0-only fields that differ from the screen as it is.
+// A screen's edits: the 2.55/3.0-only fields that differ from the screen as it is. Bits ZQuest's
+// own screen holds (a screen flag or state, an FFC's flags) go into it.
 bool commit_screen(RecEditor &e)
 {
+    std::map<int, std::map<std::string, TapeField> >::iterator it = zq255.screen_fields.find(e.id);
+    const bool had = it != zq255.screen_fields.end() && !it->second.empty();
     std::map<std::string, TapeField> edits;
     {
         zcui::Lock lock;
+
+        // what isn't shown here stays (a recompiled script's instance values, zq_compile_remap.cpp)
+        if(had)
+            for(std::map<std::string, TapeField>::const_iterator f = it->second.begin(); f != it->second.end(); ++f)
+            {
+                const TapeField *x = e.tape.find(f->first.c_str());
+
+                if(x && !x->extra && !x->shown)
+                    edits[f->first] = f->second;
+            }
 
         for(size_t i = 0; i < e.tape.f.size(); ++i)
         {
             const TapeField &f = e.tape.f[i];
 
-            if(!f.extra)
+            if(!f.extra && !f.shown)
                 continue;
 
             const TapeField *b = e.baseline.find(f.key.c_str());
 
-            if(!b || b->value != f.value || b->bytes != f.bytes)
+            if(f.shown)
+            {
+                const int64_t diff = b ? (f.value ^ b->value) & f.shown : 0;
+
+                if(diff & f.held)
+                {
+                    zq255_screen_hold(e.id, f.key, diff & f.held, f.value);
+                    saved = false;
+                }
+
+                if(diff & ~f.held)
+                {
+                    TapeField x = f;
+                    x.only = f.shown & ~f.held;
+                    x.value &= x.only;
+                    edits[f.key] = x;
+                }
+            }
+            else if(!b || b->value != f.value || b->bytes != f.bytes)
                 edits[f.key] = f;
         }
     }
 
-    std::map<int, std::map<std::string, TapeField> >::iterator it = zq255.screen_fields.find(e.id);
-    const bool had = it != zq255.screen_fields.end() && !it->second.empty();
-
-    // the keys this edit puts in or takes out: the music and lens ones also set fields 2.53 holds
-    bool touch_music = false, touch_lens = false;
+    // whether this edit puts in or takes out the music, which also sets 2.53's screen MIDI
+    bool touch_music = false;
     {
         std::map<std::string, TapeField> both = edits;
 
@@ -1840,10 +1886,7 @@ bool commit_screen(RecEditor &e)
             both.insert(it->second.begin(), it->second.end());
 
         for(std::map<std::string, TapeField>::const_iterator f = both.begin(); f != both.end(); ++f)
-        {
             touch_music = touch_music || f->first == "music";
-            touch_lens = touch_lens || f->first == "lens_show" || f->first == "lens_hide";
-        }
     }
 
     if(edits.empty())
@@ -1851,7 +1894,10 @@ bool commit_screen(RecEditor &e)
         if(had)
         {
             zq255.screen_fields.erase(it);
-            zq255_screen_fields_sync(e.id, touch_music, touch_lens);
+
+            if(touch_music)
+                zq255_screen_fields_sync(e.id);
+
             saved = false;
         }
 
@@ -1869,7 +1915,10 @@ bool commit_screen(RecEditor &e)
     if(!same)
     {
         zq255.screen_fields[e.id] = edits;
-        zq255_screen_fields_sync(e.id, touch_music, touch_lens);
+
+        if(touch_music)
+            zq255_screen_fields_sync(e.id);
+
         saved = false;
     }
 
@@ -2055,16 +2104,33 @@ bool run(int kind, int id)
             return false;   // an unused screen
 
         baseline = rebuilt(t, kind, v);
+
+        // the flags and states ZQuest's own screen holds, as they are in it now
+        for(size_t i = 0; i < baseline.f.size(); ++i)
+        {
+            TapeField &f = baseline.f[i];
+            int64_t now = 0;
+
+            if(f.held && zq255_screen_held(id, f.key, now))
+                f.value = (f.value & ~f.held) | (now & f.held);
+        }
+
+        if(v >= 42)
+            baseline = rebuilt(baseline, kind, v);     // (the gravity flag adds two fields)
+
         t = baseline;
         std::map<int, std::map<std::string, TapeField> >::const_iterator it = zq255.screen_fields.find(id);
 
-        if(it != zq255.screen_fields.end())
+        // twice: an edit can add fields that others are of (a combo in an empty slot of FFCs 33 and up)
+        for(int pass = 0; pass < 2 && it != zq255.screen_fields.end(); ++pass)
+        {
             for(std::map<std::string, TapeField>::const_iterator f = it->second.begin(); f != it->second.end(); ++f)
                 if(TapeField *x = t.find(f->first.c_str()))
-                {
-                    x->value = f->second.value;
-                    x->bytes = f->second.bytes;
-                }
+                    x->take(f->second);
+
+            if(!pass)
+                t = rebuilt(t, kind, v);
+        }
     }
 
     if(keyed(kind))
@@ -2279,12 +2345,14 @@ bool zq_edit_dmap_newer(int index, bool *shown)
     return *shown && run(KIND_DMAP, index);
 }
 
-// The screen editor (Screen > 2.55/3.0 Data): false if the screen has no record of its own in
-// the quest's file (a map added in ZQuest) or isn't in use.
+// The screen editor (Screen > 2.55/3.0 Data): false if the screen isn't in use. One put in use
+// since the load (on an added map too) is given a record of its own first.
 bool zq_edit_screen_newer(int index, bool *shown)
 {
     std::vector<byte> rec;
-    *shown = zq255_screen_record(index, rec, NULL);
+    int v = 0;
+    zq255_screen_adopt(index);
+    *shown = zq255_screen_record(index, rec, &v) && !rec.empty() && (v < 23 || (rec[0] & mVALID));
     return *shown && run(KIND_SCREEN, index);
 }
 

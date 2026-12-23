@@ -1201,8 +1201,15 @@ word newer_map_version()
 
 // What upstream's mapscr starts with (2.55.18 and 3.0) where 2.53's clearscr and the reader of
 // an unused screen leave something else: what a screen gets once it is used.
-void unused_defaults(mapscr &m)
+void unused_defaults(mapscr &m, word v)
 {
+    if(v >= 34)
+    {
+        // mDEF_NORESET and mDEF_NOCARRYOVER's low 16 bits (q255_maps.cpp's read_screen_new)
+        m.noreset = 0x4080;
+        m.nocarry = 0x40CF;
+    }
+
     m.csensitive = 1;
     m.secretsfx = 27;
     m.holdupsfx = 20;
@@ -1217,10 +1224,12 @@ void note_maps()
     // An unused screen of a v23+ quest: nothing of it is in the file, and the reader leaves it
     // cleared; ZQuest holds it as upstream's ZQuest does, so a paste or a combo drawn there
     // makes the screen upstream's would be.
-    if(newer_map_version() >= 23)
+    const word newer = newer_map_version();
+
+    if(newer >= 23)
         for(size_t i = 0; i < TheMaps.size(); ++i)
             if(!(TheMaps[i].valid & mVALID))
-                unused_defaults(TheMaps[i]);
+                unused_defaults(TheMaps[i], newer);
 
     g_screens_loaded.resize(TheMaps.size());
 
@@ -1930,7 +1939,8 @@ void put_group(Out &o, int i, word v, const mapscr &c, const mapscr &l, const by
         {
             // upstream's are 32 bits; 2.53 holds the low 16
             o.p32((rp ? get32(rp) & 0xFFFF0000 : 0) | c.noreset);
-            o.p32((rp ? get32(rp + 4) & 0xFFFF0000 : 0) | c.nocarry);
+            // (mNO_ENEMIES_RETURN is among upstream's defaults for the second)
+            o.p32((rp ? get32(rp + 4) & 0xFFFF0000 : 0x10000) | c.nocarry);
             if(rp) o.pn(rp + 8, 8);
             else for(int k = 0; k < 8; ++k) o.p8(0);
         }
@@ -1974,21 +1984,19 @@ void put_group(Out &o, int i, word v, const mapscr &c, const mapscr &l, const by
         if(v < 37)
             o.p16((word)c.screen_midi);
         else
-            o.p32(kp && l.screen_midi == c.screen_midi ? get32(kp + at) : (dword)(long)c.screen_midi);
+            // -1 the DMap's, or 0 for 2.53's -2 (none); a music object only comes from the screen
+            // editor's "music" field (apply_screen_fields)
+            o.p32(kp && l.screen_midi == c.screen_midi ? get32(kp + at) : c.screen_midi == -2 ? 0 : (dword)(long)c.screen_midi);
 
         at += v < 37 ? 2 : 4;
 
-        if(kp && l.lens_layer == c.lens_layer)
-            o.pn(kp + at, 1 + (v > 27 ? 2 : 0));
-        else
-        {
-            o.p8(c.lens_layer);
+        o.p8(c.lens_layer);
 
-            if(v > 27)
-            {
-                o.p8(0);
-                o.p8(0);
-            }
+        if(v > 27)
+        {
+            // lens_show and lens_hide: the Lens Effect list doesn't change them, as in upstream
+            o.p8(rp ? rp[at + 1] : 0);
+            o.p8(rp ? rp[at + 2] : 0);
         }
         break;
     }
@@ -2072,7 +2080,7 @@ void put_ffc(Out &o, word v, const mapscr &c, const mapscr &l, int k, const byte
     }
     else
     {
-        o.p8(rp ? rp[at] : 0);      // layer
+        o.p8(rp ? rp[at] : 1);      // layer (1: a new FFC's in upstream)
         at += 1;
     }
 
@@ -2278,21 +2286,18 @@ void tape_check_report(const char *what, word v)
     g_tape_bad = g_tape_records = 0;
 }
 
-// Sets a field from an edited one of the same key and kind.
+// Sets a field from an edited one of the same key and kind (of one shown in part, the bits shown).
 void take_field(TapeField &to, const TapeField &from)
 {
     if(to.kind != from.kind)
         return;
 
-    to.value = from.value;
-    to.bytes = from.bytes;
+    to.take(from);
 }
 
 // A screen's record with its edited 2.55/3.0-only fields put in: the record read as a tape,
 // the fields set by key, the groups they need switched on, and the record laid out again.
 // False when the record can't be read.
-bool screen_raw(size_t index, std::vector<byte> &rec, word &v);     // (below)
-
 bool apply_screen_fields(size_t index, word v, std::vector<byte> &rec)
 {
     std::map<int, std::map<std::string, TapeField> >::const_iterator it = zq255.screen_fields.find((int)index);
@@ -2336,26 +2341,6 @@ bool apply_screen_fields(size_t index, word v, std::vector<byte> &rec)
     for(std::map<std::string, TapeField>::const_iterator f = it->second.begin(); f != it->second.end(); ++f)
         if(TapeField *x = out.find(f->first.c_str()))
             take_field(*x, f->second);
-
-    // A Lens show/hide edit: upstream leaves the screen's old lens byte as it was loaded. With
-    // any layer shown or hidden no reader looks at it, so it keeps its loaded value here too
-    // (zq255_screen_fields_sync put the layer the new show/hide mean into TheMaps).
-    if(it->second.count("lens_show") || it->second.count("lens_hide"))
-    {
-        TapeField *ll = out.find("lens_layer"), *sh = out.find("lens_show"), *hd = out.find("lens_hide");
-        std::vector<byte> orig;
-        word ov = 0;
-
-        if(ll && sh && hd && (sh->value | hd->value) && screen_raw(index, orig, ov) && ov == v)
-        {
-            Tape ot;
-            TapeParser op(orig.empty() ? NULL : &orig[0], orig.size(), 0, &ot);
-
-            if(zq_tape_screen(op, v) && op.pos == orig.size())
-                if(const TapeField *ol = ot.find("lens_layer"))
-                    ll->value = ol->value;
-        }
-    }
 
     rec.clear();
     out.encode(rec);
@@ -3554,10 +3539,9 @@ bool zq255_screen_record(int index, std::vector<byte> &rec, int *version)
     return true;
 }
 
-// After the screen editor's edits: what those fields make of fields 2.53 also holds (the
-// screen's MIDI from its music, the lens layer from the Lens's layers) goes into TheMaps,
-// so the screen reads back as ZQuest holds it. Only for the fields the edit touched.
-void zq255_screen_fields_sync(int index, bool music, bool lens)
+// After the screen editor's edit of the screen's music: the screen MIDI 2.53 holds, as the reader
+// makes it from the music, goes into TheMaps, so the screen reads back as ZQuest holds it.
+void zq255_screen_fields_sync(int index)
 {
     std::vector<byte> rec;
     word v = 0;
@@ -3572,11 +3556,7 @@ void zq255_screen_fields_sync(int index, bool music, bool lens)
     if(!read_screen_255(rec, 0, v, index % MAPSCRS, no_layers, 0, got))
         return;
 
-    if(music)
-        TheMaps[index].screen_midi = got.screen_midi;
-
-    if(lens)
-        TheMaps[index].lens_layer = got.lens_layer;
+    TheMaps[index].screen_midi = got.screen_midi;
 }
 
 // The Maze Path dialog's options for a 3.0 quest (zquest.cpp's onPath): the wipe between a maze's
@@ -3682,7 +3662,6 @@ bool zq255_test_lens_edit(int index, int show)
     TapeField e = *f;
     e.value = show;
     zq255.screen_fields[index]["lens_show"] = e;
-    zq255_screen_fields_sync(index, false, true);
     return true;
 }
 
@@ -4672,6 +4651,86 @@ void zq255_screen_copied(int index, int ffc)
     }
 }
 
+// Before the screen editor opens: a screen in use whose record isn't all there (unused when the
+// quest was loaded, on an added map, or with an FFC added since) gets one of its own, as an
+// operation gives it, so the editor's fields have a place in it.
+void zq255_screen_adopt(int index)
+{
+    const MapsAt *m = maps_at();
+
+    if(!m || index < 0 || (size_t)index >= TheMaps.size() || !(TheMaps[index].valid & mVALID))
+        return;
+
+    std::vector<byte> rec;
+    word v = 0;
+
+    if(screen_raw((size_t)index, rec, v) && !rec.empty() && (rec[0] & mVALID))
+    {
+        ScreenAt s;
+        screen_at(*m, (size_t)index, s);
+        mapscr loaded;
+
+        if(read_screen_255(rec, 0, v, index % MAPSCRS, s.layers, s.palette, loaded) == rec.size() &&
+           !(TheMaps[index].numff & ~loaded.numff))
+            return;
+    }
+
+    if(screen_now(*m, (size_t)index, rec))
+        set_record(*m, (size_t)index, rec, true);
+}
+
+// The number of screen index's that holds the field `key` whose bits the screen editor shows in
+// part (TapeField::held), or NULL.
+static byte *held_flags(mapscr &m, const std::string &key)
+{
+    return key == "flags8" ? &m.flags8 : key == "flags9" ? &m.flags9 : key == "flags10" ? &m.flags10 : NULL;
+}
+
+// Such a field as ZQuest's screen has it now; false when it has no place for it.
+bool zq255_screen_held(int index, const std::string &key, int64_t &value)
+{
+    if(index < 0 || (size_t)index >= TheMaps.size())
+        return false;
+
+    mapscr &m = TheMaps[index];
+    std::string rest;
+    const int k = ffc_of(key, &rest);
+
+    if(const byte *f = held_flags(m, key))
+        value = *f;
+    else if(key == "noreset")
+        value = m.noreset;
+    else if(key == "nocarry")
+        value = m.nocarry;
+    else if(k >= 0 && k < MAXFFCS && rest == ".flags" && ((m.numff >> k) & 1))
+        value = (int64_t)(dword)m.ffflags[k];
+    else
+        return false;
+
+    return true;
+}
+
+// Sets those bits of it.
+void zq255_screen_hold(int index, const std::string &key, int64_t bits, int64_t value)
+{
+    int64_t now = 0;
+
+    if(!zq255_screen_held(index, key, now))
+        return;
+
+    now = (now & ~bits) | (value & bits);
+    mapscr &m = TheMaps[index];
+
+    if(byte *f = held_flags(m, key))
+        *f = (byte)now;
+    else if(key == "noreset")
+        m.noreset = (word)now;
+    else if(key == "nocarry")
+        m.nocarry = (word)now;
+    else
+        m.ffflags[ffc_of(key, NULL)] = (dword)now;
+}
+
 void zq255_screen_pasted(int index, int kind, int ffc)
 {
     if(kind == ZQ255_PASTE_ALL && index >= 0)
@@ -4808,7 +4867,7 @@ void zq255_screen_cleared(int index)
     if(m->v >= 36)
         c.color = s.palette;
 
-    unused_defaults(c);
+    unused_defaults(c, m->v);
 
     // nothing of the screen's record or edits is left: it is written from ZQuest's screen alone
     zq255.screen_fields.erase(index);

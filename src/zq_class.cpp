@@ -4077,6 +4077,10 @@ void zmap::PasteOneFFC(int i) //i - destination ffc slot
         
     screens[currscr].numff|=(1<<i);
 #ifdef ZC_ZQEDITOR
+    // (an empty FFC copied: a 2.55/3.0 screen stores that as a slot not in use)
+    if(zq255_quest_is_newer() && !screens[currscr].ffdata[i])
+        screens[currscr].numff&=~(1<<i);
+
     zq255_screen_pasted(currmap*MAPSCRS+currscr, ZQ255_PASTE_ONEFFC, i);
 #endif
     copyffc = -1;

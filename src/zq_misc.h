@@ -25,7 +25,7 @@
 #define MAXWARPEFFECTS   weMAX
 #define MAXCOMBOTYPES  cMAX
 #define MAXFLAGS    mfMAX
-#define MAXPATTERNS  6
+#define MAXPATTERNS  7    // the last one is 2.55/3.0's (pattern_list)
 #define MAXCUSTOMMIDIS_ZQ  (4+MAXCUSTOMMIDIS)
 
 #define cWALK            1

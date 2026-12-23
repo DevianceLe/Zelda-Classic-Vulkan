@@ -29,7 +29,7 @@ extern zquestheader header;
 bool zq255_dmap_record(int i, std::vector<byte> &rec, int *version);         // zqw_maps.cpp
 bool zq255_dmap_commit(int i, const std::vector<byte> &rec, std::string &why);
 bool zq255_screen_record(int index, std::vector<byte> &rec, int *version);
-void zq255_screen_fields_sync(int index, bool music, bool lens);
+void zq255_screen_fields_sync(int index);
 
 namespace
 {
@@ -252,7 +252,7 @@ bool zq255_music_remap(const std::map<int, int> &changes, std::string &why)
 
         e.value = ch[(int)now];
         edits["music"] = e;
-        zq255_screen_fields_sync(index, true, false);
+        zq255_screen_fields_sync(index);
     }
 
     return true;

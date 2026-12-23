@@ -83,7 +83,10 @@ enum TapeList
     TL_FFCFLAGS,    // a freeform combo's flags
     TL_ROOMFLAGS,   // a screen's room flags
     TL_MUSIC,       // a quest music object (3.0's AMUS), 0 for none
-    TL_SCRMUSIC     // a screen's music: -1 the DMap's, 0 none, or a quest music object
+    TL_SCRMUSIC,    // a screen's music: -1 the DMap's, 0 none, or a quest music object
+    TL_SCRFLAGS8,   // a screen's flags8, flags9 and flags10 (upstream's f... names)
+    TL_SCRFLAGS9,
+    TL_SCRFLAGS10
 };
 
 struct TapeField
@@ -99,10 +102,21 @@ struct TapeField
     int index;              // TL_ITEMMISC and friends: which one
     bool extra;             // 2.53's structures don't hold it (the screen editor shows only these)
     unsigned gate;          // the screen "has" bits the field needs (0: none)
+    int64_t shown;          // the bits of a field 2.53's dialogs show in part that the screen editor shows (0: none)
+    int64_t held;           // those of its bits ZQuest's own screen (mapscr) holds: edited there
+    int64_t only;           // an edit of a field: the bits it changes (0: the whole field)
     int64_t value;        // numbers
     std::vector<byte> bytes;    // the other kinds (characters, raw bytes)
 
-    TapeField() : width(0), sign(false), kind(TK_INT), list(TL_NONE), index(0), extra(false), gate(0), value(0) {}
+    TapeField() : width(0), sign(false), kind(TK_INT), list(TL_NONE), index(0), extra(false), gate(0), shown(0), held(0),
+                  only(0), value(0) {}
+
+    // takes an edited field's value
+    void take(const TapeField &from)
+    {
+        value = from.only ? (value & ~from.only) | (from.value & from.only) : from.value;
+        bytes = from.bytes;
+    }
 };
 
 struct Tape
@@ -142,18 +156,21 @@ struct TapeParser
     unsigned gate_bits;
     bool have_def;
     int64_t def_value;
+    int64_t shown_bits, held_bits;
 
     TapeParser(const byte *data, size_t size, size_t at, Tape *out)
         : d(data), n(size), pos(at), bad(false), t(out), src(NULL), src_index(NULL), extra_mode(false), gate_bits(0),
-          have_def(false), def_value(0) {}
+          have_def(false), def_value(0), shown_bits(0), held_bits(0) {}
     TapeParser(const Tape *source, Tape *out, const TapeIndex *index = NULL)
         : d(NULL), n(0), pos(0), bad(false), t(out), src(source), src_index(index), extra_mode(false), gate_bits(0),
-          have_def(false), def_value(0) {}
+          have_def(false), def_value(0), shown_bits(0), held_bits(0) {}
 
     void group(const char *g) { grp = g; }
     void extra(bool on) { extra_mode = on; }    // what follows: fields 2.53 doesn't hold
     void gate(unsigned bits) { gate_bits = bits; }
     TapeParser &def(int64_t v) { have_def = true; def_value = v; return *this; }   // the next field's default when rebuilding
+    // the next number: the bits the screen editor shows, and those ZQuest's own screen holds
+    TapeParser &part(int64_t show, int64_t hold) { shown_bits = show; held_bits = hold; return *this; }
 
     int64_t num(const char *key, const char *label, int width, bool sign, int kind = TK_INT, int list = TL_NONE,
                   int index = 0, const char *help = NULL);

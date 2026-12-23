@@ -217,6 +217,9 @@ int64_t TapeParser::num(const char *key, const char *label, int width, bool sign
     x.index = index;
     x.extra = extra_mode;
     x.gate = gate_bits;
+    x.shown = shown_bits;
+    x.held = held_bits;
+    shown_bits = held_bits = 0;
     const int64_t dflt = have_def ? def_value : 0;
     have_def = false;
 
@@ -1457,8 +1460,16 @@ static void screen_ffc(TapeParser &p, int v, int m, bool masked, bool flat)
 #define F(name) (snprintf(k, sizeof(k), "ffc%d.%s", m, name), k)
     const int64_t combo = p.u(F("combo"), "Combo", 2);
 
+    // FFCs 33 and up: ZQuest's own screen has no place for them, so all of one is edited here
+    const bool past = m >= 32;
+
+    if(past && !p.bad)
+        p.t->f.back().extra = true;
+
     if(!flat && !masked && combo == 0)
         return;     // an empty slot is only the combo
+
+    p.extra(past);
 
     p.u(F("cset"), "CSet", 1);
     p.u(F("delay"), "Delay", 2);
@@ -1477,11 +1488,15 @@ static void screen_ffc(TapeParser &p, int v, int m, bool masked, bool flat)
     }
     else
     {
-        p.s(F("hit_w"), "Hit width", 4);
-        p.s(F("hit_h"), "Hit height", 4);
-        p.u(F("tiles_w"), "Tile width", 1);
-        p.u(F("tiles_h"), "Tile height", 1);
+        p.def(16).s(F("hit_w"), "Hit width", 4);
+        p.def(16).s(F("hit_h"), "Hit height", 4);
+        p.def(1).u(F("tiles_w"), "Tile width", 1);
+        p.def(1).u(F("tiles_h"), "Tile height", 1);
     }
+
+    // the flags 2.53's FFC dialog has no box for: solid, and bits 11-15 (15 is 3.0's)
+    if(!past)
+        p.part(!flat && v > 30 ? 0xF804 : 0x7804, 0xFFFFFFFF);
 
     p.flags(F("flags"), "Flags", 4, TL_FFCFLAGS);
 
@@ -1511,8 +1526,8 @@ static void screen_ffc(TapeParser &p, int v, int m, bool masked, bool flat)
     else
     {
         p.extra(true);
-        p.u(F("layer"), "Layer", 1);
-        p.extra(false);
+        p.def(1).s(F("layer"), "Layer (-7 to 7)", 1);     // upstream's int8, 1 for a new FFC
+        p.extra(past);
     }
 
     if(!flat && v >= 40)
@@ -1520,13 +1535,22 @@ static void screen_ffc(TapeParser &p, int v, int m, bool masked, bool flat)
         p.extra(true);
         p.s(F("vpsuspend"), "Viewport suspend range", 4);
         p.s(F("vpdespawn"), "Viewport despawn range", 4);
-        p.extra(false);
     }
+
+    p.extra(false);
 #undef F
 }
 
-static void flags_1_to_10(TapeParser &p, int64_t *flags10, bool carry_between)
+static void flags_1_to_10(TapeParser &p, int v, int64_t *flags10, bool carry_between)
 {
+    // the screen flags 2.53's Screen Data has no box for: Secrets->Item and Item->Secrets; all of
+    // flags9 (Enemies->Stay Dead came with its screen state, in version 34); the screen's own gravity
+    // (version 42; before, it shared the maze flags' bits, which Maze Path sets)
+    const int64_t part[3] = { 0xC0, v >= 34 ? 0xFF : 0x7F, v >= 42 ? Q30_FLAGS10_GRAVITY : 0 };
+    static const char *const label[3] = { "Secrets and items", "Items, darkness and enemies", "Gravity" };
+    static const int list[3] = { TL_SCRFLAGS8, TL_SCRFLAGS9, TL_SCRFLAGS10 };
+    const std::string group = p.grp;
+
     for(int q = 1; q <= 10; ++q)
     {
         char k[16], l[16];
@@ -1539,7 +1563,16 @@ static void flags_1_to_10(TapeParser &p, int64_t *flags10, bool carry_between)
             p.u("nocarry", "No carry", 2);
         }
 
-        const int64_t f = p.u(k, l, 1);
+        int64_t f;
+
+        if(q >= 8 && part[q - 8])
+        {
+            p.group("Flags");
+            f = p.part(part[q - 8], 0xFF).flags(k, label[q - 8], 1, list[q - 8]);
+            p.group(group.c_str());
+        }
+        else
+            f = p.u(k, l, 1);
 
         if(q == 10 && flags10)
             *flags10 = f;
@@ -1585,7 +1618,7 @@ static bool screen_flat(TapeParser &p, int v)
     p.u("undercombo", "Under combo", 2);
     p.u("undercset", "Under CSet", 1);
     p.u("catchall", "Catch-all", 2);
-    flags_1_to_10(p, NULL, true);
+    flags_1_to_10(p, v, NULL, true);
     p.u("csensitive", "Combo sensitivity", 1);
     p.u("oceansfx", "Ambient sound", 1);
     p.u("bosssfx", "Boss sound", 1);
@@ -1782,7 +1815,7 @@ bool zq_tape_screen(TapeParser &p, int v)
     if(has & SHAS_FLAGS)
     {
         p.group("Screen");
-        flags_1_to_10(p, &flags10, false);
+        flags_1_to_10(p, v, &flags10, false);
         p.u("enemyflags", "Enemy flags", 1);
     }
 
@@ -1808,10 +1841,12 @@ bool zq_tape_screen(TapeParser &p, int v)
         }
         else
         {
-            p.u("noreset", "No reset", 4);
-            p.u("nocarry", "No carry", 4);
+            // the states 2.53's Screen Data has no box for (for the second, the doors too); a screen
+            // without this group has upstream's defaults, mDEF_NORESET and mDEF_NOCARRYOVER
+            p.def(0x4080).part(0x1C0C0, 0xFFFF).flags("noreset", "States 'Reset Room' combos don't clear", 4, TL_SCRSTATES);
+            p.def(0x140CF).part(0x1C0CF, 0xFFFF).flags("nocarry", "States that don't carry over", 4, TL_SCRSTATES);
             p.extra(true);
-            p.flags("exstate_reset", "ExStates that don't reset", 4, TL_NONE);
+            p.flags("exstate_reset", "ExStates 'Reset Room' combos clear", 4, TL_NONE);
             p.flags("exstate_carry", "ExStates that carry over", 4, TL_NONE);
             p.extra(false);
         }
@@ -1898,8 +1933,9 @@ bool zq_tape_screen(TapeParser &p, int v)
         if(v > 27)
         {
             p.extra(true);
-            p.flags("lens_show", "Layers the Lens shows", 1, TL_LAYERBITS);
-            p.flags("lens_hide", "Layers the Lens hides", 1, TL_LAYERBITS);
+            // (upstream's lenscheck: with that rule on, Screen Data's Lens Effect counts instead)
+            p.flags("lens_show", "Layers the Lens shows (rule 'Old Lens Layer Effects' off)", 1, TL_LAYERBITS);
+            p.flags("lens_hide", "Layers the Lens hides (rule 'Old Lens Layer Effects' off)", 1, TL_LAYERBITS);
             p.extra(false);
         }
     }

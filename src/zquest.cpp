@@ -1025,6 +1025,7 @@ int onSelectFFCombo();
 // Screen > 2.55/3.0 Screen Data: what a 2.55 or 3.0 Nightly screen has that 2.53's dialogs
 // don't show (port/zqeditor/zq_record_editor.cpp).
 bool zq_edit_screen_newer(int index, bool *shown);
+int zq255_map_version();    // the open quest's MAP section version (port/zqeditor/zqw_maps.cpp)
 
 int onScrDataNewer()
 {
@@ -1035,7 +1036,7 @@ int onScrDataNewer()
     zq_edit_screen_newer(Map.getCurrMap()*MAPSCRS+Map.getCurrScr(), &shown);
 
     if(!shown)
-        jwin_alert("2.55/3.0 Screen Data","This screen isn't in use, or isn't in the quest's file yet.",NULL,NULL,"O&K",NULL,'k',0,lfont);
+        jwin_alert("2.55/3.0 Screen Data","This screen isn't in use.",NULL,NULL,"O&K",NULL,'k',0,lfont);
 
     return D_O_K;
 }
@@ -8960,6 +8961,10 @@ void domouse()
                                 for(int j=0; j<2; j++)
                                     Map.CurrScr()->inita[i][j] = 10000;
                                     
+                                // (a 2.55/3.0 screen stores an empty FFC as a slot not in use)
+                                if(zq255_quest_is_newer())
+                                    Map.CurrScr()->numff &= ~(1<<i);
+                                    
                                 saved = false;
                             }
                             
@@ -11644,6 +11649,17 @@ int onScrData()
     scrdata_dlg[94].d1 = (Map.CurrScr()->screen_midi>=0)?(Map.CurrScr()->screen_midi+1):(-(Map.CurrScr()->screen_midi+1));
     scrdata_dlg[134].d1 = Map.CurrScr()->lens_layer==llNORMAL?0:(Map.CurrScr()->lens_layer&llLENSSHOWS?6:0)+(Map.CurrScr()->lens_layer&7)+1;
     
+    // A 2.55/3.0 quest's flags and states without a box here stay as they are (2.55/3.0 Screen Data
+    // has the ones upstream shows). From MAP version 37 a screen plays one of the quest's music
+    // objects, which that window picks: the MIDI list only shows whether there is one.
+    const bool newer = zq255_quest_is_newer();
+    const int unshown = newer ? 0xFFFF : 0, lens_was = scrdata_dlg[134].d1;
+    
+    if(newer && zq255_map_version()>=37)
+        scrdata_dlg[94].flags |= D_DISABLED;
+    else
+        scrdata_dlg[94].flags &= ~D_DISABLED;
+    
     byte h=Map.CurrScr()->enemyflags;
     
     for(int i=0; i<8; i++)
@@ -11695,6 +11711,7 @@ int onScrData()
         //f |= scrdata_dlg[37].flags & D_SELECTED ? 32:0;
         f |= scrdata_dlg[38].flags & D_SELECTED ? 64:0;
         f |= scrdata_dlg[39].flags & D_SELECTED ? 128:0;
+        f |= Map.CurrScr()->flags4 & unshown & ~0xDC;
         Map.CurrScr()->flags4 = f;
         
         f=0;
@@ -11705,6 +11722,7 @@ int onScrData()
         f |= scrdata_dlg[43].flags & D_SELECTED ? 16:0;
         f |= scrdata_dlg[44].flags & D_SELECTED ? 64:0;
         f |= scrdata_dlg[53].flags & D_SELECTED ? 128:0;
+        f |= Map.CurrScr()->flags5 & unshown & ~0xDF;
         Map.CurrScr()->flags5 = f;
         
         f=0;
@@ -11726,6 +11744,7 @@ int onScrData()
         f |= scrdata_dlg[58].flags & D_SELECTED ? 16:0;
         f |= scrdata_dlg[59].flags & D_SELECTED ? 64:0;
         f |= scrdata_dlg[60].flags & D_SELECTED ? 128:0;
+        f |= Map.CurrScr()->flags7 & unshown & ~0xDF;
         Map.CurrScr()->flags7 = f;
         
         f=0;
@@ -11735,6 +11754,7 @@ int onScrData()
         f |= scrdata_dlg[131].flags & D_SELECTED ? 8:0;
         f |= scrdata_dlg[132].flags & D_SELECTED ? 16:0;
         f |= scrdata_dlg[135].flags & D_SELECTED ? 32:0;
+        f |= Map.CurrScr()->flags8 & unshown & ~0x3F;
         Map.CurrScr()->flags8 = f;
         
         g=0;
@@ -11750,6 +11770,7 @@ int onScrData()
         g |= scrdata_dlg[83].flags & D_SELECTED ? mDOOR_LEFT:0;
         g |= scrdata_dlg[84].flags & D_SELECTED ? mDOOR_RIGHT:0;
         g |= scrdata_dlg[98].flags & D_SELECTED ? mDOOR_UP:0;
+        g |= Map.CurrScr()->noreset & unshown & ~0x3F3F;     // (all but the four doors, the items, the blocks, the chests and the secrets)
         Map.CurrScr()->noreset = g;
         
         g=0;
@@ -11761,10 +11782,14 @@ int onScrData()
         g |= scrdata_dlg[90].flags & D_SELECTED ? mCHEST:0;
         g |= scrdata_dlg[91].flags & D_SELECTED ? mLOCKEDCHEST:0;
         g |= scrdata_dlg[92].flags & D_SELECTED ? mBOSSCHEST:0;
+        g |= Map.CurrScr()->nocarry & unshown & ~0x3F30;     // (the same, and it has no boxes for the doors)
         Map.CurrScr()->nocarry = g;
         
         Map.CurrScr()->screen_midi = (scrdata_dlg[94].d1>1)?(scrdata_dlg[94].d1-1):(-(scrdata_dlg[94].d1+1));
-        Map.CurrScr()->lens_layer = scrdata_dlg[134].d1==0?0:(scrdata_dlg[134].d1>=7?(llLENSSHOWS|(scrdata_dlg[134].d1-7)):(llLENSHIDES|(scrdata_dlg[134].d1-1)));
+        
+        if(!newer || scrdata_dlg[134].d1!=lens_was)
+            Map.CurrScr()->lens_layer = scrdata_dlg[134].d1==0?0:(scrdata_dlg[134].d1>=7?(llLENSSHOWS|(scrdata_dlg[134].d1-7)):(llLENSHIDES|(scrdata_dlg[134].d1-1)));
+            
         Map.CurrScr()->nextmap = scrdata_dlg[34].d1;
         Map.CurrScr()->nextscr = scrdata_dlg[35].d1;
         
@@ -17286,7 +17311,7 @@ const char *pattern_list(int index, int *list_size)
 
     if(index<0)
     {
-        *list_size = MAXPATTERNS;
+        *list_size = zq255_quest_is_newer() ? MAXPATTERNS : MAXPATTERNS-1;    // "Spawn No Enemies" is 2.55's
         return NULL;
     }
     
@@ -21016,9 +21041,22 @@ int onImportGScript()
     return D_O_K;
 }
 
+// A position, speed or acceleration from the FFC dialog, within 2.53's limits. 2.55/3.0 have none: there one
+// whose text wasn't changed stays as it was.
+static long ffc_number(char *text, long was, int low, int high)
+{
+    char shown[16];
+    sprintf(shown,"%.4f",was/10000.0);
+    
+    if(zq255_quest_is_newer() && !strcmp(text,shown))
+        return was;
+        
+    return vbound(ffparse(text),low,high);
+}
+
 int onEditFFCombo(int ffcombo)
 {
-    char xystring[8][10];
+    char xystring[8][16];
     char wstring[4][10];
     char dastring[10][13];
     sprintf(xystring[0],"%.4f",Map.CurrScr()->ffx[ffcombo]/10000.0);
@@ -21131,14 +21169,21 @@ int onEditFFCombo(int ffcombo)
         saved=false;
         Map.CurrScr()->ffdata[ffcombo] = ffcombo_dlg[6].d1;
         Map.CurrScr()->ffcset[ffcombo] = ffcombo_dlg[6].fg;
-        Map.CurrScr()->fflink[ffcombo] = ffcombo_dlg[15].d1;
-        Map.CurrScr()->ffx[ffcombo] = vbound(ffparse(xystring[0]),-320000, 2880000);
-        Map.CurrScr()->ffy[ffcombo] = vbound(ffparse(xystring[1]),-320000, 2080000);
-        Map.CurrScr()->ffxdelta[ffcombo] = vbound(ffparse(xystring[2]),-1280000, 1280000);
-        Map.CurrScr()->ffydelta[ffcombo] = vbound(ffparse(xystring[3]),-1280000, 1280000);
-        Map.CurrScr()->ffxdelta2[ffcombo] = vbound(ffparse(xystring[4]),-1280000, 1280000);
-        Map.CurrScr()->ffydelta2[ffcombo] = vbound(ffparse(xystring[5]),-1280000, 1280000);
-        Map.CurrScr()->ffdelay[ffcombo] = atoi(xystring[6])<10000?zc_max(0,atoi(xystring[6])):9999;
+        
+        // (the list ends at FFC 32: a link to a later one, 2.55's, stays until another is picked)
+        if(!zq255_quest_is_newer() || Map.CurrScr()->fflink[ffcombo]<=32 || ffcombo_dlg[15].d1<32)
+            Map.CurrScr()->fflink[ffcombo] = ffcombo_dlg[15].d1;
+            
+        Map.CurrScr()->ffx[ffcombo] = ffc_number(xystring[0], Map.CurrScr()->ffx[ffcombo], -320000, 2880000);
+        Map.CurrScr()->ffy[ffcombo] = ffc_number(xystring[1], Map.CurrScr()->ffy[ffcombo], -320000, 2080000);
+        Map.CurrScr()->ffxdelta[ffcombo] = ffc_number(xystring[2], Map.CurrScr()->ffxdelta[ffcombo], -1280000, 1280000);
+        Map.CurrScr()->ffydelta[ffcombo] = ffc_number(xystring[3], Map.CurrScr()->ffydelta[ffcombo], -1280000, 1280000);
+        Map.CurrScr()->ffxdelta2[ffcombo] = ffc_number(xystring[4], Map.CurrScr()->ffxdelta2[ffcombo], -1280000, 1280000);
+        Map.CurrScr()->ffydelta2[ffcombo] = ffc_number(xystring[5], Map.CurrScr()->ffydelta2[ffcombo], -1280000, 1280000);
+        
+        if(!zq255_quest_is_newer() || atoi(xystring[6])!=Map.CurrScr()->ffdelay[ffcombo])
+            Map.CurrScr()->ffdelay[ffcombo] = atoi(xystring[6])<10000?zc_max(0,atoi(xystring[6])):9999;
+            
         Map.CurrScr()->ffscript[ffcombo] = biffs[ffcombo_dlg[55].d1].second + 1;
         
         int cw = atoi(wstring[0])<65?zc_max(1,atoi(wstring[0])):64;
@@ -21177,6 +21222,12 @@ int onEditFFCombo(int ffcombo)
         f |= (ffcombo_dlg[51].flags&D_SELECTED) ? ffCHANGENEXT : 0;
         f |= (ffcombo_dlg[52].flags&D_SELECTED) ? ffCHANGEPREV : 0;
         f |= (ffcombo_dlg[53].flags&D_SELECTED) ? ffCHANGETHIS : 0;
+        
+        // a 2.55/3.0 quest's flags without a box here (solid, platform...) stay: 2.55/3.0 Screen Data has them
+        if(zq255_quest_is_newer())
+            f |= Map.CurrScr()->ffflags[ffcombo] & ~(ffOVERLAY|ffTRANS|ffCARRYOVER|ffSTATIONARY|ffCHANGER|ffPRELOAD|ffLENSVIS|ffSCRIPTRESET|
+                                                     ffETHEREAL|ffIGNOREHOLDUP|ffSWAPNEXT|ffSWAPPREV|ffCHANGENEXT|ffCHANGEPREV|ffCHANGETHIS);
+            
         Map.CurrScr()->ffflags[ffcombo] = f;
         
         if(Map.CurrScr()->ffdata[ffcombo]!=0)

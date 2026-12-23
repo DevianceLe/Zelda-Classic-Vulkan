@@ -34,13 +34,13 @@
 // minimap/largemap tiles: 32 bits in the file from v11, and only NEWMAXTILES exist; out of range becomes 0 (no map graphic)
 // combo numbers (screen, secret, under, FFC): a word can reach 65535 but MAXCOMBOS is 65280; the rest become combo 0
 // enemy ids at or above MAXGUYS become 0; door type 16 ("no door") becomes dWALL
-// combo flags: 104 (the new number of mfPUSHED) becomes 2.53's mfPUSHED; in the editor everything else from 104 up becomes mfNONE
-// room types past 2.53's (the bottle shop) become rNONE; pNOSPAWN (6) becomes pRANDOM with the enemy list emptied
+// combo flags: 104 (the new number of mfPUSHED) becomes 2.53's mfPUSHED, in the editor everything else from 104 up becomes mfNONE
+// room types past 2.53's (the bottle shop) become rNONE; pNOSPAWN (6) becomes pRANDOM with the enemy list emptied (player only)
 // item (word from v39), and the item a special item or grumble room names in catchall: ids of MAXITEMS and up give no item
 // screen sfx (word from v38): ids above 255 go to an unused sound slot (see q255_resolve_high_screen_sfx)
 // FFC hitbox and tile sizes (separate from v24): clamped to the 1-64 and 1-4 that ffwidth and ffheight can hold
-// FFC flags: the editor only keeps the bits 2.53 knows (ffc_ignorechanger, imprecisionchanger, lensinvis, platform, cmb_solid are not)
-// lens_show, lens_hide (v28+): one layer goes into lens_layer, 2.53 cannot hide more than one or the base layer
+// FFC flags: the player keeps 2.53's bits and upstream's 11 to 15, the editor all
+// lens_show, lens_hide (v28+): one layer goes into lens_layer, 2.53 cannot hide more than one or the base layer (player only)
 // DMap title (a word-sized string from v20): the first 20 characters, space padded as 2.53 expects
 
 #include "precompiled.h" //always first
@@ -97,9 +97,9 @@ static const byte PATTERN_NOSPAWN = 6;
 static const long DMF_CUSTOM_GRAVITY = 0x800000;
 static const long DMF_CUSTOM_VIEWPORT_FOLLOW = 0x1000000;
 #ifdef ZC_PLAYER_BUILD
-static const dword FFC_FLAGS_253 = 0xFC00FFFF;  // (the player has upstream's bits 11-15 too)
+static const dword FFC_FLAGS_KEPT = 0xFC00FFFF; // 2.53's (0-10 and the changer bits 26-31) and upstream's 11-15
 #else
-static const dword FFC_FLAGS_253 = 0xFC0007FF;  // bits 0-10 and the changer bits 26-31
+static const dword FFC_FLAGS_KEPT = 0xFFFFFFFF; // ZQuest edits and saves every one the file has
 #endif
 
 static word clamp_combo(word combo)
@@ -267,6 +267,7 @@ static void store_pattern(mapscr *t, byte pattern)
 {
     t->pattern = pattern;
 
+#ifdef ZC_PLAYER_BUILD
     if(pattern == PATTERN_NOSPAWN)
     {
         // 2.53 always spawns the screen's list, so "no spawn" has to empty it.
@@ -275,6 +276,8 @@ static void store_pattern(mapscr *t, byte pattern)
         for(int k = 0; k < 10; ++k)
             t->enemy[k] = 0;
     }
+#endif
+    // (ZQuest keeps the pattern and the list, as upstream's does)
 }
 
 void zasm30_clear_screen_scripts();
@@ -359,7 +362,7 @@ static void read_ffc(Q255Section &s, mapscr *t, int m)
     t->fflink[m] = s.getc();
     t->ffwidth[m] = s.getc();
     t->ffheight[m] = s.getc();
-    t->ffflags[m] = s.igetl() & FFC_FLAGS_253;
+    t->ffflags[m] = s.igetl() & FFC_FLAGS_KEPT;
     t->ffscript[m] = s.igetw();
 
     for(int i = 0; i < 8; ++i)
@@ -588,7 +591,7 @@ static void read_ffc_new(Q255Section &s, mapscr *t, int m, bool masked)
     t->fflink[m] = link;
     t->ffwidth[m] = width;
     t->ffheight[m] = height;
-    t->ffflags[m] = flags & FFC_FLAGS_253;
+    t->ffflags[m] = flags & FFC_FLAGS_KEPT;
     t->ffscript[m] = script;
 
     for(int i = 0; i < 8; ++i)
@@ -618,6 +621,7 @@ static short map_screen_music(long music)
     return (music == -2 || music == 0) ? (short)-2 : (short)-1;
 }
 
+#ifdef ZC_PLAYER_BUILD
 static byte map_lens(byte lens_layer, byte show, byte hide)
 {
     for(int layer = 1; layer <= 6; ++layer)
@@ -631,6 +635,7 @@ static byte map_lens(byte lens_layer, byte show, byte hide)
 
     return lens_layer;
 }
+#endif
 
 // The v23+ format: a "has" dword says which groups of fields the screen wrote,
 // and the rest keep their defaults. t may be scratch left over from another
@@ -671,12 +676,21 @@ static void read_screen_new(Q255Section &s, mapscr *t, int screen, const word *a
 
 #ifdef ZC_PLAYER_BUILD
     // upstream's mDEF_NORESET and mDEF_NOCARRYOVER, for a screen that stores neither (scripts read
-    // them; with no next screen nothing carries over, so play is the same); ZQuest keeps the file's
+    // them; with no next screen nothing carries over, so play is the same)
     if(s.keep && g_screen_index >= 0)
     {
         t->noreset = 0x4080;
         t->nocarry = 0x40CF;
         q30_set_screen_carry(g_screen_index, 0x4080, 0x140CF, 0, 0);
+    }
+#else
+    // ZQuest: the same from v34, the first to store them whole (older ones start at 0 in 2.55's
+    // editor, and upstream adds these bits as it reads them), so giving the screen a next one
+    // doesn't write zeros for them
+    if(s.version >= 34)
+    {
+        t->noreset = 0x4080;
+        t->nocarry = 0x40CF;
     }
 #endif
 
@@ -936,10 +950,16 @@ static void read_screen_new(Q255Section &s, mapscr *t, int screen, const word *a
         {
             const byte show = s.getc();
             const byte hide = s.getc();
-            t->lens_layer = map_lens(t->lens_layer, show, hide);
 #ifdef ZC_PLAYER_BUILD
+            t->lens_layer = map_lens(t->lens_layer, show, hide);
+
             if(s.keep && g_screen_index >= 0 && (show || hide))
                 q30_set_screen_extras(g_screen_index, show, hide, 0, 0, 0, 0, Q30_SCREEN_EXTRA_LENS);
+#else
+            // ZQuest's Lens Effect list is the screen's own lens_layer; the two others are in the
+            // record, edited in 2.55/3.0 Screen Data
+            (void)show;
+            (void)hide;
 #endif
         }
     }
