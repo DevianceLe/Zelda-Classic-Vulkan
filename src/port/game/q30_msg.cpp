@@ -55,7 +55,7 @@ FONT *get_zc_font(int index);               // script_drawing.cpp
 void q30_trig_copycat(byte copyid);         // q30_triggers.cpp
 void zasm30_engine_slot_written(long store, long key, long index, long value);  // ffscript.cpp: objects in Screen->D[]
 bool q30_msg_script_warp(int dmap, int scr, int x, int y, int effect, int sound);   // q30_scripts_cmds.h
-bool q30_msg_run_generic_frozen(int script, const long *initd, int count);          // q30_scripts_cmds.h
+bool q30_msg_run_generic_frozen(int script, const long *initd, int count, long inst = 0);          // q30_scripts_cmds.h
 
 // The string belongs to the screen Link came from, not to the cave or item cellar he is in
 // (upstream's special_warp_return_scr): a guy's, info or item string started there.

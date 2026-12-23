@@ -35,6 +35,7 @@ FFScript FFCore;
 std::string z30_printf_text(const std::string &format, const std::vector<long> &args);   // below (ZC_SCRIPT_PRINTF)
 void q30_set_dmap_midi_script(int dmap, long old_id);   // q30_audio.cpp
 void q30_save_at_game_end();      // q30_scripts_sys.h: Game->SaveAndQuit/SaveAndContinue save after OnExit
+#include "port/game/q30_inst_over.h"
 #include "port/game/q30_triggers.h"   // generic script events (ffscript_engine)
 
 extern word quest_header_zelda_version; //2.53 ONLY. In 2.55, we have an array for this in FFCore! -Z
@@ -2019,6 +2020,7 @@ static const ffscript *zasm30_cur_cmd = NULL;
 extern long zasm30_stream_len;
 long q30_script_length(const ffscript *code);
 std::vector<std::map<int, long> > zasm30_inst_inits;
+std::vector<std::set<int> > zasm30_inst_exports;        // (beside them: the variables marked @Export)
 
 static long zasm30_cmp_op1 = 0, zasm30_cmp_op2 = 0;
 static long zasm30_extra_gd[ZASM30_EXTRA];
@@ -2315,6 +2317,8 @@ static void zasm30_drop_instance(int type, long key)
 
 // Run a script type that keeps its state in the instance table.
 static int zasm30_run(byte type, word script, long key, bool stack_only = false);
+static long zasm30_instance_values(byte type, word script, long key);
+bool q30_collect_initd(int item, long *initd);     // q30_triggers.cpp: the arguments of an item's pickup script
 static std::string z30_msg_get(long id);   // (2.53: MsgStrings[id].s)
 void zc_input_written(int control);     // zc_sys.cpp
 
@@ -2322,7 +2326,8 @@ void zc_input_written(int control);     // zc_sys.cpp
 static inline long zasm30_frame_sp(const refInfo &r, const Zasm30Frame &f) { return f.wstack.empty() ? (long)r.sp : f.sp; }
 
 // Called with a script's stub at the start of the frame it begins on.
-static void zasm30_begin(long inits)
+// over: what the quest's author set of its exported variables where it is used (q30_inst_over.h)
+static void zasm30_begin(long inits, long over = 0)
 {
     Zasm30Frame &f = zasm30_frame();
     f.ret.clear();
@@ -2346,7 +2351,27 @@ static void zasm30_begin(long inits)
         for(std::map<int, long>::const_iterator it = init.begin(); it != init.end(); ++it)
             if(it->first >= 0 && it->first < 256)
                 f.inst[it->first] = it->second;
+
+        // (one that is no longer exported is another variable's by now: upstream's reset_script_variables)
+        const std::map<int, long> *set = q30_inst_values(over);
+        const std::set<int> &exports = zasm30_inst_exports[inits];
+
+        if(set)
+            for(std::map<int, long>::const_iterator it = set->begin(); it != set->end(); ++it)
+                if(it->first >= 0 && it->first < 256 && exports.count(it->first))
+                    f.inst[it->first] = it->second;
     }
+}
+
+static long zasm30_start_values(byte type, word script, long i, bool collecting);
+static bool zasm30_collecting = false;  // the script that starts next is an item's pickup script
+
+// An item's pickup script, as Link takes it
+void q30_run_collect_script(int item)
+{
+    zasm30_collecting = true;
+    ZScriptVersion::RunScript(SCRIPT_ITEM, itemsbuf[item].collect_script, item & 0xFFF);
+    zasm30_collecting = false;
 }
 
 // Quest load: forget what the previous 3.0 quest left behind.
@@ -2365,6 +2390,7 @@ void zasm30_reset()
     zasm30_stream = NULL;
     zasm30_literals.clear();
     zasm30_inst_inits.clear();
+    zasm30_inst_exports.clear();
     zasm30_clear_heap();
     zasm30_object_ids_reset();
     memset(zasm30_extra_gd, 0, sizeof(zasm30_extra_gd));
@@ -6108,6 +6134,7 @@ void set_register(const long arg, const long value)
         }
         
         tmpscr->ffscript[ri->ffcref] = vbound(value/10000, 0, NUMSCRIPTFFC-1);
+        tmpscr->ffinst[ri->ffcref] = 0;
         
         for(int i=0; i<16; i++)
             ffmisc[ri->ffcref][i] = 0;
@@ -11176,6 +11203,8 @@ int run_script(const byte type, const word script, const byte i)
     curScriptType=type;
     curScriptNum=script;
     numInstructions=0;
+    const bool collecting = zasm30_collecting;
+    zasm30_collecting = false;
 #ifdef _SCRIPT_COUNTER
     dword script_timer[NUMCOMMANDS];
     dword script_execount[NUMCOMMANDS];
@@ -11263,6 +11292,9 @@ int run_script(const byte type, const word script, const byte i)
         
         memcpy(ri->d, itemsbuf[i].initiald, 8 * sizeof(long));
         memcpy(ri->a, itemsbuf[i].initiala, 2 * sizeof(long));
+
+        if(collecting && q30_active())      // (the pickup script has arguments of its own: upstream's collect_scrconfig)
+            q30_collect_initd(i, ri->d);
         
         ri->idata = i; //'this' pointer
         
@@ -11357,7 +11389,7 @@ int run_script(const byte type, const word script, const byte i)
 
         if(ri->pc == 0)
         {
-            zasm30_begin(inits);
+            zasm30_begin(inits, zasm30_start_values(type, script, i, collecting));
             ri->pc = start;
             zasm30_first_run = true;
         }
@@ -13568,6 +13600,7 @@ struct Zasm30ScreenScript
 {
     word script;
     long initd[8];
+    long inst;          // (q30_inst_over.h)
 };
 
 static std::map<int, Zasm30ScreenScript> zasm30_screen_scripts;     // the quest's, by map*MAPSCRS+screen
@@ -13590,6 +13623,7 @@ void zasm30_set_screen_script(int index, word script, const long *initd)
     Zasm30ScreenScript entry;
     entry.script = script;
     memcpy(entry.initd, initd, sizeof(entry.initd));
+    entry.inst = q30_inst_get(Q30IV_SCREEN, index);
     zasm30_screen_scripts[index] = entry;
 }
 
@@ -13637,6 +13671,29 @@ void zasm30_screens_load()
     zasm30_loaded_scripts.clear();
     zasm30_screen_index = -1;
     zasm30_screen_waitdraw = false;
+}
+
+// What the script starting now is given of its exported variables: 0 for nothing
+static long zasm30_start_values(byte type, word script, long i, bool collecting)
+{
+    const long key = zasm30_cur_inst ? zasm30_cur_inst->key : i;
+
+    switch(type)
+    {
+    case SCRIPT_FFC: return tmpscr->ffinst[i];
+    case SCRIPT_ITEM: return q30_inst_get(collecting ? Q30IV_ITEM_COLLECT : Q30IV_ITEM, key);
+    case SCRIPT_GLOBAL: return q30_inst_get(Q30IV_GLOBAL, script);
+    case SCRIPT_LINK: return q30_inst_get(Q30IV_HERO, script);
+
+    case SCRIPT_SCREEN:
+    {
+        const Zasm30ScreenScript *s = zasm30_screen_script(currmap * MAPSCRS + currscr, true);
+        return s ? s->inst : 0;
+    }
+
+    default:
+        return zasm30_instance_values(type, script, key);     // q30_scripts_engine.h
+    }
 }
 
 static void zasm30_run_screen_script()

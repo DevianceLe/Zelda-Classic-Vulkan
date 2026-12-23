@@ -50,6 +50,7 @@
 #include "q30_audio.h"
 #include "q30_triggers.h"
 #include "q30_screen_gravity.h"
+#include "q30_inst_over.h"
 #include <map>
 
 #ifdef ZC_PLAYER_BUILD
@@ -327,7 +328,7 @@ static void keep_screen_preload(Q255Section &s)
 
 // p_getvar(script_config): the script number, run_args as a counted array and
 // inst_init as a counted map of word to int. Either pointer can be NULL.
-static void read_script_config(Q255Section &s, word *script, long *initd)
+static void read_script_config(Q255Section &s, word *script, long *initd, long *inst)
 {
     const word id = s.igetw();
 
@@ -344,8 +345,7 @@ static void read_script_config(Q255Section &s, word *script, long *initd)
             initd[i] = v;
     }
 
-    const word inst_init = s.igetw();
-    s.skip((size_t)inst_init * 6);
+    *inst = q30_read_inst(s);
 }
 
 static void read_ffc(Q255Section &s, mapscr *t, int m)
@@ -484,7 +484,15 @@ static void read_screen(Q255Section &s, mapscr *t)
         keep_screen_preload(s);
 
     if(s.version >= 22)
-        s.skip(2);      // hidelayers, hidescriptlayers
+    {
+        const byte hide = s.getc(), hide_script = s.getc();
+#ifdef ZC_PLAYER_BUILD
+        if(s.keep && g_screen_index >= 0 && (hide || hide_script) && !s.failed)
+            q30_set_screen_extras(g_screen_index, 0, 0, hide, hide_script, 0, 0, Q30_SCREEN_EXTRA_HIDE);
+#else
+        (void)hide, (void)hide_script;
+#endif
+    }
 }
 
 static byte ffc_size(long hit, byte tiles)
@@ -532,7 +540,7 @@ static void read_ffc_new(Q255Section &s, mapscr *t, int m, bool masked)
 
     const dword flags = s.igetl();
     word script = 0;
-    long initd[8];
+    long initd[8], inst = 0;
     memset(initd, 0, sizeof(initd));
 
     if(s.version < 41)
@@ -543,7 +551,7 @@ static void read_ffc_new(Q255Section &s, mapscr *t, int m, bool masked)
             initd[i] = s.igetl_s();
     }
     else
-        read_script_config(s, &script, initd);
+        read_script_config(s, &script, initd, &inst);
 
     long a0 = 10000, a1 = 10000;
     signed char layer = 1;     // upstream's default, where 2.53 draws every FFC
@@ -593,6 +601,11 @@ static void read_ffc_new(Q255Section &s, mapscr *t, int m, bool masked)
     t->ffheight[m] = height;
     t->ffflags[m] = flags & FFC_FLAGS_KEPT;
     t->ffscript[m] = script;
+#ifdef ZC_PLAYER_BUILD
+    t->ffinst[m] = inst;
+#else
+    (void)inst;
+#endif
 
     for(int i = 0; i < 8; ++i)
         t->initd[m][i] = initd[i];
@@ -874,8 +887,12 @@ static void read_screen_new(Q255Section &s, mapscr *t, int screen, const word *a
         }
         else
         {
-            read_script_config(s, &script, initd);
+            long inst = 0;
+            read_script_config(s, &script, initd, &inst);
             keep_screen_preload(s);
+
+            if(s.keep && g_screen_index >= 0)
+                q30_inst_set(Q30IV_SCREEN, g_screen_index, inst);
         }
 
         keep_screen_script(s, script, initd);
@@ -1446,10 +1463,14 @@ static void read_dmap(Q255Section &s, dmap &d, int index)
             word script = 0;
             long initd[8];
             memset(initd, 0, sizeof(initd));
-            read_script_config(s, &script, initd);
+            long inst = 0;
+            read_script_config(s, &script, initd, &inst);
 
             if(keep && !s.failed)
+            {
                 store_dmap_script(index, kinds[q], script, initd);
+                q30_inst_set(Q30IV_DMAP + kinds[q], index, inst);
+            }
         }
     }
     else

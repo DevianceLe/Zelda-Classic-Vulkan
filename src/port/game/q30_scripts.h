@@ -168,10 +168,12 @@ void q30_sub_widget_sel(int list, const Q30SubSel &sel);    // the last widget's
 void q30_sub_selector(int list, const Q30SubSel &sel);      // the subscreen being read's
 // The last widget's generic script (upstream generic_scrconfig): run frozen when one of the
 // buttons (INT_BTN_* bits) is pressed with the cursor on it.
-void q30_sub_widget_script(int list, int script, int btns, const long *initd);
+void q30_sub_widget_script(int list, int script, int btns, const long *initd, long inst);
+void q30_set_fixed_script_initd(bool hero, int slot, const long *initd);    // init data: a global or Hero script's arguments
+void q30_clear_fixed_script_initd();
 void q30_sub_widget_digits(int list, int maxdigits);       // the last counter widget's max digits
 // The subscreen being read's own script (upstream ZCSubscreen scrconfig) and its InitD.
-void q30_sub_script(int list, int script, const long *initd);
+void q30_sub_script(int list, int script, const long *initd, long inst);
 // dosubscr (zc_subscr.cpp): the open active subscreen's own script, as upstream's
 // run_active_subscript; true when it closed the subscreen. _reset starts it afresh (upstream
 // initZScriptSubscreenScript on opening, ScopedScriptEngineDataClear on closing).

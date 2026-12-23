@@ -277,7 +277,7 @@ static int z30_savemenu_run(const Q30SaveMenu &m, int cursor = -1, bool continue
             running = false;
 
             if(opt.script)
-                q30_msg_run_generic_frozen(opt.script, opt.initd, 8);
+                q30_msg_run_generic_frozen(opt.script, opt.initd, 8, opt.inst);
 
             if(Quit)
                 ;

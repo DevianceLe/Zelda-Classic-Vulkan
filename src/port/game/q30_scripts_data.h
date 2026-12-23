@@ -751,7 +751,10 @@ static bool z30d_item_reg(const long arg, long &ret, const long value, const boo
     // the collect (pickup) script; 2.53 runs it from itemdata at each pickup
     case Z30R_IDATAPSCRIPT:
         if(write)
+        {
             Q30_IDATA(id).collect_script = (word)z30d_bound(v, 0, NUMSCRIPTITEM - 1);
+            q30_inst_set(Q30IV_ITEM_COLLECT, (int)id, 0);
+        }
         else
             ret = Q30_IDATA(id).collect_script * 10000;
         return true;
@@ -1719,6 +1722,7 @@ static bool z30d_weapdata_reg(const long arg, long &ret, const long value, const
         else
         {
             d->script = (word)z30d_bound(v, 0, NUMSCRIPTWEAPONS - 1);
+            d->inst = 0;
 
             if(q30_quest_rule(655))
                 memset(d->initd, 0, sizeof(d->initd));
@@ -1846,6 +1850,7 @@ static void z30d_load_weapdata(weapon *w, const Q30WeaponData &d, bool lweapon)
     st.weapon_flags = d.wflags;
     st.script = d.script;
     memcpy(st.initd, d.initd, sizeof(st.initd));
+    st.inst = d.inst;
     q30_weapon_seed_data(w, d, lweapon);
 }
 
@@ -2781,6 +2786,8 @@ static bool z30d_scr_more_reg(const long arg, long &ret, const long value, const
         if(q30_quest_rule(Z30D_QR_CLEARINITDONSCRIPTCHANGE))
             memset(s.initd, 0, sizeof(s.initd));
 
+        s.inst = 0;
+
         // that screen's script starts again (upstream's on_reassign_script_engine_data), unless one
         // has ended there: then none runs until the screen loads again (its doscript stays off)
         if(which == currmap * MAPSCRS + currscr)
@@ -3279,9 +3286,12 @@ static bool z30d_npcdata_ex_reg(const long arg, long &ret, const long value, con
             q30_set_guy_weapon_script((int)id, script, initd);
             x.weap.script = script;
             memcpy(x.weap.initd, initd, sizeof(initd));
+            x.weap.inst = 0;
         }
         else
             q30_set_guy_script((int)id, script, initd);
+
+        q30_inst_set(wpn ? Q30IV_NPC_WEAPON : Q30IV_NPC, (int)id, 0);
         return true;
     }
 
@@ -3512,6 +3522,7 @@ static bool z30d_item30_reg(const long arg, long &ret, const long value, const b
         {
             long *initd = z30d_item_sprite_initd(id);
             q30_set_item_sprite_script((int)id, (word)z30d_bound(v, 0, 255), initd);   // NUMSCRIPTSITEMSPRITE - 1
+            q30_inst_set(Q30IV_ITEM_SPRITE, (int)id, 0);
         }
         break;
     }
@@ -3763,6 +3774,7 @@ void q30_weapon_load_item_data(weapon *w)
     st.weapon_flags = d.wflags;
     st.script = d.script;
     memcpy(st.initd, d.initd, sizeof(st.initd));
+    st.inst = d.inst;
     st.script_started = true;   // (zasm30_lweapon_state: the script is the item's, as made)
     q30_weapon_seed_data(w, d, true);   // lifting, piercing, bouncing, burning sprites
 }

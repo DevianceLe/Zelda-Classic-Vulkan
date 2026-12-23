@@ -84,6 +84,7 @@
 #include <map>
 #include "q30_scripts.h"
 #include "q30_triggers.h"
+#include "q30_inst_over.h"
 #include "zsys.h"
 #include "subscr.h"
 #include "zc_custom.h"
@@ -251,11 +252,6 @@ static void skip_long_map(Q255Section &s)
 }
 
 // std::map<word, int>, through p_getlmap
-static void skip_inst_init(Q255Section &s)
-{
-    dword n = s.igetl();
-    walk_items(s, n, 6);
-}
 
 typedef void (*q255_value_skipper)(Q255Section &s);
 
@@ -313,12 +309,30 @@ static void skip_script_config(Q255Section &s)
 }
 
 // p_getarr of script_config_nosavescript
-static void skip_script_config_array(Q255Section &s, int capacity)
+static void read_script_config_array(Q255Section &s, int capacity, int kind)
 {
     word n = s.igetw();
 
     for(int q = 0; q < n && q < capacity && !s.failed; ++q)
-        skip_script_args(s);
+    {
+        long d[8];
+        memset(d, 0, sizeof(d));
+        const word args = s.igetw();
+
+        for(int i = 0; i < args && i < 8; ++i)
+            d[i] = s.igetl_s();
+
+        const long inst = q30_read_inst(s);
+#ifdef ZC_PLAYER_BUILD
+        if(s.keep && !s.failed)
+        {
+            q30_inst_set(kind, q, inst);
+            q30_set_fixed_script_initd(kind == Q30IV_HERO, q, d);
+        }
+#else
+        (void)kind, (void)inst;
+#endif
+    }
 }
 
 // ---- INIT ---------------------------------------------------------------------
@@ -847,9 +861,27 @@ static void read_init_new(Q255Section &s, zinitdata &temp)
 
     if(v >= 50)
     {
-        skip_nested_w(s, skip_inst_init);   // generic script instance init
-        skip_script_config_array(s, 8);     // global scripts
-        skip_script_config_array(s, 5);     // hero scripts
+        // the generic scripts' exported variables: a bounded_map<word, map<word, int>>
+        if(s.igetw())
+        {
+            const byte pairs = s.getc();
+            const word count = s.igetw();
+
+            for(int q = 0; q < count && !s.failed; ++q)
+            {
+                const int slot = pairs ? s.igetw() : q;
+                const long inst = q30_read_inst(s, true);
+#ifdef ZC_PLAYER_BUILD
+                if(s.keep && !s.failed)
+                    q30_inst_set(Q30IV_GENERIC, slot, inst);
+#else
+                (void)slot, (void)inst;
+#endif
+            }
+        }
+
+        read_script_config_array(s, 8, Q30IV_GLOBAL);
+        read_script_config_array(s, 5, Q30IV_HERO);
     }
 
     // How a scrolling region's camera follows Link (q30_regions.cpp): the dead zone (v51+), then
@@ -1123,7 +1155,10 @@ int q255_read_initdata(Q255Section &s)
     else
         g_read_more.drain = get_bit(temp.misc, idM_DOUBLEMAGIC) ? 1 : 2;
 
-    if(v > 32)
+    if(s.keep)
+        q30_clear_generic_init();
+
+    if(v > 32)      // the generic scripts: which run from the start, and what they start with
     {
         word numgenscript = s.igetw();
         if(numgenscript > 512)
@@ -1135,11 +1170,34 @@ int q255_read_initdata(Q255Section &s)
             if(!(flags & 2))
                 continue;
 
-            s.skip(2 + 2 + 8 * 4);  // exit state, reload state, init data
+            const word exit_state = s.igetw(), reload_state = s.igetw();
+            long initd[8];
+
+            for(int i = 0; i < 8; ++i)
+                initd[i] = s.igetl_s();
+
             s.skip(4);              // a size the next count repeats
-            dword n = s.igetl();
-            walk_items(s, n, 4);    // data
-            s.skip(4);              // event state
+            const dword n = s.igetl();
+            std::map<dword, long> data;
+
+            if(n > s.left() / 4)
+            {
+                s.failed = true;
+                break;
+            }
+
+            for(dword i = 0; i < n; ++i)
+            {
+                const long val = s.igetl_s();
+
+                if(val || i == n - 1)       // (the last one gives the size)
+                    data[i] = val;
+            }
+
+            const dword event_state = s.igetl();
+
+            if(s.keep && !s.failed)
+                q30_set_generic_init(q, (flags & 1) != 0, exit_state, reload_state, event_state, initd, &data);
         }
     }
 
@@ -1828,6 +1886,7 @@ static Q30SubSel g_sub_sel;     // the last widget's selector override (SUBSCRFL
 static word g_sub_script;       // and its generic script, the buttons that run it and its InitD
 static byte g_sub_script_btns;
 static long g_sub_script_initd[8];
+static long g_sub_script_inst;      // (q30_inst_over.h)
 static int g_sub_maxdigits = -1;    // the last counter widget's max digits
 #ifdef ZC_PLAYER_BUILD
 static Q30SubTy g_sub_ty;           // the last widget's type values (SUBWIDGTY_ registers)
@@ -1894,6 +1953,7 @@ static void read_widget_base(Q255Section &s, SubWidget255 &b)
         // the generic script a press on it runs (upstream generic_scrconfig, gen_script_btns)
         g_sub_script = 0;
         g_sub_script_btns = 0;
+        g_sub_script_inst = 0;
         memset(g_sub_script_initd, 0, sizeof(g_sub_script_initd));
 #endif
         if(v >= 21)
@@ -1908,8 +1968,7 @@ static void read_widget_base(Q255Section &s, SubWidget255 &b)
                 if(q < 8)
                     g_sub_script_initd[q] = a;
             }
-            word m = s.igetw();
-            walk_items(s, m, 6);
+            g_sub_script_inst = q30_read_inst(s);
 #else
             s.skip(1);  // script buttons
             skip_script_config(s);
@@ -2906,7 +2965,7 @@ static void read_sub_page(Q255Section &s, subscreen_group *dest, bool first)
             q30_sub_widget_sel(g_sub_list, g_sub_sel);
 
         if(s.keep && !s.failed && (b.genflags & WIDG_SELECTABLE) && g_sub_script)
-            q30_sub_widget_script(g_sub_list, g_sub_script, g_sub_script_btns, g_sub_script_initd);
+            q30_sub_widget_script(g_sub_list, g_sub_script, g_sub_script_btns, g_sub_script_initd, g_sub_script_inst);
 
         if(s.keep && !s.failed && ty == WIDG_COUNTER && g_sub_maxdigits >= 0)
             q30_sub_widget_digits(g_sub_list, g_sub_maxdigits);
@@ -2965,7 +3024,7 @@ struct SubHead255
 #ifdef ZC_PLAYER_BUILD
     Q30SubSel sel;      // the selector override (SUBFLAG_ACT_OVERRIDESEL)
     word script;        // its own script (scrconfig) and InitD
-    long initd[8];
+    long initd[8], inst;
 #endif
 };
 
@@ -2982,6 +3041,7 @@ static void read_sub_head(Q255Section &s, SubHead255 &h)
     memset(&h.sel, 0, sizeof(h.sel));
     h.script = 0;
     memset(h.initd, 0, sizeof(h.initd));
+    h.inst = 0;
 #endif
 
     if(h.file_type == 0 || h.file_type == 3)   // active and map subscreens
@@ -3009,8 +3069,7 @@ static void read_sub_head(Q255Section &s, SubHead255 &h)
             word n = s.igetw();
             for(int q = 0; q < n && q < 8 && !s.failed; ++q)
                 h.initd[q] = s.igetl_s();
-            word m = s.igetw();
-            walk_items(s, m, 6);
+            h.inst = q30_read_inst(s);
         }
         else
         {
@@ -3075,7 +3134,7 @@ static void read_new_subscreen(Q255Section &s, int slot, byte ss_type)
         if(flags & 2)       // SUBFLAG_ACT_OVERRIDESEL
             q30_sub_selector(ss_type, head.sel);
         if(head.script)
-            q30_sub_script(ss_type, head.script, head.initd);
+            q30_sub_script(ss_type, head.script, head.initd, head.inst);
 #endif
     }
 

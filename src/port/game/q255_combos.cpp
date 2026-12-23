@@ -32,6 +32,7 @@
 #include "q255.h"
 #include "q30.h"
 #include "q30_triggers.h"
+#include "q30_inst_over.h"
 #include "sfx.h"
 #include "tiles.h"
 
@@ -98,7 +99,7 @@ static void read_bitstr(Q255Section &s, Q30Bits &out)
 
 // A script_config (p_getvar): the script, the run_args array, and the inst_init
 // map. The array has a word count and p_getarr reads no more than its 8 ints.
-static void read_script_config(Q255Section &s, word &script, long *initd, std::vector<byte> *inst_raw = NULL)
+static void read_script_config(Q255Section &s, word &script, long *initd, std::vector<byte> *inst_raw, long *inst)
 {
     script = s.igetw();
     word args = s.igetw();
@@ -113,8 +114,7 @@ static void read_script_config(Q255Section &s, word &script, long *initd, std::v
 
     // the instance values: kept as bytes (count included) for ZQuest's writers
     const size_t at = s.pos;
-    word inst = s.igetw();
-    s.skip((size_t)inst * (2 + 4));
+    *inst = q30_read_inst(s);
 
     if(inst_raw && !s.failed)
         inst_raw->assign(s.data + at, s.data + s.pos);
@@ -166,7 +166,7 @@ static void read_weapon_data(Q255Section &s, Q30WeaponData &d)
             d.initd[q] = s.igetl_s();
     }
     else
-        read_script_config(s, d.script, d.initd, &d.inst_raw);
+        read_script_config(s, d.script, d.initd, &d.inst_raw, &d.inst);
 
     d.pierce_count = s.igetw_s();
 
@@ -661,7 +661,7 @@ static void read_combo_new(Q255Section &s, word v, newcombo &c, Q30Combo &x, dwo
         memset(initd, 0, sizeof(initd));
 
         if(v >= 72)
-            read_script_config(s, script, initd, &x.script_inst_raw);
+            read_script_config(s, script, initd, &x.script_inst_raw, &x.script_inst);
         else
         {
             script = s.igetw();

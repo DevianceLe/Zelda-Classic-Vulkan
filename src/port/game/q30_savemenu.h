@@ -30,6 +30,7 @@ struct Q30SaveMenuOption
     long font;
     int script;             // a generic script run frozen when it is picked (gen_scrconfig)
     long initd[8];
+    long inst;                  // (q30_inst_over.h)
 
     Q30SaveMenuOption() : flags(0), color(254), picked_color(254), shadow_type(0), shadow_color(253), picked_shadow_color(253),
         font(0), script(0)

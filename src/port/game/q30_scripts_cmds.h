@@ -3347,6 +3347,19 @@ bool zasm30_combo_layer_on(int layer) { return q30_quest_rule(669 + layer); }   
 long zasm30_hero_initd[Q30_HERO_SLOTS][8];
 long zasm30_global_initd[Q30_GLOBAL_SLOTS][8];
 
+// Init data v50+: the arguments of the global and Hero scripts
+void q30_set_fixed_script_initd(bool hero, int slot, const long *initd)
+{
+    if(slot >= 0 && slot < (hero ? Q30_HERO_SLOTS : Q30_GLOBAL_SLOTS))
+        memcpy(hero ? zasm30_hero_initd[slot] : zasm30_global_initd[slot], initd, 8 * sizeof(long));
+}
+
+void q30_clear_fixed_script_initd()
+{
+    memset(zasm30_hero_initd, 0, sizeof(zasm30_hero_initd));
+    memset(zasm30_global_initd, 0, sizeof(zasm30_global_initd));
+}
+
 // Hero->WarpEx. args: type, dmap, screen, x, y, effect, sound, flags, dir. A negative x means
 // y is a warp return square. 2.53 warps through side warp A, so that is what this borrows; the
 // exact position, if any, is applied once the warp has happened (zasm30_apply_pending_warp).
@@ -3602,7 +3615,8 @@ bool q30_msg_script_warp(int dmap, int scr, int x, int y, int effect, int sound)
 
 // A string's RunFrozenGenericScript: the script's own InitD, or the ones the string gives
 // (count of them, the rest 0) for this run only.
-bool q30_msg_run_generic_frozen(int script, const long *initd, int count)
+// inst: what it is given of its exported variables (q30_inst_over.h)
+bool q30_msg_run_generic_frozen(int script, const long *initd, int count, long inst)
 {
     if(script < 1 || script >= Q30_GENERIC_SLOTS)
         return false;
@@ -3616,7 +3630,9 @@ bool q30_msg_run_generic_frozen(int script, const long *initd, int count)
         memcpy(zasm30_generic[script].initd, initd, sizeof(long) * (count > 8 ? 8 : count));
     }
 
+    zasm30_frozen_inst = count > 0 ? inst : -1;
     const bool ok = z30_run_generic_frozen((word)script);
+    zasm30_frozen_inst = -1;
     memcpy(zasm30_generic[script].initd, saved, sizeof(saved));
     return ok;
 }

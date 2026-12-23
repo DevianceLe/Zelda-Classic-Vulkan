@@ -13,6 +13,7 @@
 #include "q30_triggers.h"
 #include "q30_scripts.h"
 #include "q30_screen_gravity.h"
+#include "q30_inst_over.h"
 bool q30_custom_gravity(int index, bool screen_grav, int dmap, long &gravity, long &terminal_v);  // q30_scripts_data.h
 #endif
 
@@ -294,7 +295,11 @@ int read_sections(PACKFILE *f, zquestheader *header, miscQdata *misc, zctune *tu
     q255_compat_rule_version = 0;   // an old rules section has none, and must not see the last quest's
 #ifdef ZC_PLAYER_BUILD
     if(keepall)
+    {
         q30_clear_itemclass_names();
+        q30_inst_clear();
+        q30_clear_fixed_script_initd();
+    }
 #endif
     dword id;
     int result = 0;

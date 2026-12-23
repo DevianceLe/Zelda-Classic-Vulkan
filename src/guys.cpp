@@ -17579,7 +17579,7 @@ void check_collisions()
                             {
                                 if(itemsbuf[items.spr(j)->id].collect_script)
                                 {
-                                    ZScriptVersion::RunScript(SCRIPT_ITEM, itemsbuf[items.spr(j)->id].collect_script, items.spr(j)->id & 0xFFF);
+                                    q30_run_collect_script(items.spr(j)->id);
                                 }
                                 
                                 //getitem(items.spr(j)->id);

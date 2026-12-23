@@ -68,6 +68,7 @@ Q30Trigger::Q30Trigger()
 
 Q30WeaponData::Q30WeaponData()
 {
+    inst = 0;
     flags = 0;
     moveflags = 0;
     wflags = 0;
@@ -109,6 +110,7 @@ Q30GuyData::Q30GuyData()
 
 Q30Combo::Q30Combo()
 {
+    script_inst = 0;
     type = 0;
     flag = 0;
     walk = 0xF0;

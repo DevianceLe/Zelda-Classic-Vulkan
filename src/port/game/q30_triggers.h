@@ -201,6 +201,7 @@ struct Q30WeaponData
 
     // For ZQuest's writers, which encode a changed record again: the data's own format
     // version as the file had it (0: none read) and its script's instance values, as bytes.
+    long inst;                  // its script's exported variables (q30_inst_over.h), 0: as the script has them
     int data_version;           // -1: none read
     std::vector<byte> inst_raw;
 
@@ -268,6 +269,7 @@ struct Q30Combo
 
     // For ZQuest's writers: the combo script's instance values (v72+), as bytes.
     std::vector<byte> script_inst_raw;
+    long script_inst;           // (q30_inst_over.h)
 
     Q30Combo();
 };
@@ -864,6 +866,7 @@ bool q30_sprite_sinks(sprite *s);               // it falls into a pit or drowns
 int q30_level_items(int level);                 // the level's items: 16 bits of them in 2.55/3.0 quests
 void q30_set_level_items(int level, int v);
 void q30_new_game_level_states();               // a new game's level items and states, from the init data
+void q30_run_collect_script(int item);          // an item's pickup script (ffscript.cpp)
 void q30_npc_hit_clear();                       // npc->HitBy[]: a new frame
 void q30_npc_hit(sprite *e, weapon *w);         // ... and Link's weapon w hurt the enemy e
 // Generic script events (upstream's GENSCR_EVENT_*) and the states that end or restart generic

@@ -61,6 +61,7 @@
 #include "q30.h"
 #include "q30_triggers.h"
 #include "q30_savemenu.h"
+#include "q30_inst_over.h"
 #include "sfx.h"
 #include "zsys.h"
 
@@ -867,8 +868,7 @@ static void read_script_config(Q255Section &s, Q30SaveMenuOption &o)
             o.initd[q] = v;
     }
 
-    word values = s.igetw();
-    s.skip((size_t)values * (2 + 4));
+    o.inst = q30_read_inst(s);
 }
 
 // The menus (upstream's readmisc): kept for the player (q30_savemenu.h); ZQuest keeps the

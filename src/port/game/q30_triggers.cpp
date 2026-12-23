@@ -29,6 +29,7 @@
 #include "q30_scripts.h"
 #include "q30_regions.h"
 #include "q30_screen_gravity.h"
+#include "q30_inst_over.h"
 #include "zscriptversion.h"
 
 const Q30GuyData *q30_guy_data(int guy);    // q30_scripts_data.h
@@ -7068,7 +7069,10 @@ void q30_trig_screen_load()
 
         for(int i = 0; i < MAXCOMBOS; ++i)
             if(g_combos[i] && g_combos[i]->script)
+            {
                 q30_set_combo_script(i, g_combos[i]->script, g_combos[i]->initd);
+                q30_inst_set(Q30IV_COMBO, i, g_combos[i]->script_inst);
+            }
     }
 
     q30_slopes_update();
@@ -13079,6 +13083,18 @@ Q30ItemRec::Q30ItemRec()
 
 static std::vector<Q30ItemRec> g_item_recs;
 
+// The arguments of an item's pickup script (upstream's collect_scrconfig), into d
+bool q30_collect_initd(int item, long *d)
+{
+    const Q30ItemRec *r = q30_item_rec(item);
+
+    if(!r)
+        return false;
+
+    memcpy(d, r->collect_initd, sizeof(r->collect_initd));
+    return true;
+}
+
 void q30_set_item_rec(int item, const Q30ItemRec *r)
 {
     if(item < 0 || !r)
@@ -15299,7 +15315,7 @@ static void net_catch()
         else
         {
             if(itemsbuf[caught].collect_script)
-                ZScriptVersion::RunScript(SCRIPT_ITEM, itemsbuf[caught].collect_script, caught & 0xFFF);
+                q30_run_collect_script(caught);
 
             q30_item_collected(ptr->getUID());
             getitem(caught);

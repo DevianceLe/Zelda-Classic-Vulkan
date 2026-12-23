@@ -3508,6 +3508,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     {
         Zasm30SpriteState &st = zasm30_sprite_state(ri->guyref);
         st.script = vbound(value / 10000, 0, 255);
+        st.inst = 0;
         st.script_started = true;
         zasm30_drop_instance(SCRIPT_NPC, ri->guyref);
         return true;
@@ -3535,6 +3536,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     {
         Zasm30SpriteState &st = zasm30_sprite_state(ri->lwpn);
         st.script = vbound(value / 10000, 0, 255);
+        st.inst = 0;
         st.script_started = true;
         zasm30_drop_instance(SCRIPT_LWPN, ri->lwpn);
         return true;
@@ -3543,6 +3545,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     {
         Zasm30SpriteState &st = zasm30_sprite_state(ri->ewpn);
         st.script = vbound(value / 10000, 0, 255);
+        st.inst = 0;
         st.script_started = true;
         zasm30_drop_instance(SCRIPT_EWPN, ri->ewpn);
         return true;
@@ -3858,7 +3861,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_IDATATILE: Q30_IDATA(ri->idata).tile = vbound(value / 10000, 0, NEWMAXTILES - 1); return true;
     case Z30R_IDATACSET: Q30_IDATA(ri->idata).csets = (Q30_IDATA(ri->idata).csets & 0xF0) | vbound(value / 10000, 0, 15); return true;
     case Z30R_IDATABUNNYABLE: q30_set_item_bunny(ri->idata, value != 0); return true;
-    case Z30R_IDATASCRIPT: Q30_IDATA(ri->idata).script = vbound(value / 10000, 0, 255); return true;
+    case Z30R_IDATASCRIPT: Q30_IDATA(ri->idata).script = vbound(value / 10000, 0, 255); q30_inst_set(Q30IV_ITEM, ri->idata, 0); return true;
     case Z30R_IDATASPRITE:      // (a sprite past 255, which an item can't hold here, becomes 0, as the quest loader's)
     {
         long n = 0;
@@ -4509,6 +4512,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
         {
             Zasm30SpriteState *st = zasm30_item_state(it);
             st->script = (word)vbound(value / 10000, 0, Q30_ITEMSPRITE_SLOTS - 1);
+            st->inst = 0;
             st->script_started = true;
             zasm30_drop_instance(SCRIPT_ITEMSPRITE, ri->itemref);
         }

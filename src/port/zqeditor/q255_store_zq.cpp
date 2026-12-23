@@ -752,6 +752,7 @@ struct Zasm30Literal
 ffscript *zasm30_stream = NULL;
 std::map<const ffscript *, Zasm30Literal> zasm30_literals;
 std::vector<std::map<int, long> > zasm30_inst_inits;
+std::vector<std::set<int> > zasm30_inst_exports;
 long zasm30_ffscript_version = 0;
 
 void zasm30_reset()
@@ -760,6 +761,7 @@ void zasm30_reset()
     zasm30_stream = NULL;
     zasm30_literals.clear();
     zasm30_inst_inits.clear();
+    zasm30_inst_exports.clear();
 }
 
 void zasm30_clear_screen_scripts() { zq255.screen_scripts.clear(); }

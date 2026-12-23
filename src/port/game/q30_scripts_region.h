@@ -321,6 +321,7 @@ static void zasm30_swap_ffc(mapscr &a, mapscr &b, int i)
     std::swap(a.ffheight[i], b.ffheight[i]);
     std::swap(a.fflink[i], b.fflink[i]);
     std::swap(a.ffscript[i], b.ffscript[i]);
+    std::swap(a.ffinst[i], b.ffinst[i]);
     std::swap(a.initialized[i], b.initialized[i]);
 
     for(int n = 0; n < 8; ++n)
@@ -441,6 +442,7 @@ static bool zasm30_region_ffc_set(const long arg, long value)
         if(i < tmpscr->ffc_count())
         {
             tmpscr->ffscript[i] = vbound(value / 10000, 0, NUMSCRIPTFFC - 1);
+            tmpscr->ffinst[i] = 0;
             memset(ffmisc[i], 0, sizeof(ffmisc[i]));
             memset(tmpscr->inita[i], 0, sizeof(tmpscr->inita[i]));
             memset(tmpscr->initd[i], 0, sizeof(tmpscr->initd[i]));

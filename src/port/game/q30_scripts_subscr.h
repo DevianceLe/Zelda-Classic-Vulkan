@@ -42,6 +42,7 @@ struct Z30SubWidget
     Q30SubSel sel;
     int script, script_btns;        // the generic script a press runs (generic_scrconfig) and its buttons
     long script_initd[8];
+    long script_inst;               // (q30_inst_over.h)
     int maxdigits;                  // a counter's max digits (its selector box)
     Q30SubTy ty;                    // its type values (SUBWIDGTY_ registers), as upstream's SW_* members
     Q30SubCond req;                 // all of its display conditions (SUBWIDGREQ_ registers)
@@ -72,7 +73,7 @@ struct Z30SubPage
     std::vector<int> obj_cond;
 };
 
-struct Z30SubScrConfig { long script, initd[8]; };
+struct Z30SubScrConfig { long script, initd[8], inst; };    // (inst: q30_inst_over.h)
 
 struct Z30Subscreen
 {
@@ -172,7 +173,7 @@ void q30_sub_begin(int list, int slot, const char *name)
     zasm30_subs[list].push_back(s);
 }
 
-void q30_sub_script(int list, int script, const long *initd)
+void q30_sub_script(int list, int script, const long *initd, long inst)
 {
     if(list < 0 || list >= 4 || zasm30_subs[list].empty())
         return;
@@ -180,6 +181,7 @@ void q30_sub_script(int list, int script, const long *initd)
     Z30SubScrConfig &c = zasm30_subs[list].back().scr;
     c.script = script;
     memcpy(c.initd, initd, sizeof(c.initd));
+    c.inst = inst;
 
     if(getenv("ZC_Q30_SUBLOG"))     // diagnostics only
         al_trace("q30 subscreen: list %d sub %d script %d\n", list, (int)zasm30_subs[list].size() - 1, script);
@@ -194,7 +196,7 @@ void q30_sub_selector(int list, const Q30SubSel &sel)
     zasm30_subs[list].back().sel = sel;
 }
 
-void q30_sub_widget_script(int list, int script, int btns, const long *initd)
+void q30_sub_widget_script(int list, int script, int btns, const long *initd, long inst)
 {
     if(list < 0 || list >= 4 || zasm30_subs[list].empty() || zasm30_subs[list].back().pages.empty() ||
        zasm30_subs[list].back().pages.back().widgets.empty())
@@ -204,6 +206,7 @@ void q30_sub_widget_script(int list, int script, int btns, const long *initd)
     w.script = script;
     w.script_btns = btns;
     memcpy(w.script_initd, initd, sizeof(w.script_initd));
+    w.script_inst = inst;
 
     if(getenv("ZC_Q30_SUBLOG"))     // diagnostics only
         al_trace("q30 subscreen: list %d widget (pos %d) generic script %d on buttons 0x%02x\n", list, w.pos, script, btns);
@@ -404,6 +407,7 @@ void q30_sub_widget(int list, int type, const char *label, int obj, int posflags
     wd.script = wd.script_btns = 0;
     wd.maxdigits = 0;
     memset(wd.script_initd, 0, sizeof(wd.script_initd));
+    wd.script_inst = 0;
     q30_sub_ty_defaults(wd.ty);
     wd.req = Q30SubCond();
     wd.req.genflags = genflags;
@@ -1284,7 +1288,7 @@ static int z30_widget_btns(const Z30Subscreen &s, const Z30SubWidget &w, int btn
     return btns;
 }
 
-bool q30_msg_run_generic_frozen(int script, const long *initd, int count);    // q30_scripts_cmds.h
+bool q30_msg_run_generic_frozen(int script, const long *initd, int count, long inst);    // q30_scripts_cmds.h
 
 // upstream's subscreen loop, before an item is equipped: the selected widget's generic script, when a
 // press it takes (z30_widget_btns) is one of its script buttons. It runs frozen, there and then.
@@ -1308,7 +1312,7 @@ bool q30_subscreen_widget_script(int btns, int pos)
     long initd[8];
     memcpy(initd, w->script_initd, sizeof(initd));
     const subscreen_group *shown = current_subscreen_active;
-    q30_msg_run_generic_frozen(w->script, initd, 8);
+    q30_msg_run_generic_frozen(w->script, initd, 8, w->script_inst);
     return current_subscreen_active == shown;
 }
 
@@ -4418,6 +4422,12 @@ static Z30Subscreen *z30_engsub_target(int which, long &ref)
 static long z30_engsub_ref()
 {
     return z30_engsub_cur;
+}
+
+static long z30_engsub_values()
+{
+    const Z30Subscreen *s = z30_subdata(z30_engsub_ref());
+    return s ? s->scr.inst : 0;
 }
 
 static void zasm30_engsub_init(Zasm30Instance *in)

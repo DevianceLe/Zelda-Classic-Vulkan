@@ -4427,7 +4427,7 @@ void LinkClass::checkstab()
                             
                         if(itemsbuf[items.spr(j)->id].collect_script)
                         {
-                            ZScriptVersion::RunScript(SCRIPT_ITEM, itemsbuf[items.spr(j)->id].collect_script, items.spr(j)->id & 0xFFF);
+                            q30_run_collect_script(items.spr(j)->id);
                         }
                         
                         q30_item_collected(items.spr(j)->getUID());     // (2.55/3.0: itemsprite->PickupExState, NoSound)
@@ -24476,7 +24476,7 @@ void getitem(int id, bool nosound)
                     continue;
 
                 if((bundle.flags & ITEM_FLAG1) && itemsbuf[ids[q]].collect_script)
-                    ZScriptVersion::RunScript(SCRIPT_ITEM, itemsbuf[ids[q]].collect_script, ids[q] & 0xFFF);
+                    q30_run_collect_script(ids[q]);
 
                 getitem(ids[q], true);
             }
@@ -25081,7 +25081,7 @@ void LinkClass::checkitems(int index)
 
     if(itemsbuf[id2].collect_script)
     {
-        ZScriptVersion::RunScript(SCRIPT_ITEM, itemsbuf[id2].collect_script, id2 & 0xFFF);
+        q30_run_collect_script(id2);
     }
 
     q30_item_collected(items.spr(index)->getUID());

@@ -66,6 +66,7 @@
 #include "q255.h"
 #include "q30_triggers.h"
 #include "q30_regions.h"
+#include "q30_inst_over.h"
 #include "sfx.h"
 #ifdef ZC_PLAYER_BUILD
 void q30_set_guy_death_sprite(int guy, int death, int spawn);    // guys.cpp
@@ -203,7 +204,7 @@ static tile_id read_tile(Q255Section &s)
 
 // p_getvar(script_config*): the script number, its run args (a word count; upstream
 // stops storing after 8, and reads only those), then a word-counted word -> long map.
-static void read_script_config(Q255Section &s, word *script, long *initd)
+static void read_script_config(Q255Section &s, word *script, long *initd, long *inst = NULL)
 {
     word id = s.igetw();
     if(script)
@@ -221,8 +222,9 @@ static void read_script_config(Q255Section &s, word *script, long *initd)
     if(args > 8)
         s.skip((size_t)(args - 8) * 4);
 
-    word inits = s.igetw();
-    s.skip((size_t)inits * (2 + 4));
+    const long id_inst = q30_read_inst(s);
+    if(inst)
+        *inst = id_inst;
 }
 
 static void skip_script_config(Q255Section &s)
@@ -239,6 +241,7 @@ static int g_npc_spawn_spr;     // the spawn sprite (upstream's spr_spawn; iwSpa
 static long g_npc_vp_suspend, g_npc_vp_despawn;     // viewport ranges (q30_regions.h)
 static long g_npc_wvp_suspend, g_npc_wvp_despawn;   // its weapons' (the weapon data block)
 static long g_npc_initd[8], g_npc_weapon_initd[8];
+static long g_npc_inst, g_npc_weapon_inst;   // (q30_inst_over.h)
 static byte g_npc_raw_defense[FILE_DEFENSES_ALL];    // as stored: the switch hook's and edSWITCH need them
 static Q30GuyData g_npc_data;   // the rest 2.53's guydata has no room for (player side)
 
@@ -292,7 +295,7 @@ static void skip_weapon_data(Q255Section &s)
             initd_out[i] = s.igetl_s();
     }
     else
-        read_script_config(s, script_out, initd_out);
+        read_script_config(s, script_out, initd_out, &g_npc_weapon_inst);
 
     d.pierce_count = s.igetw_s();
 
@@ -482,6 +485,7 @@ static void guy_data_fixes(int v, const guydata &g, Q30GuyData &x)
 
     d.script = g_npc_weapon_script;     // (weap_data.scrconfig)
     memcpy(d.initd, g_npc_weapon_initd, sizeof(d.initd));
+    d.inst = g_npc_weapon_inst;
 }
 #endif
 
@@ -629,7 +633,7 @@ static void read_guy(Q255Section &s, guydata &g)
         }
         else
         {
-            read_script_config(s, &g_npc_script, g_npc_initd);
+            read_script_config(s, &g_npc_script, g_npc_initd, &g_npc_inst);
         }
     }
 
@@ -860,6 +864,7 @@ int q255_read_guys(Q255Section &s)
     for(int i = 0; i < FILE_GUYS; ++i)
     {
         guydata g;
+        g_npc_inst = g_npc_weapon_inst = 0;
         g_npc_script = g_npc_weapon_script = 0; g_npc_moveflags = 0; g_npc_wpnsprite = 0;
         g_npc_death_spr = iwDeath;
         g_npc_spawn_spr = iwSpawn;
@@ -881,6 +886,10 @@ int q255_read_guys(Q255Section &s)
             q30_set_guy_script(i, g_npc_script, g_npc_initd);
             q30_set_guy_moveflags(i, g_npc_moveflags);
             q30_set_guy_weapon_script(i, g_npc_weapon_script, g_npc_weapon_initd);
+#ifdef ZC_PLAYER_BUILD
+            q30_inst_set(Q30IV_NPC, i, g_npc_inst);
+            q30_inst_set(Q30IV_NPC_WEAPON, i, g_npc_weapon_inst);
+#endif
             q30_set_guy_wpnsprite(i, (int)g_npc_wpnsprite);
 #ifdef ZC_PLAYER_BUILD
             if(i == eWPOLSV)        // (upstream, in every quest: the whistle kills this Pols Voice)

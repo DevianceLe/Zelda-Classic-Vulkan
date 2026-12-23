@@ -54,6 +54,7 @@
 #include "sfx.h"
 #include "q30_triggers.h"
 #include "q30_regions.h"
+#include "q30_inst_over.h"
 
 extern itemdata *itemsbuf;
 extern char *item_string[ITEMCNT];
@@ -70,6 +71,7 @@ static byte item_id_byte(word v)
 }
 
 static word g_item_sprite_script, g_item_weapon_script;
+static long g_item_inst, g_item_collect_inst, g_item_sprite_inst, g_item_weapon_inst;    // (q30_inst_over.h)
 static long g_item_wvp_suspend, g_item_wvp_despawn;   // its weapons' viewport ranges (the weapon data block)
 static dword g_item_override_flags;     // kept for scripts (itemdata->SizeFlags)
 // the item's own sizes the override flags pick from: hxofs, hyofs, hxsz, hysz, hzsz, xofs, yofs,
@@ -110,7 +112,7 @@ static void item_apply_cost_counter(itemdata &it, signed char counter)
 // p_getvar(script_config*): script number, run_args as a sized array (at most 8
 // are read, as upstream does), then a word-sized map of word key to long value.
 // args may be NULL.
-static word read_script_config(Q255Section &s, long *args)
+static word read_script_config(Q255Section &s, long *args, long *inst)
 {
     word script = s.igetw();
     word argc = s.igetw();
@@ -123,8 +125,7 @@ static word read_script_config(Q255Section &s, long *args)
             args[j] = v;
     }
 
-    word entries = s.igetw();
-    s.skip((size_t)entries * (2 + 4));
+    *inst = q30_read_inst(s);
     return script;
 }
 
@@ -209,7 +210,7 @@ static void skip_weapon_data(Q255Section &s)
     }
     else
     {
-        g_item_weapon_script = read_script_config(s, g_item_weapon_initd);
+        g_item_weapon_script = read_script_config(s, g_item_weapon_initd, &g_item_weapon_inst);
     }
 
 #ifdef ZC_PLAYER_BUILD
@@ -712,9 +713,9 @@ it.family = (byte)family;
         long collect_args[8];
         memset(collect_args, 0, sizeof(collect_args));
 
-        it.script = item_script_id(read_script_config(s, it.initiald));
-        it.collect_script = item_script_id(read_script_config(s, collect_args));
-        g_item_sprite_script = read_script_config(s, g_item_sprite_initd);    // sprite script
+        it.script = item_script_id(read_script_config(s, it.initiald, &g_item_inst));
+        it.collect_script = item_script_id(read_script_config(s, collect_args, &g_item_collect_inst));
+        g_item_sprite_script = read_script_config(s, g_item_sprite_initd, &g_item_sprite_inst);    // sprite script
 
 #ifdef ZC_PLAYER_BUILD
         memcpy(g_item_rec.collect_initd, collect_args, sizeof(collect_args));
@@ -926,6 +927,7 @@ int q255_read_items(Q255Section &s)
         itemdata tempitem;
         memset(&tempitem, 0, sizeof(itemdata));
         g_item_sprite_script = g_item_weapon_script = 0;
+        g_item_inst = g_item_collect_inst = g_item_sprite_inst = g_item_weapon_inst = 0;
         g_item_override_flags = 0;
         memset(g_item_size, 0, sizeof(g_item_size));
         g_item_usesound2 = 0;
@@ -949,6 +951,7 @@ int q255_read_items(Q255Section &s)
 #ifdef ZC_PLAYER_BUILD
         g_item_rec.weap.script = g_item_weapon_script;
         memcpy(g_item_rec.weap.initd, g_item_weapon_initd, sizeof(g_item_weapon_initd));
+        g_item_rec.weap.inst = g_item_weapon_inst;
 
         if(s.version < 71)  // upstream: the collect and sprite scripts get the item's own InitD
         {
@@ -1009,6 +1012,12 @@ int q255_read_items(Q255Section &s)
             q30_set_item_cost(i, g_cost_counter[0], g_cost_amount[0], g_cost_counter[1], g_cost_amount[1]);
             q30_set_item_sprite_script(i, g_item_sprite_script, g_item_sprite_initd);
             q30_set_item_weapon_script(i, g_item_weapon_script, g_item_weapon_initd);
+#ifdef ZC_PLAYER_BUILD
+            q30_inst_set(Q30IV_ITEM, i, g_item_inst);
+            q30_inst_set(Q30IV_ITEM_COLLECT, i, g_item_collect_inst);
+            q30_inst_set(Q30IV_ITEM_SPRITE, i, g_item_sprite_inst);
+            q30_inst_set(Q30IV_ITEM_WEAPON, i, g_item_weapon_inst);
+#endif
             q30_set_item_override_flags(i, (int)g_item_override_flags);
 #ifdef ZC_PLAYER_BUILD
             q30_set_item_size(i, g_item_override_flags, g_item_size);

@@ -5031,6 +5031,7 @@ void loadscr(int tmp,int destdmap, int scr,int ldir,bool overlay=false)
                 tmpscr[tmp].ffheight[i] = ffscr.ffheight[i];
                 tmpscr[tmp].ffflags[i] = ffscr.ffflags[i];
                 tmpscr[tmp].ffscript[i] = ffscr.ffscript[i];
+                tmpscr[tmp].ffinst[i] = ffscr.ffinst[i];
                 tmpscr[tmp].fflayer[i] = ffscr.fflayer[i];
                 tmpscr[tmp].ffvpsuspend[i] = ffscr.ffvpsuspend[i];
                 tmpscr[tmp].ffvpdespawn[i] = ffscr.ffvpdespawn[i];

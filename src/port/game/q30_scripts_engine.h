@@ -22,6 +22,7 @@ struct Zasm30SpriteState
 {
     word script;
     long initd[8];
+    long inst;            // its exported variables (q30_inst_over.h)
     long misc2[16];       // Misc[16..31]
     long script_flip, script_tile, rotation, scale, gravity_strength, terminal_v;
     long no_colldet, shadow_spr, shadow_xofs, shadow_yofs, invis_clk, move_flags, fall_clk, drown_clk;
@@ -569,6 +570,42 @@ static void zasm30_init_type(byte type, Zasm30Instance *in)
     }
 }
 
+static long zasm30_frozen_inst = -1;    // q30_msg_run_generic_frozen: what the frozen script it starts is given
+static long z30_engsub_values();         // q30_scripts_subscr.h
+
+// The exported variables' values for a script with an instance (zasm30_start_values)
+static long zasm30_instance_values(byte type, word script, long key)
+{
+    switch(type)
+    {
+    case SCRIPT_NPC: case SCRIPT_LWPN: case SCRIPT_EWPN: case SCRIPT_ITEMSPRITE:
+    {
+        const Zasm30SpriteState *st = zasm30_sprite_state_if(key);
+        return st ? st->inst : 0;
+    }
+    case SCRIPT_DMAP: return q30_inst_get(Q30IV_DMAP + q30_dmap_active, currdmap);
+    case SCRIPT_PASSIVESUB: return q30_inst_get(Q30IV_DMAP + q30_dmap_passive_subscreen, currdmap);
+    case SCRIPT_ACTIVESUB: return q30_inst_get(Q30IV_DMAP + q30_dmap_active_subscreen, currdmap);
+    case SCRIPT_ONMAP: return q30_inst_get(Q30IV_DMAP + q30_dmap_onmap, currdmap);
+    case SCRIPT_COMBO:
+    {
+        const int layer = key >> 16, pos = key & 0xFFFF;
+        const mapscr *m = layer ? &tmpscr2[layer - 1] : tmpscr;
+        return pos < 176 ? q30_inst_get(Q30IV_COMBO, m->data[pos]) : 0;
+    }
+    case SCRIPT_ENGINESUB: return z30_engsub_values();
+    case SCRIPT_GENERIC: return q30_inst_get(Q30IV_GENERIC, script);
+
+    case SCRIPT_GENERICFROZEN:      // (one a string, widget or save menu runs with arguments has its own)
+    {
+        const long own = zasm30_frozen_inst;
+        zasm30_frozen_inst = -1;
+        return own >= 0 ? own : q30_inst_get(Q30IV_GENERIC, script);
+    }
+    default: return 0;
+    }
+}
+
 // Things that hold on every run.
 static void zasm30_setup_frame(byte type)
 {
@@ -922,6 +959,7 @@ static Zasm30SpriteState *zasm30_npc_state(sprite *spr)
         if(ref)
         {
             st.script = ref->script;
+            st.inst = q30_inst_get(Q30IV_NPC, guy_id);
             memcpy(st.initd, ref->initd, sizeof(st.initd));
         }
     }
@@ -945,6 +983,7 @@ static Zasm30SpriteState *zasm30_item_state(item *spr)
 
         if(ref)
         {
+            st.inst = q30_inst_get(Q30IV_ITEM_SPRITE, spr->id & 0xFFF);
             st.script = ref->script;
             memcpy(st.initd, ref->initd, sizeof(st.initd));
         }
@@ -980,6 +1019,7 @@ static Zasm30SpriteState *zasm30_lweapon_state(weapon *spr)
 
         if(ref)
         {
+            st.inst = q30_inst_get(Q30IV_ITEM_WEAPON, spr->parentitem);
             st.script = ref->script;
             memcpy(st.initd, ref->initd, sizeof(st.initd));
         }
@@ -1000,6 +1040,7 @@ static Zasm30SpriteState *zasm30_eweapon_state(weapon *spr)
 
         if(ref)
         {
+            st.inst = q30_inst_get(Q30IV_NPC_WEAPON, parent->id & 0xFFF);
             st.script = ref->script;
             memcpy(st.initd, ref->initd, sizeof(st.initd));
         }

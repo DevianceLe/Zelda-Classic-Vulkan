@@ -130,6 +130,7 @@ struct Zasm30Literal
 extern ffscript *zasm30_stream;
 extern std::map<const ffscript *, Zasm30Literal> zasm30_literals;
 extern std::vector<std::map<int, long> > zasm30_inst_inits;
+extern std::vector<std::set<int> > zasm30_inst_exports;     // (beside them)
 void zasm30_reset();
 
 static const word ZASM30_ENTER_COMMAND = 0xFFFE;
@@ -496,7 +497,8 @@ static int read_stream(Q255Section &s)
 
 // The initial values of a script's instance variables (a bounded map with word
 // keys), then the descriptions the editor shows for exported variables.
-static int read_instance_tables(Q255Section &s, std::map<int, long> &inits)
+// (exports: the variables a quest's author can set per place, q30_inst_over.h)
+static int read_instance_tables(Q255Section &s, std::map<int, long> &inits, std::set<int> &exports)
 {
     word size = s.igetw();
 
@@ -521,9 +523,7 @@ static int read_instance_tables(Q255Section &s, std::map<int, long> &inits)
 
         for(word i = 0; i < count && !s.failed; ++i)
         {
-            if(pairs)
-                s.skip(2);
-
+            exports.insert(pairs ? s.igetw() : i);
             s.getcstr();    // name
             s.getlstr();    // help text
             s.skip(1);      // button type
@@ -556,6 +556,7 @@ static int read_stream_script(Q255Section &s, word meta, ffscript **slot, int ki
         ++g_dropped[kind];
 
     std::map<int, long> inits;
+    std::set<int> exports;
     long start = -1;
 
     if(exists)
@@ -586,7 +587,7 @@ static int read_stream_script(Q255Section &s, word meta, ffscript **slot, int ki
         if(g_zasm_dump && s.keep)
             fprintf(g_zasm_dump, "script %d %ld %ld\n", kind, start, end);
 
-        if(s.version >= 30 && read_instance_tables(s, inits))
+        if(s.version >= 30 && read_instance_tables(s, inits, exports))
             return qe_invalid;
 
         if(slot && start >= 0)
@@ -613,10 +614,11 @@ static int read_stream_script(Q255Section &s, word meta, ffscript **slot, int ki
         stub[1].arg1 = stub[1].arg2 = 0;
         stub[1].ptr = NULL;
 
-        if(!inits.empty())
+        if(!inits.empty() || !exports.empty())
         {
             stub[0].arg2 = (long)zasm30_inst_inits.size();
             zasm30_inst_inits.push_back(inits);
+            zasm30_inst_exports.push_back(exports);
         }
 
         if(*slot != NULL)

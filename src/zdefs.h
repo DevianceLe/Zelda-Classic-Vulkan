@@ -1481,6 +1481,8 @@ struct mapscr
     // a 2.55/3.0 FFC's sprite uid, as upstream's ffcdata (a sprite): 0 until it is first drawn or
     // a script names it (q30_ffc_uid); a screen loaded anew starts at 0
     ffc_field<long> ffuid;
+    // what a 3.0 quest sets of its script's exported variables (q30_inst_over.h; 0: nothing)
+    ffc_field<long> ffinst;
 #else
     word ffdata[32];
     byte ffcset[32];
@@ -1675,6 +1677,7 @@ struct mapscr
             ffvpsuspend[i]=0;
             ffvpdespawn[i]=0;
             ffuid[i]=0;
+            ffinst[i]=0;
 #endif
         }
 #ifdef ZC_PLAYER_BUILD
@@ -1747,7 +1750,7 @@ struct mapscr
         ffxdelta.extend(); ffydelta.extend(); ffxdelta2.extend(); ffydelta2.extend();
         ffflags.extend(); ffwidth.extend(); ffheight.extend(); fflink.extend();
         ffscript.extend(); initd.extend(); inita.extend(); initialized.extend(); fflayer.extend();
-        ffvpsuspend.extend(); ffvpdespawn.extend(); ffuid.extend();
+        ffvpsuspend.extend(); ffvpdespawn.extend(); ffuid.extend(); ffinst.extend();
     }
 
     void q30_drop_ffcs()
@@ -1756,7 +1759,7 @@ struct mapscr
         ffxdelta.drop(); ffydelta.drop(); ffxdelta2.drop(); ffydelta2.drop();
         ffflags.drop(); ffwidth.drop(); ffheight.drop(); fflink.drop();
         ffscript.drop(); initd.drop(); inita.drop(); initialized.drop(); fflayer.drop();
-        ffvpsuspend.drop(); ffvpdespawn.drop(); ffuid.drop();
+        ffvpsuspend.drop(); ffvpdespawn.drop(); ffuid.drop(); ffinst.drop();
     }
 #endif
 
