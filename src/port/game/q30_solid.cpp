@@ -24,6 +24,7 @@
 
 extern sprite_list guys;
 extern LinkClass Link;
+dword q30_npc_moveflags(sprite *e);      // q30_scripts_engine.h
 
 enum { Q30_PX = 10000 };
 
