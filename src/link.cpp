@@ -6877,6 +6877,8 @@ bool LinkClass::animate(int)
     
     if(hookshot_frozen==true)
     {
+        const bool q30_snap = hs_fix && q30_active();   // (reset_hookshot, below, clears hs_fix)
+
         if(hookshot_used==true)
         {
             action=freeze;
@@ -6900,6 +6902,13 @@ bool LinkClass::animate(int)
                     
                     if(s->id==wHookshot)
                     {
+                        // 2.55/3.0: less than a pixel from it (an FFC took him along), he is put there
+                        if(q30_active() && s->y - y < fix(1) && y - s->y < fix(1))
+                            y = s->y;
+
+                        if(q30_active() && s->x - x < fix(1) && x - s->x < fix(1))
+                            x = s->x;
+
                         if((s->y)>y)
                         {
                             y+=4;
@@ -6957,6 +6966,17 @@ bool LinkClass::animate(int)
             reset_hookshot();
         }
         
+        // 2.55/3.0: he ends on the grid, the way he faces. (2.53 has the same below, but never gets there)
+        if(q30_snap)
+        {
+            if(dir==up || dir==down)
+                y=int(y+7)&~15;
+            else if(dir==left || dir==right)
+                x=int(x+7)&~15;
+
+            hs_fix=false;
+        }
+
         if(hs_fix)
         {
             if(dir==up)
