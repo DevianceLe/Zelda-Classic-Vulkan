@@ -758,6 +758,13 @@ bool q30_item_script_busy(int id)
     return id >= 0 && id < q30_items_end() && q30_items_keep_running() && zasm30_item_doscript[id] != 0;
 }
 
+// another frame of a script that is still going (the Triforce scene)
+void q30_continue_item_script(int id)
+{
+    if(q30_item_script_busy(id))
+        zasm30_item_run(id);
+}
+
 // The player used the item.
 void q30_use_item_script(int id)
 {

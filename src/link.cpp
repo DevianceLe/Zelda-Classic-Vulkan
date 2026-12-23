@@ -16197,6 +16197,33 @@ void LinkClass::checktouchblk()
     // his head counts, and both of those beside him
     const bool q30_big = bigHitbox && !q30_version_rule(467);
     const int topofs = q30_big ? -1 : (bigHitbox?0:7);
+
+    if(q30_active())
+    {
+        if(getAction() == hopping && !isSideview())
+            return;
+
+        int xs[2], ys[2], n = 2;
+
+        if(tdir == up || tdir == down)
+        {
+            xs[0] = x;
+            xs[1] = x + 8;
+            ys[0] = ys[1] = tdir == up ? int(y) + topofs : int(y) + 16;
+        }
+        else if(tdir == left || tdir == right)
+        {
+            xs[0] = xs[1] = tdir == left ? int(x) - 1 : int(x) + 16;
+            ys[0] = y + 15;
+            ys[1] = y + 7;
+            n = q30_big ? 2 : 1;
+        }
+        else
+            return;
+
+        q30_touch_armos(xs, ys, n, tdir);
+        return;
+    }
     
     switch(tdir)
     {
@@ -24963,6 +24990,21 @@ void LinkClass::q30_handle_triforce(int id, int depth)
     }
 }
 
+void q30_continue_item_script(int id);      // q30_scripts_engine.h
+
+// 2.55/3.0, a Triforce piece's flag 13: its action script runs when it is taken, and through the whole scene unless
+// flag 10 has it wait (it goes on after the scene as any item's)
+static void q30_triforce_script(int id, dword flags)
+{
+    if(!(flags & 0x100000) || !itemsbuf[id].script)
+        return;
+
+    if(!q30_item_script_busy(id))
+        q30_use_item_script(id);
+    else if(!(flags & Q30_ITEM_FLAG10))
+        q30_continue_item_script(id);
+}
+
 void LinkClass::getTriforce(int id2)
 {
     // 2.55/3.0: the piece's flags 9 (messages stay), 11 (the music plays on), 12 (no cutscene), 14 (plays
@@ -25017,7 +25059,10 @@ void LinkClass::getTriforce(int id2)
     }
 
     if(q30_tf_none)
+    {
+        q30_triforce_script(id2, q30_tf);
         return;
+    }
     
     int f=0;
     int x2=0;
@@ -25026,6 +25071,8 @@ void LinkClass::getTriforce(int id2)
     
     do
     {
+        q30_triforce_script(id2, q30_tf);
+
         if(f==40)
         {
             actiontype oldaction = action;
@@ -26592,6 +26639,8 @@ void LinkClass::q30_region_handoff(int ndx, int ndy)
 
     for(int i = 0; i < 176; ++i)
         guygrid[i] = 0;
+
+    q30_armos_reset();
 
     loaded_guys = loaded_enemies = blockpath = false;
     sle_clk = 0;

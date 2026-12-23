@@ -1223,6 +1223,8 @@ void ALLOFF(bool messagesToo, bool decorationsToo)
     
     for(int i=0; i<176; i++)
         guygrid[i]=0;
+
+    q30_armos_reset();
         
     sle_clk=0;
     blockmoving=false;
@@ -3603,6 +3605,9 @@ void game_loop()
         }
     }
     
+    if(q30_active())
+        q30_armos_tick();
+
     // Newer quests clear the last frame's script drawing before the START_FRAME generic scripts
     // run, as upstream does, so what those scripts draw this frame is kept. (2.53: unchanged.)
     const bool q30_early_clear = q30_scripts_active();

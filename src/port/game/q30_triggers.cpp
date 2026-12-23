@@ -31,6 +31,8 @@
 #include "q30_screen_gravity.h"
 #include "zscriptversion.h"
 
+const Q30GuyData *q30_guy_data(int guy);    // q30_scripts_data.h
+
 extern word quest_header_zelda_version;
 extern int q255_header_build;           // q255_basic.cpp
 extern newcombo *combobuf;
@@ -4172,7 +4174,7 @@ void trigger_cuttable(const H &h, const Q30Combo *c, int cid);
 bool trigger_step(const H &h, const Q30Combo *c);
 bool trigger_chest(const H &h, const Q30Combo *c);
 bool trigger_lockblock(const H &h, const Q30Combo *c);
-bool trigger_armos_grave(const H &h, const Q30Combo *c, int cid);
+bool trigger_armos_grave(const H &h, const Q30Combo *c, int cid, int tdir = -1);
 
 // A save point combo's "Cmb Type Effects" (upstream combos.cpp trigger_save): flag 1 refills life
 // to attribute 8 percent, flag 2 magic to attribute 9 percent, then attribute 10's save menu
@@ -5679,14 +5681,102 @@ bool trigger_lockblock(const H &h, const Q30Combo *c)
     return true;
 }
 
-// Upstream's trigger_armos_grave: the enemy comes out as when Link touches the combo, but not while one
-// is on its way out, with more than 10 enemies about, or on a layer (unless qr_ARMOS_GRAVE_ON_LAYERS)
-bool trigger_armos_grave(const H &h, const Q30Combo *c, int cid)
+// What came out of which armos or graves: an enemy takes away its own (upstream's activated_handles), wherever they
+// are. guygrid counts for the screen's own combos, g_armos_clk for layers' (1-6) and FFCs' (0). (3.0's counters never
+// run down, as it counts a copy; 2.55's do, and so do these.)
+struct ArmosOut
 {
-    if(h.is_ffc())
-        return true;
+    long uid;
+    std::vector<H> from;
+};
+std::vector<ArmosOut> g_armos_out;
+std::map<int, int> g_armos_clk[7];
 
-    if((h.layer > 0 && !rule(465)) || (!h.layer && guygrid[h.pos]))
+int armos_clk(const H &h)
+{
+    if(!h.is_ffc() && !h.layer)
+        return guygrid[h.pos];
+
+    std::map<int, int> &m = g_armos_clk[h.is_ffc() ? 0 : h.layer];
+    std::map<int, int>::iterator it = m.find(h.is_ffc() ? h.ffc : h.pos);
+    return it == m.end() ? 0 : it->second;
+}
+
+void set_armos_clk(const H &h, int n)
+{
+    if(!h.is_ffc() && !h.layer)
+        guygrid[h.pos] = (byte)n;
+    else
+        g_armos_clk[h.is_ffc() ? 0 : h.layer][h.is_ffc() ? h.ffc : h.pos] = n;
+}
+
+bool armos_at(int layer, int x, int y)
+{
+    if(x < 0 || y < 0 || x > 255 || y > 175)
+        return false;
+
+    const Q30Combo *c = h_combo(H(layer, (y & 0xF0) + (x >> 4)));
+    return c && c->type == cARMOS;
+}
+
+// Upstream's large enemy (armos flag 3): where the armos around the touched one start. steps: 1 looks up, 2 looks
+// left, and each look goes on only if the one before it ended at another combo, not at the edge of the screen
+void armos_look(int layer, int tx, int ty, bool up_first, bool left_too, int &xpos, int &ypos, int &chx)
+{
+    bool go = true;
+
+    if(up_first)
+    {
+        for(int d = 16; ; d += 16)
+        {
+            if(ty - d < 0)
+            {
+                go = false;
+                break;
+            }
+
+            if(!armos_at(layer, tx, ty - d))
+                break;
+
+            ypos -= 16;
+        }
+    }
+
+    while(go && left_too)
+    {
+        chx -= 16;
+
+        if(tx + chx < 0 || !armos_at(layer, tx + chx, ty))
+            break;
+
+        xpos -= 16;
+    }
+}
+
+enemy *armos_comes_out(int x, int y, int id, int clk, const std::vector<H> &from, bool armos)
+{
+    if(id <= 0 || id >= eMAXGUYS || !addenemy(x, y, id, clk))
+        return NULL;
+
+    enemy *e = (enemy *)guys.spr(guys.Count() - 1);
+    e->did_armos = false;
+
+    if(armos)
+        e->flags2 |= cmbflag_armos;
+
+    ArmosOut o;
+    o.uid = e->getUID();
+    o.from = from;
+    g_armos_out.push_back(o);
+    return e;
+}
+
+// Upstream's trigger_armos_grave: the enemy comes out as when Link touches the combo (tdir: the way he pushes, -1 for
+// triggers), but not while one is on its way out, with more than 10 enemies about, or on a layer (unless
+// qr_ARMOS_GRAVE_ON_LAYERS)
+bool trigger_armos_grave(const H &h, const Q30Combo *c, int cid, int tdir)
+{
+    if((!h.is_ffc() && h.layer > 0 && !rule(465)) || armos_clk(h))
         return false;
 
     int mains = 0;
@@ -5700,7 +5790,7 @@ bool trigger_armos_grave(const H &h, const Q30Combo *c, int cid)
 
     int tx, ty;
     h_xy(h, tx, ty);
-    const bool armos = c->type == cARMOS;
+    const bool armos = c->type == cARMOS, next = c->type == cBSGRAVE, big = (c->usrflags & 0x8) != 0, bigguy = (c->usrflags & 0x4) != 0;
     int id2 = q30_armos_enemy(cid), eclk = -14;
 
     if(id2 < 0)     // the first enemy with the "armos" or "ghini" flag
@@ -5715,22 +5805,98 @@ bool trigger_armos_grave(const H &h, const Q30Combo *c, int cid)
                 break;
             }
 
-    if(c->type == cBSGRAVE)
+    std::vector<H> from;
+
+    if(big)         // a large combo: one enemy for all of it, in its middle
+    {
+        large_combo_handles(h, from);
+        int l = 0, t = 0, r = 0, b = 0;
+
+        for(size_t n = 0; n < from.size(); ++n)
+        {
+            int x, y, w, ht;
+            h_xy(from[n], x, y);
+            h_size(from[n], w, ht);
+            l = n ? zc_min(l, x) : x;
+            t = n ? zc_min(t, y) : y;
+            r = n ? zc_max(r, x + w) : x + w;
+            b = n ? zc_max(b, y + ht) : y + ht;
+            set_armos_clk(from[n], 61);
+
+            if(next)
+                change_combo(from[n], h_data(from[n]) + 1);
+        }
+
+        if(enemy *e = armos_comes_out(l, t, id2, eclk, from, armos))
+        {
+            e->fading = fade_flicker;
+            e->x = (fix)(l + (r - l - e->hxsz) / 2 - e->hxofs);
+            e->y = (fix)(t + (b - t - e->hysz) / 2 - e->hyofs);
+        }
+
+        return true;
+    }
+
+    if(armos && bigguy && !h.is_ffc())      // a large enemy: it takes the armos it stands on with it
+    {
+        set_armos_clk(h, 61);
+        int w = 1, ht = 1, xpos = 0, ypos = 0, chx = 0;
+        const int family = id2 > 0 && id2 < eMAXGUYS ? guysbuf[id2].family : 0;
+
+        if(family == eeGHOMA)
+            w = 3;
+        else if(family == eeAQUA || family == eeDIG)
+            w = ht = 2;
+
+        if(const Q30GuyData *g = q30_guy_data(id2))      // (3.0 takes the width by the height's flag, and the other way round)
+        {
+            if(g->sizeflags & 0x2)
+                w = g->txsz;
+
+            if(g->sizeflags & 0x1)
+                ht = g->tysz;
+        }
+
+        if(w > 1 || ht > 1)
+        {
+            if(tdir == down)
+            {
+                armos_look(h.layer, tx, ty, false, true, xpos, ypos, chx);
+
+                if(tx + chx < 0)        // (the edge of the screen: then upwards after all)
+                    armos_look(h.layer, tx, ty, true, false, xpos, ypos, chx);
+            }
+            else if(tdir <= right)
+                armos_look(h.layer, tx, ty, true, tdir != right, xpos, ypos, chx);
+        }
+
+        for(int n = 0; n < ht; ++n)
+            for(int m = 0; m < w; ++m)
+            {
+                const int x = tx + xpos + m * 16, y = ty + ypos + n * 16;
+
+                if(x < 0 || y < 0 || x > 255 || y > 175)
+                    continue;
+
+                from.push_back(H(h.layer, y + (x >> 4)));
+                set_armos_clk(from.back(), 61);
+            }
+
+        if(family == eeGHOMA && armos_at(0, tx + chx + 1, ty))
+            xpos += 16;
+
+        if(enemy *e = armos_comes_out(tx + xpos, ty + 1 + ypos, id2, 0, from, true))
+            e->fading = fade_flicker;
+
+        return true;
+    }
+
+    if(next)
         change_combo(h, h_data(h) + 1);
 
-    if(!h.layer)
-        guygrid[h.pos] = 61;
-
-    if(id2 <= 0 || id2 >= eMAXGUYS || !addenemy(tx, ty + 3, id2, eclk))
-        return false;
-
-    enemy *e = (enemy *)guys.spr(guys.Count() - 1);
-    e->did_armos = h.layer > 0;     // (the enemy takes the screen's armos away, not a layer's)
-
-    if(armos)
-        e->flags2 |= cmbflag_armos;
-
-    return true;
+    set_armos_clk(h, 61);
+    from.push_back(h);
+    return armos_comes_out(tx, ty + 3, id2, eclk, from, armos) != NULL;
 }
 
 // A chest or lock block with the exstate bit set removes the rest of its screen's copies.
@@ -5999,6 +6165,132 @@ void update_position(const H &h, void *)
 bool g_loaded_pending = false;
 
 } // namespace
+
+// upstream's removearmos: the armos an enemy came out of go (false: it isn't known which, so the one it is on does)
+bool q30_remove_armos(long uid)
+{
+    for(size_t n = 0; n < g_armos_out.size(); ++n)
+    {
+        if(g_armos_out[n].uid != uid)
+            continue;
+
+        const std::vector<H> from = g_armos_out[n].from;
+
+        for(size_t q = 0; q < from.size(); ++q)
+        {
+            const H &h = from[q];
+            const Q30Combo *c = h_combo(h);
+            mapscr *m = h_scr(h);
+
+            if(!c || !m || c->type != cARMOS)
+                continue;
+
+            const int f = h_sflag(h), f2 = q30_combo_flag(h_data(h));
+            int x, y;
+            h_xy(h, x, y);
+
+            if(f == mfARMOS_SECRET || f2 == mfARMOS_SECRET)
+            {
+                h_set_data(h, m->secretcombo[sSTAIRS]);
+                h_set_cset(h, m->secretcset[sSTAIRS]);
+
+                if(!h.is_ffc())
+                    m->sflag[h.pos] = m->secretflag[sSTAIRS];
+
+                sfx(m->secretsfx);
+            }
+            else
+            {
+                h_set_data(h, m->undercombo);
+                h_set_cset(h, m->undercset);
+
+                if(!h.is_ffc())
+                    m->sflag[h.pos] = 0;
+            }
+
+            if((f == mfARMOS_ITEM || f2 == mfARMOS_ITEM) && (!getmapflag() || q30_below_returns()))
+            {
+                additem(x, y, m->catchall, (ipONETIME2 + ipBIGRANGE) | ((m->flags3 & fHOLDITEM) ? ipHOLDUP : 0) | q30_item_secret_flag());
+                sfx(m->secretsfx);
+            }
+
+            if(!h.is_ffc() && !h.layer)
+                putcombo(scrollbuf, x, y, h_data(h), h_cset(h));
+        }
+
+        return true;
+    }
+
+    return false;
+}
+
+// a ghini is out: the grave can be touched again
+bool q30_free_grave(long uid)
+{
+    for(size_t n = 0; n < g_armos_out.size(); ++n)
+        if(g_armos_out[n].uid == uid)
+        {
+            for(size_t q = 0; q < g_armos_out[n].from.size(); ++q)
+                set_armos_clk(g_armos_out[n].from[q], 0);
+
+            return true;
+        }
+
+    return false;
+}
+
+void q30_armos_tick()
+{
+    for(int l = 0; l < 7; ++l)
+        for(std::map<int, int>::iterator it = g_armos_clk[l].begin(); it != g_armos_clk[l].end(); ++it)
+            if(it->second > 0)
+                --it->second;
+}
+
+void q30_armos_reset()
+{
+    g_armos_out.clear();
+
+    for(int l = 0; l < 7; ++l)
+        g_armos_clk[l].clear();
+}
+
+// Upstream's checktouchblk: Link pushes against the n places (x[i], y[i]). The highest layer comes first, one combo a
+// layer, and a bridge covers what is under it. (3.0 asks for the effect square under Link by mistake; this is 2.55's:
+// the one he touches.)
+void q30_touch_armos(const int *x, const int *y, int n, int tdir)
+{
+    const int top = rule(465) ? 6 : 0;
+    bool covered[2] = { false, false };
+
+    for(int layer = zc_max(2, top); layer >= 0; --layer)
+        for(int i = 0; i < n; ++i)
+        {
+            if(covered[i] || x[i] < 0 || y[i] < 0 || x[i] > 255 || y[i] > 175)
+                continue;
+
+            if(layer && q30_has_bridge_at(x[i], y[i], layer))
+            {
+                covered[i] = true;
+                continue;
+            }
+
+            if(layer > top)
+                continue;
+
+            const H h(layer, (y[i] & 0xF0) + (x[i] >> 4));
+            const Q30Combo *c = h_scr(h) ? h_combo(h) : NULL;
+
+            if(!c || c->only_gentrig || !((c->walk >> 4) & (((x[i] & 8) ? 4 : 1) << ((y[i] & 8) ? 1 : 0))))
+                continue;
+
+            if(c->type != cARMOS && ((c->type != cGRAVE && c->type != cBSGRAVE) || h_sflag(h) || q30_combo_flag(h_data(h))))
+                continue;
+
+            trigger_armos_grave(h, c, h_data(h), tdir);
+            break;
+        }
+}
 
 // A string's TriggerComboCopycat (q30_msg.cpp): upstream's trig_copycat.
 void q30_trig_copycat(byte copyid)
@@ -10301,6 +10593,15 @@ int q30_link_terminalv()
     if(q30_custom_gravity(currmap * MAPSCRS + currscr, (tmpscr->flags10 & Q30_FLAGS10_GRAVITY) != 0, currdmap, g, t))
         return (int)(t / 100);
     return (int)zinit.terminalv;
+}
+
+// the gravity and terminal velocity here for what has none of its own (upstream's sprite::get_gravity)
+void q30_gravity_here(int &gravity, int &terminalv)
+{
+    long g, t;
+    const bool own = q30_custom_gravity(currmap * MAPSCRS + currscr, (tmpscr->flags10 & Q30_FLAGS10_GRAVITY) != 0, currdmap, g, t);
+    gravity = own ? (int)(g / 100) : (int)zinit.gravity;
+    terminalv = abs(own ? (int)(t / 100) : (int)zinit.terminalv);
 }
 
 static void reset_screen_effects()

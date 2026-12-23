@@ -6701,6 +6701,10 @@ void enemy::removearmos(int ax,int ay)
     }
     
     did_armos=true;
+
+    if(q30_active() && q30_remove_armos(getUID()))
+        return;
+
     ax&=0xF0;
     ay&=0xF0;
     int cd = (ax>>4)+ay;
@@ -6770,7 +6774,10 @@ bool eGhini::animate(int index)
             misc=1;
             clk3=32;
             fading=0;
-            guygrid[(int(y)&0xF0)+(int(x)>>4)]=0;
+
+            if(!q30_active() || !q30_free_grave(getUID()))
+                guygrid[(int(y)&0xF0)+(int(x)>>4)]=0;
+
             removearmos(x,y);
         }
     }
@@ -11752,6 +11759,9 @@ void getBigTri(int id2)
         game->lvlitems[dlevel]|=liTRIFORCE;
     }
     
+    if(q30_active())        // (it doesn't come back)
+        setmapflag((currscr < 128 && get_bit(quest_rules, qr_ITEMPICKUPSETSBELOW)) ? mITEM : mBELOW);
+
     draw_screen(tmpscr);
     
     for(int f=0; f<24*8 && !Quit; f++)

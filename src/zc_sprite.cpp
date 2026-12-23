@@ -988,9 +988,12 @@ static bool block_slides(int bx, int by, int d)
 
 // upstream's movingblock::check_side_fall: does nothing hold the block that is on this combo? In sideview, with
 // qr_PUSHBLOCKS_FALL_IN_SIDEVIEW, or for a generic block its flag 11.
-static bool block_can_fall(int bx, int by)
+static bool block_can_fall(int bx, int by, bool upwards)
 {
-    if(!q30_sideview_gravity(tmpscr) || q30_link_gravity() <= 0)
+    int g, t;
+    q30_gravity_here(g, t);
+
+    if(!q30_sideview_gravity(tmpscr) || (!g && (!g_block_falls || !g_block_fall_step)))
         return false;
 
     const Q30Combo *c = g_block_step > 0 ? q30_combo(mblock2.bcombo) : NULL;
@@ -998,29 +1001,42 @@ static bool block_can_fall(int bx, int by)
     if(c ? !(c->usrflags & 0x400) : !q30_quest_rule(448))
         return false;
 
-    const int ty = by + 24;
-    return ty < 176 && !flag_here(g_block_layer, bx, ty, mfNOBLOCKS) && !q30_sideview_platform_at(bx, ty) && !_walkflag(bx, ty, 2);
+    const int ty = by + (upwards ? -8 : 24);
+    return ty >= 0 && ty < 176 && !flag_here(g_block_layer, bx, ty, mfNOBLOCKS) && (upwards || !q30_sideview_platform_at(bx, ty)) && !_walkflag(bx, ty, 2);
 }
 
 // A frame of a 2.55/3.0 quest's moving block; true once it stops for good
 static bool block_moves(movingblock &mb)
 {
+    int grav, termv;
+    q30_gravity_here(grav, termv);
+    const int gravdir = grav < 0 ? up : down;
+
     if(g_block_falls)
     {
-        const int ex = int(floor(double(mb.x) + 0.5)), ey = int(floor(double(mb.y) + g_block_fall_left / 100.0 + 0.5));
+        const int way = mb.dir == up ? -1 : 1;
+        const int ex = int(floor(double(mb.x) + 0.5)), ey = int(floor(double(mb.y) + way * g_block_fall_left / 100.0 + 0.5));
         g_block_fall_left -= g_block_fall_step;
-        g_block_fall_step = zc_min(g_block_fall_step + q30_link_gravity(), q30_link_terminalv());
+        const bool there = g_block_fall_left <= 0;
+        mb.y = there ? (fix)ey : (fix)(ey - way * g_block_fall_left / 100.0);
 
-        if(g_block_fall_left > 0)
+        if(mb.dir == gravdir)
+            g_block_fall_step = zc_min(g_block_fall_step + abs(grav), termv);
+        else if((g_block_fall_step = zc_min(g_block_fall_step - abs(grav), termv)) < 0)     // (gravity has turned round)
         {
-            mb.y = (fix)(ey - g_block_fall_left / 100.0);
-            return false;
+            g_block_fall_step = -g_block_fall_step;
+            mb.dir = gravdir;
+
+            if(!there)
+                g_block_fall_left = 1600 - g_block_fall_left;
         }
 
-        mb.x = (fix)ex;
-        mb.y = (fix)ey;
+        if(!there)
+            return false;
 
-        if(block_can_fall(ex, ey))
+        mb.x = (fix)ex;
+
+        if(block_can_fall(ex, ey, mb.dir == up))
         {
             g_block_fall_left = 1600;
             return false;
@@ -1062,12 +1078,12 @@ static bool block_moves(movingblock &mb)
         by = int(mb.y);
     }
 
-    if(block_can_fall(bx, by))      // (it goes on down from here, faster and faster)
+    if(block_can_fall(bx, by, grav < 0))        // (it goes on from here, faster and faster)
     {
-        g_block_fall_step = mb.dir == down ? zc_min((g_block_step > 0 ? g_block_step / 100 : 50) + q30_link_gravity(), q30_link_terminalv()) : 0;
+        g_block_fall_step = mb.dir == gravdir ? zc_min((g_block_step > 0 ? g_block_step / 100 : 50) + abs(grav), termv) : 0;
         g_block_fall_left = 1600;
         g_block_falls = true;
-        mb.dir = down;
+        mb.dir = gravdir;
         mb.clk = 32;
         return false;
     }
@@ -1123,7 +1139,12 @@ void movingblock::push(fix bx,fix by,int d2,int f)
     cs     = (isdungeon() && !get_bit(quest_rules, qr_PUSHBLOCKCSETFIX)) ? 9 : oldcset;
     tile = combobuf[bcombo].tile;
     flip = combobuf[bcombo].flip;
-    if(q30_active() && dir == down && block_can_fall(int(bx), int(by)))     // (pushed off what held it)
+    int grav = 0, termv = 0;
+
+    if(q30_active())
+        q30_gravity_here(grav, termv);
+
+    if(q30_active() && dir == (grav < 0 ? up : down) && block_can_fall(int(bx), int(by), grav < 0))     // (pushed off what held it)
     {
         g_block_falls = true;
         g_block_fall_step = g_block_step > 0 ? g_block_step / 100 : 50;

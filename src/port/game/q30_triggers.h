@@ -658,6 +658,11 @@ int q30_pitfall_at(int x, int y);           // the pitfall combo at a point, or 
 bool q30_switch_block_land(int x, int y, int combo, int cset, int layer, int placed_flag, int dir, bool force_many, bool *hole);
 // Slashing a ->Next combo: 0 as 2.53, 1 skip the 16-31 secret flag, 2 skip every flag.
 int q30_slash_next_skip(int type);
+void q30_touch_armos(const int *x, const int *y, int n, int tdir);   // Link pushes against these places
+bool q30_remove_armos(long uid);       // the armos this enemy came out of go (false: not known)
+bool q30_free_grave(long uid);
+void q30_armos_tick();                 // each frame
+void q30_armos_reset();                // another screen
 int q30_armos_enemy(int cid);           // an armos or grave combo's own enemy, else -1
 void q30_step_effect_here(int pos);     // Link walks on a step effect combo at this position
 bool q30_heavy_boots();                 // link.cpp: whether Link has heavy (iron) boots
@@ -769,6 +774,7 @@ void q30_ffc_push_damage(int i, int cid);               // a damage combo's FFC 
 bool q30_ice_sliding();                     // he is sliding on ice
 int q30_ice_move(bool u, bool d, bool l, bool r);    // 0: not on ice; else Link's move was handled here
 int q30_link_gravity();
+void q30_gravity_here(int &gravity, int &terminalv);     // for what has no gravity of its own
 int q30_link_terminalv();
 // The moving push block's side of the triggers (zc_sprite.cpp)
 int q30_block_pushes(int layer, int pos, int d);
