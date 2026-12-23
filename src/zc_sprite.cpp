@@ -1155,8 +1155,19 @@ bool movingblock::animate(int index)
 
     if(q30_active())
     {
-        if(block_moves(*this))
+        const double ox = double(x), oy = double(y);
+        const bool done = block_moves(*this);
+
+        if(done)
+            clk = 1;        // (as it comes to rest it still pushes)
+
+        q30_block_moved(ox, oy);
+
+        if(done)
+        {
+            clk = 0;
             block_landed(*this);
+        }
 
         return false;
     }

@@ -446,8 +446,24 @@ bool tooclose(int x,int y,int d)
 }
 
 // Returns true iff a combo type or flag precludes enemy movement.
+//
+// 2.55/3.0: what the enemy that asks makes of it, by its move flags. Bit 0: block flags don't stop it
+// (move_ignore_blockflags 0x1000), bit 1: nor does water, on which it may walk (0x10, 0x20, 0x40) or, knocked
+// back, drown (0x08). 0 for a 2.53 quest.
+static int g_q30_ask = 0;
+
+struct Q30Ask
+{
+    const int was;
+    Q30Ask(dword mf, bool kb) : was(g_q30_ask) { g_q30_ask = ((mf & 0x1000) ? 1 : 0) | (((mf & 0x70) || (kb && (mf & 0x08))) ? 2 : 0); }
+    ~Q30Ask() { g_q30_ask = was; }
+};
+
 bool groundblocked(int dx, int dy)
 {
+    if(g_q30_ask & 1)
+        return false;
+
     int q30_r;  // (a 3.0 scrolling region: past the screen's edge, the region's screen there)
 
     if(q30_region_look(dx, dy, [](int x, int y, void *) -> int { return groundblocked(x, y); }, NULL, &q30_r))
@@ -462,7 +478,7 @@ bool groundblocked(int dx, int dy)
            // Check for ladder-only combos which aren't dried water
            (combo_class_buf[COMBOTYPE(dx,dy)].ladder_pass&1 && !iswater_type(COMBOTYPE(dx,dy))) ||
            // Check for drownable water
-           (get_bit(quest_rules,qr_DROWN) && !(q30_sideview_gravity(tmpscr)) && (iswater(MAPCOMBO(dx,dy))));
+           (get_bit(quest_rules,qr_DROWN) && !(g_q30_ask & 2) && !(q30_sideview_gravity(tmpscr)) && (iswater(MAPCOMBO(dx,dy))));
 }
 
 // Returns true iff enemy is floating and blocked by a combo type or flag.
@@ -543,6 +559,21 @@ bool m_walkflag(int dx,int dy,int special, int x=-1000, int y=-1000)
 }
 
 
+int q30_water_at(int x, int y);
+
+// upstream's enemy::flyerblocked: pits and water stop a flier too, unless its move flags let it over them
+static bool q30_flyerblocked(dword mf, int dx, int dy, int special, bool kb)
+{
+    if(mf & 0x1000)     // move_ignore_blockflags
+        return false;
+
+    if(::flyerblocked(dx,dy,special))
+        return true;
+
+    return special==spw_floater && ((!(mf & 0x04) && !((mf & 0x02) && kb) && q30_pitfall_at(dx,dy))
+                                    || (!(mf & 0x10) && !((mf & 0x08) && kb) && q30_water_at(dx,dy)));
+}
+
 // 2.55+ quests (upstream's enemy::m_walkflag, groundblocked and flyerblocked): an enemy keeps off
 // pitfalls unless its move flags let it walk on pits (move_can_pitwalk 0x04, move_only_pitwalk
 // 0x80). A knocked-back enemy that can fall (0x02) goes onto a pit (g_q30_kb: enemy::slide's
@@ -560,15 +591,89 @@ static bool q30_pit4(int dx, int dy)
     return q30_pitfall_at(dx,dy) || q30_pitfall_at(dx+8,dy) || q30_pitfall_at(dx,dy+8) || q30_pitfall_at(dx+8,dy+8);
 }
 
-bool enemy::m_walkflag(int dx,int dy,int special, int x, int y)
+int q30_water_at(int x, int y);             // link.cpp: upstream's iswaterex for a sprite, 0 for none
+int q30_shallow_water_at(int x, int y);     // ... with ShallowCheck
+
+// upstream's enemy::scr_walkflag, for an enemy with the "new movement" flag (0x4000) and scripts' npc->Move():
+// may it have its edge at the point dx, dy? ix, iy: where its corner is (-1000: there too)
+bool q30_scr_walkflag(dword mf, int dx, int dy, int special, int ix, int iy, bool kb)
 {
-    if(::m_walkflag(dx,dy,special,x,y))
+    const int yg = special==spw_floater ? 8 : 0, nb = get_bit(quest_rules, qr_NOBORDER) ? 16 : 0;
+    const bool edge = !(mf & 0x2000), can_pit = (mf & 0x04) || ((mf & 0x02) && kb), can_water = (mf & 0x10) || ((mf & 0x08) && kb);
+
+    // the playing field's edges: the screen's, or a 3.0 scrolling region's
+    int rl, rt, rr, rb;
+    q30_region_bounds(&rl, &rt, &rr, &rb);
+
+    if(ix == -1000) ix = dx;
+    if(iy == -1000) iy = dy;
+
+    if(edge && (ix < rl+16-nb || iy < rt+zc_max(16-yg-nb,0) || ix >= rr-16+nb || iy >= rb-16+nb))
         return true;
 
+    if(!can_pit && q30_pitfall_at(dx,dy))
+        return true;
+
+    const Q30Ask ask(mf, kb);
+    bool flying = false;
+
+    switch(special)
+    {
+    case spw_clipbottomright:
+        if(dy >= rb-48 || dx >= rr-48)
+            return true;
+        break;
+
+    case spw_wizzrobe:
+    case spw_floater:
+        if(edge && isdungeon() && (dy < rt+32-yg || dy >= rb-32 || dx < rl+32 || dx >= rr-32))
+            return true;
+        if(q30_flyerblocked(mf, dx, dy, special, kb))
+            return true;
+        flying = true;
+        break;
+    }
+
+    if(dx < rl || dx >= rr || dy < rt || dy >= rb)
+        return edge;
+
+    dx &= ~7;
+    dy &= ~7;
+
+    if(!flying && groundblocked(dx,dy))
+        return true;
+
+    if(!flying && !(mf & 0x800))        // move_ignore_solidity
+    {
+        if(special == spw_water)
+            return water_walkflag(dx,dy,1);
+
+        if(_walkflag(dx,dy,1))
+            return true;
+    }
+
+    const bool pit = q30_pitfall_at(dx,dy) != 0, water = q30_water_at(dx,dy) != 0;
+
+    if(mf & 0xE0)       // one that can only be on water, shallow water or pits
+        return !(((mf & 0x20) && water) || ((mf & 0x40) && !water && q30_shallow_water_at(dx,dy)) || ((mf & 0x80) && pit));
+
+    return (water && !can_water) || (pit && !can_pit);
+}
+
+bool enemy::m_walkflag(int dx,int dy,int special, int x, int y)
+{
     if(!q30_active())
-        return false;
+        return ::m_walkflag(dx,dy,special,x,y);
 
     const dword mf = q30_npc_moveflags(this);
+
+    if(mf & 0x4000)     // move_new_movement
+        return q30_scr_walkflag(mf, dx, dy, special, x, y, g_q30_kb);
+
+    const Q30Ask ask(mf, g_q30_kb);
+
+    if(::m_walkflag(dx,dy,special,x,y))
+        return true;
 
     if(g_q30_kb && (mf & 0x02))     // (upstream: unless being knocked back)
         return false;
@@ -576,7 +681,7 @@ bool enemy::m_walkflag(int dx,int dy,int special, int x, int y)
     if(!(mf & 0x04) && q30_pit4(dx,dy))
         return true;
 
-    if(special==spw_wizzrobe || special==spw_floater || special==spw_water || (mf & 0x84))
+    if(special==spw_wizzrobe || special==spw_floater || special==spw_water || (mf & 0x1084))
         return false;
 
     dx&=(special==spw_halfstep)?(~7):(~15);
@@ -586,10 +691,7 @@ bool enemy::m_walkflag(int dx,int dy,int special, int x, int y)
 
 bool enemy::flyerblocked(int dx, int dy, int special)
 {
-    if(::flyerblocked(dx,dy,special))
-        return true;
-
-    return q30_active() && special==spw_floater && !(q30_npc_moveflags(this) & 0x04) && q30_pitfall_at(dx,dy);
+    return q30_active() ? q30_flyerblocked(q30_npc_moveflags(this), dx, dy, special, g_q30_kb) : ::flyerblocked(dx,dy,special);
 }
 
 // upstream's isSubmerged: under water, in the ground or in the wall
@@ -1027,10 +1129,15 @@ static void q30_pit_trace(enemy *e)
 // 0x02), over a pit after it moved, falls for 70 frames (PITFALL_FALL_FRAMES): drawn with the
 // quest's fall sprite, not moving or touching anything, then it dies there, leaving its item. A
 // sprite list hook (sprite_list::animate) runs that instead of the enemy's own animation.
+//
+// One that may drown (move_can_waterdrown 0x08) does so in water, for 64 frames (WATER_DROWN_FRAMES), with
+// the drown or lava sprite. Scripts read and set both clocks (npc->Falling, npc->Drowning).
 struct Q30EnemyFall
 {
     int clk, combo;
     bool dying;     // upstream's try_death ran: one more frame, then it goes
+    bool water;
+    int cs, tile, hxofs;    // as it was before
 };
 
 static std::map<long, Q30EnemyFall> g_q30_falls;   // by enemy uid
@@ -1039,22 +1146,73 @@ static std::map<long, Q30EnemyFall> g_q30_falls;   // by enemy uid
 int q30_enemy_fall_clk(long uid)
 {
     std::map<long, Q30EnemyFall>::const_iterator it = g_q30_falls.find(uid);
-    return it == g_q30_falls.end() ? 0 : it->second.clk;
+    return it == g_q30_falls.end() || it->second.water ? 0 : it->second.clk;
 }
+
+int q30_enemy_drown_clk(long uid)
+{
+    std::map<long, Q30EnemyFall>::const_iterator it = g_q30_falls.find(uid);
+    return it == g_q30_falls.end() || !it->second.water ? 0 : it->second.clk;
+}
+
+int q30_enemy_sink_combo(long uid, bool water, int dflt)
+{
+    std::map<long, Q30EnemyFall>::const_iterator it = g_q30_falls.find(uid);
+    return it == g_q30_falls.end() || it->second.water != water ? dflt : it->second.combo;
+}
+
+static void q30_enemy_sinks(enemy *e, bool water, int clk, int combo)
+{
+    Q30EnemyFall f = { clk, combo, false, water, e->cs, e->tile, e->hxofs };
+    g_q30_falls[e->getUID()] = f;
+}
+
+// a script's npc->Falling = clk or npc->Drowning = clk (0: it stops, and is as it was)
+void q30_enemy_set_sink(enemy *e, bool water, int clk, int combo)
+{
+    std::map<long, Q30EnemyFall>::iterator it = g_q30_falls.find(e->getUID());
+
+    if(it != g_q30_falls.end() && it->second.water == water)
+    {
+        if(clk)
+            it->second.clk = clk;
+        else
+        {
+            e->cs = it->second.cs;
+            e->tile = it->second.tile;
+            e->hxofs = it->second.hxofs;
+            g_q30_falls.erase(it);
+        }
+    }
+    else if(clk && it == g_q30_falls.end())     // (one that falls doesn't drown as well)
+        q30_enemy_sinks(e, water, clk, combo);
+}
+
+void q30_enemy_set_sink_combo(long uid, bool water, int combo)
+{
+    std::map<long, Q30EnemyFall>::iterator it = g_q30_falls.find(uid);
+
+    if(it != g_q30_falls.end() && it->second.water == water)
+        it->second.combo = combo;
+}
+
+int q30_water_at(int x, int y);     // link.cpp: upstream's iswaterex for a sprite, 0 for none
 
 // upstream's check_pits under qr_OLD_SPRITE_FALL_DROWN (462; quests before 2.55.11): an enemy
 // partly over a pit is drawn in a pixel at a time towards it, falling once all of it is over the
 // pit (or after 15 pulls); returns the pit combo, 0 for none
-static int q30_enemy_pit_old(enemy *e)
+static int q30_enemy_pit_old(enemy *e, bool water)
 {
+    int (*const at)(int, int) = water ? q30_water_at : q30_pitfall_at;
+    const int near = water ? 8 : 7, far = 15 - near;    // (upstream's check_water has its middle points the other way round)
     bool fallen = false;
     int ul = 0, bl = 0, ur = 0, br = 0, ul5 = 0, bl5 = 0, ur5 = 0, br5 = 0;
 
     for(int safe = 1; safe < 16; ++safe)
     {
         const int x = int(e->x), y = int(e->y);
-        ul = q30_pitfall_at(x, y); bl = q30_pitfall_at(x, y+15); ur = q30_pitfall_at(x+15, y); br = q30_pitfall_at(x+15, y+15);
-        ul5 = q30_pitfall_at(x+7, y+7); bl5 = q30_pitfall_at(x+7, y+8); ur5 = q30_pitfall_at(x+8, y+7); br5 = q30_pitfall_at(x+8, y+8);
+        ul = at(x, y); bl = at(x, y+15); ur = at(x+15, y); br = at(x+15, y+15);
+        ul5 = at(x+near, y+near); bl5 = at(x+near, y+far); ur5 = at(x+far, y+near); br5 = at(x+far, y+far);
         int d = -1;
 
         switch((ul?1:0) + (ur?1:0) + (bl?1:0) + (br?1:0))
@@ -1103,18 +1261,33 @@ static int q30_enemy_pit_old(enemy *e)
 }
 
 // the newer check_pits: every point of the hit box, 2 pixels in from its edges, over a pit
-static int q30_enemy_pit_new(enemy *e)
+static int q30_enemy_pit_new(enemy *e, bool water)
 {
     const int endx = zc_max(e->hxsz - 2, 1), endy = zc_max(e->hysz - 2, 1);
-    const int startx = zc_min(2, endx - 1), starty = zc_min(2, endy - 1);
+    const int startx = zc_min(2, endx - 1);
+    const int starty = water && q30_sideview_gravity(tmpscr) ? zc_min(endy / 2 + 2, endy - 1) : zc_min(2, endy - 1);
+    int (*const at)(int, int) = water ? q30_water_at : q30_pitfall_at;
     int ret = 0;
 
     for(int dx = startx; dx < endx; ++dx)
         for(int dy = starty; dy < endy; ++dy)
-            if(!(ret = q30_pitfall_at(int(e->x) + dx + e->hxofs, int(e->y) + dy + e->hyofs)))
+            if(!(ret = at(int(e->x) + dx + e->hxofs, int(e->y) + dy + e->hyofs)))
                 return 0;
 
     return ret;
+}
+
+// upstream's can_pitfall, which its enemies' constructor clears the drown flag by
+static bool q30_sinks_in_water(enemy *e)
+{
+    switch(guysbuf[e->id & 0xFFF].family)
+    {
+    case eeAQUA: case eeDIG: case eeDONGO: case eeFAIRY: case eeGANON: case eeGHOMA: case eeGLEEOK: case eeGUY:
+    case eeLANM: case eeMANHAN: case eeMOLD: case eeNONE: case eePATRA: case eeZORA:
+        return false;
+    }
+
+    return true;
 }
 
 static int q30_enemy_fall_hook(sprite_list *list, int index, int phase)
@@ -1127,23 +1300,28 @@ static int q30_enemy_fall_hook(sprite_list *list, int index, int phase)
 
     if(phase == 1)  // after its move: over a pit?
     {
-        if(it != g_q30_falls.end() || e->dying || e->hp <= 0 || e->q30_fall_blocked() || e->superman || (q30_sideview_gravity(tmpscr))
-           || !(q30_npc_moveflags(e) & 0x02) || !((e->z <= 0 && !isflier(e->id)) || (isflier(e->id) && e->stunclk)))
+        const dword mf = q30_npc_moveflags(e);
+
+        if(it != g_q30_falls.end() || e->dying || e->hp <= 0 || e->q30_fall_blocked() || e->superman || !(mf & 0x0A) || !((e->z <= 0 && !isflier(e->id)) || (isflier(e->id) && e->stunclk)))
             return 0;
 
         extern int q255_header_version[3];
         const bool old = q30_quest_rule(462) || (q255_header_version[0] == 2 && q255_header_version[1] < 55)
                          || (q255_header_version[0] == 2 && q255_header_version[1] == 55 && q255_header_version[2] < 11);
-        const int pit = old ? q30_enemy_pit_old(e) : q30_enemy_pit_new(e);
+        const bool sideview = q30_sideview_gravity(tmpscr);
+        int pit = (mf & 0x02) && !sideview ? (old ? q30_enemy_pit_old(e, false) : q30_enemy_pit_new(e, false)) : 0;
+        const bool water = !pit;
+
+        if(!pit && (mf & 0x08) && q30_sinks_in_water(e) && !(sideview && old))
+            pit = old ? q30_enemy_pit_old(e, true) : q30_enemy_pit_new(e, true);
 
         if(pit)
         {
-            Q30EnemyFall f = { 70, pit, false };
-            g_q30_falls[e->getUID()] = f;
+            q30_enemy_sinks(e, water, water ? 64 : 70, pit);
             e->q30_stop_knockback();
 
             if(getenv("ZC_Q30_PITTRACE"))
-                al_trace("q30: frame %d enemy %d falls into pit %d at %d,%d\n", frame, e->id & 0xFFF, pit, int(e->x), int(e->y));
+                al_trace("q30: frame %d enemy %d %s %d at %d,%d\n", frame, e->id & 0xFFF, water ? "drowns in water" : "falls into pit", pit, int(e->x), int(e->y));
         }
 
         return 0;
@@ -1154,7 +1332,7 @@ static int q30_enemy_fall_hook(sprite_list *list, int index, int phase)
 
     Q30EnemyFall &f = it->second;
 
-    if(f.clk == 70 && f.combo)
+    if(f.clk == 70 && f.combo && !f.water)      // (upstream has no sound for an enemy that drowns)
     {
         const Q30Combo *c = q30_combo(f.combo);
         const int s = c ? int(c->attributes[8] / 10000) : 0;
@@ -1192,13 +1370,29 @@ static int q30_enemy_fall_hook(sprite_list *list, int index, int phase)
     if(e->hclk > 0) --e->hclk;
     if(e->stunclk > 0) --e->stunclk;
 
-    const int spr = q30_misc_sprite(0);     // sprFALL
+    const Q30Combo *wc = f.water && f.combo ? q30_combo(f.combo) : NULL;
+    const int spr = q30_misc_sprite(!f.water ? 0 : wc && (wc->usrflags & 0x1) ? 2 : 1);     // sprFALL, sprLAVADROWN, sprDROWN
 
     if(spr >= 0 && spr <= 255)
     {
         const int fr = wpnsbuf[spr].frames ? wpnsbuf[spr].frames : 1, spd = wpnsbuf[spr].speed ? wpnsbuf[spr].speed : 1;
-        e->tile = wpnsbuf[spr].tile + zc_min((70 - f.clk) / spd, fr - 1);
+        e->tile = wpnsbuf[spr].tile + (f.water ? (zc_max(64 - f.clk, 0) % (spd * fr)) / spd : zc_min((70 - f.clk) / spd, fr - 1));
         e->cs = wpnsbuf[spr].csets & 0xF;
+    }
+
+    if(e->q30_lets_link_go())       // (Link, whom it had swallowed or caught, goes down with it)
+    {
+        Link.setX(e->x);
+        Link.setY(e->y);
+        Link.setEaten(0);
+
+        if(f.water)
+            q30_set_water_drown_clk(f.clk);
+        else
+        {
+            q30_set_pit_combo(f.combo);
+            q30_set_pit_fall_clk(f.clk);
+        }
     }
 
     e->hxofs = 1000;    // (touches nothing while it falls)
@@ -15603,6 +15797,8 @@ void side_load_enemies()
         loaded_enemies=true;
 }
 
+dword q30_guy_moveflags(int guy);       // an enemy's move flags in the quest
+
 bool is_starting_pos(int i, int x, int y, int t)
 {
     // No corner enemies
@@ -15627,7 +15823,7 @@ bool is_starting_pos(int i, int x, int y, int t)
         
     // Can't fly onto it?
     if(isflier(tmpscr->enemy[i])&&
-            (flyerblocked(x+8,y+8,spw_floater)||
+            ((q30_active() ? q30_flyerblocked(q30_guy_moveflags(tmpscr->enemy[i]) & ~0x1000, x+8, y+8, spw_floater, false) : flyerblocked(x+8,y+8,spw_floater))||
              (_walkflag(x,y+8,2)&&!get_bit(quest_rules,qr_WALLFLIERS))))
         return false;
         
@@ -15642,16 +15838,14 @@ bool is_starting_pos(int i, int x, int y, int t)
     // 2.55+ quests (upstream is_starting_pos and enemy::groundblocked): no jumper starts over a
     // pitfall, nor a walker whose move flags don't let it walk on pits (4, 0x80)
     {
-        bool q30_active();
-        int q30_pitfall_at(int x, int y);
-        dword q30_guy_moveflags(int guy);
-
         if(q30_active() && !isflier(tmpscr->enemy[i]) && guysbuf[tmpscr->enemy[i]].family!=eeZORA && q30_pitfall_at(x+8,y+8)
                 && (guysbuf[tmpscr->enemy[i]].family==eeTEK || !(q30_guy_moveflags(tmpscr->enemy[i]) & 0x84)))
             return false;
     }
         
     // Other off-limit combos
+    const Q30Ask q30_ask(q30_active() ? q30_guy_moveflags(tmpscr->enemy[i]) & 0x10 : 0, false);     // (one that walks on water starts there)
+
     if((!isflier(tmpscr->enemy[i])&& guysbuf[tmpscr->enemy[i]].family!=eeTEK &&
             (_walkflag(x,y+8,2) || groundblocked(x+8,y+8))) &&
             guysbuf[tmpscr->enemy[i]].family!=eeZORA)

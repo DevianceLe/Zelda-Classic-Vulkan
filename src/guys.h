@@ -132,6 +132,7 @@ public:
     int q30_shadow_tile(int dflt_sprite);   // the shadow sprite's tile (2.53 quests: dflt_sprite's)
     void q30_push(double dx, double dy);    // a solid FFC pushes it (2.55/3.0)
     bool q30_submerged();   // upstream's isSubmerged
+    virtual bool q30_lets_link_go() { return false; }   // it had Link (upstream's hashero), and hasn't now
     long q30_dmisc[17];         // 2.55/3.0: upstream's attributes[15-31] (2.53 has dmisc1-15)
     long q30_summoner;          // 2.55/3.0: the uid of the enemy that summoned it (upstream's summoner_parent), 0 none
     dword q30_editorflags;      // 2.55/3.0: the enemy editor's flags for its type (npc->BFlags[]), 0 for 2.53
@@ -369,6 +370,7 @@ class eWallM : public enemy
 {
 public:
     bool haslink;
+    virtual bool q30_lets_link_go() { const bool had = haslink; haslink = false; return had; }
     eWallM(fix X,fix Y,int Id,int Clk);                     // : enemy(X,Y,Id,Clk)
     virtual bool animate(int index);
     void wallm_crawl();
@@ -479,6 +481,7 @@ public:
     bool shield; // Darknut
     bool dashing; // Rope
     bool haslink; // Like Like
+    virtual bool q30_lets_link_go() { const bool had = haslink; haslink = false; return had; }
     int multishot; // Shoot twice/thrice/n times in one halt
     fix fy, shadowdistance; // Pols Voice
     

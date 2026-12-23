@@ -564,6 +564,15 @@ int q30_water_at(int x, int y)
     return cid;
 }
 
+// ... or shallow water (or deep; upstream's ShallowCheck)
+int q30_shallow_water_at(int x, int y)
+{
+    q30_water_nohero = true;
+    const int cid = q30_ss_water(x, y, true);
+    q30_water_nohero = false;
+    return cid;
+}
+
 // where a Zora of a 2.55/3.0 quest comes up (guys.cpp): the water of the whole square at x, y, as
 // upstream's iswaterex_z3 with fullcheck, and FFCs under qr_SMARTER_WATER; 0 for none
 int q30_zora_water(int x, int y, bool shallow)

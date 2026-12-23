@@ -674,6 +674,10 @@ weapon *q30_lifted_weapon(long uid = 0);   // Link's lifted weapon (with a uid: 
 void q30_set_lifted_weapon(weapon *w);     // Hero->LiftedWeapon written: w (out of Lwpns) or none
 bool q30_switch_hooked(sprite *s, int ffc); // sprite->SwitchHooked (ffc: an FFC's slot, else -1)
 bool q30_sideview_ladder_at(int x, int y);  // a sideview ladder flag there, layers 0-2
+int q30_enemy_drown_clk(long uid);          // ... or its drowning, 64 down to 1
+int q30_enemy_sink_combo(long uid, bool water, int dflt);       // the pit or water combo of that
+void q30_enemy_set_sink(class enemy *e, bool water, int clk, int combo);     // a script sets the clock
+void q30_enemy_set_sink_combo(long uid, bool water, int combo);
 int q30_enemy_fall_clk(long uid);           // guys.cpp: an enemy's pit fall, 70 down to 1 (0: not falling)
 void q30_lift_reset();
 void q30_drop_lift();
@@ -758,6 +762,7 @@ bool q30_on_platform();                                 // Link stands on an FFC
 bool q30_has_platform();                                // ... as last seen
 void q30_check_platform();
 void q30_clear_platform();
+void q30_block_moved(double ox, double oy);              // the pushed block has moved, from there
 void q30_solid_hero_moved();                            // Link's frame is over
 int q30_pit_check_slide();                              // upstream's check_pitslide
 void q30_ffc_push_damage(int i, int cid);               // a damage combo's FFC has pushed Link

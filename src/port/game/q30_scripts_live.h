@@ -1093,8 +1093,12 @@ static bool z30_live_npc_reg(const long arg, bool write, long value, long &ret)
         else ret = z30_lf_get(uid, arg, 0, 1) ? 10000 : 0;
         return true;
     case Z30R_NPCDROWNCMB: case Z30R_NPCFALLCMB:
-        if(write) z30_lf_set(uid, arg, 0, vbound(value / 10000, 0, MAXCOMBOS - 1));
-        else ret = z30_lf_get(uid, arg, 0, 0) * 10000;
+        if(write)
+        {
+            z30_lf_set(uid, arg, 0, vbound(value / 10000, 0, MAXCOMBOS - 1));
+            q30_enemy_set_sink_combo(uid, arg == Z30R_NPCDROWNCMB, vbound(value / 10000, 0, MAXCOMBOS - 1));
+        }
+        else ret = q30_enemy_sink_combo(uid, arg == Z30R_NPCDROWNCMB, (int)z30_lf_get(uid, arg, 0, 0)) * 10000;
         return true;
     case Z30R_NPCSWHOOKED:
         if(!write) ret = q30_switch_hooked(e, -1) ? 10000 : 0;
@@ -1663,7 +1667,7 @@ static bool zasm30_live_get(const long arg, long &ret)
     case Z30R_NPCDROWNCLK:
     {
         enemy *e = z30_npc_ref();
-        ret = e ? zasm30_npc_state(e)->drown_clk * 10000 : 0;
+        ret = e ? q30_enemy_drown_clk(e->getUID()) * 10000 : 0;
         return true;
     }
     case Z30R_NPCRINGLEAD:
@@ -1783,16 +1787,14 @@ static bool zasm30_live_set(const long arg, const long value)
     }
     case Z30R_NPCDROWNCLK:
     {
-        // (enemies don't drown in this engine: the clock is kept for the script)
         if(enemy *e = z30_npc_ref())
-        {
-            Zasm30SpriteState *st = zasm30_npc_state(e);
-
-            if(st->drown_clk != 0 && value == 0)
-                e->tile = e->o_tile;
-
-            st->drown_clk = vbound(value / 10000, 0, 70);
-        }
+            q30_enemy_set_sink(e, true, vbound(value / 10000, 0, 70), (int)z30_lf_get(e->getUID(), Z30R_NPCDROWNCMB, 0, 0));
+        return true;
+    }
+    case Z30R_NPCFALLCLK:
+    {
+        if(enemy *e = z30_npc_ref())
+            q30_enemy_set_sink(e, false, vbound(value / 10000, 0, 70), (int)z30_lf_get(e->getUID(), Z30R_NPCFALLCMB, 0, 0));
         return true;
     }
     case Z30R_NPCRINGLEAD:

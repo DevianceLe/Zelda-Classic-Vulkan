@@ -3114,61 +3114,14 @@ static bool z30_mapdata_solid(const mapscr *m, int x, int y)
 }
 
 // ---- npc movement ----------------------------------------------------------------------------------
-// enemy::scr_walkflag, scr_canmove and movexy from upstream's guys.cpp, on 2.53's enemy, which has
-// no per-enemy move flags: fliers ignore solidity and everything else obeys it.
+// enemy::scr_canmove and movexy from upstream's guys.cpp, on 2.53's enemy (scr_walkflag is in guys.cpp).
 
-// (px,py) is the point to test, (nx,ny) where the hitbox's corner would end up. mf: the
-// enemy's move flags, of which "ignore screen edge" and "ignore block flags" count here.
-enum { Z30_MOVE_IGNORE_SOLIDITY = 1 << 11, Z30_MOVE_IGNORE_BLOCKFLAGS = 1 << 12, Z30_MOVE_IGNORE_SCREENEDGE = 1 << 13 };
+bool q30_scr_walkflag(dword mf, int dx, int dy, int special, int ix, int iy, bool kb);      // guys.cpp
 
+// (px,py) is the point to test, (nx,ny) where the hitbox's corner would end up. mf: the enemy's move flags
 static bool z30_npc_blocked(int px, int py, int special, int nx, int ny, dword mf)
 {
-    const int yg = special == spw_floater ? 8 : 0;
-    const int nb = get_bit(quest_rules, qr_NOBORDER) ? 16 : 0;
-    const bool edge = !(mf & Z30_MOVE_IGNORE_SCREENEDGE), blockflags = !(mf & Z30_MOVE_IGNORE_BLOCKFLAGS);
-
-    // the playing field's edges: the screen's, or a 3.0 scrolling region's
-    int rl, rt, rr, rb;
-    q30_region_bounds(&rl, &rt, &rr, &rb);
-
-    if(edge && (nx < rl + 16 - nb || ny < rt + zc_max(16 - yg - nb, 0) || nx >= rr - 16 + nb || ny >= rb - 16 + nb))
-        return true;
-
-    if(px < rl || px >= rr || py < rt || py >= rb)
-        return edge;
-
-    bool flying = false;
-
-    switch(special)
-    {
-    case spw_clipbottomright:
-        if(py >= rb - 48 || px >= rr - 48)
-            return true;
-        break;
-
-    case spw_wizzrobe:
-    case spw_floater:
-        if(edge && isdungeon() && (py < rt + 32 - yg || py >= rb - 32 || px < rl + 32 || px >= rr - 32))
-            return true;
-        if(blockflags && flyerblocked(px, py, special))
-            return true;
-        flying = true;
-        break;
-    }
-
-    if(flying)
-        return false;
-
-    px &= ~7;
-    py &= ~7;
-
-    if(blockflags && groundblocked(px, py))
-        return true;
-
-    if(mf & Z30_MOVE_IGNORE_SOLIDITY)
-        return false;
-
-    return special == spw_water ? water_walkflag(px, py, 1) : _walkflag(px, py, 1);
+    return q30_scr_walkflag(mf, px, py, special, nx, ny, false);
 }
 
 static bool z30_npc_ign_sv = false;     // (upstream's ign_sv: q30_npc_jump_step)
@@ -4805,9 +4758,8 @@ static bool zasm30_command(word cmd)
         if(GuyH::loadNPC(ri->guyref, "npc->MovePaused()") == SH::_NoError)
         {
             enemy *e = GuyH::getNPC();
-            const Zasm30SpriteState *st = zasm30_sprite_state_if(e->getUID());
 
-            if(e->clk < 0 || e->dying || e->stunclk || watch || e->ceiling || e->q30_frozenclock || q30_enemy_fall_clk(e->getUID()) || (st && st->drown_clk))
+            if(e->clk < 0 || e->dying || e->stunclk || watch || e->ceiling || e->q30_frozenclock || q30_enemy_fall_clk(e->getUID()) || q30_enemy_drown_clk(e->getUID()))
                 ri->d[2] = 10000;
         }
         return true;

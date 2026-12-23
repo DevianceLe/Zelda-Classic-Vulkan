@@ -36,6 +36,7 @@ int q30_ffoldx[Q30_MAXFFCS], q30_ffoldy[Q30_MAXFFCS];   // where the current scr
                                                         // (q30_regions.cpp keeps the other screens')
 static const mapscr *g_through_scr = NULL;              // an FFC that is no wall just now (it pushes, or carries)
 static int g_through = -1;
+static bool g_through_block = false;                    // ... or the moving push block
 static int g_plat_scr = -1, g_plat = -1;                // the platform Link is on (upstream's platform_ffc)
 static int g_hero_ox = 0, g_hero_oy = 0;                // Link after his last frame (upstream's old_x and old_y)
 
@@ -312,11 +313,26 @@ bool q30_ffc_solid(const mapscr &m, int i)
     return (f & ffSOLID) || (combobuf[m.ffdata[i]].walk & 0xF);
 }
 
-// A solid FFC of the current screen, or of its region, touches this box (in 1/10000 pixels)
+// The moving push block is solid too (upstream's movingblock::setSolid), unless qr_MOVINGBLOCK_FAKE_SOLID
+static bool block_solid()
+{
+    return blockmoving && mblock2.clk > 0 && !g_through_block && !q30_version_rule(405);
+}
+
+static Box block_box()
+{
+    return Box(raw(mblock2.x), raw(mblock2.y), 16 * Q30_PX, 16 * Q30_PX);
+}
+
+// A solid FFC of the current screen, or of its region, or the moving block touches this box (in 1/10000 pixels):
+// upstream's collide_object
 static bool solid_ffc_at(const Box &b)
 {
     if(!q30_active())
         return false;
+
+    if(blockmoving && block_solid() && block_box().hits(b))
+        return true;
 
     const mapscr &m = tmpscr[0];
 
@@ -508,7 +524,7 @@ static bool push_wall(int64_t rx, int64_t ry)
     if(px < bl || py < bt - (q30_sideview_gravity(tmpscr) ? 16 : 0) || px >= br + 16 || py >= bb + 16)
         return true;
 
-    if(blockmoving && mblock2.hit(px, py, 0, 1, 1, 16))
+    if(blockmoving && !g_through_block && mblock2.hit(px, py, 0, 1, 1, 16))
         return true;
 
     return q30_solid_ffc_box(px, py, 1, 1) || _walkflag(px, py, 1);
@@ -625,6 +641,37 @@ void q30_ffc_moved(int i, bool push)
     q30_ffoldx[i] = m.ffx[i];
     q30_ffoldy[i] = m.ffy[i];
     q30_ffsolid[i] = q30_ffc_solid(m, i);
+}
+
+// The moving push block went from ox, oy to where it is now: upstream's movingblock::solid_update
+void q30_block_moved(double ox, double oy)
+{
+    if(!q30_active() || !block_solid())
+        return;
+
+    const Box o = block_box();
+    const int64_t bx = llround(ox * Q30_PX), by = llround(oy * Q30_PX);
+
+    if(o.x == bx && o.y == by)
+        return;
+
+    g_through_block = true;
+
+    if(!toogam && (q30_version_rule(586) || Link.getAction() != drowning))
+    {
+        const int64_t top = Link.getBigHitbox() ? 0 : 8 * Q30_PX;
+        int64_t px, py;
+        push_amount(Box(raw(Link.x), raw(Link.y) + top, 16 * Q30_PX, 16 * Q30_PX - top), o, bx, by, q30_sideview_gravity(tmpscr),
+                    !q30_version_rule(597) || !q30_on_platform(), px, py);
+
+        if(px || py)
+            push_hero(px, py);
+    }
+
+    for(int g = 0; g < guys.Count(); ++g)
+        push_enemy((enemy *)guys.spr(g), o, bx, by);
+
+    g_through_block = false;
 }
 
 // upstream's ffcdata::updateSolid: how it moved before its solidity changed doesn't count
