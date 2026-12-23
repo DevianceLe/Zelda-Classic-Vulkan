@@ -471,6 +471,10 @@ void q30_trig_display_states(int mi, mapscr *base, mapscr *layers);
 // Quest-side hooks; these keep their state here.
 void q30_note_item_exstate(long uid, int exstate);
 void q30_note_enemy_exstate(long uid, int exstate);
+bool q30_autograbbed(long uid);             // itemsprite->ForceGrab: Link takes it at his next item check
+void q30_set_autograb(long uid, bool on);
+int q30_item_exstate(long uid);             // itemsprite->PickupExState, npc->DeathExState: -1 none
+int q30_enemy_exstate(long uid);
 void q30_item_collected(long uid);          // an item with an exstate was picked up
 void q30_enemy_killed(long uid);            // an enemy with an exstate died (call from guys.cpp)
 void q30_play_quest_music(long id);
@@ -500,6 +504,9 @@ void q30_bunny_reset();                     // a game starts or continues
 void q30_set_bunny_ltm(long ltm);           // readers
 void q30_set_sprite_flicker(int speed, int color, int transp);    // readers (init data)
 int q30_hit_flicker(bool hero, bool alive);     // link.cpp: 0 drawn, 1 hidden, 2 in the flicker colour
+bool q30_flicker_phase(bool hero);              // link.cpp: this frame is one a hurt Link / enemy flickers in
+bool q30_hero_can_flicker();                    // q30_scripts_live.h: Hero->CanFlicker, npc->CanFlicker
+bool q30_npc_can_flicker(long uid);
 BITMAP *q30_flicker_begin(BITMAP *dest);        // draw the sprite onto this, then q30_flicker_end
 void q30_flicker_end(BITMAP *dest);
 void q30_set_item_bunny(int item, bool usable);     // readers; item -1 clears all
@@ -613,6 +620,14 @@ int q30_hero_step_boost();                  // Hero->TempStepBoost, 0 at Link's 
 void q30_set_hero_step_boost(int boost);
 bool q30_respawn_forced();                  // a trigger fixed the drown respawn point
 bool q30_link_stunned();
+int q30_stun_clock();                       // Hero->Stun, a trigger's stun too (upstream's lstunclock)
+void q30_set_stun_clock(int v);
+bool q30_stun_frame();                      // counts it down in Link's animate; true: he was stunned
+bool q30_stunned_action();                  // Hero->Action reads "stunned"
+extern int q30_hero_kill;                   // link.cpp: Hero->Kill() (1; 2: no bottle, at once)
+extern bool q30_hero_nostep;                // link.cpp: Hero->NoStepForward
+bool q30_weapon_no_triggers(weapon *w);     // q30_weapon_fx.h: weapon->NoTriggers, or a still weapon that touches nothing
+bool q30_item_quiet(long uid, bool hold);   // q30_scripts_live.h: itemsprite->NoSound, NoHoldSound
 // 2.55/3.0 conveyors (zc_sprite.cpp): newconveyorclk, the Hero's conveyor stun, the conveyor combo at a
 // pixel (-1: none, or not this frame's turn) and an item's / weapon's move on it (the combo, or -1)
 extern byte q30_newconveyorclk;
@@ -649,8 +664,10 @@ void q30_clear_item_families();
 void q30_set_item_family(int item, long family);   // families 2.53 can't hold; reader only
 void q30_script_item_family(int item, int family);  // itemdata->Type set by a script (upstream: 0 to 254)
 int q30_current_item(long family);          // owned item of such a family, or -1
+int q30_override_item(int type);            // q30_scripts_live.h: Game->OverrideItems[type], -2 not overridden, -1 none
 bool q30_lifting();
 bool q30_lift_busy();
+long q30_release_lifted_weapon();          // Hero->ReleaseLiftWeapon()
 weapon *q30_lifted_weapon(long uid = 0);   // Link's lifted weapon (with a uid: only if it is that one)
 void q30_set_lifted_weapon(weapon *w);     // Hero->LiftedWeapon written: w (out of Lwpns) or none
 bool q30_switch_hooked(sprite *s, int ffc); // sprite->SwitchHooked (ffc: an FFC's slot, else -1)
@@ -672,6 +689,10 @@ void q30_draw_lift(BITMAP *dest);
 bool q30_lift_anim(int *clk, int *tclk);
 // A pit's fall, played as a drowning here (upstream's fallclk): true while it runs.
 bool q30_pit_falling();
+void q30_set_pit_fall_clk(int v);           // Hero->Falling = v, Hero->Drowning = v
+void q30_set_water_drown_clk(int v);
+int q30_pit_combo();                        // the pit Link fell in (upstream's fallCombo)
+void q30_set_pit_combo(int cid);
 // Before Link moves (upstream's pitslide): the fall into a pit, or its pull; true when he can't move.
 bool q30_pit_slide();
 bool q30_pit_fully_over();      // upstream's check_pitslide() == -2

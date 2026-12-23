@@ -12326,7 +12326,10 @@ int run_script(const byte type, const word script, const byte i)
             break;
             
         case GETTILEPIXELR:
-            do_gettilepixel(false);
+            if(zasm30_ffscript_version)     // (this number is npc->isFlickerFrame() in 2.55/3.0)
+                zasm30_command(Z30C_NPCISFLICKERFRAME);
+            else
+                do_gettilepixel(false);
             break;
             
         case SETTILEPIXELV:
@@ -12334,7 +12337,10 @@ int run_script(const byte type, const word script, const byte i)
             break;
             
         case SETTILEPIXELR:
-            do_settilepixel(false);
+            if(zasm30_ffscript_version)     // (Hero->isFlickerFrame() in 2.55/3.0)
+                zasm30_command(Z30C_HEROISFLICKERFRAME);
+            else
+                do_settilepixel(false);
             break;
             
         case SHIFTTILEVV:

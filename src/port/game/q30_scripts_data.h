@@ -2596,7 +2596,7 @@ static bool z30d_scr_more_reg(const long arg, long &ret, const long value, const
     case Z30R_MAPDATA_TERMINAL_VELOCITY: f = X_TERMV; break;     case Z30R_SCREENDATA_TERMINAL_VELOCITY: f = X_TERMV; screen = true; break;
     case Z30R_MAPDATALENSHIDES: f = X_LENSHIDE; break;           case Z30R_SCREENLENSHIDES: f = X_LENSHIDE; screen = true; break;
     case Z30R_MAPDATALENSSHOWS: f = X_LENSSHOW; break;           case Z30R_SCREENLENSSHOWS: f = X_LENSSHOW; screen = true; break;
-    case Z30R_MAPDATALAYERINVIS: f = X_HIDE; break;
+    case Z30R_MAPDATALAYERINVIS: f = X_HIDE; break;              case Z30R_SCREENDATALAYERINVIS: f = X_HIDE; screen = true; break;
     case Z30R_MAPDATASCRIPTDRAWS: f = X_HIDESCR; break;          case Z30R_SCREENDATASCRIPTDRAWS: f = X_HIDESCR; screen = true; break;
     case Z30R_MAPDATASWARPRETSQR: f = X_SWRET; break;
     case Z30R_MAPDATATWARPRETSQR: f = X_TWRET; break;

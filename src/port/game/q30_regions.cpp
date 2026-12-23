@@ -3519,6 +3519,11 @@ void q30_scroll_clip(BITMAP *bmp, int which, int sx, int sy)
     in = true;
 }
 
+int q30_scroll_old_screen()
+{
+    return g_scroll.on && !g_scroll.old_reg.on ? g_scroll.old_oy * 16 + g_scroll.old_ox : -1;
+}
+
 int q30_scroll_data(int index)
 {
     return index >= 0 && index < Q30_SCROLL_COUNT ? g_scroll_data[index] : 0;

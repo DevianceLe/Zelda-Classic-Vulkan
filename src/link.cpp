@@ -2157,6 +2157,9 @@ int LinkClass::q30_script_action()
     if(a == isspinning || a == ischarging || a == isdiving)
         return a;
 
+    if(q30_stunned_action())
+        return 27;                  // stunned
+
     if(q30_action_note >= 0)
     {
         if(action == q30_action_note_of)
@@ -2356,6 +2359,9 @@ void LinkClass::init()
     hopdir=-1;
     conveyor_flags=0;
     drunkclk=0;
+    q30_set_stun_clock(0);
+    q30_hero_kill = 0;
+    q30_hero_nostep = false;
     drawstyle=3;
     ffwarp = false;
     stepoutindex=stepoutwr=stepoutdmap=stepoutscr=0;
@@ -2868,6 +2874,10 @@ static void q30_ss_linktile(int *tile, int *flip, int *extend, int state, int di
     q30_state_tile = *tile;
 }
 
+// Hero->Kill(): 1 he dies, 2 past the bottles and the last frame (upstream's dying_flags); Hero->NoStepForward
+int q30_hero_kill = 0;
+bool q30_hero_nostep = false;
+
 // ---- 2.55/3.0: the hit flicker (init data: speed, colour, transparency passes) -------------------
 static int q30_flicker_speed = 1, q30_flicker_color = 0, q30_flicker_transp = 0;
 static BITMAP *q30_flicker_bmp = NULL;
@@ -2879,6 +2889,13 @@ void q30_set_sprite_flicker(int speed, int color, int transp)
     q30_flicker_transp = transp;
 }
 
+// the part of the flicker's period a hurt Link (its second half) or enemy (its first) is hidden in
+bool q30_flicker_phase(bool hero)
+{
+    const int fr = q30_flicker_speed;
+    return !fr || (frame % (fr * 2) >= fr) == hero;
+}
+
 // How a hurt (or invincible) Link or enemy is drawn this frame under qr_HEROFLICKER /
 // qr_ENEMIESFLICKER: 0 as ever, 1 not at all, 2 in the flicker colour. 2.53 hides every other
 // frame; a newer quest flickers at its flicker speed (upstream's is_hitflickerframe: Link on the
@@ -2888,9 +2905,7 @@ int q30_hit_flicker(bool hero, bool alive)
     if(!q30_active())
         return (frame & 1) == (hero ? 1 : 0) ? 1 : 0;
 
-    const int fr = q30_flicker_speed;
-
-    if(fr && (frame % (fr * 2) >= fr) != hero)
+    if(!q30_flicker_phase(hero) || (hero && !q30_hero_can_flicker()))      // (Hero->CanFlicker off: drawn as ever)
         return 0;
 
     if(!q30_flicker_color)
@@ -3019,7 +3034,7 @@ void LinkClass::draw(BITMAP* dest)
     
     cs = q30_hero_cset_base(6);
 
-    if(!get_bit(quest_rules,qr_LINKFLICKER))
+    if(!get_bit(quest_rules,qr_LINKFLICKER) && (!q30_active() || q30_hero_can_flicker()))
     {
         if(superman)
         {
@@ -4031,6 +4046,7 @@ void LinkClass::checkstab()
     const bool q30_nomelee = q30_mid > -1 && q30_item_flag(q30_mid, ITEM_FLAG3);
     const bool wand_nomelee = q30_active() ? q30_nomelee : get_bit(quest_rules,qr_NOWANDMELEE) != 0;
     const bool q30_byrna = q30_active() && attack==wCByrna;
+    const bool q30_notrig = q30_active() && q30_weapon_no_triggers(w);     // (weapon->NoTriggers: no combos below)
 
     for(int i=0; i<guys.Count(); i++)
     {
@@ -4142,7 +4158,8 @@ void LinkClass::checkstab()
                             ZScriptVersion::RunScript(SCRIPT_ITEM, itemsbuf[items.spr(j)->id].collect_script, items.spr(j)->id & 0xFFF);
                         }
                         
-                        getitem(items.spr(j)->id);
+                        q30_item_collected(items.spr(j)->getUID());     // (2.55/3.0: itemsprite->PickupExState, NoSound)
+                        getitem(items.spr(j)->id, q30_item_quiet(items.spr(j)->getUID(), false));
                         items.del(j);
                         
                         for(int i=0; i<Lwpns.Count(); i++)
@@ -4166,6 +4183,9 @@ void LinkClass::checkstab()
         }
     }
     
+    if(q30_notrig)
+        return;
+        
     if(attack==wSword)
     {
         // 2.10 quests: forget the cut tiles on every frame of the swing, so sword
@@ -6805,6 +6825,9 @@ bool LinkClass::animate(int)
         --drunkclk;
     }
     
+    if(q30_stun_frame())        // 2.55/3.0 (Hero->Stun, a trigger's stun): counts down here, and ends his attack
+        attackclk = 0;
+        
     if(!is_on_conveyor && !diagonalMovement && !q30_no_gridlock() && (fall==0 || z>0) && charging==0 && spins<=5
             && action != gothit)
     {
@@ -7032,16 +7055,30 @@ bool LinkClass::animate(int)
     q30_hero_hit_clear();
     checkhit();
 
+    // 2.55/3.0: Hero->Kill() (upstream's dying_flags): he dies whatever his life or Hero->Immortal
+    // say, and with its argument set without a bottle or the frame a script could save him in
+    const int q30_dying = q30_active() ? q30_hero_kill : 0;
+
+    if(q30_dying)
+        game->set_life(0);
+
     // A newer quest's revive bottle (a fairy in a bottle) is drunk before Link dies.
-    if(game->get_life()<=0 && !q30_hero_immortal() && q30_active())
+    if((q30_dying ? q30_dying == 1 : game->get_life()<=0 && !q30_hero_immortal()) && q30_active())
+    {
         q30_bottle_revive();
 
-    if(game->get_life()<=0 && !q30_hero_immortal())
+        if(q30_dying && game->get_life() > 0)
+            q30_hero_kill = 0;      // (revived)
+    }
+
+    if(q30_dying ? q30_hero_kill != 0 : game->get_life()<=0 && !q30_hero_immortal())
     {
         // So scripts can have one frame to handle hp zero events
-        if(false == (last_hurrah = !last_hurrah))
+        if(q30_dying == 2 || false == (last_hurrah = !last_hurrah))
         {
             drunkclk=0;
+            q30_hero_kill = 0;
+            q30_set_stun_clock(0);
 
             // 2.55/3.0 (upstream): the Hero's onDeath script runs to its end before the death
             // animation, or after it with qr_ONDEATH_RUNS_AFTER_DEATH_ANIM (662)
@@ -11715,17 +11752,29 @@ bool LinkClass::q30_walk_solid(double wx, double wy, int d2)
     return solid;
 }
 
-bool LinkClass::q30_script_can_move(double dx, double dy)
-{
-    if(dx != 0 && dy != 0)
-        return q30_can_move(dx, 0) && q30_can_move(0, dy);
+// While a script moves Link: his CanMove functions only look (upstream's movexy with earlyret),
+// and ignore_sideview lets him go up and down in a sideview screen
+static bool q30_move_test = false, q30_move_ign_sv = false;
 
-    return q30_can_move(dx, dy);
+// Hero->CanMove: whether the whole move would go through, a step at a time with its corner
+// shoves; Link stays where he is (upstream's handle_movestate)
+bool LinkClass::q30_script_can_move(double dx, double dy, bool ign_sv, bool shove)
+{
+    const fix ox = x, oy = y;
+    q30_move_test = true;
+    const bool ret = q30_script_move_xy(dx, dy, ign_sv, shove);
+    q30_move_test = false;
+    x = ox;
+    y = oy;
+    return ret;
 }
 
-bool LinkClass::q30_script_move_xy(double dx, double dy, bool shove)
+bool LinkClass::q30_script_move_xy(double dx, double dy, bool ign_sv, bool shove)
 {
-    return q30_move_xy(dx, dy, shove);
+    q30_move_ign_sv = ign_sv;
+    const bool ret = q30_move_xy(dx, dy, shove);
+    q30_move_ign_sv = false;
+    return ret;
 }
 
 bool LinkClass::q30_can_move(double dx, double dy)
@@ -11963,7 +12012,7 @@ bool LinkClass::q30_move_xy(double dx, double dy, bool shove)
     bool ret = true;
 
     // (no walking up or down in a sideview screen; swimming there goes every way)
-    if(isSideview() && !(ladderx && laddery && ladderdir == up) && !q30_on_svladder
+    if(!q30_move_ign_sv && isSideview() && !(ladderx && laddery && ladderdir == up) && !q30_on_svladder
        && !(q30_is_side_swim() && (action == swimming || action == swimhit || action == attacking)))
         dy = 0;
 
@@ -12005,7 +12054,7 @@ bool LinkClass::q30_move_xy(double dx, double dy, bool shove)
 
     const double shove_offset = q30_hero_shove / 10000.0;     // (Hero->ShoveOffset, upstream's 6.5 to start)
     bool sensitive = q30_quest_rule(Q30_QR_SENSITIVE_SOLID_DAMAGE);
-    bool skipdmg = hclk || (z > 0 && !(tmpscr->flags2 & fAIRCOMBOS)) ||
+    bool skipdmg = q30_move_test || hclk || (z > 0 && !(tmpscr->flags2 & fAIRCOMBOS)) ||
                    q30_quest_rule(Q30_QR_LENIENT_SOLID_DAMAGE) || get_bit(quest_rules, qr_NOSOLIDDAMAGECOMBOS);
 
     if(dx != 0)
@@ -18899,6 +18948,9 @@ void LinkClass::exitcave()
 
 void LinkClass::stepforward(int steps, bool adjust)
 {
+    if(q30_active() && q30_hero_nostep)      // (Hero->NoStepForward)
+        return;
+
     if(q30_no_stepforward)      // (a WarpEx with "no step forward")
     {
         q30_no_stepforward = false;
@@ -24480,7 +24532,7 @@ void LinkClass::checkitems(int index)
     }
 
     q30_item_collected(items.spr(index)->getUID());
-    getitem(id2);
+    getitem(id2, q30_item_quiet(items.spr(index)->getUID(), false));    // (2.55/3.0: itemsprite->NoSound)
 
     if(pickup&ipHOLDUP)
     {
@@ -24552,7 +24604,8 @@ void LinkClass::checkitems(int index)
         
         if(itemsbuf[id2].family!=itype_triforcepiece || !(itemsbuf[id2].flags & ITEM_GAMEDATA))
         {
-            sfx(tmpscr[0].holdupsfx);
+            if(!q30_item_quiet(items.spr(index)->getUID(), true))   // (2.55/3.0: itemsprite->NoHoldSound)
+                sfx(tmpscr[0].holdupsfx);
         }
         
         items.del(index);

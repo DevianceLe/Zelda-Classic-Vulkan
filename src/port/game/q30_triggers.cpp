@@ -2660,7 +2660,17 @@ void q30_autograb_take()
                 if((((item *)items.spr(j))->pickup & ipHOLDUP) && (holding || linkedmsgclk))
                     g_autograb.push_back(uids[i]);
                 else
+                {
                     Link.checkitems(j);
+
+                    // (one he couldn't take yet is tried again next frame: it stays force-grabbed)
+                    for(int k = 0; k < items.Count(); ++k)
+                        if(items.spr(k)->getUID() == uids[i])
+                        {
+                            q30_set_autograb(uids[i], true);
+                            break;
+                        }
+                }
                 break;
             }
 }
@@ -2677,6 +2687,22 @@ int q30_armos_enemy(int cid)
         return -1;
 
     return (int)a_int(c->attributes[8 + ((c->usrflags & 0x2) ? zc_game_rand() % 2 : 0)]);
+}
+
+// itemsprite->ForceGrab
+bool q30_autograbbed(long uid)
+{
+    return std::find(g_autograb.begin(), g_autograb.end(), uid) != g_autograb.end();
+}
+
+void q30_set_autograb(long uid, bool on)
+{
+    std::vector<long>::iterator it = std::find(g_autograb.begin(), g_autograb.end(), uid);
+
+    if(on && it == g_autograb.end())
+        g_autograb.push_back(uid);
+    else if(!on && it != g_autograb.end())
+        g_autograb.erase(it);
 }
 
 namespace
@@ -6418,6 +6444,25 @@ double q30_walk_speed_scale(int x, int y, int z, double step)
 
 bool q30_respawn_forced() { return q30_active() && g_respawn_forced; }
 bool q30_lift_busy();
+int q30_stun_clock() { return g_stun_clk; }
+void q30_set_stun_clock(int v) { g_stun_clk = v; }
+
+// upstream counts lstunclock down in HeroClass::animate before he moves, so a stun of 1 set this
+// frame is over by his next move; the "stunned" action lasts until it reads 0 there
+static bool g_stun_action = false;
+
+bool q30_stun_frame()
+{
+    const bool stunned = q30_active() && g_stun_clk > 0;
+
+    if(stunned)
+        --g_stun_clk;
+
+    g_stun_action = stunned && g_stun_clk > 0;
+    return stunned;
+}
+
+bool q30_stunned_action() { return q30_active() && g_stun_action; }
 bool q30_link_stunned() { return q30_active() && (g_stun_clk > 0 || q30_conveyor_stun > 0 || q30_lift_busy()); }
 
 void q30_tint(int r, int g, int b);
@@ -6648,9 +6693,8 @@ void q30_trig_screen_load()
     g_wpn_once.clear();
     g_wpn_burn.clear();
     g_large_active.clear();
-    g_pending_warp_type = -1;
+    g_pending_warp_type = -1;       // (a stun goes on: only Link's init and his death end it, as upstream)
     g_pending_warp_pit = false;
-    g_stun_clk = 0;
     g_pending_clear = 0;
 
     // the level state that was on when the player left: apply all its combos
@@ -7353,6 +7397,9 @@ static bool trig_once_this_frame(int key, int cid, size_t idx, const H &h, weapo
 
 static void match_weapon_at(weapon *w, int bx, int by, int layer)
 {
+    if(q30_weapon_no_triggers(w))
+        return;
+
     // (a 3.0 scrolling region: a point on another screen of it is that screen's, q30_region_point)
     struct At { weapon *w; int layer; } at = { w, layer };
 
@@ -7798,7 +7845,7 @@ static void wpn_wand(weapon *w, bool wand, int bx, int by)
     bool matched = false;
 
     // (upstream FindComboTriggerMatch)
-    if(!screenscrolling && !q30_weapon_no_collision(w))
+    if(!screenscrolling && !q30_weapon_no_collision(w) && !q30_weapon_no_triggers(w))
         if(const Q30Combo *c = q30_combo(cid))
             for(size_t idx = 0; idx < c->triggers.size() && !matched; ++idx)
                 matched = match_weapon(w, c->triggers[idx]);
@@ -7885,7 +7932,7 @@ static void wpn_pound_layer(weapon *w, int bx, int by, int layer)
 // upstream check_pound_block (with a weapon)
 static void wpn_pound(weapon *w, int bx, int by)
 {
-    if(q30_weapon_no_collision(w))
+    if(q30_weapon_no_collision(w) || q30_weapon_no_triggers(w))
         return;
 
     if(q30_quest_rule(Q30_QR_POUNDLAYERS1AND2))
@@ -8171,7 +8218,7 @@ int hw = zc_max(1, w->hxsz), hh = zc_max(1, w->hysz);
 
 void q30_trig_fire(weapon *w, int x, int y, int levels)
 {
-    if(!q30_active() || !levels)
+    if(!q30_active() || !levels || (w && q30_weapon_no_triggers(w)))
         return;
 
     int flags[4];
@@ -8389,9 +8436,6 @@ void q30_trig_link_frame()
     void q30_portals_frame();   // q30_scripts_sys.h: 2.55/3.0 scripts' portals
     q30_portals_frame();
     bunny_frame();
-
-    if(g_stun_clk > 0)
-        --g_stun_clk;
 
     q30_light_update();
     lift_frame();
@@ -8876,6 +8920,65 @@ bool q30_pit_slide()
 bool q30_pit_falling()
 {
     return q30_active() && g_pit_drown && Link.getAction() == drowning;
+}
+
+// Hero->FallClk = v (upstream's fallclk, 0 to 70): he falls for that long, or 0 ends the fall
+void q30_set_pit_fall_clk(int v)
+{
+    if(!q30_active())
+        return;
+
+    v = vbound(v, 0, (int)PIT_FALL_FRAMES);
+
+    if(!v)
+    {
+        if(q30_pit_falling())
+        {
+            g_pit_drown = false;
+            Link.setAction(none);
+            Link.q30_set_drown_clk(0);
+        }
+        return;
+    }
+
+    if(!q30_pit_falling())
+    {
+        Link.Drown(v);
+        g_pit_drown = Link.getAction() == drowning;
+    }
+
+    if(g_pit_drown)
+        Link.q30_set_drown_clk(v);
+}
+
+// Hero->Drowning = v (upstream's drownclk, 0 to 70), the same way
+void q30_set_water_drown_clk(int v)
+{
+    if(!q30_active())
+        return;
+
+    v = vbound(v, 0, (int)PIT_FALL_FRAMES);
+
+    const bool drowns = Link.getAction() == drowning && !g_pit_drown;
+
+    if(!v)
+    {
+        if(drowns)
+        {
+            Link.setAction(none);
+            Link.q30_set_drown_clk(0);
+        }
+        return;
+    }
+
+    if(!drowns)
+    {
+        g_pit_drown = false;
+        Link.Drown(v);
+    }
+
+    if(Link.getAction() == drowning)
+        Link.q30_set_drown_clk(v);
 }
 
 // Hero->FallCombo (upstream's fallCombo): the pit of the last fall, which its end looks at
@@ -9673,6 +9776,18 @@ static std::map<long, int> g_item_exstate, g_enemy_exstate;
 
 void q30_note_item_exstate(long uid, int exstate) { g_item_exstate[uid] = exstate; }
 void q30_note_enemy_exstate(long uid, int exstate) { g_enemy_exstate[uid] = exstate; }
+
+int q30_item_exstate(long uid)
+{
+    std::map<long, int>::const_iterator it = g_item_exstate.find(uid);
+    return it == g_item_exstate.end() ? -1 : it->second;
+}
+
+int q30_enemy_exstate(long uid)
+{
+    std::map<long, int>::const_iterator it = g_enemy_exstate.find(uid);
+    return it == g_enemy_exstate.end() ? -1 : it->second;
+}
 
 void q30_item_collected(long uid)
 {
@@ -11237,6 +11352,14 @@ int q30_current_item(long family)
     if(!q30_active() || !game)
         return -1;
 
+    const int over = q30_override_item((int)family);    // (Game->OverrideItems[], as current_item_id)
+
+    if(over == -1 || over >= q30_items_end())
+        return -1;
+
+    if(over >= 0 && q30_item_family(over) == family)
+        return over;
+
     int best = -1;
 
     for(std::map<int, long>::const_iterator it = g_item_family.begin(); it != g_item_family.end(); ++it)
@@ -11486,6 +11609,18 @@ void q30_set_lifted_weapon(weapon *w)
     g_lift_info.drop_flags = 0;
     g_lift_info.break_solid = false;
     g_lift_info.dying = false;
+}
+
+// upstream's HEROLIFTRELEASE: the weapon held goes back to the lweapons as it is, not thrown; its uid, 0 for none
+long q30_release_lifted_weapon()
+{
+    if(!q30_active() || !g_lift_wpn)
+        return 0;
+
+    weapon *w = g_lift_wpn;
+    g_lift_wpn = NULL;
+    const long uid = w->getUID();
+    return Lwpns.add(w) ? uid : 0;
 }
 
 static void set_lift_flags(int liftid)

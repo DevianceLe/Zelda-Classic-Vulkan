@@ -3008,6 +3008,7 @@ void enemy::draw(BITMAP *dest)
 
     q30_spawning = clk < 0;     // (upstream's sprite::draw sets isspawning so)
 
+    const bool q30_steady = q30_active() && !q30_npc_can_flicker(getUID());     // (2.55/3.0: npc->CanFlicker off)
     int cshold=cs;
     
     if(dying)
@@ -3088,7 +3089,7 @@ void enemy::draw(BITMAP *dest)
     {
         if(family==eeGANON)
             cs=(((hclk-1)>>1)&3)+6;
-        else if(hclk<33 && !get_bit(quest_rules,qr_ENEMIESFLICKER))
+        else if(hclk<33 && !get_bit(quest_rules,qr_ENEMIESFLICKER) && !q30_steady)
             cs=(((hclk-1)>>1)&3)+6;
     }
     
@@ -3101,7 +3102,7 @@ void enemy::draw(BITMAP *dest)
     }
     else
     {
-        if(family !=eeGANON && hclk>0 && get_bit(quest_rules,qr_ENEMIESFLICKER))
+        if(family !=eeGANON && hclk>0 && get_bit(quest_rules,qr_ENEMIESFLICKER) && !q30_steady)
         {
             const int fl = q30_hit_flicker(false, hp > 0);   // (2.53: drawn every other frame)
 

@@ -405,6 +405,7 @@ public:
     void finishedmsg();
     void Drown(int clk = 64);      // (2.55/3.0 pits: a 70-frame fall, as upstream's)
     int q30_drown_clk() const { return drownclk; }     // (2.55/3.0 scripts: Hero->Drowning, FallClk)
+    void q30_set_drown_clk(int v) { drownclk = v; }
     int getEaten();
     void setEaten(int i);
     fix  getX();
@@ -459,8 +460,8 @@ public:
     void q30_set_diag_move(bool v) { diagonalMovement = v; }
     void setInWallm(bool v) { inwallm = v; }
     // For scripts' Hero->CanMove, Move and their forms (2.55+ quests).
-    bool q30_script_can_move(double dx, double dy);
-    bool q30_script_move_xy(double dx, double dy, bool shove);
+    bool q30_script_can_move(double dx, double dy, bool ign_sv, bool shove);
+    bool q30_script_move_xy(double dx, double dy, bool ign_sv, bool shove);
 void reset_swordcharge();
     void reset_hookshot();
     bool can_deploy_ladder();

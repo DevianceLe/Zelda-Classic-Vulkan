@@ -3555,6 +3555,8 @@ static bool zasm30_live_command(word cmd);
 #include "q30_scripts_draw.h"
 static bool zasm30_sys_command(word cmd);   // q30_scripts_sys.h
 
+long q30_live_state(int what, bool write, long value);  // q30_triggers.cpp: the Hero state kept there
+
 static bool zasm30_command(word cmd)
 {
     // diagnostics (ZC_Q30_TRACE): the first time each file, directory or stack command runs
@@ -4070,7 +4072,15 @@ static bool zasm30_command(word cmd)
     }
     case Z30C_LOADSCROLLSCR2:
     {
-        set_register(sarg1, 0);
+        // Game->LoadScrollingScreen(layer, screen): only the screen being left is kept here (no 3.0 region's others)
+        const int layer = get_register(sarg1) / 10000, screen = get_register(sarg2) / 10000;
+        const bool in_scroll = screen >= 0 && screen == q30_scroll_old_screen();
+
+        if(!in_scroll)
+            Z_scripterrlog("Must use a screen in the current scrolling region. got: %d\n", screen);
+
+        Z30_REF(MAPDATA) = (in_scroll && layer >= 0 && layer <= 6) ? z30_md_scroll_ref(layer) : 0;
+        set_register(sarg1, Z30_REF(MAPDATA));
         return true;
     }
     case Z30C_LOADNPCBYSUID:
@@ -4595,7 +4605,7 @@ static bool zasm30_command(word cmd)
     case Z30C_HEROCANMOVE:
     {
         const double a = zc_script_num(SH::read_stack(SPR + 4)), b = zc_script_num(SH::read_stack(SPR + 3));
-        const bool shove = SH::read_stack(SPR) != 0;
+        const bool ign_sv = SH::read_stack(SPR + 1) != 0, shove = SH::read_stack(SPR) != 0;    // (+ 2, is_knockback: nothing reads it upstream)
         double dx = 0, dy = 0;
         bool valid = true;
 
@@ -4625,16 +4635,37 @@ static bool zasm30_command(word cmd)
         }
 
         const bool moves = cmd == Z30C_HEROMOVEXY || cmd == Z30C_HEROMOVEATANGLE || cmd == Z30C_HEROMOVE;
-        const bool ok = moves ? Link.q30_script_move_xy(dx, dy, shove) : Link.q30_script_can_move(dx, dy);
+        const bool ok = moves ? Link.q30_script_move_xy(dx, dy, ign_sv, shove) : Link.q30_script_can_move(dx, dy, ign_sv, shove);
         ri->d[2] = ok ? 10000 : 0;
         return true;
     }
-    case Z30C_HEROLIFTGRAB:
-    case Z30C_HEROLIFTRELEASE:
-        ri->d[2] = 0;
+    case Z30C_HEROLIFTGRAB:     // Hero->LiftWeapon(weapon, timer, height): what he held goes
+    {
+        weapon *w = (weapon *)Lwpns.getByUID(SH::read_stack(SPR + 2));
+        const int time = (byte)(SH::read_stack(SPR + 1) / 10000);
+        const long height = SH::read_stack(SPR);
+
+        if(!w && q30_lifted_weapon() && q30_lifted_weapon()->getUID() == SH::read_stack(SPR + 2))
+            w = q30_lifted_weapon();    // (already held: its lift starts over)
+        else if(w)
+            q30_set_lifted_weapon(w);
+
+        if(w)
+        {
+            q30_live_state(9, true, time);      // (Z30LS_LIFTCLK, LIFTTCLK, LIFTHEIGHT)
+            q30_live_state(10, true, time);
+            q30_live_state(11, true, zc_max(0L, height));
+        }
         return true;
-    case Z30C_KILLPLAYER:
-        game->set_life(0);
+    }
+    case Z30C_HEROLIFTRELEASE:  // Hero->ReleaseLiftWeapon(): back among the lweapons, where it is
+        ri->d[2] = q30_release_lifted_weapon();
+        return true;
+    case Z30C_KILLPLAYER:       // Hero->Kill(bypass_revive): he dies at his next check (link.cpp)
+        q30_hero_kill = get_register(sarg1) ? 2 : 1;
+        return true;
+    case Z30C_HEROISFLICKERFRAME:
+        ri->d[2] = (get_bit(quest_rules, qr_LINKFLICKER) && (Link.getClock() || Link.getHClk()) && q30_flicker_phase(true)) ? 10000 : 0;
         return true;
 
     // -- npc --------------------------------------------------------------------------------------
@@ -4656,8 +4687,29 @@ static bool zasm30_command(word cmd)
             set_register(sarg1, -10000);
         return true;
     }
-    case Z30C_NPCMOVEPAUSED:
+    case Z30C_NPCMOVEPAUSED:    // (upstream's is_move_paused)
         ri->d[2] = 0;
+
+        if(GuyH::loadNPC(ri->guyref, "npc->MovePaused()") == SH::_NoError)
+        {
+            enemy *e = GuyH::getNPC();
+            const Zasm30SpriteState *st = zasm30_sprite_state_if(e->getUID());
+
+            if(e->clk < 0 || e->dying || e->stunclk || watch || e->ceiling || e->q30_frozenclock || q30_enemy_fall_clk(e->getUID()) || (st && st->drown_clk))
+                ri->d[2] = 10000;
+        }
+        return true;
+    case Z30C_NPCISFLICKERFRAME:
+        ri->d[2] = 0;
+
+        if(GuyH::loadNPC(ri->guyref, "npc->isFlickerFrame()") == SH::_NoError)
+        {
+            enemy *e = GuyH::getNPC();
+
+            if(e->family != eeGANON && e->hclk && get_bit(quest_rules, qr_ENEMIESFLICKER)
+               && (q30_quest_rule(648) || q30_npc_can_flicker(e->getUID())) && q30_flicker_phase(false))     // (qr_OLDSPRITEDRAWS)
+                ri->d[2] = 10000;
+        }
         return true;
     case Z30C_NPCMOVE:
     case Z30C_NPCMOVEANGLE:
@@ -4715,7 +4767,11 @@ static bool zasm30_command(word cmd)
     case Z30C_NPCLINKINRANGE:
     {
         if(GuyH::loadNPC(ri->guyref, "npc->LinkInRange()") == SH::_NoError)
-            set_register(sarg1, 0);
+        {
+            enemy *e = GuyH::getNPC();
+            const int range = get_register(sarg1) / 10000;
+            set_register(sarg1, (abs(int(Link.getX()) - int(e->x)) <= range && abs(int(Link.getY()) - int(e->y)) <= range) ? 10000 : 0);
+        }
         return true;
     }
 

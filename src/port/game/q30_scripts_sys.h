@@ -2884,8 +2884,8 @@ static bool zasm30_sys_command(word cmd)
         const long ity = SH::read_stack(SPR + 1) / 10000, flags = SH::read_stack(SPR) / 10000;
         long id = -1;
 
-        // (the jinx and bunny checks: this engine's current_item_id has no jinx immunity or
-        // override items, and always leaves out what a bunny can't use)
+        // (the jinx and bunny checks: this engine's current_item_id has no jinx immunity, and
+        // always leaves out what a bunny can't use)
         if(ity >= 0 && ity < 512)
             id = current_item_id((int)ity, (flags & 0x01) != 0);
 

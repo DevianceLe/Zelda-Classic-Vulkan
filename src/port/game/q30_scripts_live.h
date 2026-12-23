@@ -44,6 +44,7 @@ static BITMAP *zasm30_custom_cursor = NULL;         // Game->SetCustomCursor(): 
 static int zasm30_custom_cursor_fx = 0, zasm30_custom_cursor_fy = 0;
 // Fields of live objects 2.53's have no room for, by sprite uid, then register and index (r16, below)
 static std::map<long, std::map<long, long> > zasm30_live_fields;
+static bool z30_items_overridden = false;           // a script wrote Game->OverrideItems[] (current_item_id asks often)
 
 bool q30_skip_credits() { return zasm30_ffscript_version && zasm30_skip_credits; }
 
@@ -65,6 +66,7 @@ static void zasm30_live_reset()
     zasm30_script_kb.clear();
     zasm30_owned.clear();
     zasm30_live_fields.clear();
+    z30_items_overridden = false;
     zasm30_npc_weapdata.clear();
     q30_hero_shove = q30_init_shove;  // (upstream's HeroClass::init)
     q30_set_pit_combo(0);       // (upstream's HeroClass::init)
@@ -708,6 +710,23 @@ void q30_weapon_death_fx(weapon *w)
     z30_lf_set(uid, 1 + Z30W_DSFX, 0, 0);
 }
 
+// itemsprite->NoSound and NoHoldSound, as the item is picked up (link.cpp)
+bool q30_item_quiet(long uid, bool hold)
+{
+    return q30_active() && z30_lf_get(uid, hold ? Z30R_ITEMNOHOLDSOUND : Z30R_ITEMNOSOUND, 0, 0) != 0;
+}
+
+// Hero->CanFlicker and npc->CanFlicker (upstream's sprite::can_flicker, on to start): off, a hurt sprite
+// neither flickers nor flashes
+bool q30_hero_can_flicker() { return z30_lf_get(Z30LF_HERO, Z30R_LINKCANFLICKER, 0, 1) != 0; }
+bool q30_npc_can_flicker(long uid) { return z30_lf_get(uid, Z30R_NPCCANFLICKER, 0, 1) != 0; }
+
+// Game->OverrideItems[type] (upstream's current_item_id): the item standing for its type, -1 none, -2 not overridden
+int q30_override_item(int type)
+{
+    return z30_items_overridden && type >= 0 && type < 512 ? (int)z30_lf_get(Z30LF_GAME, Z30R_GAMEOVERRIDEITEMS, type, -2) : -2;
+}
+
 static bool z30_live_wpn(const long arg, bool write, long value, long &ret)
 {
     static const long tab[][3] =
@@ -858,7 +877,17 @@ static bool z30_live_item(const long arg, bool write, long value, long &ret)
 
     switch(arg)
     {
-    case Z30R_ITEMFORCEGRAB: case Z30R_ITEMNOSOUND: case Z30R_ITEMNOHOLDSOUND:
+    case Z30R_ITEMFORCEGRAB:    // (upstream's set_forcegrab: a falling or drowning item is saved)
+        if(write)
+        {
+            q30_set_autograb(uid, value != 0);
+
+            if(value)
+                st->fall_clk = st->drown_clk = 0;
+        }
+        else ret = q30_autograbbed(uid) ? 10000 : 0;
+        return true;
+    case Z30R_ITEMNOSOUND: case Z30R_ITEMNOHOLDSOUND:
         if(write) z30_lf_set(uid, arg, 0, value != 0);
         else ret = z30_lf_get(uid, arg, 0, 0) ? 10000 : 0;
         return true;
@@ -878,9 +907,9 @@ static bool z30_live_item(const long arg, bool write, long value, long &ret)
         if(write) z30_lf_set(uid, arg, 0, vbound(value / 10000, -1, 255));
         else ret = z30_lf_get(uid, arg, 0, -1) * 10000;
         return true;
-    case Z30R_ITEMPICKUPEXSTATE:
-        if(write) z30_lf_set(uid, arg, 0, vbound(value / 10000, -1, 31));
-        else ret = z30_lf_get(uid, arg, 0, -1) * 10000;
+    case Z30R_ITEMPICKUPEXSTATE:    // (the one a trigger's item has too)
+        if(write) q30_note_item_exstate(uid, vbound(value / 10000, -1, 31));
+        else ret = q30_item_exstate(uid) * 10000;
         return true;
     case Z30R_ITEMDROWNCLK:
         if(write) z30_item_clk_write(it, st->drown_clk, value);
@@ -1120,9 +1149,9 @@ static bool z30_live_npc_reg(const long arg, bool write, long value, long &ret)
             ret = z30_lf_get(uid, key, k, q30_guy_defense(e->id & 0xFFF, (int)n)) * 10000;
         return true;
     }
-    case Z30R_NPCDEATHEXSTATE:
-        if(write) z30_lf_set(uid, arg, 0, vbound(value / 10000, -1, 31));
-        else ret = z30_lf_get(uid, arg, 0, -1) * 10000;
+    case Z30R_NPCDEATHEXSTATE:      // (the one a trigger's enemy has too)
+        if(write) q30_note_enemy_exstate(uid, vbound(value / 10000, -1, 31));
+        else ret = q30_enemy_exstate(uid) * 10000;
         return true;
     case Z30R_NPCFADING:
         if(write) e->fading = vbound(value / 10000, 0, 4);
@@ -1305,8 +1334,12 @@ static bool z30_live_hero(const long arg, bool write, long value, long &ret)
         return true;
     }
     case Z30R_HERONOSTEPFORWARD:
-        if(write) z30_lf_set(Z30LF_HERO, arg, 0, value != 0);
-        else ret = z30_lf_get(Z30LF_HERO, arg, 0, 0) ? 10000 : 0;
+        if(write) q30_hero_nostep = value != 0;
+        else ret = q30_hero_nostep ? 10000 : 0;
+        return true;
+    case Z30R_LINKCANFLICKER:
+        if(write) z30_lf_set(Z30LF_HERO, arg, 0, value / 10000 != 0);
+        else ret = q30_hero_can_flicker() ? 10000 : 0;
         return true;
     case Z30R_HEROPULLCLK:
         if(write) q30_live_state(Z30LS_PULLCLK, true, value / 10000);
@@ -1460,6 +1493,7 @@ static bool z30_live_game(const long arg, bool write, long value, long &ret)
             {
                 const long v = value / 10000;
                 z30_lf_set(Z30LF_GAME, arg, n, (v < -1 || v >= Q30_MAX_ITEMS) ? -2 : v);
+                z30_items_overridden = true;
             }
             else ret = z30_lf_get(Z30LF_GAME, arg, n, -2) * 10000;
         }
@@ -1645,20 +1679,17 @@ static bool zasm30_live_set(const long arg, const long value)
     {
     // Hero
     case Z30R_HEROFALLCMB: q30_set_pit_combo(vbound(value / 10000, 0, MAXCOMBOS - 1)); return true;
-    case Z30R_HERODROWNCLK:
-    {
-        // (upstream also writes the value to fallclk here, a slip this engine's falls can't follow)
-        const long val = vbound(value / 10000, 0, 70);
-
-        if(val)
+    case Z30R_HEROFALLCLK: q30_set_pit_fall_clk(value / 10000); return true;
+    case NPCTYPE:       // npc->Type = v (a 2.53 quest's write does nothing, as ever)
+        if(zasm30_ffscript_version)
         {
-            if(Link.getAction() != drowning)
-                Link.Drown();
+            if(enemy *e = z30_npc_ref())
+                e->family = value / 10000;
         }
-        else if(Link.getAction() == drowning)
-            Link.setAction(none);
         return true;
-    }
+    case Z30R_HERODROWNCLK:
+        q30_set_water_drown_clk(value / 10000);
+        return true;
     case Z30R_LINKOTILE:
     case Z30R_LINKOFLIP: return true;
     case Z30R_SETITEMSLOT:

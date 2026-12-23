@@ -801,6 +801,20 @@ bool q30_weapon_no_collision(weapon *w)
     return st && !q30_weapon_still_hits && w->step == 0 && (st->weapon_flags & Z30WF_NO_COLL_WHEN_STILL);
 }
 
+// upstream's weapon::no_triggers: weapon->NoTriggers, or a still weapon that touches nothing, sets off
+// no combo trigger, pound or fire trigger (the air hammer's part is with the hammer's own code)
+bool q30_weapon_no_triggers(weapon *w)
+{
+    if(!q30_active())
+        return false;
+
+    if(z30_lf_get(w->getUID(), 1 + Z30W_NOTRIG, 0, 0))
+        return true;
+
+    const Zasm30SpriteState *st = zasm30_sprite_state_if(w->getUID());
+    return st && w->step == 0 && (st->weapon_flags & Z30WF_NO_COLL_WHEN_STILL);
+}
+
 // A lit bomb set off (how 0, kill_weapon_special) no longer breaks on landing or solids; one going
 // off (1) also touches things while still; as it goes off and its blast ends (1, 2) it stops
 // falling unless qr_BROKEN_MOVING_BOMBS (upstream weapon::animate's bomb case)

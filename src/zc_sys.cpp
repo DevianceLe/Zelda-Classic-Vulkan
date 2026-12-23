@@ -2187,6 +2187,8 @@ bool has_item(int item_type, int it)                        //does Link possess 
 int q30_bunny_clock();              // q30_triggers.cpp: the 2.55/3.0 bunny form
 int q30_items_end();                // q30_triggers.cpp: past 255 for a 2.55/3.0 quest with more items
 bool q30_bunny_allows(int itemid);
+int q30_override_item(int type);    // q30_scripts_live.h: Game->OverrideItems[] (-2: not overridden)
+long q30_item_family(int item);
 bool q30_below_returns(int tmp = 0);    // q30_triggers.cpp: 2.55/3.0 fBELOWRETURN
 bool q30_lens_does(int what);           // q30_triggers.cpp: the lens's 2.55 flags, or the rules
 word q30_next_combo(int id);            // maps.cpp
@@ -2323,6 +2325,18 @@ void flushItemCache()
 // This is used often, so it should be as direct as possible.
 int current_item_id(int itemtype, bool checkmagic)
 {
+    // 2.55/3.0: Game->OverrideItems[] names the item of a type, whatever Link owns (-1: he has none)
+    if(q30_active())
+    {
+        const int over = q30_override_item(itemtype);
+
+        if(over == -1 || over >= q30_items_end())
+            return -1;
+
+        if(over >= 0 && q30_item_family(over) == itemtype)
+            return (itemtype == itype_ring || (checkmagic && itemtype != itype_magicring)) && !checkmagiccost(over) ? -1 : over;
+    }
+    
     // 2.55/3.0, as a bunny: not cached (checkmagiccost leaves out what a bunny can't use, and
     // the subscreen asks without that), as upstream skips its cache for bunny checks
     const bool q30_bunny = q30_bunny_clock() != 0;

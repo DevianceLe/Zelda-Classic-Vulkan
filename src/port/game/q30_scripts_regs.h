@@ -470,10 +470,16 @@ static bool zasm30_sprite_read(const long arg, long &ret, const Z30Sprite &r)
         {
             ret = q30_enemy_fall_clk(s->getUID()) * 10000;
         }
+        else if(r.kind == Z30S_HERO) ret = q30_pit_falling() ? Link.q30_drown_clk() * 10000 : 0;    // (as HEROFALLCLK)
         else ret = st ? st->fall_clk * 10000 : 0;
         return true;
-    case Z30R_SPRITE_DROWN_CLK: ret = st ? st->drown_clk * 10000 : 0; return true;
+    case Z30R_SPRITE_DROWN_CLK:
+        if(r.kind == Z30S_HERO) ret = (Link.getAction() == drowning && !q30_pit_falling()) ? Link.q30_drown_clk() * 10000 : 0;
+        else ret = st ? st->drown_clk * 10000 : 0;
+        return true;
     case Z30R_SPRITE_FALL_CMB:
+        if(r.kind == Z30S_HERO) { ret = q30_pit_combo() * 10000; return true; }
+        // fall through
     case Z30R_SPRITE_DROWN_CMB:
         ret = zasm30_store_get(arg, Z30_REF(SPRITE), 0); return true;
     case Z30R_SPRITE_LIGHT_RADIUS: ret = st ? st->glow_rad * 10000 : 0; return true;
@@ -683,9 +689,17 @@ static bool zasm30_sprite_write(const long arg, const long value, const Z30Sprit
     case Z30R_SPRITE_HIT_ZHEIGHT: if(s) s->hzsz = value / 10000; return true;
     case Z30R_SPRITE_HIT_OFFSET_X: if(s) s->hxofs = value / 10000; else st->ffc_hxofs = value / 10000; return true;
     case Z30R_SPRITE_HIT_OFFSET_Y: if(s) s->hyofs = value / 10000; else st->ffc_hyofs = value / 10000; return true;
-    case Z30R_SPRITE_FALL_CLK: if(st) st->fall_clk = vbound(value / 10000, 0, 70); return true;
-    case Z30R_SPRITE_DROWN_CLK: if(st) st->drown_clk = vbound(value / 10000, 0, 70); return true;
+    case Z30R_SPRITE_FALL_CLK:
+        if(ishero) q30_set_pit_fall_clk(value / 10000);
+        else if(st) st->fall_clk = vbound(value / 10000, 0, 70);
+        return true;
+    case Z30R_SPRITE_DROWN_CLK:
+        if(ishero) q30_set_water_drown_clk(value / 10000);
+        else if(st) st->drown_clk = vbound(value / 10000, 0, 70);
+        return true;
     case Z30R_SPRITE_FALL_CMB:
+        if(ishero) { q30_set_pit_combo(vbound(value / 10000, 0, MAXCOMBOS - 1)); return true; }
+        // fall through
     case Z30R_SPRITE_DROWN_CMB:
         zasm30_store_set(arg, Z30_REF(SPRITE), 0, value); return true;
     case Z30R_SPRITE_LIGHT_RADIUS: if(st) st->glow_rad = vbound(value / 10000, 0, 255); return true;
@@ -1575,6 +1589,13 @@ static long z30_array_default(long old_value)
     return q30_compat_rule(Z30_QR_OLD_ARRAY_DEFAULT) ? old_value : 0;
 }
 
+// itemdata->Sprites[0..9] (upstream's wpn_sprites): 2.53's wpn to wpn10
+static byte &z30_item_wpn_sprite(itemdata &it, long n)
+{
+    byte *const w[10] = { &it.wpn, &it.wpn2, &it.wpn3, &it.wpn4, &it.wpn5, &it.wpn6, &it.wpn7, &it.wpn8, &it.wpn9, &it.wpn10 };
+    return *w[n];
+}
+
 static void z30_bits_put(Q30Bits &bits, size_t i, bool on)
 {
     if(on)
@@ -2349,12 +2370,11 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     case Z30R_LINKITEMY: ret = (Ywpn || q30_btn_item0[3] ? z30_btn_id(Ywpn) : -1) * 10000; return true;
     case Z30R_LINKITEMA: ret = (Awpn || q30_btn_item0[0] ? z30_btn_id(Awpn) : -1) * 10000; return true;
     case Z30R_LINKITEMB: ret = (Bwpn || q30_btn_item0[1] ? z30_btn_id(Bwpn) : -1) * 10000; return true;
-    case Z30R_LINKSTUN: ret = zasm30_store_get(arg, 0, 0); return true;
+    case Z30R_LINKSTUN: ret = q30_stun_clock() * 10000; return true;
     case Z30R_HEROBUNNY: ret = q30_bunny_clock() * 10000; return true;
     // Hero->TileMod: what the items (and bunny form) add to the Hero's tile now (upstream's
     // getTileModifier; read only)
     case Z30R_LINKTILEMOD: ret = (item_tile_mod(false) + q30_bunny_tile_mod()) * 10000L; return true;
-    case Z30R_LINKCANFLICKER: ret = zasm30_store_get(arg, 0, 0) ? 10000 : (arg == Z30R_LINKCANFLICKER ? 10000 : 0); return true;
     case Z30R_LINKDIAG: ret = Link.getDiagMove() ? 10000 : 0; return true;
     case Z30R_LINKBIGHITBOX: ret = Link.getBigHitbox() ? 10000 : 0; return true;
     case Z30R_LINKINVFRAME: ret = Link.getHClk() * 10000; return true;
@@ -2425,12 +2445,19 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     }
     case Z30R_LWPNTIMEOUT: { Zasm30SpriteState *st = z30_state_of(z30_lwpn_ref()); ret = st ? st->weap_timeout * 10000 : -10000; return true; }
     case Z30R_LWPNFLAGS: { Zasm30SpriteState *st = z30_state_of(z30_lwpn_ref()); ret = (st && z30_flag_get(st->weapon_flags, Z30_INDEX, 32)) ? 10000 : 0; return true; }
-    case Z30R_LWPNMOVEFLAGS:
+    case Z30R_LWPNMOVEFLAGS:     // (11 flags, the ones the engine moves it by)
+    {
+        long n = 0;
+        const bool ok = z30_array_index(Z30_INDEX, 11, n);
+        Zasm30SpriteState *st = z30_state_of(z30_lwpn_ref());
+        ret = (ok && st && z30_flag_get(st->move_flags, n, 11)) ? 10000 : 0;
+        return true;
+    }
     case Z30R_LWPNLIFTLEVEL:
     case Z30R_LWPNLIFTTIME:
     case Z30R_LWPNLIFTHEIGHT:
     case Z30R_LWPNUSEWEAPON:
-        ret = zasm30_store_get(arg, ri->lwpn, (arg == Z30R_LWPNFLAGS || arg == Z30R_LWPNMOVEFLAGS) ? Z30_INDEX : 0);
+        ret = zasm30_store_get(arg, ri->lwpn, 0);
         return true;
     case Z30R_LWPNDEGANGLE:
     {
@@ -2532,7 +2559,6 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     case Z30R_SCREENDATAWARPRETY: ret = (Z30_INDEX >= 0 && Z30_INDEX < 4) ? tmpscr->warpreturny[Z30_INDEX] * 10000 : 0; return true;
     case Z30R_SCREENDATATWARPRETSQR: ret = ((tmpscr->warpreturnc >> (Z30_INDEX * 2)) & 3) * 10000; return true;
     case Z30R_SCREENDATASWARPRETSQR: ret = ((tmpscr->warpreturnc >> (8 + Z30_INDEX * 2)) & 3) * 10000; return true;
-    case Z30R_SCREENDATALAYERINVIS: ret = (zasm30_store_get(arg, currmap * MAPSCRS + currscr, 0) & (1 << Z30_INDEX)) ? 10000 : 0; return true;
     case Z30R_SCREEN_FLAG:
     {
         long n = Z30_INDEX;
@@ -2658,7 +2684,12 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     case Z30R_IDATACSET: ret = (Q30_IDATA(ri->idata).csets & 15) * 10000; return true;
     case Z30R_IDATABUNNYABLE: ret = q30_item_bunny(ri->idata) ? 10000 : 0; return true;
     case Z30R_IDATASCRIPT: ret = Q30_IDATA(ri->idata).script * 10000; return true;
-    case Z30R_IDATASPRITE: ret = zasm30_store_get(arg, ri->idata, Z30_INDEX) * 10000; return true;
+    case Z30R_IDATASPRITE:
+    {
+        long n = 0;
+        ret = z30_array_index(Z30_INDEX, 10, n) ? z30_item_wpn_sprite(Q30_IDATA(ri->idata), n) * 10000 : z30_array_default(-10000);
+        return true;
+    }
 
     // spritedata->
     case Z30R_SPRITEDATATILE: ret = (unsigned(Z30_REF(SPRITEDATA)) < MAXWPNS ? wpnsbuf[Z30_REF(SPRITEDATA)].tile : 0) * 10000; return true;
@@ -3403,10 +3434,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_LINKITEMA: q30_set_ab_item(true, value / 10000); return true;
     case Z30R_LINKITEMB: q30_set_ab_item(false, value / 10000); return true;
     case Z30R_LINKTILEMOD: return true;    // (read only, as upstream)
-    case Z30R_LINKSTUN:
-    case Z30R_LINKCANFLICKER:
-        zasm30_store_set(arg, 0, 0, arg == Z30R_LINKCANFLICKER ? (value ? 10000 : 0) : value / 10000);
-        return true;
+    case Z30R_LINKSTUN: q30_set_stun_clock(value / 10000); return true;
     case Z30R_HEROSTEPRATE: q30_set_hero_step_rate(value / 10000); return true;     // Hero->Step
     case Z30R_HERO_TMP_STEPBOOST: q30_set_hero_step_boost(value / 10000); return true;
     case Z30R_HEROLIFTEDWPN:
@@ -3490,11 +3518,18 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_LWPNTIMEOUT: { Zasm30SpriteState *st = z30_state_of(z30_lwpn_ref()); if(st) st->weap_timeout = vbound(value / 10000, 0, 214748); return true; }
     case Z30R_LWPNFLAGS: { Zasm30SpriteState *st = z30_state_of(z30_lwpn_ref()); if(st) z30_flag_set(st->weapon_flags, Z30_INDEX, 32, value != 0); return true; }
     case Z30R_LWPNMOVEFLAGS:
+    {
+        long n = 0;
+        const bool ok = z30_array_index(Z30_INDEX, 11, n);
+        Zasm30SpriteState *st = z30_state_of(z30_lwpn_ref());
+        if(ok && st) z30_flag_set(st->move_flags, n, 11, value != 0);
+        return true;
+    }
     case Z30R_LWPNLIFTLEVEL:
     case Z30R_LWPNLIFTTIME:
     case Z30R_LWPNLIFTHEIGHT:
     case Z30R_LWPNUSEWEAPON:
-        zasm30_store_set(arg, ri->lwpn, (arg == Z30R_LWPNFLAGS || arg == Z30R_LWPNMOVEFLAGS) ? Z30_INDEX : 0, value);
+        zasm30_store_set(arg, ri->lwpn, 0, value);
         return true;
     case Z30R_LWPNDEGANGLE:
     {
@@ -3616,14 +3651,6 @@ static bool zasm30_set_register_inner(const long arg, const long value)
         if(Z30_INDEX >= 0 && Z30_INDEX < 4)
             tmpscr->warpreturnc = (tmpscr->warpreturnc & ~(3 << (8 + Z30_INDEX * 2))) | (((value / 10000) & 3) << (8 + Z30_INDEX * 2));
         return true;
-    case Z30R_SCREENDATALAYERINVIS:
-    {
-        const int id = currmap * MAPSCRS + currscr;
-        long v = zasm30_store_get(arg, id, 0);
-        if(value) v |= 1 << Z30_INDEX; else v &= ~(1 << Z30_INDEX);
-        zasm30_store_set(arg, id, 0, v);
-        return true;
-    }
     case Z30R_SCREEN_FLAG:
     {
         long n = Z30_INDEX;
@@ -3794,7 +3821,15 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_IDATACSET: Q30_IDATA(ri->idata).csets = (Q30_IDATA(ri->idata).csets & 0xF0) | vbound(value / 10000, 0, 15); return true;
     case Z30R_IDATABUNNYABLE: q30_set_item_bunny(ri->idata, value != 0); return true;
     case Z30R_IDATASCRIPT: Q30_IDATA(ri->idata).script = vbound(value / 10000, 0, 255); return true;
-    case Z30R_IDATASPRITE: zasm30_store_set(arg, ri->idata, Z30_INDEX, value / 10000); return true;
+    case Z30R_IDATASPRITE:      // (a sprite past 255, which an item can't hold here, becomes 0, as the quest loader's)
+    {
+        long n = 0;
+        const long v = zc_max(0L, value / 10000);
+
+        if(z30_array_index(Z30_INDEX, 10, n))
+            z30_item_wpn_sprite(Q30_IDATA(ri->idata), n) = (byte)(v < MAXWPNS ? v : 0);
+        return true;
+    }
 
     // spritedata->
     case Z30R_SPRITEDATATILE: if(unsigned(Z30_REF(SPRITEDATA)) < MAXWPNS) wpnsbuf[Z30_REF(SPRITEDATA)].tile = vbound(value / 10000, 0, NEWMAXTILES - 1); return true;

@@ -376,6 +376,7 @@ enum
 };
 
 int q30_scroll_data(int index);     // Game->Scrolling[index] (0 out of range)
+int q30_scroll_old_screen();        // the screen a scroll leaves; -1 outside one, or if it leaves a region of screens
 void q30_scroll_reset();            // no scroll: a new or continued game, or a scroll that ended
 
 // The scroll itself. 2.53's scroll draws the old and the new screen side by side and moves the
