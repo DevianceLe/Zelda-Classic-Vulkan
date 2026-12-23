@@ -24947,6 +24947,36 @@ int main(int argc,char **argv)
             exit(ret == qe_OK ? (zq_remap_dump(argv[inst_arg+2]) ? 0 : 3) : 2);
         }
 
+        // -qst-set-fields in.qst out.qst list.txt report.txt: makes a test quest, with fields of its records and
+        // placed scripts' exported variables set as the list says (zq_record_editor.cpp)
+        int setf_arg = used_switch(argc,argv,"-qst-set-fields");
+
+        if(setf_arg && argc>setf_arg+4)
+        {
+            extern bool skip_quest_password;
+            extern bool zq_batch_load;
+            extern int zq_save_own_format(const char *filename, bool encode, std::string &why);
+            extern int zq_set_fields(const char *list, const char *report);
+            skip_quest_password = true;
+            zq_batch_load = true;
+            int ret = load_quest(argv[setf_arg+1],true,true);
+            std::string why;
+
+            if(ret == qe_OK && zq_set_fields(argv[setf_arg+3],argv[setf_arg+4]))
+                ret = 8;
+
+            if(ret == qe_OK)
+                ret = zq_save_own_format(argv[setf_arg+2], true, why);
+
+            if(FILE *rep = fopen(argv[setf_arg+4], "a"))
+            {
+                fprintf(rep, "result %d %s\n", ret, why.c_str());
+                fclose(rep);
+            }
+
+            exit(ret == 0 ? 0 : 3);
+        }
+
         // -qst-sections in.qst report.txt: a quest's section versions against this build's
         int sections_arg = used_switch(argc,argv,"-qst-sections");
 

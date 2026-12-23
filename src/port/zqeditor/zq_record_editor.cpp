@@ -69,6 +69,7 @@ std::string zq_music_label(int n);                                          // z
 bool zq_edit_music_newer(int start, bool *shown, std::map<int, int> *moved);
 void zq_zinfo_dump(FILE *f);                                                // zqw_zinfo.cpp
 extern dmap *DMaps;
+extern std::vector<mapscr> TheMaps;
 
 namespace
 {
@@ -2493,4 +2494,194 @@ int zq_dump_record(int kind, int id, const char *report)
 
     fclose(f);
     return 0;
+}
+
+// -qst-set-fields (zquest.cpp): makes test quests. Each line of the list sets something of a record:
+//   item|enemy|dmap|screen|init|misc|strings|subscreens <index> <field> <number>    a field by its key (as -qst-dump-record names them)
+//   item|... <index> <field> hex <hex digits>                       one of raw bytes
+//   item|...|combo <index> <config> values <variable>=<number> ...  a placed script's exported variables ("sc.action"; combo: "sc")
+//   combo <id> script|initd0...initd7 <number>
+//   ffc <screen index> <0-31> <combo> <x> <y> <script>              a freeform combo
+//   inst <slot type> <slot> <variable> <number>                     a value wherever that script is placed, global and Hero ones too
+// How many lines didn't work; the report says which.
+int zq_remap_test_set(const char *spec, std::string &why);     // zq_compile_remap.cpp
+
+int zq_set_fields(const char *list, const char *report)
+{
+    static const char *const kinds[] = { "item", "enemy", "dmap", "screen", "init", "misc", "strings", "subscreens" };
+    FILE *in = fopen(list, "r"), *out = fopen(report, "w");
+    char line[1024];
+    int bad = 0;
+
+    if(!in || !out)
+    {
+        if(in) fclose(in);
+        if(out) fclose(out);
+        return 1;
+    }
+
+    while(fgets(line, sizeof(line), in))
+    {
+        std::vector<std::string> w;
+
+        for(char *p = strtok(line, " \t\r\n"); p; p = strtok(NULL, " \t\r\n"))
+            w.push_back(p);
+
+        if(w.empty() || w[0][0] == '#')
+            continue;
+
+        const int id = w.size() > 1 ? atoi(w[1].c_str()) : -1;
+        const bool values = w.size() > 4 && w[3] == "values";
+        std::string why;
+        std::vector<byte> pairs;        // (a word variable and a dword value each)
+        int count = 0, kind = -1;
+
+        for(size_t i = 4; values && i < w.size(); ++i, ++count)
+        {
+            const size_t eq = w[i].find('=');
+            const unsigned var = (unsigned)atoi(w[i].c_str()), val = (unsigned)strtoll(eq == std::string::npos ? "0" : w[i].c_str() + eq + 1, NULL, 10);
+            pairs.push_back((byte)var);
+            pairs.push_back((byte)(var >> 8));
+
+            for(int b = 0; b < 4; ++b)
+                pairs.push_back((byte)(val >> (8 * b)));
+        }
+
+        for(int k = 0; k < 8; ++k)
+            if(w[0] == kinds[k])
+                kind = k;
+
+        if(w[0] == "ffc" && w.size() == 7 && id >= 0 && (size_t)id < TheMaps.size())
+        {
+            const int n = atoi(w[2].c_str()) & 31;
+            mapscr &m = TheMaps[id];
+            m.ffdata[n] = (word)atoi(w[3].c_str());
+            m.ffx[n] = atoi(w[4].c_str()) * 10000;
+            m.ffy[n] = atoi(w[5].c_str()) * 10000;
+            m.ffscript[n] = (word)atoi(w[6].c_str());
+            m.ffwidth[n] = m.ffheight[n] = 15;
+            m.numff |= 1 << n;
+        }
+        else if(w[0] == "inst" && w.size() == 5)
+        {
+            if(zq_remap_test_set((w[1] + "," + w[2] + "," + w[3] + "," + w[4]).c_str(), why) < 1 && why.empty())
+                why = "no such script placed";
+        }
+        else if(w[0] == "combo" && w.size() > 3 && id >= 0 && id < MAXCOMBOS)
+        {
+            Q30Combo *c = new Q30Combo(zq255.combos[id] ? *zq255.combos[id] : Q30Combo());
+
+            if(values)
+            {
+                c->script_inst_raw.assign(1, (byte)count);
+                c->script_inst_raw.push_back((byte)(count >> 8));
+                c->script_inst_raw.insert(c->script_inst_raw.end(), pairs.begin(), pairs.end());
+            }
+            else if(w[2] == "script")
+                c->script = (word)atoi(w[3].c_str());
+            else if(w[2].compare(0, 5, "initd") == 0)
+                c->initd[atoi(w[2].c_str() + 5) & 7] = (int)strtoll(w[3].c_str(), NULL, 10);
+            else
+                why = "no such field";
+
+            q30_combo_store(id, c);
+        }
+        else if(kind >= 0 && w.size() > 3)
+        {
+            std::vector<byte> rec;
+            int v = 0;
+
+            if(!record_of(kind, id, rec, &v))
+                why = "no such record";
+            else
+            {
+                Tape t;
+                std::map<std::string, TapeField> edits;
+                TapeParser p(rec.empty() ? NULL : &rec[0], rec.size(), 0, &t);
+
+                const bool reads = schema_of(kind)(p, v);
+
+                // (a screen leaves out the groups it doesn't use: with all of them on, their fields are there)
+                if(reads && kind == KIND_SCREEN && t.find("has"))
+                {
+                    t.find("has")->value = 0xEFFF;
+                    t = rebuilt(t, kind, v);
+                }
+
+                if(!reads)
+                    why = "the record doesn't read";
+                else if(values)
+                {
+                    TapeField *n = t.find((w[2] + ".instc").c_str()), *x = t.find((w[2] + ".inst").c_str());
+
+                    if(n && x)
+                    {
+                        n->value = count;
+                        x->bytes = pairs;
+                        x->width = (int)pairs.size();
+                        edits[n->key] = *n;
+                        edits[x->key] = *x;
+                    }
+                    else
+                        why = "no such script";
+                }
+                else if(TapeField *x = t.find(w[2].c_str()))
+                {
+                    if(w[3] == "hex" && w.size() > 4)
+                    {
+                        x->bytes.clear();
+
+                        for(size_t i = 0; i + 1 < w[4].size(); i += 2)
+                            x->bytes.push_back((byte)strtol(w[4].substr(i, 2).c_str(), NULL, 16));
+
+                        x->width = (int)x->bytes.size();
+                    }
+                    else
+                        x->value = strtoll(w[3].c_str(), NULL, 10);
+
+                    edits[x->key] = *x;
+                }
+                else
+                    why = "no such field";
+
+                if(why.empty() && kind == KIND_SCREEN)
+                {
+                    for(std::map<std::string, TapeField>::const_iterator e = edits.begin(); e != edits.end(); ++e)
+                        zq255.screen_fields[id][e->first] = e->second;
+
+                    zq255_screen_fields_sync(id);
+                }
+                else if(why.empty() && keyed(kind))
+                {
+                    edits.insert(keyed_store(kind).begin(), keyed_store(kind).end());
+
+                    if(!(kind == KIND_STRINGS ? zq255_strings_commit(edits, why) : kind == KIND_SUBS ? zq255_subs_commit(edits, why)
+                         : zq255_misc_commit(edits, why)) && why.empty())
+                        why = "refused";
+                }
+                else if(why.empty())
+                {
+                    rec.clear();
+                    rebuilt(t, kind, v).encode(rec);
+                    const bool ok = kind == KIND_ITEM ? zq255_item_commit(id, rec, why) : kind == KIND_GUY ? zq255_guy_commit(id, rec, why)
+                                    : kind == KIND_DMAP ? zq255_dmap_commit(id, rec, why) : zq255_init_commit(rec, why);
+
+                    if(!ok && why.empty())
+                        why = "refused";
+                }
+            }
+        }
+        else
+            why = "not understood";
+
+        bad += !why.empty();
+        fprintf(out, "%s %s %s: %s\n", w[0].c_str(), w.size() > 1 ? w[1].c_str() : "", w.size() > 2 ? w[2].c_str() : "", why.empty() ? "ok" : why.c_str());
+        fflush(out);
+    }
+
+    saved = false;
+    fprintf(out, "%d lines didn't work\n", bad);
+    fclose(in);
+    fclose(out);
+    return bad;
 }

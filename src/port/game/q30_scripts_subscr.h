@@ -2974,7 +2974,9 @@ bool q30_subscreen_arrow_slot(const subscreen_object &o, int *arrow, int *bow)
 void doScriptMenuDraws();       // script_drawing.cpp
 extern bool q30_reset_game_frame;   // zelda.cpp
 
-bool q30_run_scripted_active_subscreen()
+// Upstream's runOnMapScriptEngine is the same for a DMap's map script (type SCRIPT_ONMAP), which the
+// Map button runs in place of the map or the map subscreen; the DMap's other scripts wait meanwhile.
+static bool zasm30_run_dmap_menu_script(byte type, int kind)
 {
     enum { QR_PASSIVE_SUBSCRIPT_RUNS_DURING_ACTIVE_SUBSCRIPT = 188, QR_DMAP_ACTIVE_RUNS_DURING_ACTIVE_SUBSCRIPT = 189 };
 
@@ -2982,9 +2984,9 @@ bool q30_run_scripted_active_subscreen()
         return false;
 
     const int script_dmap = currdmap;
-    const Q30ScriptRef *ref = q30_dmap_script(script_dmap, q30_dmap_active_subscreen);
+    const Q30ScriptRef *ref = q30_dmap_script(script_dmap, kind);
     const word active = ref ? ref->script : 0;
-    ffscript *code = active ? zasm30_script_for(SCRIPT_ACTIVESUB, active) : NULL;
+    ffscript *code = active ? zasm30_script_for(type, active) : NULL;
 
     if(!code || code[0].command == 0xFFFF)
         return false;
@@ -2992,18 +2994,19 @@ bool q30_run_scripted_active_subscreen()
     const Q30ScriptRef *pref = q30_dmap_script(script_dmap, q30_dmap_passive_subscreen);
     const Q30ScriptRef *dref = q30_dmap_script(script_dmap, q30_dmap_active);
     const word passive = pref ? pref->script : 0, dmap_active = dref ? dref->script : 0;
-    const bool run_dmap = dmap_active && q30_quest_rule(QR_DMAP_ACTIVE_RUNS_DURING_ACTIVE_SUBSCRIPT);
-    const bool run_passive = passive && q30_quest_rule(QR_PASSIVE_SUBSCRIPT_RUNS_DURING_ACTIVE_SUBSCRIPT);
+    const bool others = type == SCRIPT_ACTIVESUB;
+    const bool run_dmap = others && dmap_active && q30_quest_rule(QR_DMAP_ACTIVE_RUNS_DURING_ACTIVE_SUBSCRIPT);
+    const bool run_passive = others && passive && q30_quest_rule(QR_PASSIVE_SUBSCRIPT_RUNS_DURING_ACTIVE_SUBSCRIPT);
 
-    // the picture as it was when Start was pressed (upstream's script_menu_buf, the latest screen
+    // the picture as it was when Start (or Map) was pressed (upstream's script_menu_buf, the latest screen
     // image), under the scripts' drawings each frame
     BITMAP *menu_bg = create_bitmap_ex(8, framebuf->w, framebuf->h);
 
     if(menu_bg)
         blit(framebuf, menu_bg, 0, 0, 0, 0, framebuf->w, framebuf->h);
 
-    zasm30_drop_instance(SCRIPT_ACTIVESUB, 0);      // (each run starts afresh, as upstream's)
-    Zasm30Instance *in = zasm30_instance(SCRIPT_ACTIVESUB, 0);
+    zasm30_drop_instance(type, 0);      // (each run starts afresh, as upstream's)
+    Zasm30Instance *in = zasm30_instance(type, 0);
     pause_all_sfx();
     const bool saved_skip = q30_skip_script_draws;  // (it draws its own frames, as upstream)
     q30_skip_script_draws = false;
@@ -3019,7 +3022,7 @@ bool q30_run_scripted_active_subscreen()
         if(run_passive && zasm30_instance(SCRIPT_PASSIVESUB, 0)->doscript)
             zasm30_run(SCRIPT_PASSIVESUB, passive, 0);
 
-        zasm30_run(SCRIPT_ACTIVESUB, active, 0);
+        zasm30_run(type, active, 0);
 
         if(run_dmap)
             zasm30_run_waitdraw_half(SCRIPT_DMAP, dmap_active, 0);
@@ -3029,7 +3032,7 @@ bool q30_run_scripted_active_subscreen()
 
         if(in->waitdraw && in->doscript)
         {
-            zasm30_run(SCRIPT_ACTIVESUB, active, 0);
+            zasm30_run(type, active, 0);
             in->waitdraw = false;
         }
 
@@ -3054,12 +3057,22 @@ bool q30_run_scripted_active_subscreen()
     q30_skip_script_draws = saved_skip;
     resume_all_sfx();
     script_drawing_commands.Clear();
-    zasm30_drop_instance(SCRIPT_ACTIVESUB, 0);
+    zasm30_drop_instance(type, 0);
 
     if(currdmap == script_dmap)
         q30_reset_game_frame = true;
 
     return true;
+}
+
+bool q30_run_scripted_active_subscreen()
+{
+    return zasm30_run_dmap_menu_script(SCRIPT_ACTIVESUB, q30_dmap_active_subscreen);
+}
+
+bool q30_run_map_script()
+{
+    return zasm30_run_dmap_menu_script(SCRIPT_ONMAP, q30_dmap_onmap);
 }
 
 // ---- colours, as upstream's SubscrColorInfo get_int_color/set_int_color --------------------------

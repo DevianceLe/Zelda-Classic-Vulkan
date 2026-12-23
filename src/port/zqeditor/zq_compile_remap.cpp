@@ -851,7 +851,7 @@ struct ApplyVisitor : Visitor
 // script of a slot (there is no editor for them here yet).
 struct SetVisitor : Visitor
 {
-    struct One { int type, slot, var; long value; };
+    struct One { int type, slot, var, value; };
     std::vector<One> list;
     int set;
     SetVisitor() : set(0) {}
@@ -1005,7 +1005,7 @@ int zq_remap_test_set(const char *spec, std::string &why)
     int len = 0;
     SetVisitor::One one;
 
-    while(sscanf(spec, "%d,%d,%d,%ld%n", &one.type, &one.slot, &one.var, &one.value, &len) == 4)
+    while(sscanf(spec, "%d,%d,%d,%d%n", &one.type, &one.slot, &one.var, &one.value, &len) == 4)
     {
         v.list.push_back(one);
         spec += len;

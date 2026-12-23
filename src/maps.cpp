@@ -6006,9 +6006,10 @@ void ViewMap()
 
 int onViewMap()
 {
-    // a newer quest's dmap can have a map subscreen instead
+    // a newer quest's dmap can have a map script or a map subscreen instead
+    bool q30_run_map_script();
     bool q30_open_map_subscreen();
-    if(q30_open_map_subscreen())
+    if(q30_run_map_script() || q30_open_map_subscreen())
         return D_O_K;
 
     if(Playing && currscr<128 && DMaps[currdmap].flags&dmfVIEWMAP)
