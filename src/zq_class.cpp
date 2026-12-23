@@ -78,18 +78,9 @@ extern std::map<int, pair<string, string> > globalmap;
 extern std::map<int, pair<string, string> > itemmap;
 zmap Map;
 int prv_mode=0;
-short ffposx[32]= {-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,
-                   -1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000
-                  };
-short ffposy[32]= {-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,
-                   -1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000,-1000
-                  };
-long ffprvx[32]= {-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,
-                  -10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000
-                 };
-long ffprvy[32]= {-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,
-                  -10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000,-10000000
-                 };
+// (set_prvscr resets them all as a preview begins)
+short ffposx[Q30_MAXFFCS], ffposy[Q30_MAXFFCS];
+long ffprvx[Q30_MAXFFCS], ffprvy[Q30_MAXFFCS];
 
 bool save_warn=true;
 
@@ -1325,6 +1316,26 @@ void put_combo(BITMAP *dest,int x,int y,word cmbdat,int cset,int flags,int sflag
 }
 
 
+#ifdef ZC_ZQEDITOR
+int zq_ffc_slots();     // port/zqeditor/zq_q255.h
+#endif
+
+// How many FFCs a copy of src's to dest goes over: src's own 32, or all 128 of a 2.55/3.0 screen that has any
+// past 32, where the open quest's screens can hold them. dest gets or loses the room for those.
+static int ffc_slots_from(mapscr &dest, const mapscr &src)
+{
+#ifdef ZC_ZQEDITOR
+    if(src.ffdata.extended() && zq_ffc_slots() > MAXFFCS)
+    {
+        dest.q30_extend_ffcs();
+        return Q30_MAXFFCS;
+    }
+#endif
+    dest.q30_drop_ffcs();
+    (void)src;
+    return MAXFFCS;
+}
+
 void copy_mapscr(mapscr *dest, const mapscr *src)
 {
     // oops, my bad. ..nvrmnd. XD
@@ -1433,7 +1444,7 @@ void copy_mapscr(mapscr *dest, const mapscr *src)
     dest->scrHeight=src->scrHeight;
     dest->numff=src->numff;
     
-    for(int i=0; i<32; i++)
+    for(int i=0, n=ffc_slots_from(*dest, *src); i<n; i++)
     {
         for(int j=0; j<8; j++)
         {
@@ -2342,7 +2353,7 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
         
         if(k==0)
         {
-            for(int i=31; i>=0; i--)
+            for(int i=layer->ffc_count()-1; i>=0; i--)
             {
                 if(layer->ffdata[i])
                 {
@@ -2602,7 +2613,7 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
         
         if(k==4)
         {
-            for(int i=31; i>=0; i--)
+            for(int i=layer->ffc_count()-1; i>=0; i--)
             {
                 if(layer->ffdata[i])
                 {
@@ -2632,7 +2643,7 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
         
         if(k==5)
         {
-            for(int i=31; i>=0; i--)
+            for(int i=layer->ffc_count()-1; i>=0; i--)
             {
                 if(layer->ffdata[i])
                 {
@@ -4016,7 +4027,7 @@ void zmap::PasteFFCombos()
         Ugo();
         screens[currscr].numff = copymapscr.numff;
         
-        for(int i=0; i<32; i++)
+        for(int i=0, n=ffc_slots_from(screens[currscr], copymapscr); i<n; i++)
         {
             screens[currscr].ffdata[i] = copymapscr.ffdata[i];
             screens[currscr].ffcset[i] = copymapscr.ffcset[i];
@@ -4047,12 +4058,27 @@ void zmap::PasteFFCombos()
     }
 }
 
+// FFCs 33-128 are a 2.55/3.0 screen's, kept once it has one (zdefs.h's ffc_field)
+void zmap::RoomForFFC(int i)
+{
+    mapscr &m = screens[currscr];
+
+    if(i < MAXFFCS || m.ffdata.extended())
+        return;
+
+    m.q30_extend_ffcs();
+
+    for(int k=MAXFFCS; k<Q30_MAXFFCS; k++)
+        m.ffwidth[k] = m.ffheight[k] = 15;
+}
+
 void zmap::PasteOneFFC(int i) //i - destination ffc slot
 {
     if(copyffc < 0)  // Sanity check
         return;
         
     Ugo();
+    RoomForFFC(i);
     screens[currscr].ffdata[i] = copymapscr.ffdata[copyffc];
     screens[currscr].ffcset[i] = copymapscr.ffcset[copyffc];
     // Don't copy X or Y
@@ -4075,10 +4101,11 @@ void zmap::PasteOneFFC(int i) //i - destination ffc slot
     for(int j=0; j<2; j++)
         screens[currscr].inita[i][j] = copymapscr.inita[copyffc][j];
         
-    screens[currscr].numff|=(1<<i);
+    if(i<MAXFFCS)
+        screens[currscr].numff|=(1<<i);
 #ifdef ZC_ZQEDITOR
     // (an empty FFC copied: a 2.55/3.0 screen stores that as a slot not in use)
-    if(zq255_quest_is_newer() && !screens[currscr].ffdata[i])
+    if(i<MAXFFCS && zq255_quest_is_newer() && !screens[currscr].ffdata[i])
         screens[currscr].numff&=~(1<<i);
 
     zq255_screen_pasted(currmap*MAPSCRS+currscr, ZQ255_PASTE_ONEFFC, i);
@@ -4459,7 +4486,7 @@ void zmap::update_combo_cycling()
         prvscr.cset[i]=newcset[i];
     }
     
-    for(int i=0; i<32; i++)
+    for(int i=0; i<prvscr.ffc_count(); i++)
     {
         newdata[i]=-1;
         newcset[i]=-1;
@@ -4483,7 +4510,7 @@ void zmap::update_combo_cycling()
         }
     }
     
-    for(int i=0; i<32; i++)
+    for(int i=0; i<prvscr.ffc_count(); i++)
     {
         x=prvscr.ffdata[i];
         y=animated_combo_table2[x][0];
@@ -4504,7 +4531,7 @@ void zmap::update_combo_cycling()
         }
     }
     
-    for(int i=0; i<32; i++)
+    for(int i=0; i<prvscr.ffc_count(); i++)
     {
         if(newdata[i]==-1)
             continue;
@@ -4601,12 +4628,12 @@ void zmap::update_freeform_combos()
         return;
     }
     
-    for(int i=0; i<32; i++)
+    for(int i=0; i<prvscr.ffc_count(); i++)
     {
         if(!(prvscr.ffflags[i]&ffCHANGER) && prvscr.ffdata[i]!=0 && !(prvscr.ffflags[i]&ffSTATIONARY))
         {
         
-            for(int j=0; j<32; j++)
+            for(int j=0; j<prvscr.ffc_count(); j++)
             {
                 if(i!=j)
                 {
@@ -4868,10 +4895,10 @@ void zmap::prv_dowarp(int type, int index)
     }
     
     //also reset FFC information (so that changers will work correctly) -DD
-    memset(ffposx,0xFF,sizeof(short)*32);
-    memset(ffposy,0xFF,sizeof(short)*32);
-    memset(ffprvx,0xFF,sizeof(float)*32);
-    memset(ffprvy,0xFF,sizeof(float)*32);
+    memset(ffposx,0xFF,sizeof(ffposx));
+    memset(ffposy,0xFF,sizeof(ffposy));
+    memset(ffprvx,0xFF,sizeof(ffprvx));
+    memset(ffprvy,0xFF,sizeof(ffprvy));
 }
 
 void zmap::dowarp2(int ring,int index)
@@ -11750,7 +11777,7 @@ void zmap::prv_secrets(bool high16only)
     }
     
     //FFCs
-    for(int i=0; i<32; i++)
+    for(int i=0; i<s->ffc_count(); i++)
     {
         bool putit;
         

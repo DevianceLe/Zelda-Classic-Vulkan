@@ -1460,16 +1460,8 @@ static void screen_ffc(TapeParser &p, int v, int m, bool masked, bool flat)
 #define F(name) (snprintf(k, sizeof(k), "ffc%d.%s", m, name), k)
     const int64_t combo = p.u(F("combo"), "Combo", 2);
 
-    // FFCs 33 and up: ZQuest's own screen has no place for them, so all of one is edited here
-    const bool past = m >= 32;
-
-    if(past && !p.bad)
-        p.t->f.back().extra = true;
-
     if(!flat && !masked && combo == 0)
         return;     // an empty slot is only the combo
-
-    p.extra(past);
 
     p.u(F("cset"), "CSet", 1);
     p.u(F("delay"), "Delay", 2);
@@ -1495,8 +1487,7 @@ static void screen_ffc(TapeParser &p, int v, int m, bool masked, bool flat)
     }
 
     // the flags 2.53's FFC dialog has no box for: solid, and bits 11-15 (15 is 3.0's)
-    if(!past)
-        p.part(!flat && v > 30 ? 0xF804 : 0x7804, 0xFFFFFFFF);
+    p.part(!flat && v > 30 ? 0xF804 : 0x7804, 0xFFFFFFFF);
 
     p.flags(F("flags"), "Flags", 4, TL_FFCFLAGS);
 
@@ -1527,7 +1518,7 @@ static void screen_ffc(TapeParser &p, int v, int m, bool masked, bool flat)
     {
         p.extra(true);
         p.def(1).s(F("layer"), "Layer (-7 to 7)", 1);     // upstream's int8, 1 for a new FFC
-        p.extra(past);
+        p.extra(false);
     }
 
     if(!flat && v >= 40)

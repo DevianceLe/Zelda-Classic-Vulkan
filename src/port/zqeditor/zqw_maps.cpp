@@ -1174,10 +1174,43 @@ void screen_bytes_253(Out &o, const mapscr &m)
     write_screen_old(o, 0x250, 31, 18, m);
 }
 
+// A 2.55/3.0 screen's FFCs 33-128 that are in use, which 2.53's form has no place for
+void screen_bytes_past(Out &o, const mapscr &m)
+{
+    for(int k = MAXFFCS; k < m.ffc_count(); ++k)
+    {
+        if(!m.ffc_used(k))
+            continue;
+
+        o.p8((byte)k);
+        o.p16(m.ffdata[k]);
+        o.p8(m.ffcset[k]);
+        o.p16(m.ffdelay[k]);
+        o.p32((dword)m.ffx[k]);
+        o.p32((dword)m.ffy[k]);
+        o.p32((dword)m.ffxdelta[k]);
+        o.p32((dword)m.ffydelta[k]);
+        o.p32((dword)m.ffxdelta2[k]);
+        o.p32((dword)m.ffydelta2[k]);
+        o.p8(m.fflink[k]);
+        o.p8(m.ffwidth[k]);
+        o.p8(m.ffheight[k]);
+        o.p32(m.ffflags[k]);
+        o.p16(m.ffscript[k]);
+
+        for(int q = 0; q < 8; ++q)
+            o.p32((dword)m.initd[k][q]);
+
+        o.p8((byte)(m.inita[k][0] / 10000));
+        o.p8((byte)(m.inita[k][1] / 10000));
+    }
+}
+
 uint64_t screen_hash(const mapscr &m)
 {
     Out o;
     screen_bytes_253(o, m);
+    screen_bytes_past(o, m);
     return fnv(o.b);
 }
 
@@ -1261,6 +1294,20 @@ void note_maps()
                 m.fflink[k] = 0;
                 break;
             }
+
+        // a new FFC in the last slot of some screens that can have 128
+        if(i % 10 == 2 && newer_map_version() >= 25)
+        {
+            const int k = Q30_MAXFFCS - 1;
+            m.q30_extend_ffcs();
+            m.ffdata[k] = 1;
+            m.ffcset[k] = 2;
+            m.ffx[k] = 160000;
+            m.ffy[k] = 325000;
+            m.ffwidth[k] = m.ffheight[k] = 15;
+            m.fflink[k] = (byte)k;
+            m.initd[k][7] = 123456;
+        }
     }
 }
 
@@ -1275,7 +1322,9 @@ bool same_screen(const mapscr &want, const mapscr &got)
 {
     Out a, b;
     screen_bytes_253(a, want);
+    screen_bytes_past(a, want);
     screen_bytes_253(b, got);
+    screen_bytes_past(b, got);
 
     if(a.b != b.b && strict())
     {
@@ -1538,7 +1587,7 @@ void parse_screen_253(In &in, mapscr &m)
 
 bool same_ffc(const mapscr &a, const mapscr &b, int k)
 {
-    bool pa = (a.numff >> k) & 1, pb = (b.numff >> k) & 1;
+    bool pa = a.ffc_used(k), pb = b.ffc_used(k);
 
     if(pa != pb)
         return false;
@@ -2006,7 +2055,7 @@ void put_group(Out &o, int i, word v, const mapscr &c, const mapscr &l, const by
 // One FFC of a changed v23+ screen; rp its original bytes or NULL.
 void put_ffc(Out &o, word v, const mapscr &c, const mapscr &l, int k, const byte *rp, bool keep)
 {
-    const bool same_l = rp && keep && ((l.numff >> k) & 1);
+    const bool same_l = rp && keep && l.ffc_used(k);
     o.p16(same_l && l.ffdata[k] == c.ffdata[k] ? get16(rp) : c.ffdata[k]);
     o.p8(c.ffcset[k]);
     o.p16(c.ffdelay[k]);
@@ -2188,8 +2237,8 @@ void put_screen_grouped(Out &o, word v, const mapscr &c, const mapscr &loaded, c
     {
         int slots = rawvalid ? (int)g->ffc_at.size() : 0;
 
-        for(int k = MAXFFCS - 1; k >= slots; --k)
-            if((c.numff >> k) & 1)
+        for(int k = c.ffc_count() - 1; k >= slots; --k)
+            if(c.ffc_used(k))
             {
                 slots = k + 1;
                 break;
@@ -2202,18 +2251,18 @@ void put_screen_grouped(Out &o, word v, const mapscr &c, const mapscr &loaded, c
             const bool in_raw = rawvalid && (size_t)k < g->ffc_at.size();
             const byte *fp = in_raw ? &raw[g->ffc_at[k]] : NULL;
 
-            const bool same = fp && ((loaded.numff >> k) & 1) && same_ffc(c, loaded, k);
+            const bool same = fp && loaded.ffc_used(k) && same_ffc(c, loaded, k);
 
-            if(k >= MAXFFCS)
-                o.pn(fp, g->ffc_end[k] - g->ffc_at[k]);
-            else if(!((c.numff >> k) & 1))
+            if(k >= MAXFFCS && fp && !c.ffc_used(k) && !loaded.ffc_used(k))
+                o.pn(fp, g->ffc_end[k] - g->ffc_at[k]);     // (as it was, whatever it reads as)
+            else if(!c.ffc_used(k))
                 o.p16(0);   // an empty slot
             else if(same && !zqw_force_serialize)
                 o.pn(fp, g->ffc_end[k] - g->ffc_at[k]);
             else
             {
                 size_t from = o.b.size();
-                put_ffc(o, v, c, loaded, k, fp && ((loaded.numff >> k) & 1) ? fp : NULL, keep);
+                put_ffc(o, v, c, loaded, k, fp && loaded.ffc_used(k) ? fp : NULL, keep);
 
                 if(same && keep && (o.b.size() - from != g->ffc_end[k] - g->ffc_at[k] || memcmp(&o.b[from], fp, o.b.size() - from)))
                 {
@@ -3893,6 +3942,13 @@ int zq255_map_version()
     return v >= 18 && v <= Q30_MAPS_NEWEST ? v : 0;
 }
 
+// How many FFCs a screen of the open quest can have: 2.55's 128 from version 25 of its maps on
+// (before, 32, a bit each), 2.53's 32
+int zq_ffc_slots()
+{
+    return newer_map_version() >= 25 ? Q30_MAXFFCS : MAXFFCS;
+}
+
 // Map `map`'s 136 screen records as the quest's own-version save writes them now (edits and
 // imports in), and the section's version. A map the section holds no screens for (v23+) has
 // only unused screens: each one's record is its valid byte, as upstream writes an unused screen.
@@ -4657,6 +4713,16 @@ void zq255_screen_copied(int index, int ffc)
     }
 }
 
+// Whether b's screen has every FFC in use that a's has
+static bool ffcs_within(const mapscr &a, const mapscr &b)
+{
+    for(int k = 0; k < a.ffc_count(); ++k)
+        if(a.ffc_used(k) && !b.ffc_used(k))
+            return false;
+
+    return true;
+}
+
 // Before the screen editor opens: a screen in use whose record isn't all there (unused when the
 // quest was loaded, on an added map, or with an FFC added since) gets one of its own, as an
 // operation gives it, so the editor's fields have a place in it.
@@ -4677,7 +4743,7 @@ void zq255_screen_adopt(int index)
         mapscr loaded;
 
         if(read_screen_255(rec, 0, v, index % MAPSCRS, s.layers, s.palette, loaded) == rec.size() &&
-           !(TheMaps[index].numff & ~loaded.numff))
+           ffcs_within(TheMaps[index], loaded))
             return;
     }
 
@@ -4708,7 +4774,7 @@ bool zq255_screen_held(int index, const std::string &key, int64_t &value)
         value = m.noreset;
     else if(key == "nocarry")
         value = m.nocarry;
-    else if(k >= 0 && k < MAXFFCS && rest == ".flags" && ((m.numff >> k) & 1))
+    else if(k >= 0 && k < m.ffc_count() && rest == ".flags" && m.ffc_used(k))
         value = (int64_t)(dword)m.ffflags[k];
     else
         return false;

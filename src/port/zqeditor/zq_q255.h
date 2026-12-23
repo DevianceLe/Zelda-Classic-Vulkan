@@ -10,6 +10,7 @@ void zq255_store_clear();
 // True while the open quest is a 2.55 or 3.0 Nightly quest (its header keeps the version
 // it was read with). Saving and compiling scripts are off for it until its writers exist.
 bool zq255_quest_is_newer();
+int zq_ffc_slots();             // how many FFCs a screen of the open quest can have (zqw_maps.cpp)
 
 // zq_files.cpp: the message for Save, Save As and the whole-quest exports. Returns D_O_K.
 int zq255_saving_not_ready();

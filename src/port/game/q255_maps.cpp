@@ -574,14 +574,18 @@ static void read_ffc_new(Q255Section &s, mapscr *t, int m, bool masked)
 
     if(m >= FFCS_IN_FILE)
     {
-#ifdef ZC_PLAYER_BUILD
-        // FFCs 33-128: the player keeps them beside the first 32 (ffc_field in zdefs.h)
+        // FFCs 33-128 are kept beside the first 32 (ffc_field in zdefs.h)
         if(m >= Q30_MAXFFCS)
             return;
 
+#ifndef ZC_PLAYER_BUILD
+        const bool first = !t->ffdata.extended();
+#endif
         t->q30_extend_ffcs();
-#else
-        return;
+#ifndef ZC_PLAYER_BUILD
+        // (ZQuest: a free slot is 16x16, as clear_screen leaves the first 32)
+        for(int i = MAXFFCS; first && i < Q30_MAXFFCS; ++i)
+            t->ffwidth[i] = t->ffheight[i] = 15;
 #endif
     }
     else if(!masked)

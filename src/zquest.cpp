@@ -617,6 +617,7 @@ static MENU file_menu[] =
 // 2.55.17 and 3.0 quests: scrolling regions, combo pools and autocombos (port/zqeditor:
 // zq_cpool_editor.cpp holds the editors, zq_cpool.cpp what the quest's format can hold).
 bool zq255_quest_is_newer();
+int zq_ffc_slots();      // (the FFCs a screen of the open quest can have: 32, or 128)
 bool zq_cpool_quest_holds_pools();
 bool zq_cpool_quest_holds_autos();
 bool zq_region_quest_holds_regions();
@@ -2174,10 +2175,10 @@ int onUndo()
     return D_O_K;
 }
 
-extern short ffposx[32];
-extern short ffposy[32];
-extern long ffprvx[32];
-extern long ffprvy[32];
+extern short ffposx[Q30_MAXFFCS];
+extern short ffposy[Q30_MAXFFCS];
+extern long ffprvx[Q30_MAXFFCS];
+extern long ffprvy[Q30_MAXFFCS];
 
 int onCopy()
 {
@@ -2185,7 +2186,7 @@ int onCopy()
     {
         Map.set_prvcmb(Map.get_prvcmb()==0?1:0);
         
-        for(int i=0; i<32; i++)
+        for(int i=0; i<Q30_MAXFFCS; i++)
         {
             ffposx[i]=-1000;
             ffposy[i]=-1000;
@@ -5401,7 +5402,7 @@ void refresh(int flags)
     {
         int ypos = ShowFPS ? 28 : 18;
         
-        for(int i=0; i< MAXFFCS; i++)
+        for(int i=0; i< Map.CurrScr()->ffc_count(); i++)
             if(Map.CurrScr()->ffscript[i] && Map.CurrScr()->ffdata[i])
             {
                 textout_shadowed_ex(menu1,is_large ? lfont_l : font, ffcmap[Map.CurrScr()->ffscript[i]-1].second.c_str(),2,ypos,vc(showxypos_ffc==i ? 14 : 15),vc(0),-1);
@@ -5641,7 +5642,7 @@ void refresh(int flags)
         
         bool undercombo = false, warpa = false, warpb = false, warpc = false, warpd = false, warpr = false;
         
-        for(int c=0; c<176+128+1+MAXFFCS; ++c)
+        for(int c=0; c<176+128+1+Map.CurrScr()->ffc_count(); ++c)
         {
             // Checks both combos, secret combos, undercombos and FFCs
 //Fixme:
@@ -8136,7 +8137,7 @@ void domouse()
 //-------------
     if(isinRect(x,y,startxint,startyint,int(startx+(256*mapscreensize)-1),int(starty+(176*mapscreensize)-1)))
     {
-        for(int i=MAXFFCS-1; i>=0; i--)
+        for(int i=Map.CurrScr()->ffc_count()-1; i>=0; i--)
             if(Map.CurrScr()->ffdata[i]!=0 && (CurrentLayer<2 || (Map.CurrScr()->ffflags[i]&ffOVERLAY)))
             {
                 int ffx = int(Map.CurrScr()->ffx[i]/10000.0);
@@ -8317,7 +8318,7 @@ void domouse()
             }
             
             // Move FFCs
-            for(int i=MAXFFCS-1; i>=0; i--)
+            for(int i=Map.CurrScr()->ffc_count()-1; i>=0; i--)
                 if(Map.CurrScr()->ffdata[i]!=0 && (CurrentLayer<2 || (Map.CurrScr()->ffflags[i]&ffOVERLAY)))
                 {
                     int ffx = int(Map.CurrScr()->ffx[i]/10000.0);
@@ -8902,11 +8903,12 @@ void domouse()
             ComboBrushPause=0;
             
             bool clickedffc = false;
-            int earliestfreeffc = MAXFFCS;
+            const int ffcslots = zq_ffc_slots();
+            int earliestfreeffc = ffcslots;
             
             // FFC right-click menu
             // This loop also serves to find the free ffc with the smallest slot number.
-            for(int i=MAXFFCS-1; i>=0; i--)
+            for(int i=ffcslots-1; i>=0; i--)
             {
                 if(Map.CurrScr()->ffdata[i]==0 && i < earliestfreeffc)
                     earliestfreeffc = i;
@@ -8962,7 +8964,7 @@ void domouse()
                                     Map.CurrScr()->inita[i][j] = 10000;
                                     
                                 // (a 2.55/3.0 screen stores an empty FFC as a slot not in use)
-                                if(zq255_quest_is_newer())
+                                if(i<MAXFFCS && zq255_quest_is_newer())
                                     Map.CurrScr()->numff &= ~(1<<i);
                                     
                                 saved = false;
@@ -8982,7 +8984,7 @@ void domouse()
             if(!clickedffc)
             {
                 // FFC-specific options
-                if(earliestfreeffc < MAXFFCS)
+                if(earliestfreeffc < ffcslots)
                 {
                     sprintf(paste_ffc_menu_text, "Place + Edit FFC %d",earliestfreeffc+1);
                     sprintf(paste_ffc_menu_text2,"Paste FFC as FFC %d",earliestfreeffc+1);
@@ -9134,6 +9136,7 @@ void domouse()
                 
                 case 13:
                 {
+                    Map.RoomForFFC(earliestfreeffc);
                     Map.CurrScr()->ffx[earliestfreeffc] = (((x-startxint)&(~0x000F))/mapscreensize)*10000;
                     Map.CurrScr()->ffy[earliestfreeffc] = (((y-startyint)&(~0x000F))/mapscreensize)*10000;
                     Map.CurrScr()->ffdata[earliestfreeffc] = Combo;
@@ -9144,6 +9147,7 @@ void domouse()
                 
                 case 14:
                 {
+                    Map.RoomForFFC(earliestfreeffc);
                     Map.CurrScr()->ffx[earliestfreeffc] = (((x-startxint)&(~0x000F))/mapscreensize)*10000;
                     Map.CurrScr()->ffy[earliestfreeffc] = (((y-startyint)&(~0x000F))/mapscreensize)*10000;
                     Map.PasteOneFFC(earliestfreeffc);
@@ -19623,6 +19627,7 @@ int onEditComboAlias()
     return D_O_K;
 }
 
+static int ffc_list_slots = MAXFFCS;     // how many the lists below show (zq_ffc_slots, as a window opens)
 static char ffcombo_str_buf[32];
 static char fflink_str_buf[32];
 
@@ -19632,12 +19637,12 @@ const char *ffcombolist(int index, int *list_size)
 {
     if(index>=0)
     {
-        bound(index,0,31);
+        bound(index,0,ffc_list_slots-1);
         sprintf(ffcombo_str_buf,"%d",index+1);
         return ffcombo_str_buf;
     }
     
-    *list_size=32;
+    *list_size=ffc_list_slots;
     return NULL;
 }
 
@@ -19645,7 +19650,7 @@ const char *fflinklist(int index, int *list_size)
 {
     if(index>=0)
     {
-        bound(index,0,32);
+        bound(index,0,ffc_list_slots);
         
         if(index)
             sprintf(fflink_str_buf,"%d",index);
@@ -19654,7 +19659,7 @@ const char *fflinklist(int index, int *list_size)
         return fflink_str_buf;
     }
     
-    *list_size=33;
+    *list_size=ffc_list_slots+1;
     return NULL;
 }
 
@@ -19753,6 +19758,8 @@ int d_ffcombolist_proc(int msg,DIALOG *d,int c)
 }
 int onSelectFFCombo()
 {
+    ffc_list_slots = zq_ffc_slots();
+    ff_combo = vbound(ff_combo,0,ffc_list_slots-1);
     ffcombo_sel_dlg[0].dp2 = lfont;
     ffcombo_sel_dlg[3].d1 = ff_combo;
     ffcur = create_bitmap_ex(8,is_large?32:16,is_large?32:16);
@@ -21056,6 +21063,8 @@ static long ffc_number(char *text, long was, int low, int high)
 
 int onEditFFCombo(int ffcombo)
 {
+    ffc_list_slots = zq_ffc_slots();
+    Map.RoomForFFC(ffcombo);
     char xystring[8][16];
     char wstring[4][10];
     char dastring[10][13];
@@ -21170,8 +21179,8 @@ int onEditFFCombo(int ffcombo)
         Map.CurrScr()->ffdata[ffcombo] = ffcombo_dlg[6].d1;
         Map.CurrScr()->ffcset[ffcombo] = ffcombo_dlg[6].fg;
         
-        // (the list ends at FFC 32: a link to a later one, 2.55's, stays until another is picked)
-        if(!zq255_quest_is_newer() || Map.CurrScr()->fflink[ffcombo]<=32 || ffcombo_dlg[15].d1<32)
+        // (a link past the list's end stays until another is picked)
+        if(!zq255_quest_is_newer() || Map.CurrScr()->fflink[ffcombo]<=ffc_list_slots || ffcombo_dlg[15].d1<ffc_list_slots)
             Map.CurrScr()->fflink[ffcombo] = ffcombo_dlg[15].d1;
             
         Map.CurrScr()->ffx[ffcombo] = ffc_number(xystring[0], Map.CurrScr()->ffx[ffcombo], -320000, 2880000);
@@ -21230,7 +21239,9 @@ int onEditFFCombo(int ffcombo)
             
         Map.CurrScr()->ffflags[ffcombo] = f;
         
-        if(Map.CurrScr()->ffdata[ffcombo]!=0)
+        if(ffcombo>=MAXFFCS)
+            ;   // (in use while its combo isn't 0)
+        else if(Map.CurrScr()->ffdata[ffcombo]!=0)
         {
             Map.CurrScr()->numff|=(1<<ffcombo);
         }
@@ -24495,6 +24506,92 @@ int main(int argc,char **argv)
                       zq_save_own_format_ex(argv[lensedit_arg+2], true, false, why) : 9;
 
             al_trace("-qst-lens-edit-test result: %d %s\n", ret, why.c_str());
+            exit(ret == 0 ? 0 : 3);
+        }
+
+        // -qst-ffc-test in.qst out.qst report.txt screen slot to: FFC `slot` (0-127) made on one screen as
+        // Place + Edit does, pasted in the slot before it, the screen's FFCs pasted on screen `to`, that
+        // undone and done again, then a save in the quest's own version, read again: each step's FFCs
+        int ffctest_arg = used_switch(argc,argv,"-qst-ffc-test");
+
+        if(ffctest_arg && argc>ffctest_arg+6)
+        {
+            extern bool skip_quest_password;
+            extern bool zq_batch_load;
+            extern int zq_save_own_format_ex(const char *filename, bool encode, bool all_parts, std::string &why);
+            skip_quest_password = true;
+            zq_batch_load = true;
+            int ret = load_quest(argv[ffctest_arg+1],true,true);
+            std::string why;
+            FILE *out = fopen(argv[ffctest_arg+3], "w");
+            const int from = atoi(argv[ffctest_arg+4]), slot = atoi(argv[ffctest_arg+5]), to = atoi(argv[ffctest_arg+6]);
+            auto list = [&](const char *what)
+            {
+                for(int w = 0; out && w < 2; ++w)
+                {
+                    const mapscr &m = TheMaps[w ? to : from];
+                    fprintf(out, "%s, screen %d (%d slots):", what, w ? to : from, m.ffc_count());
+
+                    for(int k = 0; k < m.ffc_count(); ++k)
+                        if(m.ffc_used(k))
+                            fprintf(out, " %d[combo %d cset %d at %d,%d size %d,%d link %d flags %d d7 %d]", k, m.ffdata[k], m.ffcset[k], (int)(m.ffx[k]/10000),
+                                    (int)(m.ffy[k]/10000), m.ffwidth[k], m.ffheight[k], m.fflink[k], (int)m.ffflags[k], (int)m.initd[k][7]);
+
+                    fprintf(out, "\n");
+                }
+            };
+
+            if(ret == qe_OK && (!out || from < 0 || to < 0 || (size_t)from >= TheMaps.size() || (size_t)to >= TheMaps.size() || slot < 1 || slot >= Q30_MAXFFCS))
+                ret = 9;
+
+            if(ret == qe_OK)
+            {
+                fprintf(out, "FFCs a screen can have: %d\n", zq_ffc_slots());
+                list("as loaded");
+
+                if(slot < zq_ffc_slots())
+                {
+                    Map.setCurrMap(from/MAPSCRS);
+                    Map.setCurrScr(from%MAPSCRS);
+                    Map.CurrScr()->valid |= mVALID;
+                    Map.RoomForFFC(slot);
+                    mapscr &m = *Map.CurrScr();
+                    m.ffdata[slot] = 5;
+                    m.ffcset[slot] = 3;
+                    m.ffx[slot] = 480000;
+                    m.ffy[slot] = 640000;
+                    m.fflink[slot] = slot;      // (the FFC before it)
+                    m.ffflags[slot] = ffOVERLAY;
+                    m.initd[slot][7] = 70000;
+
+                    if(slot < MAXFFCS)
+                        m.numff |= 1<<slot;
+
+                    Map.CopyFFC(slot);
+                    Map.PasteOneFFC(slot-1);
+                    list("made and pasted");
+                    Map.Copy();
+                    Map.setCurrMap(to/MAPSCRS);
+                    Map.setCurrScr(to%MAPSCRS);
+                    Map.PasteFFCombos();
+                    list("FFCs pasted");
+                    Map.Uhuilai();
+                    list("undone");
+                    Map.Uhuilai();
+                    list("done again");
+                }
+
+                ret = zq_save_own_format_ex(argv[ffctest_arg+2], true, false, why);
+                fprintf(out, "saved: %d %s\n", ret, why.c_str());
+
+                if(ret == 0 && (ret = load_quest(argv[ffctest_arg+2],true,true)) == qe_OK)
+                    list("read again");
+            }
+
+            if(out)
+                fclose(out);
+
+            al_trace("-qst-ffc-test result: %d %s\n", ret, why.c_str());
             exit(ret == 0 ? 0 : 3);
         }
 

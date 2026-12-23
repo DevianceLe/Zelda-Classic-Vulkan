@@ -247,8 +247,8 @@ void newest_args(int section, int owner, Site &s)
 {
     int ffc = -1;
 
-    if(section == IS_SCREEN && sscanf(s.key.c_str(), "ffc%d.sc", &ffc) == 1 && ffc >= 0 && ffc < 32 &&
-       owner >= 0 && (size_t)owner < TheMaps.size() && TheMaps[owner].ffscript[ffc] == s.slot)
+    if(section == IS_SCREEN && sscanf(s.key.c_str(), "ffc%d.sc", &ffc) == 1 && ffc >= 0 &&
+       owner >= 0 && (size_t)owner < TheMaps.size() && ffc < TheMaps[owner].ffc_count() && TheMaps[owner].ffscript[ffc] == s.slot)
     {
         for(int q = 0; q < 8; ++q)
             s.args[q] = TheMaps[owner].initd[ffc][q];

@@ -7744,7 +7744,7 @@ void move_combos(int &tile,int &tile2,int &copy,int &copycnt)
                 TheMaps[i*MAPSCRS+j].undercombo=TheMaps[i*MAPSCRS+j].undercombo-copy+tile;
             }
             
-            for(int k=0; k<MAXFFCS; k++)
+            for(int k=0; k<TheMaps[i*MAPSCRS+j].ffc_count(); k++)
             {
                 if((TheMaps[i*MAPSCRS+j].ffdata[k] >= copy) && (TheMaps[i*MAPSCRS+j].ffdata[k] < copy+copycnt) && (TheMaps[i*MAPSCRS+j].ffdata[k] != 0))
                 {

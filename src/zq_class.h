@@ -65,6 +65,7 @@ public:
     void PasteSecretCombos();
     void PasteFFCombos();
     void PasteOneFFC(int i);
+    void RoomForFFC(int i);     // before FFC i of the current screen is set: a place for one past 32
     void PasteWarps();
     void PasteScreenData();
     void PasteWarpLocations();

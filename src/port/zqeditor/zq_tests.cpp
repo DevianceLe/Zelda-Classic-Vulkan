@@ -23,6 +23,7 @@
 
 extern zquestheader header;
 extern word map_count;
+extern std::vector<mapscr> TheMaps;
 extern word msg_count;
 extern MsgStr *MsgStrings;
 int writemapscreen(PACKFILE *f, int i, int j);
@@ -127,6 +128,22 @@ int zq_dump_hashes(const char *report)
 
             writemapscreen(f, m, s);
             pack_fclose(f);
+            const mapscr &ms = TheMaps[m * MAPSCRS + s];
+
+            for(int k = MAXFFCS; k < ms.ffc_count(); ++k)       // (2.55/3.0: what 2.53's form leaves out)
+                if(ms.ffc_used(k))
+                {
+                    std::vector<dword> d = { (dword)k, ms.ffdata[k], ms.ffcset[k], ms.ffdelay[k], (dword)ms.ffx[k], (dword)ms.ffy[k], (dword)ms.ffxdelta[k],
+                                             (dword)ms.ffydelta[k], (dword)ms.ffxdelta2[k], (dword)ms.ffydelta2[k], ms.ffflags[k], ms.ffwidth[k],
+                                             ms.ffheight[k], ms.fflink[k], ms.ffscript[k], (dword)ms.inita[k][0], (dword)ms.inita[k][1] };
+
+                    for(int q = 0; q < 8; ++q)
+                        d.push_back((dword)ms.initd[k][q]);
+
+                    for(size_t q = 0; q < d.size() * 4; ++q)
+                        add(&h, (unsigned char)(d[q / 4] >> (8 * (q % 4))));
+                }
+
             if(h.bytes)
                 fclose(h.bytes);
             fprintf(out, "screen %3d %3d %016llx\n", m, s, h.h);

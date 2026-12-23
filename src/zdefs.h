@@ -366,8 +366,8 @@ typedef unsigned char item_sprite_t;
 #endif
 #define MAXCUSTOMSUBSCREENS 128
 #define MAXFFCS			 32
-// 2.55/3.0 quests have up to 128 FFCs a screen (upstream's MAXFFCS); 2.53 quests and ZQuest
-// only ever have MAXFFCS. In the player the ones past MAXFFCS live beside each screen's first
+// 2.55/3.0 quests have up to 128 FFCs a screen (upstream's MAXFFCS); 2.53 quests
+// only ever have MAXFFCS. The ones past MAXFFCS live beside each screen's first
 // MAXFFCS (ffc_field), on the screens that have them.
 #define Q30_MAXFFCS      128
 
@@ -1303,8 +1303,7 @@ public:
     }
 };
 
-#ifdef ZC_PLAYER_BUILD
-// One per-FFC field of a screen in the player: FFCs 1-32 in place, as mapscr always kept them,
+// One per-FFC field of a screen: FFCs 1-32 in place, as mapscr always kept them,
 // and 33-128 (2.55/3.0 quests) in a block that only the screens given it carry (extend()), so
 // 2.53 quests and most screens cost what they did. Without the block, past 32 reads 0 and a
 // write there is lost (a scratch). A copy copies the block along.
@@ -1383,7 +1382,6 @@ private:
             drop();
     }
 };
-#endif
 
 
 struct mapscr
@@ -1461,8 +1459,7 @@ struct mapscr
     byte scrHeight;
     
     //Why doesn't ffc get to be its own class?
-    dword numff;
-#ifdef ZC_PLAYER_BUILD
+    dword numff;     // (bits: FFCs 1-32 in use; a later one is while its combo isn't 0: ffc_used)
     // the same fields, with room for FFCs 33-128 of 2.55/3.0 screens (ffc_field, ffc_count())
     ffc_field<word> ffdata;
     ffc_field<byte> ffcset;
@@ -1482,6 +1479,7 @@ struct mapscr
     ffc_field<long[8]> initd;
     ffc_field<long[2]> inita;
     ffc_field<bool> initialized;
+#ifdef ZC_PLAYER_BUILD
     // a 2.55/3.0 FFC's draw layer (-7..7) minus 1: 0 is layer 1, where 2.53 draws them all
     ffc_field<signed char> fflayer;
     // a 3.0 FFC's viewport suspend and despawn ranges in a scrolling region (0: never)
@@ -1492,26 +1490,6 @@ struct mapscr
     ffc_field<long> ffuid;
     // what a 3.0 quest sets of its script's exported variables (q30_inst_over.h; 0: nothing)
     ffc_field<long> ffinst;
-#else
-    word ffdata[32];
-    byte ffcset[32];
-    word ffdelay[32];
-    long ffx[32];
-    long ffy[32];
-    long ffxdelta[32];
-    long ffydelta[32];
-    long ffxdelta2[32];
-    long ffydelta2[32];
-    dword ffflags[32];
-    byte ffwidth[32];
-    byte ffheight[32];
-    byte fflink[32];
-
-    //ffc script attachments
-    word ffscript[32];
-    long initd[32][8];
-    long inita[32][2];
-    bool initialized[32];
 #endif
 
     /*long d[32][8];
@@ -1689,9 +1667,7 @@ struct mapscr
             ffinst[i]=0;
 #endif
         }
-#ifdef ZC_PLAYER_BUILD
         q30_drop_ffcs();    // (a cleared screen has 2.53's 32 FFCs)
-#endif
 
         /*	  for(int i(0);i<256;i++)
         	  {
@@ -1740,26 +1716,28 @@ struct mapscr
         zero_memory();
     }
 
-    // The FFC slots the screen has: MAXFFCS (32), or in the player Q30_MAXFFCS (128) once a
-    // 2.55/3.0 screen has been given the rest (q30_extend_ffcs). Loops over FFCs go this far.
+    // The FFC slots the screen has: MAXFFCS (32), or Q30_MAXFFCS (128) once a 2.55/3.0 screen
+    // has been given the rest (q30_extend_ffcs). Loops over FFCs go this far.
     int ffc_count() const
     {
-#ifdef ZC_PLAYER_BUILD
         return ffdata.extended() ? Q30_MAXFFCS : MAXFFCS;
-#else
-        return MAXFFCS;
-#endif
     }
 
-#ifdef ZC_PLAYER_BUILD
+    bool ffc_used(int i) const
+    {
+        return i < MAXFFCS ? ((numff >> i) & 1) != 0 : ffdata[i] != 0;
+    }
+
     // FFCs 33-128 for a 2.55/3.0 screen (all 0 when new), or back to 32 (q30_drop_ffcs).
     void q30_extend_ffcs()
     {
         ffdata.extend(); ffcset.extend(); ffdelay.extend(); ffx.extend(); ffy.extend();
         ffxdelta.extend(); ffydelta.extend(); ffxdelta2.extend(); ffydelta2.extend();
         ffflags.extend(); ffwidth.extend(); ffheight.extend(); fflink.extend();
-        ffscript.extend(); initd.extend(); inita.extend(); initialized.extend(); fflayer.extend();
-        ffvpsuspend.extend(); ffvpdespawn.extend(); ffuid.extend(); ffinst.extend();
+        ffscript.extend(); initd.extend(); inita.extend(); initialized.extend();
+#ifdef ZC_PLAYER_BUILD
+        fflayer.extend(); ffvpsuspend.extend(); ffvpdespawn.extend(); ffuid.extend(); ffinst.extend();
+#endif
     }
 
     void q30_drop_ffcs()
@@ -1767,10 +1745,11 @@ struct mapscr
         ffdata.drop(); ffcset.drop(); ffdelay.drop(); ffx.drop(); ffy.drop();
         ffxdelta.drop(); ffydelta.drop(); ffxdelta2.drop(); ffydelta2.drop();
         ffflags.drop(); ffwidth.drop(); ffheight.drop(); fflink.drop();
-        ffscript.drop(); initd.drop(); inita.drop(); initialized.drop(); fflayer.drop();
-        ffvpsuspend.drop(); ffvpdespawn.drop(); ffuid.drop(); ffinst.drop();
-    }
+        ffscript.drop(); initd.drop(); inita.drop(); initialized.drop();
+#ifdef ZC_PLAYER_BUILD
+        fflayer.drop(); ffvpsuspend.drop(); ffvpdespawn.drop(); ffuid.drop(); ffinst.drop();
 #endif
+    }
 
 };
 
