@@ -8173,6 +8173,7 @@ void q30_trig_fire(weapon *w, int x, int y, int levels)
     if(levels & 8) flags[n++] = Q30TF_DIVINEFIRE;
 
     int positions[4][2] = {{x, y}, {x, y + 15}, {x + 15, y}, {x + 15, y + 15}};
+    weapon *const by = q30_version_rule(445) ? NULL : w;       // (qr_FIRE_LEVEL_TRIGGERS_ARENT_WEAPONS)
 
     for(int q = 0; q < 7; ++q)
     {
@@ -8214,7 +8215,7 @@ void q30_trig_fire(weapon *w, int x, int y, int levels)
                 if(!match || (int(w->z) > 0 && t.flags.get(Q30TF_ONLY_GROUND_WPN)))
                     continue;
 
-                if(do_trigger(h, idx, 0, w) && t.flags.get(Q30TF_CANCEL_TRIGGER))
+                if(do_trigger(h, idx, 0, by) && t.flags.get(Q30TF_CANCEL_TRIGGER))
                     break;
 
                 if(h_data(h) != cid)
@@ -8248,7 +8249,7 @@ void q30_trig_fire(weapon *w, int x, int y, int levels)
                     match = true;
 
             if(match)
-                do_trigger(h, idx, 0, w);
+                do_trigger(h, idx, 0, by);
         }
     }
 }
@@ -9832,6 +9833,11 @@ static bool slide_blocked(int nx, int ny, bool horizontal, int sign)
     return q30_hero_walkflag(nx, py, 1) || q30_hero_walkflag(nx + 8, py, 1) || q30_hero_walkflag(nx + 15, py, 1);
 }
 
+bool q30_ice_sliding()
+{
+    return g_sliding != 0;
+}
+
 // Returns 0 if Link isn't on ice, 1 sliding with no direction held, 2 with one held.
 int q30_ice_move(bool u, bool d, bool l, bool r)
 {
@@ -9839,7 +9845,9 @@ int q30_ice_move(bool u, bool d, bool l, bool r)
         return 0;
 
     int x = int(Link.getX()), y = int(Link.getY());
-    bool inair = int(Link.getZ()) > 0;
+    // (qr_BROKEN_ICY_FLOOR_SIDEVIEW off: in sideview the ice is what he stands on)
+    const bool below = q30_sideview_gravity(tmpscr) && !q30_version_rule(449);
+    bool inair = int(Link.getZ()) > 0 || q30_sprite_fakez_px(Link.getUID()) > 0 || (below && !Link.q30_is_standing());
     int ic = g_ice_combo;
 
     if(!inair)
@@ -9851,8 +9859,16 @@ int q30_ice_move(bool u, bool d, bool l, bool r)
         int ys[5] = {y + (big ? 8 : 12), ty + sens, y + 15 - sens, ty + sens, y + 15 - sens};
         ic = 0;
 
-        for(int q = 0; q < 5 && !ic; ++q)
-            ic = get_icy(xs[q], ys[q]);
+        if(below)
+        {
+            ic = get_icy(x + sens, y + 16);
+
+            if(!ic)
+                ic = get_icy(x + 15 - sens, y + 16);
+        }
+        else
+            for(int q = 0; q < 5 && !ic; ++q)
+                ic = get_icy(xs[q], ys[q]);
 
         g_ice_combo = ic;
     }
@@ -15643,11 +15659,15 @@ static void q30_set_version_rules()
         { 437, 63, 0 },         // qr_BROKEN_GENERIC_PUSHBLOCK_LOCKING
         { 444, 73, 0 },         // qr_OLD_LANDING_SFX
         { 449, 77, 0 },         // qr_BROKEN_ICY_FLOOR_SIDEVIEW
+        { 445, 73, 0 },         // qr_FIRE_LEVEL_TRIGGERS_ARENT_WEAPONS
         { 456, 82, 0 },         // qr_EW_ROCKS_HARDCODED_BREAK_ON_SOLID
         { 459, 83, 11 },        // qr_BROKEN_BLOCKHOLE_PITFALLS
         { 467, 89, 0 },         // qr_BROKEN_ARMOS_GRAVE_BIGHITBOX_COLLISION
+        { 490, 122, 17 },       // qr_BROKEN_FFC_WRAP_CHANGERS
+        { 566, 99, 13 },        // qr_NO_DEATH_EVENTS_FOR_SEGMENTED_ENEMY_CORES
         { 485, 78, 0 },         // qr_SCRIPTS_SCREEN_DRAW_LIGHT_NO_OFFSET
         { 572, 105, 14 },       // qr_BROKEN_0_DAMAGE_BRANG_HSHOT
+        { 582, 110, 0 },        // qr_MAP_SPOILS_DARKROOMS
         { 574, 106, 14 },       // qr_BROKEN_SPINTILE_COMBO_CHANGE
         { 586, 112, 15 },       // qr_BROKEN_PLAYER_SOLIDPUSH
         { 591, 113, 0 },        // qr_QUAKE_HAMMER_IN_AIR
@@ -15699,6 +15719,9 @@ static void q30_set_version_rules()
     for(size_t i = 0; i < sizeof(builds) / sizeof(builds[0]); ++i)
         if(quest_header_zelda_version == 0x255 && q255_header_build < builds[i].build)
             set_bit(g_rules, builds[i].id, 1);
+
+    if(quest_header_zelda_version == 0x255 && q255_header_build < 46 && get_bit(quest_rules, qr_SELECTAWPN))
+        set_bit(g_rules, 172, 1);       // qr_NO_L_R_BUTTON_INVENTORY_SWAP
 }
 
 // One of those rules, for the engine: on in a 2.53 quest.

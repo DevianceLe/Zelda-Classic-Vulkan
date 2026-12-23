@@ -513,6 +513,11 @@ void dosubscr(miscQdata *misc)
         else if(rRight()) Bpos = q30_move_cursor(SEL_RIGHT, pos, q30_free, false);
         else if(!q30_lr && rLbtn())  Bpos = q30_move_cursor(SEL_LEFT, pos, false, true);
         else if(!q30_lr && rRbtn())  Bpos = q30_move_cursor(SEL_RIGHT, pos, false, true);
+        else if(!q30_lr && get_bit(quest_rules,qr_SELECTAWPN) && q30_quest_rule(173))   // (qr_USE_EX1_EX2_INVENTORYSWAP)
+        {
+            if(rEx3btn())       selectNextAWpn(SEL_LEFT);
+            else if(rEx4btn())  selectNextAWpn(SEL_RIGHT);
+        }
 
         const bool q30_x = q30_use_x_button(), q30_y = q30_use_y_button();
 

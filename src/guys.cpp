@@ -10726,6 +10726,12 @@ bool eBigDig::animate(int index)
         break;
         
     case 2:
+        if(q30_active() && !q30_version_rule(566) && !q30_enemy_death_event(getUID()))   // (2.55/3.0: a script saved it)
+        {
+            misc = 0;
+            break;
+        }
+
         for(int i=0; i<dmisc5; i++)
         {
             addenemy(x,y,dmisc1+0x1000,-15);
@@ -11221,6 +11227,10 @@ bool eMoldorm::animate(int index)
                 leave_item();
                 
             stop_bgsfx(index);
+
+            if(q30_active() && !q30_version_rule(566))
+                q30_enemy_death_event(getUID());    // (nothing can stop it here, upstream)
+
             return true;
         }
     }
@@ -11485,6 +11495,10 @@ bool eLanmola::animate(int index)
 		//the engine sets the dropset to 0 if we are not leaving a segment-drop. 
                 
             stop_bgsfx(index);
+
+            if(q30_active() && !q30_version_rule(566))
+                q30_enemy_death_event(getUID());
+
             return true;
         }
         

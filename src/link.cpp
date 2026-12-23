@@ -6369,10 +6369,21 @@ bool LinkClass::animate(int)
         
     }
     
-    if(DrunkrLbtn() && !get_bit(quest_rules,qr_SELECTAWPN))
+    // (2.55/3.0: a rule of its own, qr_NO_L_R_BUTTON_INVENTORY_SWAP)
+    const bool q30_lr_swap = q30_active() ? !q30_quest_rule(172) : !get_bit(quest_rules,qr_SELECTAWPN);
+
+    if(DrunkrLbtn() && q30_lr_swap)
         selectNextBWpn(SEL_LEFT);
-    else if(DrunkrRbtn() && !get_bit(quest_rules,qr_SELECTAWPN))
+    else if(DrunkrRbtn() && q30_lr_swap)
         selectNextBWpn(SEL_RIGHT);
+
+    if(get_bit(quest_rules,qr_SELECTAWPN) && q30_quest_rule(173))   // 2.55/3.0, qr_USE_EX1_EX2_INVENTORYSWAP: Ex3 and Ex4 for A
+    {
+        if(rEx3btn())
+            selectNextAWpn(SEL_LEFT);
+        else if(rEx4btn())
+            selectNextAWpn(SEL_RIGHT);
+    }
         
     if(rPbtn())
     
@@ -9038,6 +9049,35 @@ skip:
     }
 }
 
+// 2.55/3.0: Link's frame on icy floor, true when that was his move. `walks` is false in a frame he only
+// slides on in (an attack's; upstream's movehero(false)), which qr_PAUSE_ICE_SLIDING_WHILE_ATTACKING stops.
+bool LinkClass::q30_slide_on(bool walks)
+{
+    const bool idle = action==none || action==walking;
+
+    if(!q30_active() || !(idle || action==attacking) || (!walks && (!q30_ice_sliding() || q30_quest_rule(573))))
+        return false;
+
+    const bool u = walks && DrunkUp(), d = walks && DrunkDown(), l = walks && DrunkLeft(), r = walks && DrunkRight();
+    const int ice = q30_ice_move(u, d, l, r);
+
+    if(!ice)
+        return false;
+
+    if(ice==2)
+    {
+        if(charging==0 && spins==0)
+            dir = u ? up : d ? down : l ? left : right;
+
+        linkstep();
+    }
+
+    if(idle)
+        action = ice==2 ? walking : none;
+
+    return true;
+}
+
 void LinkClass::movelink()
 {
     int xoff=int(x)&7;
@@ -9059,28 +9099,6 @@ void LinkClass::movelink()
 
     if(q30_pit_slide())     // 2.55/3.0 pits: the fall, or a pull he can't fight (upstream's pitslide)
         return;
-
-    if(q30_active() && (action==none || action==walking))
-    {
-        bool q30u=DrunkUp(), q30d=DrunkDown(), q30l=DrunkLeft(), q30r=DrunkRight();
-        int q30ice=q30_ice_move(q30u,q30d,q30l,q30r);
-
-        if(q30ice)
-        {
-            if(q30ice==2)
-            {
-                if(charging==0 && spins==0)
-                    dir = q30u ? up : q30d ? down : q30l ? left : right;
-
-                linkstep();
-                action=walking;
-            }
-            else
-                action=none;
-
-            return;
-        }
-    }
 
     if(q30_active())
         q30_tick_diving();          // 2.55/3.0: the flippers' button and dive length
@@ -9354,6 +9372,7 @@ void LinkClass::movelink()
         
         if(attacked && (charging==0 && spins<=5) && jumping<1 && !q30_is_side_swim())
         {
+            q30_slide_on(false);
             return;
         }
         else if(!(attacked))
@@ -9387,6 +9406,7 @@ void LinkClass::movelink()
                     break;
                 }
                 
+                q30_slide_on(false);
                 return;
             }
             else
@@ -9399,6 +9419,9 @@ void LinkClass::movelink()
             charging=0;
         }
     }
+
+    if(q30_slide_on(true))      // 2.55/3.0 ice: he slides instead
+        return;
 
     if(action==walking) //still walking
     {

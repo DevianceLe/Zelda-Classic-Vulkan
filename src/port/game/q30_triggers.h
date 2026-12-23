@@ -673,6 +673,7 @@ byte q30_loaded_flag(byte flag);            // a 2.55/3.0 quest's flag as sflag,
 // is 105). Every other number is the same. For what scripts read and write, both ways; 2.53 quests
 // get the number as it is.
 int q30_flag_number(int flag);
+bool q30_ice_sliding();                     // he is sliding on ice
 int q30_ice_move(bool u, bool d, bool l, bool r);    // 0: not on ice; else Link's move was handled here
 int q30_link_gravity();
 int q30_link_terminalv();

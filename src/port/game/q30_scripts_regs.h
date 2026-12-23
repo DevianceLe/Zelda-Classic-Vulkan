@@ -2506,6 +2506,9 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     {
         const Q30ScriptRef *r = q30_combo_script(Z30_REF(COMBODATA));
         ret = (r && Z30_INDEX >= 0 && Z30_INDEX < 8) ? r->initd[Z30_INDEX] : 0;
+
+        if(q30_quest_rule(687))     // qr_COMBODATA_INITD_MULT_TENK
+            ret = (int)((unsigned)ret * 10000u);
         return true;
     }
     case Z30R_COMBODATASCRIPT:
@@ -3569,7 +3572,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
         if(arg == Z30R_COMBODATASCRIPT)
             ref.script = (word)vbound(value / 10000, 0, 511);   // NUMSCRIPTSCOMBODATA - 1
         else if(Z30_INDEX >= 0 && Z30_INDEX < 8)
-            ref.initd[Z30_INDEX] = value;   // (kept while the combo has a script)
+            ref.initd[Z30_INDEX] = q30_quest_rule(687) ? (int)((unsigned)value * 10000u) : value;   // (kept while the combo has a script)
 
         q30_set_combo_script((int)cid, ref.script, ref.initd);
         return true;

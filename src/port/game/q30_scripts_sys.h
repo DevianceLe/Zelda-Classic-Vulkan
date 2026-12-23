@@ -356,6 +356,9 @@ bool q30_try_quit()
     if(!zasm30_ffscript_version && quest_header_zelda_version < 0x255)
         return false;   // 2.53: its own F6
 
+    if(q30_quest_rule(362))     // qr_DISABLE_F6
+        return true;
+
     if(q30_quest_rule(Z30_QR_OLD_F6))
         f_Quit(qQUIT);
     else

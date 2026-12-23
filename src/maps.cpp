@@ -1969,6 +1969,17 @@ void update_freeform_combos()
         update_ffc_movement(0);
 }
 
+// 2.55/3.0 (qr_BROKEN_FFC_WRAP_CHANGERS off): an FFC that came round to the other side is looked for changers
+// from there on, not along the whole way back
+static void q30_ffc_wrapped(int i)
+{
+    if(q30_active() && !q30_version_rule(490))
+    {
+        ffprvx[i] = tmpscr->ffx[i];
+        ffprvy[i] = tmpscr->ffy[i];
+    }
+}
+
 void q30_ffc_timers(const mapscr *m, int i);    // q30_scripts_regs.h (2.55/3.0)
 
 // The current screen's FFCs move, meet changers, and wrap or go when they are 32 pixels past the
@@ -2150,6 +2161,7 @@ static void update_ffc_movement(int)
             {
                 tmpscr->ffx[i] = wrap_r+(tmpscr->ffx[i]-wrap_l);
                 ffprvy[i] = tmpscr->ffy[i];
+                q30_ffc_wrapped(i);
                 ffposx[i]=-1000; // Re-enable previous changer
                 ffposy[i]=-1000;
             }
@@ -2167,6 +2179,7 @@ static void update_ffc_movement(int)
             {
                 tmpscr->ffx[i] = tmpscr->ffx[i]-wrap_r+wrap_l;
                 ffprvy[i] = tmpscr->ffy[i];
+                q30_ffc_wrapped(i);
                 ffposx[i]=-1000;
                 ffposy[i]=-1000;
             }
@@ -2184,6 +2197,7 @@ static void update_ffc_movement(int)
             {
                 tmpscr->ffy[i] = wrap_b+(tmpscr->ffy[i]-wrap_t);
                 ffprvx[i] = tmpscr->ffx[i];
+                q30_ffc_wrapped(i);
                 ffposx[i]=-1000;
                 ffposy[i]=-1000;
             }
@@ -2201,6 +2215,7 @@ static void update_ffc_movement(int)
             {
                 tmpscr->ffy[i] = tmpscr->ffy[i]-wrap_b+wrap_t;
                 ffprvy[i] = tmpscr->ffy[i];
+                q30_ffc_wrapped(i);
                 ffposx[i]=-1000;
                 ffposy[i]=-1000;
             }
@@ -5526,7 +5541,10 @@ void ViewMap()
                 do_layer(scrollbuf,-1, tmpscr+1, -256, playing_field_offset, 2);
                 do_layer(scrollbuf, 4, tmpscr+1, -256, playing_field_offset, 2);
                 do_layer(scrollbuf, 5, tmpscr+1, -256, playing_field_offset, 2);
-                
+
+                // 2.55/3.0 (qr_MAP_SPOILS_DARKROOMS off): a dark room is black here too
+                if(q30_active() && !q30_version_rule(582) && (tmpscr[1].flags&fDARK) && !q30_new_darkroom())
+                    rectfill(scrollbuf, 256, 0, 511, 223, BLACK);
             }
             
             stretch_blit(scrollbuf, mappic, 256, 0, 256, 176, x<<(8-mapres), (y*176)>>mapres, 256>>mapres, 176>>mapres);

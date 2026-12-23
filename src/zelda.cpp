@@ -190,13 +190,18 @@ void update_script_counter()
 END_OF_FUNCTION(update_script_counter)
 #endif
 
+bool q30_quest_rule(int id);         // q30_triggers.cpp
+
 void throttleFPS()
 {
 #ifdef _WIN32           // TEMPORARY!! -Trying to narrow down a win10 bug that affects performance.
     timeBeginPeriod(1); // Basically, jist is that other programs can affect the FPS of ZC in weird ways. (making it better for example... go figure)
 #endif
 
-    if(Throttlefps ^ (key[KEY_TILDE]!=0))
+    static const bool q30_test_run = getenv("ZC_TEST_START") != NULL;
+
+    // (2.55/3.0, qr_NOFASTMODE: always at normal speed, except in replays and test runs)
+    if((Throttlefps ^ (key[KEY_TILDE]!=0)) || (q30_quest_rule(174) && !replay_active() && !q30_test_run))
     {
         if(zc_vsync == FALSE)
         {

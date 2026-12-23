@@ -7362,6 +7362,9 @@ int queding(const char *s1,char *s2,char *s3)
 
 int onQuit()
 {
+    if(Playing && q30_quest_rule(362))      // 2.55/3.0, qr_DISABLE_F6: from the menu neither
+        return D_O_K;
+
     if(Playing)
     {
         int ret=0;
