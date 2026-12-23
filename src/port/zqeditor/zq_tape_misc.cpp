@@ -4,7 +4,7 @@
 // Shops, infos, warp rings, the triforce and the end string are 2.53's: its dialogs edit them
 // and write_misc_255 writes them. The rest is 2.55 / 3.0 only ("extra"): the shops' item info
 // strings, misc sprites, bottle types and bottle shops, misc sounds, and the save menus (kept
-// as their bytes).
+// as their bytes: zq_save_menus.cpp edits them one by one, each a tape of its own).
 
 #include "precompiled.h" //always first
 
@@ -23,60 +23,62 @@ void walk_cstr(TapeParser &p)
     p.rskip((size_t)p.rd(1));
 }
 
+// one menu that isn't empty
+void walk_save_menu(TapeParser &p)
+{
+    const int v = g_misc_v;
+    walk_cstr(p);           // name
+    p.rskip(2 + 4 + 1);     // flags, cursor tile and cset
+    p.rskip(v < 19 ? 2 : 4);        // cursor and choose sounds
+    p.rskip(7 + 3 + 2 + 4 + 3);     // colors and layout, closing, music, background
+
+    if(v >= 23)
+        p.rskip(4);
+
+    const int options = (int)p.rd(1);
+
+    for(int j = 0; j < options && !p.bad; ++j)
+    {
+        walk_cstr(p);
+        p.rskip(2 + 1 + 1 + 4);
+
+        if(v >= 22)
+        {
+            const int script = (int)p.rd(2);
+            const size_t args_at = p.pos;
+            const size_t args = (size_t)p.rd(2);
+            p.rskip((args < 8 ? args : 8) * 4);
+            const size_t inst_at = p.pos;
+            p.rskip((size_t)p.rd(2) * (2 + 4));
+            zq_tape_raw_config_hook(p, "misc.save_menu", script, args_at, inst_at);
+        }
+        else
+            p.rskip(2);
+
+        if(v >= 23)
+            p.rskip(3);
+    }
+
+    if(v >= 23)
+    {
+        const int texts = (int)p.rd(1);
+
+        for(int j = 0; j < texts && !p.bad; ++j)
+        {
+            walk_cstr(p);
+            p.rskip(3 + 4 + 3);
+        }
+    }
+}
+
 // q255_basic.cpp's skip_save_menus
 void walk_save_menus(TapeParser &p)
 {
-    const int v = g_misc_v;
     const int count = (int)p.rd(1);
 
     for(int i = 0; i < count && !p.bad; ++i)
-    {
-        if(p.rd(1) != 0)        // an empty menu
-            continue;
-
-        walk_cstr(p);           // name
-        p.rskip(2 + 4 + 1);     // flags, cursor tile and cset
-        p.rskip(v < 19 ? 2 : 4);        // cursor and choose sounds
-        p.rskip(7 + 3 + 2 + 4 + 3);     // colors and layout, closing, music, background
-
-        if(v >= 23)
-            p.rskip(4);
-
-        const int options = (int)p.rd(1);
-
-        for(int j = 0; j < options && !p.bad; ++j)
-        {
-            walk_cstr(p);
-            p.rskip(2 + 1 + 1 + 4);
-
-            if(v >= 22)
-            {
-                const int script = (int)p.rd(2);
-                const size_t args_at = p.pos;
-                const size_t args = (size_t)p.rd(2);
-                p.rskip((args < 8 ? args : 8) * 4);
-                const size_t inst_at = p.pos;
-                p.rskip((size_t)p.rd(2) * (2 + 4));
-                zq_tape_raw_config_hook(p, "misc.save_menu", script, args_at, inst_at);
-            }
-            else
-                p.rskip(2);
-
-            if(v >= 23)
-                p.rskip(3);
-        }
-
-        if(v >= 23)
-        {
-            const int texts = (int)p.rd(1);
-
-            for(int j = 0; j < texts && !p.bad; ++j)
-            {
-                walk_cstr(p);
-                p.rskip(3 + 4 + 3);
-            }
-        }
-    }
+        if(p.rd(1) == 0)        // (1: an empty menu)
+            walk_save_menu(p);
 
     p.rskip(2);     // the game over and F6 menus
 }
@@ -306,6 +308,156 @@ bool zq_tape_misc(TapeParser &p, int v)
     {
         g_misc_v = v;
         p.raw("save_menus", "save menus", walk_save_menus, 3);
+    }
+
+    return !p.bad;
+}
+
+// ---- one save menu --------------------------------------------------------------------------------
+
+bool ZqSaveMenus::read(const std::vector<byte> &raw, int v)
+{
+    menus.clear();
+    game_over = f6 = 0;
+    g_misc_v = v;
+    TapeParser p(raw.empty() ? NULL : &raw[0], raw.size(), 0, NULL);
+    const int count = (int)p.rd(1);
+
+    for(int i = 0; i < count && !p.bad; ++i)
+    {
+        std::vector<byte> m;
+
+        if(p.rd(1) == 0)
+        {
+            const size_t at = p.pos;
+            walk_save_menu(p);
+
+            if(!p.bad)
+                m.assign(raw.begin() + at, raw.begin() + p.pos);
+        }
+
+        menus.push_back(m);
+    }
+
+    game_over = (int)p.rd(1);
+    f6 = (int)p.rd(1);
+    return !p.bad && p.pos == raw.size();
+}
+
+std::vector<byte> ZqSaveMenus::write() const
+{
+    std::vector<byte> o;
+    o.push_back((byte)menus.size());
+
+    for(size_t i = 0; i < menus.size(); ++i)
+    {
+        o.push_back(menus[i].empty() ? 1 : 0);
+        o.insert(o.end(), menus[i].begin(), menus[i].end());
+    }
+
+    o.push_back((byte)game_over);
+    o.push_back((byte)f6);
+    return o;
+}
+
+// The fields in the order q255_basic.cpp's skip_save_menus passes them (upstream's readmisc); the
+// values of a new menu, option or text are upstream's (save_menu.h).
+bool zq_tape_save_menu(TapeParser &p, int v)
+{
+    const int chink = 6, black = 253, white = 254;
+    char k[48];
+
+    p.group("Menu");
+    p.cstr("name", "Name");
+    p.flags("flags", "Flags", 2, TL_SMENUFLAGS);
+    p.num("cursor_tile", "Cursor tile", 4, true, TK_INT, TL_NONE, 0,
+          "The tile used for the cursor in the menu. If 0, no cursor tile is drawn.");
+    p.u("cursor_cset", "Cursor CSet", 1);
+    p.def(chink).num("cursor_sfx", "Cursor sound", v < 19 ? 1 : 2, false, TK_ENUM, TL_SFX, 0, "Played when the selected choice changes.");
+    p.def(chink).num("choose_sfx", "Choose sound", v < 19 ? 1 : 2, false, TK_ENUM, TL_SFX, 0, "Played when a choice is selected.");
+    p.def(black).num("bg_color", "Background color", 1, false, TK_INT, TL_NONE, 0, "The background color of the menu.");
+
+    p.group("Layout");
+    p.def(6).num("hspace", "Horizontal space", 1, false, TK_INT, TL_NONE, 0, "The horizontal space, in pixels, between the options and the cursor.");
+    p.def(16).num("vspace", "Vertical space", 1, false, TK_INT, TL_NONE, 0, "The vertical space, in pixels, between each option.");
+    p.def(128).num("opt_x", "Options X", 1, false, TK_INT, TL_NONE, 0,
+                   "The X position the text is drawn at. How it is drawn depends on the text alignment.");
+    p.def(48).num("opt_y", "Options Y", 1, false, TK_INT, TL_NONE, 0, "The Y position the top option is drawn at.");
+    p.num("text_align", "Text alignment", 1, false, TK_ENUM, TL_ALIGN, 0, "The alignment of the text, relative to the other text.");
+    p.def(1).num("textbox_align", "Text box alignment", 1, false, TK_ENUM, TL_ALIGN, 0, "The alignment of the text, relative to Options X.");
+    p.def(30).num("close_frames", "Close frames", 2, false, TK_INT, TL_NONE, 0,
+                  "The time in frames the menu stays open after an option is selected.");
+    p.def(5).num("close_flash_rate", "Close flash rate", 1, false, TK_INT, TL_NONE, 0,
+                 "How often, in frames, the option selected changes between its two colors before the menu closes.");
+
+    p.group("Menu");
+
+    if(v < 18)
+        p.num("midi", "MIDI", 2, true, TK_INT, TL_NONE, 0, "The MIDI to play during the menu.");
+    else
+        p.num("music", "Music", 2, false, TK_ENUM, TL_MUSIC, 0, "The music to play during the menu.");
+
+    p.num("bg_tile", "Background tile", 4, true, TK_INT, TL_NONE, 0,
+          "The tile used for the background, drawn at the top-left corner, or over the whole screen with 'Repeat the background tile'. "
+          "If 0, no tile background is drawn.");
+    p.u("bg_cset", "Background CSet", 1);
+    p.def(1).num("bg_tw", "Background tile width", 1, false, TK_INT, TL_NONE, 0, "In tiles, 1 to 16.");
+    p.def(1).num("bg_th", "Background tile height", 1, false, TK_INT, TL_NONE, 0, "In tiles, 1 to 16.");
+
+    if(v >= 23)
+    {
+        p.group("Layout");
+        p.num("opt_sel_x", "Selected offset X", 2, true, TK_INT, TL_NONE, 0,
+              "Added to the X position of the selected option and the cursor.");
+        p.num("opt_sel_y", "Selected offset Y", 2, true, TK_INT, TL_NONE, 0,
+              "Added to the Y position of the selected option and the cursor.");
+    }
+
+    p.group("Options");
+    const int options = (int)p.hidden("opts", 1);
+
+    for(int j = 0; j < options && !p.bad; ++j)
+    {
+#define K(name) (snprintf(k, sizeof(k), "opt%d.%s", j, name), k)
+        p.cstr(K("text"), "Text");
+        p.flags(K("flags"), "When chosen", 2, TL_SMENUOPT);
+        p.def(white).u(K("color"), "Text color", 1);
+        p.def(white).num(K("picked"), "Text color, selected", 1, false, TK_INT, TL_NONE, 0,
+                         "For the option the cursor is on. Before the menu closes the option chosen changes between both.");
+        p.s(K("font"), "Font", 4, TL_FONT);
+
+        if(v >= 22)
+            p.script_config(K("sc"), "Frozen script");
+        else
+            p.u(K("script"), "Frozen script", 2);
+
+        if(v >= 23)
+        {
+            p.u(K("shadow_type"), "Shadow style", 1, TL_SHADOW);
+            p.def(black).u(K("shadow"), "Shadow color", 1);
+            p.def(black).u(K("picked_shadow"), "Shadow color, selected", 1);
+        }
+#undef K
+    }
+
+    if(v >= 23)
+    {
+        p.group("Other texts");
+        const int texts = (int)p.hidden("txts", 1);
+
+        for(int j = 0; j < texts && !p.bad; ++j)
+        {
+#define K(name) (snprintf(k, sizeof(k), "txt%d.%s", j, name), k)
+            p.cstr(K("text"), "Text");
+            p.def(white).u(K("color"), "Text color", 1);
+            p.u(K("shadow_type"), "Shadow style", 1, TL_SHADOW);
+            p.def(black).u(K("shadow"), "Shadow color", 1);
+            p.s(K("font"), "Font", 4, TL_FONT);
+            p.def(128).u(K("x"), "X", 1);
+            p.def(32).u(K("y"), "Y", 1);
+            p.def(1).num(K("align"), "Alignment", 1, false, TK_ENUM, TL_ALIGN, 0, "The alignment of the text, relative to its X.");
+#undef K
+        }
     }
 
     return !p.bad;

@@ -86,7 +86,12 @@ enum TapeList
     TL_SCRMUSIC,    // a screen's music: -1 the DMap's, 0 none, or a quest music object
     TL_SCRFLAGS8,   // a screen's flags8, flags9 and flags10 (upstream's f... names)
     TL_SCRFLAGS9,
-    TL_SCRFLAGS10
+    TL_SCRFLAGS10,
+    TL_FONT,        // a message font
+    TL_ALIGN,       // left, centred, right
+    TL_SHADOW,      // a text shadow style (upstream's ssts...)
+    TL_SMENUFLAGS,  // a save menu's flags
+    TL_SMENUOPT     // what a save menu's option does
 };
 
 struct TapeField
@@ -248,6 +253,21 @@ bool zq_tape_dmap(TapeParser &p, int v);
 bool zq_tape_screen(TapeParser &p, int v);  // a screen of the MAP section (versions 18-42)
 bool zq_tape_init(TapeParser &p, int v);    // the whole INIT section (versions 18-52)
 bool zq_tape_misc(TapeParser &p, int v);    // the whole MISC section (versions 7-23), zq_tape_misc.cpp
+// One save menu of misc data (versions 17-23), without the byte before it that says it's empty.
+// Its options are "opt0.text"... (their number: "opts"), its other texts "txt0.text"... ("txts", from
+// version 23). Rebuilt from a tape without fields it's upstream's empty menu.
+bool zq_tape_save_menu(TapeParser &p, int v);
+
+// The save menus as misc data keeps them ("save_menus"): each menu's bytes (none: an empty one), and
+// the menus used for Game Over and for F6 (0: the player's own).
+struct ZqSaveMenus
+{
+    std::vector<std::vector<byte> > menus;
+    int game_over, f6;
+    ZqSaveMenus() : game_over(0), f6(0) {}
+    bool read(const std::vector<byte> &raw, int v);
+    std::vector<byte> write() const;
+};
 bool zq_tape_strings(TapeParser &p, int v); // the whole STR section (versions 5-13), zq_tape_strings.cpp
 bool zq_tape_subscreens(TapeParser &p, int v);  // the whole SUBS section (versions 8-21), zq_tape_subscreens.cpp
 bool zq_tape_link(TapeParser &p, int v);        // the whole LINK section (versions 5-16), zq_tape_link.cpp

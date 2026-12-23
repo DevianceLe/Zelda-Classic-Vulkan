@@ -38,6 +38,8 @@ int select_data(const char *prompt, int index, const char *(proc)(int, int *), F
 bool zq255_quest_is_newer();
 bool zq_edit_rules_newer(int category, bool *shown);
 bool zq_edit_misc_newer(const char *tab, bool *shown);
+int onSaveMenus();          // zquest.cpp
+int onGlobalInitD();
 int onShowDarkness();
 long zq30_order_of_prerelease(int n);       // zq_builds_30.cpp: a 3.0 build's place in the catalog
 
@@ -368,6 +370,8 @@ void add()
     zq_ui_add_action("@q30_misc_sfx", q30_misc_sfx, 0x255);
     zq_ui_add_action("@q30_script_rules", q30_script_rules, 0x255);
     zq_ui_add_action("@q30_compiler_settings", q30_compiler_settings, 0x255);
+    zq_ui_add_action("@q30_save_menus", onSaveMenus, 0x300);
+    zq_ui_add_action("@q30_global_initd", onGlobalInitD, 0x300);
     zq_ui_add_action("@q30_darkness", q30_darkness, 0);
 }
 

@@ -724,6 +724,37 @@ int onMiscDataNewer()
     return D_O_K;
 }
 
+bool zq_edit_save_menus(bool *shown);       // port/zqeditor/zq_save_menus.cpp
+bool zq_edit_global_initd(bool *shown);     // port/zqeditor/zq_record_editor.cpp
+
+// Quest > Misc Data > 3.0 Save Menus: the menus scripts open, and those used for Game Over and F6.
+int onSaveMenus()
+{
+    bool shown = false;
+
+    if(zq255_quest_is_newer())
+        zq_edit_save_menus(&shown);
+
+    if(!shown)
+        return newer_feature_refused("3.0 Save Menus","save menus of its own",needs_30);
+
+    return D_O_K;
+}
+
+// Quest > Scripts > 3.0 Global InitD: what the global and Hero scripts start with.
+int onGlobalInitD()
+{
+    bool shown = false;
+
+    if(zq255_quest_is_newer())
+        zq_edit_global_initd(&shown);
+
+    if(!shown)
+        return newer_feature_refused("3.0 Global InitD","InitD for global and Hero scripts",needs_30);
+
+    return D_O_K;
+}
+
 bool zq_edit_strings_newer(int string, bool *shown);     // port/zqeditor/zq_record_editor.cpp
 
 // Quest > 2.55/3.0 String Data: what 2.53's string editor doesn't have (margins, portraits,
@@ -811,6 +842,7 @@ static MENU misc_menu[] =
     { (char *)"Item &Drop Sets",            onItemDropSets,            NULL,                     0,            NULL   },
     { (char *)"2.55/3.0 Misc Data...",      onMiscDataNewer,           NULL,                     0,            NULL   },
     { (char *)"2.55/3.0 Subscreen Data...", onSubsNewer,               NULL,                     0,            NULL   },
+    { (char *)"3.0 Save Menus...",         onSaveMenus,               NULL,                     0,            NULL   },
 //{ (char *)"Screen &Opening/Closing",    onScreenOpeningClosing,    NULL,                     0,            NULL   },
     {  NULL,                                NULL,                      NULL,                     0,            NULL   }
 };
@@ -876,6 +908,7 @@ static MENU script_menu[] =
     { (char *)"Import ASM &Item Script",    onImportItemScript,        NULL,                     0,            NULL   },
     { (char *)"Import ASM &Global Script",  onImportGScript,           NULL,                     0,            NULL   },
     { (char *)"Compile &ZScript...",        onCompileScript,           NULL,                     0,            NULL   },
+    { (char *)"3.0 Global InitD...",       onGlobalInitD,             NULL,                     0,            NULL   },
     {  NULL,                                NULL,                      NULL,                     0,            NULL   }
 };
 
@@ -24592,6 +24625,42 @@ int main(int argc,char **argv)
                 fclose(out);
 
             al_trace("-qst-ffc-test result: %d %s\n", ret, why.c_str());
+            exit(ret == 0 ? 0 : 3);
+        }
+
+        // -qst-init-edit-test in.qst out.qst report.txt [edit]: the generic, global and Hero scripts'
+        // starting values, the level states and the save menus as the quest has them, each written
+        // again; with edit some of each set. Then a save in the quest's own version
+        int initedit_arg = used_switch(argc,argv,"-qst-init-edit-test");
+
+        if(initedit_arg && argc>initedit_arg+3)
+        {
+            extern bool skip_quest_password;
+            extern bool zq_batch_load;
+            extern int zq_save_own_format_ex(const char *filename, bool encode, bool all_parts, std::string &why);
+            extern int zq_init_scripts_test(FILE *out, bool edit, std::string &why);
+            skip_quest_password = true;
+            zq_batch_load = true;
+            int ret = load_quest(argv[initedit_arg+1],true,true);
+            std::string why;
+            FILE *out = fopen(argv[initedit_arg+3], "w");
+
+            if(ret == qe_OK && !out)
+                ret = 9;
+
+            if(ret == qe_OK)
+                ret = zq_init_scripts_test(out, argc>initedit_arg+4 && !strcmp(argv[initedit_arg+4],"edit"), why);
+
+            if(ret == qe_OK)
+                ret = zq_save_own_format_ex(argv[initedit_arg+2], true, false, why);
+
+            if(out)
+            {
+                fprintf(out, "result %d %s\n", ret, why.c_str());
+                fclose(out);
+            }
+
+            al_trace("-qst-init-edit-test result: %d %s\n", ret, why.c_str());
             exit(ret == 0 ? 0 : 3);
         }
 

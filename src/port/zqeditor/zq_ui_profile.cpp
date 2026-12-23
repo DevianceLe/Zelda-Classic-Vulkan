@@ -294,6 +294,8 @@ int path_needs(const std::string &path)
         { "Quest/Graphics/Combo Pools...", 0x255 },
         { "Quest/Graphics/Autocombos...", 0x255 },
         { "Quest/Audio/3.0 Music...", 0x300 },
+        { "Quest/Misc Data/3.0 Save Menus...", 0x300 },
+        { "Quest/Scripts/3.0 Global InitD...", 0x300 },
         { "Screen/2.55/3.0 Screen Data...", 0x255 },
         { "Edit/Maps/Scrolling Regions...", 0x300 },
     };

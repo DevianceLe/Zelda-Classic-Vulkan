@@ -44,6 +44,7 @@
 extern int q255_header_version[3];         // q255_basic.cpp
 bool zq255_has_music_objects();             // zq_music_editor.cpp
 std::string zq_music_label(int n);
+std::vector<std::string> zq_save_menu_names();      // zq_save_menus.cpp
 
 namespace
 {
@@ -60,6 +61,7 @@ std::map<std::pair<int, int>, SlotKept> g_slots;
 std::map<std::string, int> g_slot_of;                                       // per placed script, the slot shown last
 std::map<std::string, std::map<int, std::vector<byte> > > g_put_away;       // and the values of its other slots
 std::string g_filter;
+std::vector<std::string> g_menus;                                           // the save menus' names
 
 float field_w() { return 160.0f * zcui::scale(); }
 
@@ -165,7 +167,7 @@ void engine_range(int e, int &lo, int &hi)
     case EX_SFX: hi = Q30_MAX_SFX - 1; return;
     case EX_MIDI: hi = MAXCUSTOMMIDIS; return;
     case EX_MUSIC: hi = zq255_has_music_objects() ? (int)zq255.music.size() : 0; return;
-    case EX_SAVE_MENU: lo = 1; hi = 256; return;
+    case EX_SAVE_MENU: hi = 32; return;
     case EX_STRING: lo = -17; hi = msg_count - 1; return;
     case EX_DROPSET: lo = -1; hi = MAXITEMDROPSETS - 1; return;
     case EX_BOTTLE: hi = 64; return;
@@ -236,7 +238,15 @@ std::string engine_name(int e, int n)
     }
 
     if(e == EX_SAVE_MENU)
-        return "Save menu " + std::to_string(n);
+    {
+        // upstream's savemenus list
+        if(n == 0)
+            return "[Default]";
+
+        char l[8];
+        snprintf(l, sizeof(l), "zz%02d", n);
+        return (size_t)n <= g_menus.size() && !g_menus[n - 1].empty() ? g_menus[n - 1] : std::string(l);
+    }
 
     if(!s || !s[0] || s[0] == '-')
         return "";
@@ -495,6 +505,7 @@ void zq_inst_vars_begin()
     g_slots.clear();
     g_slot_of.clear();
     g_put_away.clear();
+    g_menus = zq_save_menu_names();
 }
 
 const ZqSlotInfo *zq_slot_info_kept(int type, int slot)

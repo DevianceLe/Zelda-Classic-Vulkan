@@ -916,13 +916,13 @@ void refs_rebase()
 bool own_in_paste(int ty, const std::string &k)
 {
     static const char *const base[] = { "type", "ssotype", "x", "y", "w", "h", "label", "compat", "pos", "pos_up", "pos_down", "pos_left",
-                                        "pos_right", "seltext", "selector", "script_btns", "script", "pg_mode", "pg_btns", "pg_targ" };
+                                        "pos_right", "seltext", "script_btns", "script", "pg_mode", "pg_btns", "pg_targ" };
 
     for(size_t i = 0; i < sizeof(base) / sizeof(base[0]); ++i)
         if(k == base[i])
             return true;
 
-    if(k.compare(0, 7, "script.") == 0 || k.compare(0, 3, "pt.") == 0 || (k.compare(0, 5, "initd") == 0 && k.size() == 6))
+    if(k.compare(0, 7, "script.") == 0 || k.compare(0, 9, "selector.") == 0 || k.compare(0, 3, "pt.") == 0 || (k.compare(0, 5, "initd") == 0 && k.size() == 6))
         return true;
 
     switch(ty)

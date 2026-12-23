@@ -83,6 +83,8 @@ set(ZQEDITOR_SOURCES
 	${ZCPORT_DIR}/zqeditor/zq_item_names.cpp
 	${ZCPORT_DIR}/zqeditor/zq_record_editor.cpp
 	${ZCPORT_DIR}/zqeditor/zq_inst_vars.cpp
+	${ZCPORT_DIR}/zqeditor/zq_init_scripts.cpp
+	${ZCPORT_DIR}/zqeditor/zq_save_menus.cpp
 	${ZCPORT_DIR}/zqeditor/zq_rule_names.cpp
 	${ZCPORT_DIR}/zqeditor/zq_rules_editor.cpp
 	${ZCPORT_DIR}/zqeditor/zq_new_quest.cpp

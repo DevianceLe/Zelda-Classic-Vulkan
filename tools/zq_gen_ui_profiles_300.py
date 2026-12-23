@@ -82,6 +82,7 @@ MAP = {
     'onImportGScript': 'Quest/Scripts/Import ASM Global Script',
     'onCompileScript': 'Quest/Scripts/Compile ZScript...',
     'onZScriptSettings': '@q30_script_rules', 'onZScriptCompilerSettings': '@q30_compiler_settings',
+    'onSaveMenus': '@q30_save_menus', 'onGlobalInitD': '@q30_global_initd',
     # Edit
     'onUndo': 'Edit/Undo', 'onCopy': 'Edit/Copy', 'onPaste': 'Edit/Paste', 'onPasteAll': 'Edit/Paste All',
     'onPasteToAll': 'Edit/Adv. Paste/Paste To All', 'onPasteAllToAll': 'Edit/Adv. Paste/Paste All To All',
@@ -146,13 +147,14 @@ ACTION_NEEDS = {
     'Screen/2.55/3.0 Screen Data...': 0x255, 'Edit/Maps/Scrolling Regions...': 0x300,
     '@q30_bottle_types': 0x255, '@q30_bottle_shops': 0x255, '@q30_misc_sprites': 0x255,
     '@q30_misc_sfx': 0x255, '@q30_script_rules': 0x255, '@q30_compiler_settings': 0x255,
+    '@q30_save_menus': 0x300, '@q30_global_initd': 0x300,
 }
 # known procedures with no editor here (so they aren't reported as unmapped)
-NONE = set('''onTestQst onRedo onSaveMenus onQMiscValues onSlotAssign onImportZASM onExportZASM
+NONE = set('''onTestQst onRedo onQMiscValues onSlotAssign onImportZASM onExportZASM
 onImport_Tilepack onImport_Tilepack_To onImport_Combopack onImport_Combopack_To onImport_Comboaliaspack
 onImport_Comboaliaspack_To onImport_Doorset onImport_StringsTSV onExport_Tilepack onExport_Combopack
 onExport_Comboaliaspack onExport_Doorset onExport_StringsTSV onExport_Package onZstringshelp
-do_zq_hotkey_dialog do_zq_list_hotkeys_dialog toggleConsole onMapscrSnapshot playZCForever onGlobalInitD
+do_zq_hotkey_dialog do_zq_list_hotkeys_dialog toggleConsole onMapscrSnapshot playZCForever
 onBuggedNextComboLocationReport onDMapLevelsReport onWaterSolidity onEffectFix onPalFix onPitFix onStrFix
 onRemoveOldArrivalSquare std std::bind call_screen_triggers_dialog browse_screen_notes onToggleShowFFCs
 onToggleScreenGrid onToggleRegionGrid onToggleCurrentScreenOutline onLayer2BG onLayer3BG

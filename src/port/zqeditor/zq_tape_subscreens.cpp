@@ -25,11 +25,33 @@ namespace
 
 int g_v;                // the section version, for the walkers
 
-// SubscrSelectorInfo: 8 bytes, then a count and 12 bytes each
-void walk_selector(TapeParser &p)
+// SubscrSelectorInfo: where the selector is, then the graphics of the two selectors
+void selector(TapeParser &p, const char *pre)
 {
-    p.rskip(8);
-    p.rskip((size_t)p.rd(1) * 12);
+    char k[80], l[96];
+#define K(name) (snprintf(k, sizeof(k), "%s%s", pre, name), k)
+    p.num(K("x"), "Selector: X", 2, true, TK_INT, TL_NONE, 0, "The top left of the selector is forced to this X.");
+    p.num(K("y"), "Selector: Y", 2, true, TK_INT, TL_NONE, 0, "The top left of the selector is forced to this Y.");
+    p.num(K("w"), "Selector: width", 2, true, TK_INT, TL_NONE, 0, "The selector is forced to this width.");
+    p.num(K("h"), "Selector: height", 2, true, TK_INT, TL_NONE, 0, "The selector is forced to this height.");
+    const int tiles = (int)p.def(2).hidden(K("tiles"), 1);
+#undef K
+
+    for(int q = 0; q < tiles && !p.bad; ++q)
+    {
+#define K(name) (snprintf(k, sizeof(k), "%st%d.%s", pre, q, name), k)
+#define L(name) (snprintf(l, sizeof(l), "Selector %d: %s", q + 1, name), l)
+        p.num(K("w"), L("source width"), 2, false, TK_INT, TL_NONE, 0,
+              "In pixels; rounded up to the next full tile it's how many tiles are drawn.");
+        p.u(K("h"), L("source height"), 2);
+        p.s(K("tile"), L("tile"), 4);
+        p.u(K("cset"), L("CSet"), 1);
+        p.u(K("frames"), L("frames"), 1);
+        p.u(K("speed"), L("speed"), 1);
+        p.u(K("delay"), L("delay"), 1);
+#undef K
+#undef L
+    }
 }
 
 
@@ -479,7 +501,7 @@ void widget(TapeParser &p, int v, const char *pre, bool page1)
         p.wstr(K("seltext"), "Selected text");
 
         if(genflags & 4)
-            p.raw(K("selector"), "selector override", walk_selector, 9);
+            selector(p, K("selector."));
 
         if(v >= 21)
         {
@@ -584,8 +606,8 @@ bool zq_tape_subscreens(TapeParser &p, int v)
             {
                 if(flags & 2)
                 {
-                    snprintf(k, sizeof(k), "s%d.selector", sub);
-                    p.raw(k, "selector", walk_selector, 9);
+                    snprintf(k, sizeof(k), "s%d.selector.", sub);
+                    selector(p, k);
                 }
 
                 static const char *const btn[4] = { "A", "B", "X", "Y" };

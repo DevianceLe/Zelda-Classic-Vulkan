@@ -34,6 +34,8 @@
 #include "zq_tape.h"
 #include "zq_item_names.h"
 #include "zq_inst_vars.h"
+#include "zq_init_scripts.h"
+#include "zq_strings.h"
 
 #include <imgui.h>
 
@@ -75,8 +77,17 @@ extern std::vector<mapscr> TheMaps;
 namespace
 {
 
-// KIND_SUBWIDGET: one subscreen widget, for the subscreen layout editor's property list
-enum { KIND_ITEM, KIND_GUY, KIND_DMAP, KIND_SCREEN, KIND_INIT, KIND_MISC, KIND_STRINGS, KIND_SUBS, KIND_SUBWIDGET };
+// KIND_SUBWIDGET: one subscreen widget, for the subscreen layout editor's property list;
+// KIND_SAVEMENU: one save menu, for the save menu list (zq_save_menus.cpp)
+enum { KIND_ITEM, KIND_GUY, KIND_DMAP, KIND_SCREEN, KIND_INIT, KIND_MISC, KIND_STRINGS, KIND_SUBS, KIND_SUBWIDGET, KIND_SAVEMENU };
+
+// Part of another record, whose bytes come from its editor and go back to it.
+bool part_of_another(int kind)
+{
+    return kind == KIND_SUBWIDGET || kind == KIND_SAVEMENU;
+}
+
+const int MAX_MENU_ENTRIES = 20;    // upstream's MAX_SAVEMENU_OPTIONS and MAX_SAVEMENU_MISC_TEXTS
 
 // Screens, misc data and strings show only what 2.53's dialogs don't.
 bool extras_only(int kind)
@@ -116,6 +127,7 @@ Schema schema_of(int kind)
     case KIND_STRINGS: return zq_tape_strings;
     case KIND_SUBS: return zq_tape_subscreens;
     case KIND_SUBWIDGET: return subwidget_schema;
+    case KIND_SAVEMENU: return zq_tape_save_menu;
     }
 
     return zq_tape_screen;
@@ -123,8 +135,8 @@ Schema schema_of(int kind)
 
 const char *kind_word(int kind)
 {
-    static const char *w[9] = { "item", "enemy", "DMap", "screen", "init data", "misc data", "strings", "subscreens",
-                                "subscreen widget" };
+    static const char *w[10] = { "item", "enemy", "DMap", "screen", "init data", "misc data", "strings", "subscreens",
+                                 "subscreen widget", "save menu" };
     return w[kind];
 }
 
@@ -156,9 +168,11 @@ struct RecEditor
     std::string start_group;    // the tab to show first
     std::map<std::string, int> picked;  // list tabs: the entry shown
     std::map<std::string, size_t> keys; // where each key is in the tape (rebuilt when its size changes)
+    std::map<std::string, TapeField> dropped;   // fields a cleared flag has dropped: back with it
+    uint64_t flags_seen;        // subscreens: the flags the tape is laid out for (0: not looked yet)
 
     RecEditor() : open(false), close(false), want_ok(false), focus(false), busy(false), want_music(false), music_at(0), kind(0), id(0), v(0), is30(false),
-                  name_in_tape(false)
+                  name_in_tape(false), flags_seen(0)
     {
         name[0] = 0;
     }
@@ -166,7 +180,7 @@ struct RecEditor
 
 RecEditor g_re;
 std::string g_start_group;      // run(): the tab to open at
-std::vector<byte> *g_widget_bytes = NULL;  // KIND_SUBWIDGET: the widget edited (zq_edit_subscreen_widget)
+std::vector<byte> *g_widget_bytes = NULL;  // part_of_another(): its bytes (zq_edit_subscreen_widget, zq_edit_save_menu)
 int g_widget_version = 0;                   // and its section's version
 std::string g_widget_title;
 
@@ -452,6 +466,11 @@ const char *bit_name(int list, int bit)
         "Screen states: inverted", "Items: any of them", "Level items: any of them", "Screen states: any of them",
         "Level states: inverted", "Level states: any of them"
     };
+    static const char *smenu[32] =
+    {
+        "'A' chooses", "'B' cancels", "Don't kill the music", "Repeat the background tile", "Don't kill the sounds"
+    };
+    static const char *smenuopt[32] = { "Exit", "Continue", "Reload", "Save", "Cancel" };
     static const char *bottle[32] =
     {
         "Amount 1 is a percent", "Amount 2 is a percent", "Amount 3 is a percent", "Cures shield jinx", "Cures sword jinx",
@@ -476,6 +495,8 @@ const char *bit_name(int list, int bit)
     case TL_WIDGFLAGS: return widg[bit];
     case TL_SUBPOSFLAGS: return bit == 0 ? "On the active subscreen when it's up" : bit == 1 ? "When it's down" : bit == 2 ? "While it scrolls" : NULL;
     case TL_SUBTRANSFLAGS: return bit == 0 ? "Don't hide the selector" : NULL;
+    case TL_SMENUFLAGS: return smenu[bit];
+    case TL_SMENUOPT: return smenuopt[bit];
     case TL_INTBTNS: return btns[bit];
     case TL_SCRSTATES: return scrstate[bit];
     case TL_WEAPFLAGS: return bit == 0 ? "Glow radius" : bit == 1 ? "Set step speed" : NULL;
@@ -519,6 +540,29 @@ std::string bottle_type_name(int type)
 
 // ---- fields -----------------------------------------------------------------------------
 
+// The names of a short list that is the same in every quest; NULL past its end.
+const char *fixed_name(int list, int n)
+{
+    static const char *const align[] = { "Left", "Centered", "Right" };
+    static const char *const shadow[] =
+    {
+        "(None)", "Shadow", "Shadow (U)", "Shadow (O)", "Shadow (+)", "Shadow (X)", "Shadowed", "Shadowed (U)",
+        "Shadowed (O)", "Shadowed (+)", "Shadowed (X)"
+    };
+
+    if(n < 0)
+        return NULL;
+
+    switch(list)
+    {
+    case TL_ALIGN: return n < (int)(sizeof(align) / sizeof(align[0])) ? align[n] : NULL;
+    case TL_SHADOW: return n < (int)(sizeof(shadow) / sizeof(shadow[0])) ? shadow[n] : NULL;
+    case TL_FONT: return n < font_max ? msgfontlist(n, NULL) : NULL;
+    }
+
+    return NULL;
+}
+
 void enum_combo(const char *label, TapeField &f)
 {
     char cur[300];
@@ -531,6 +575,13 @@ void enum_combo(const char *label, TapeField &f)
     case TL_ITEMCLASS: name = q30_itemclass_name((int)val); break;
     case TL_ENEMYCLASS: name = q30_enemyclass_name((int)val); break;
     case TL_COUNTER: name = q30_counter_name((int)val); break;
+    case TL_ALIGN:
+    case TL_SHADOW:
+    case TL_FONT:
+        if(const char *n = fixed_name(f.list, (int)val))
+            name = n;
+
+        break;
     case TL_MUSIC:
     case TL_SCRMUSIC: name = zq_music_label((int)val); break;
 
@@ -594,6 +645,17 @@ void enum_combo(const char *label, TapeField &f)
         {
             char item[300];
             snprintf(item, sizeof(item), "%d: %s", k, bottle_type_name(k).c_str());
+
+            if(ImGui::Selectable(item, k == val))
+                f.value = k;
+        }
+    }
+    else if(f.list == TL_ALIGN || f.list == TL_SHADOW || f.list == TL_FONT)
+    {
+        for(int k = 0; fixed_name(f.list, k); ++k)
+        {
+            char item[300];
+            snprintf(item, sizeof(item), "%d: %s", k, fixed_name(f.list, k));
 
             if(ImGui::Selectable(item, k == val))
                 f.value = k;
@@ -1125,10 +1187,10 @@ void levels_tab()
 {
     Tape &t = g_re.tape;
     const int v = g_re.v;
-    const bool killed = v >= 42;
+    const bool killed = v >= 42, states = zq_has_level_states(t);
     static const char *names[5] = { "McGuffin", "Map", "Compass", "Boss killed", "Boss key" };
 
-    if(!ImGui::BeginTable("levels", 6, ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerH,
+    if(!ImGui::BeginTable("levels", states ? 7 : 6, ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerH,
                           ImVec2(0, 340.0f * zcui::scale())))
         return;
 
@@ -1141,6 +1203,9 @@ void levels_tab()
 
     if(!killed)
         ImGui::TableSetupColumn("");
+
+    if(states)
+        ImGui::TableSetupColumn("States");
 
     ImGui::TableHeadersRow();
     ImGuiListClipper clip;
@@ -1169,11 +1234,17 @@ void levels_tab()
 
             if(!killed)
                 ImGui::TableNextColumn();
+
+            if(states)
+            {
+                ImGui::TableNextColumn();
+                zq_level_states_button(t, level);
+            }
         }
 
     ImGui::EndTable();
 
-    // the keys and the level switch states that follow
+    // the keys that follow
     for(size_t i = 0; i < t.f.size(); ++i)
         if(t.f[i].group == "Levels" && t.f[i].list == TL_LEVELVALUES)
             values_field(t.f[i]);
@@ -1284,8 +1355,12 @@ void field(TapeField &f)
         break;
 
     case TK_CSTR:
-        text_field(label.c_str(), f, 255);
+    {
+        // upstream's SAVEMENU_NAME_LENGTH and the lengths of its texts (a longer one is kept)
+        const size_t most = g_re.kind != KIND_SAVEMENU ? 255 : f.key == "name" ? 32 : 48;
+        text_field(label.c_str(), f, f.bytes.size() > most ? 255 : most);
         break;
+    }
 
     case TK_WSTR:
         text_field(label.c_str(), f, 254);
@@ -1421,7 +1496,7 @@ bool script_of(const TapeField &f, const char *end, std::string &config, int &ty
         return false;
 
     config = f.key.substr(0, f.key.size() - strlen(end));
-    type = g_re.kind == KIND_SUBWIDGET ? (int)ZQS_GENERIC : g_re.kind == KIND_STRINGS ? -1
+    type = part_of_another(g_re.kind) ? (int)ZQS_GENERIC : g_re.kind == KIND_STRINGS ? -1
          : zq_inst_slot_type(g_re.kind == KIND_SUBS ? 6 : g_re.kind, config.c_str());
 
     if(config == "wd")      // a weapon's script, in weapon data before version 5
@@ -1535,6 +1610,170 @@ std::string entry_label(const std::string &base, const std::string &prefix, int 
         return "Page " + std::to_string(n + 1);
 
     return entry_name(prefix, n);
+}
+
+// The fields of a group under next ("opt3."): numbers two to a row, the rest on their own.
+void entry_fields(const std::string &group, const std::string &next)
+{
+    bool table = false;
+
+    for(size_t i = 0; i < g_re.tape.f.size(); ++i)
+    {
+        TapeField &f = g_re.tape.f[i];
+
+        if(!shown_in_tab(f, group) || f.key.compare(0, next.size(), next) != 0)
+            continue;
+
+        const bool wide = f.kind != TK_INT;
+
+        if(f.kind == TK_BLOB && !inst_shown(f))
+        {
+            show_inst(f);
+            continue;
+        }
+
+        if(wide && table)
+        {
+            ImGui::EndTable();
+            table = false;
+        }
+
+        if(!wide && !table)
+        {
+            // two to a row where the labels fit, one in a narrow panel
+            char id[64];
+            snprintf(id, sizeof(id), "t%d", (int)i);
+            const int cols = ImGui::GetContentRegionAvail().x >= 620.0f * zcui::scale() ? 2 : 1;
+            table = ImGui::BeginTable(id, cols, ImGuiTableFlags_SizingStretchSame);
+        }
+
+        if(table)
+            ImGui::TableNextColumn();
+
+        field(f);
+    }
+
+    if(table)
+        ImGui::EndTable();
+}
+
+// The entries of a save menu's numbered set ("opt", "txt") after a change: entry n becomes
+// to(n), or goes where that is -1; count of them now.
+template<class To> void renumber(const char *prefix, const char *count_key, int count, To to)
+{
+    Tape &t = g_re.tape;
+    Tape kept;
+    std::string p;
+    int n = 0;
+
+    for(size_t i = 0; i < t.f.size(); ++i)
+    {
+        TapeField f = t.f[i];
+
+        if(indexed_key(f.key, p, n) && p == prefix)
+        {
+            const int now = to(n);
+
+            if(now < 0)
+                continue;
+
+            f.key = prefix + std::to_string(now) + f.key.substr(f.key.find('.'));
+        }
+
+        kept.f.push_back(f);
+    }
+
+    if(TapeField *c = kept.find(count_key))
+        c->value = count;
+
+    t = rebuilt(kept, g_re.kind, g_re.v);
+    g_re.keys.clear();
+    zq_inst_vars_begin();       // (it knows the placed scripts by these keys)
+}
+
+// A save menu's options or other texts: the list on the left, with what adds, moves and removes
+// one, and the fields of the one picked on the right (upstream's dialog has a tab for each).
+void menu_entries_tab(const std::string &group, const char *prefix, const char *count_key, const char *what)
+{
+    const float sc = zcui::scale();
+    int count = (int)g_re.tape.get(count_key), &picked = g_re.picked[prefix];
+    picked = picked >= count ? count - 1 : picked;
+    picked = picked < 0 ? 0 : picked;
+    const float bottom = 2 * ImGui::GetFrameHeightWithSpacing();
+    ImGui::BeginGroup();
+
+    if(ImGui::BeginChild("list", ImVec2(230 * sc, -bottom), ImGuiChildFlags_Borders))
+        for(int q = 0; q < count; ++q)
+        {
+            char k[32], l[320];
+            snprintf(k, sizeof(k), "%s%d.text", prefix, q);
+            const TapeField *f = find_field(k);
+            const std::string text = f ? std::string(f->bytes.begin(), f->bytes.end()) : std::string();
+            snprintf(l, sizeof(l), "%d: %s###e%d", q, text.c_str(), q);
+
+            if(ImGui::Selectable(l, q == picked))
+                picked = q;
+        }
+
+    ImGui::EndChild();
+    enum { NOTHING, ADD, REMOVE, UP, DOWN } act = NOTHING;
+    ImGui::BeginDisabled(count >= MAX_MENU_ENTRIES);
+
+    if(ImGui::Button((std::string("Add ") + what).c_str()))
+        act = ADD;
+
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!count);
+
+    if(ImGui::Button("Remove"))
+        act = REMOVE;
+
+    ImGui::EndDisabled();
+    ImGui::BeginDisabled(picked <= 0);
+
+    if(ImGui::Button("Move up"))
+        act = UP;
+
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(picked + 1 >= count);
+
+    if(ImGui::Button("Move down"))
+        act = DOWN;
+
+    ImGui::EndDisabled();
+    ImGui::EndGroup();
+    ImGui::SameLine();
+
+    if(ImGui::BeginChild("entry") && count)
+    {
+        char next[32];
+        snprintf(next, sizeof(next), "%s%d.", prefix, picked);
+        ImGui::PushID(picked);
+        entry_fields(group, next);
+        ImGui::PopID();
+    }
+
+    ImGui::EndChild();
+
+    if(act == ADD)
+    {
+        renumber(prefix, count_key, count + 1, [](int n) { return n; });
+        picked = count;
+    }
+    else if(act == REMOVE)
+    {
+        const int gone = picked;
+        renumber(prefix, count_key, count - 1, [gone](int n) { return n == gone ? -1 : n > gone ? n - 1 : n; });
+        picked = gone > 0 ? gone - 1 : 0;
+    }
+    else if(act == UP || act == DOWN)
+    {
+        const int a = picked, b = act == UP ? picked - 1 : picked + 1;
+        renumber(prefix, count_key, count, [a, b](int n) { return n == a ? b : n == b ? a : n; });
+        picked = b;
+    }
 }
 
 // A tab of numbered entries (bottle types, strings, subscreens...): the fields of the group under
@@ -1654,48 +1893,7 @@ bool list_level(const std::string &group, const std::string &base, int depth)
     ImGui::SameLine();
 
     if(ImGui::BeginChild("entry"))
-    {
-        bool table = false;
-
-        for(size_t i = 0; i < g_re.tape.f.size(); ++i)
-        {
-            TapeField &f = g_re.tape.f[i];
-
-            if(!shown_in_tab(f, group) || f.key.compare(0, next.size(), next) != 0)
-                continue;
-
-            const bool wide = f.kind != TK_INT;
-
-            if(f.kind == TK_BLOB && !inst_shown(f))
-            {
-                show_inst(f);
-                continue;
-            }
-
-            if(wide && table)
-            {
-                ImGui::EndTable();
-                table = false;
-            }
-
-            if(!wide && !table)
-            {
-                // two to a row where the labels fit, one in a narrow panel
-                char id[64];
-                snprintf(id, sizeof(id), "t%d", (int)i);
-                const int cols = ImGui::GetContentRegionAvail().x >= 620.0f * sc ? 2 : 1;
-                table = ImGui::BeginTable(id, cols, ImGuiTableFlags_SizingStretchSame);
-            }
-
-            if(table)
-                ImGui::TableNextColumn();
-
-            field(f);
-        }
-
-        if(table)
-            ImGui::EndTable();
-    }
+        entry_fields(group, next);
 
     ImGui::EndChild();
     ImGui::PopID();
@@ -1707,11 +1905,39 @@ bool list_tab(const std::string &group)
     return list_level(group, std::string(), 0);
 }
 
+// init data's tabs that aren't lists of fields (zq_init_scripts.cpp)
+const char *const TAB_GENERIC = "Generic scripts";
+const char *const TAB_GLOBAL = "Global and Hero scripts";
+
 void tab(const std::string &group)
 {
     if(g_re.kind == KIND_INIT && group == "Levels")
     {
         levels_tab();
+        return;
+    }
+
+    if(g_re.kind == KIND_INIT && group == TAB_GENERIC)
+    {
+        zq_generic_tab(g_re.tape, g_re.picked["generic"]);
+        return;
+    }
+
+    if(g_re.kind == KIND_INIT && group == TAB_GLOBAL)
+    {
+        zq_global_tab(g_re.tape);
+        return;
+    }
+
+    if(g_re.kind == KIND_SAVEMENU && group == "Options")
+    {
+        menu_entries_tab(group, "opt", "opts", "option");
+        return;
+    }
+
+    if(g_re.kind == KIND_SAVEMENU && group == "Other texts")
+    {
+        menu_entries_tab(group, "txt", "txts", "text");
         return;
     }
 
@@ -1774,6 +2000,50 @@ void tab(const std::string &group)
         ImGui::EndTable();
 }
 
+// Lays the tape out again after a flag has added or dropped fields. What a cleared flag drops comes
+// back when it is set again.
+void lay_out_again(RecEditor &e)
+{
+    Tape now = rebuilt(e.tape, e.kind, e.v);
+
+    if(now.f.size() != e.tape.f.size())
+    {
+        std::map<std::string, const TapeField *> before;
+        std::map<std::string, bool> kept;
+
+        for(size_t i = 0; i < e.tape.f.size(); ++i)
+            before[e.tape.f[i].key] = &e.tape.f[i];
+
+        for(size_t i = 0; i < now.f.size(); ++i)
+        {
+            std::map<std::string, TapeField>::const_iterator it = e.dropped.find(now.f[i].key);
+
+            if(before.count(now.f[i].key))
+                kept[now.f[i].key] = true;
+            else if(it != e.dropped.end() && it->second.kind == now.f[i].kind && it->second.width == now.f[i].width)
+                now.f[i].take(it->second);
+        }
+
+        for(std::map<std::string, const TapeField *>::const_iterator it = before.begin(); it != before.end(); ++it)
+            if(!kept.count(it->first))
+                e.dropped[it->first] = *it->second;
+    }
+
+    e.tape = now;
+    e.keys.clear();
+}
+
+uint64_t flags_of(const Tape &t)
+{
+    uint64_t sum = 5381;
+
+    for(size_t i = 0; i < t.f.size(); ++i)
+        if(t.f[i].kind == TK_FLAGS)
+            sum = sum * 33 + (uint64_t)t.f[i].value + 1;
+
+    return sum | 1;
+}
+
 void editor_layer(void *)
 {
     RecEditor &e = g_re;
@@ -1782,9 +2052,16 @@ void editor_layer(void *)
         return;
 
     if(e.kind == KIND_DMAP || e.kind == KIND_SUBWIDGET)
-        e.tape = rebuilt(e.tape, e.kind, e.v);      // a flag that adds or drops fields
+        lay_out_again(e);
     else if(e.kind == KIND_SCREEN && e.v >= 42 && ((e.tape.get("flags10") & 4) != 0) != (e.tape.find("gravity") != NULL))
-        e.tape = rebuilt(e.tape, e.kind, e.v);      // (a screen's gravity; only then, its tape is long)
+        lay_out_again(e);       // (a screen's gravity; only then, its tape is long)
+    else if(e.kind == KIND_SUBS && flags_of(e.tape) != e.flags_seen)
+    {
+        if(e.flags_seen)
+            lay_out_again(e);   // (a widget that can be selected, its own selector)
+
+        e.flags_seen = flags_of(e.tape);
+    }
 
     if(e.kind == KIND_ITEM)
         q30_item_labels((int)e.tape.get("family"), (unsigned)e.tape.get("flags"), g_labels);
@@ -1830,6 +2107,8 @@ void editor_layer(void *)
         snprintf(title, sizeof(title), "Subscreens: what 2.53 doesn't have (%s, subscreen format %d)###zqrecord", gen, e.v);
     else if(e.kind == KIND_SUBWIDGET)
         snprintf(title, sizeof(title), "%s (%s, subscreen format %d)###zqrecord", g_widget_title.c_str(), gen, e.v);
+    else if(e.kind == KIND_SAVEMENU)
+        snprintf(title, sizeof(title), "%s (%s, misc data format %d)###zqrecord", g_widget_title.c_str(), gen, e.v);
     else
         snprintf(title, sizeof(title), "%s %d: %s (%s, %s format %d)###zqrecord", e.kind == KIND_ITEM ? "Item" : "Enemy",
                  e.id, e.name, gen, kind_word(e.kind), e.v);
@@ -1864,8 +2143,24 @@ void editor_layer(void *)
                 groups.push_back(f.group);
         }
 
+        // tabs that show even without a field in them
+        if(e.kind == KIND_INIT && zq_has_generic_tab(e.tape))
+            groups.push_back(TAB_GENERIC);
+
+        if(e.kind == KIND_INIT && zq_has_global_tab(e.tape))
+            groups.push_back(TAB_GLOBAL);
+
+        if(e.kind == KIND_SAVEMENU)
+        {
+            static const char *const always[2] = { "Options", "Other texts" };
+
+            for(int q = 0; q < (e.tape.find("txts") ? 2 : 1); ++q)
+                if(std::find(groups.begin(), groups.end(), always[q]) == groups.end())
+                    groups.push_back(always[q]);
+        }
+
         // the main tab first, then the others as upstream's editors have them
-        static const char *order[] = { "Data", "Script", "Room", "Graphics", "Attributes", "Flags", "Action", "Pickup", "Sprites",
+        static const char *order[] = { "Menu", "Data", "Script", "Room", "Graphics", "Attributes", "Flags", "Action", "Pickup", "Sprites",
                                        "Weapon", "Defenses", "Sounds", "Size", "Movement", "Scripts", "Layers", "Music and lens",
                                        "Carry-over", "Maze", "Gravity", "Notes", "Life and magic", "Counters", "Items",
                                        "Levels", "Bottles", "Hero", "Physics", "Messages", "Lighting", "Viewport",
@@ -2072,7 +2367,16 @@ bool commit_misc(RecEditor &e)
             const TapeField &f = e.tape.f[i];
 
             if(!f.extra || (f.kind == TK_BLOB && !ends_in(f.key, ".inst")))
+            {
+                // what isn't edited here stays as it was edited elsewhere (the save menus, the
+                // version of the last compile)
+                std::map<std::string, TapeField>::const_iterator o = now.find(f.key);
+
+                if(o != now.end())
+                    edits[f.key] = o->second;
+
                 continue;
+            }
 
             const TapeField *b = e.baseline.find(f.key.c_str());
 
@@ -2115,10 +2419,10 @@ bool commit(RecEditor &e)
     if(e.kind == KIND_SCREEN)
         return commit_screen(e);
 
-    if(e.kind == KIND_SUBWIDGET)
+    if(part_of_another(e.kind))
     {
-        // the widget goes back to the layout editor, which puts it in its section (encode
-        // appends: the widget's bytes are replaced)
+        // the widget (or menu) goes back to its own editor, which puts it in its section (encode
+        // appends: the bytes are replaced)
         zcui::Lock lock;
         g_widget_bytes->clear();
         rebuilt(e.tape, e.kind, e.v).encode(*g_widget_bytes);
@@ -2194,6 +2498,7 @@ bool record_of(int kind, int id, std::vector<byte> &rec, int *v)
     case KIND_SUBS: return zq255_subs_record(rec, v);
 
     case KIND_SUBWIDGET:
+    case KIND_SAVEMENU:
         if(!g_widget_bytes)
             return false;
 
@@ -2313,6 +2618,8 @@ bool run(int kind, int id)
         g_re.start_group = g_start_group;
         g_re.picked.clear();
         g_re.keys.clear();
+        g_re.dropped.clear();
+        g_re.flags_seen = 0;
         zq_inst_vars_begin();
 
         if(kind == KIND_STRINGS)
@@ -2408,6 +2715,40 @@ bool zq_edit_init_newer(bool *shown)
     std::vector<byte> rec;
     *shown = zq255_init_record(rec, NULL);
     return *shown && run(KIND_INIT, 0);
+}
+
+// The same at the global and Hero scripts' InitD and variables (3.0's ZScript > Global InitD), for
+// quests whose init data holds them.
+bool zq_edit_global_initd(bool *shown)
+{
+    std::vector<byte> rec;
+    int v = 0;
+    *shown = zq255_init_record(rec, &v) && v >= 50;
+    g_start_group = TAB_GLOBAL;
+    const bool ok = *shown && run(KIND_INIT, 0);
+    g_start_group.clear();
+    return ok;
+}
+
+// One save menu of the misc data in version v (zq_save_menus.cpp's list): bytes has its fields, none
+// for an empty menu, before and, when OK was pressed (true), after.
+bool zq_edit_save_menu(std::vector<byte> &bytes, int v, const char *title)
+{
+    std::vector<byte> none, work;
+    const Tape empty;
+    rebuilt(empty, KIND_SAVEMENU, v).encode(none);
+    work = bytes.empty() ? none : bytes;
+    g_widget_bytes = &work;
+    g_widget_version = v;
+    g_widget_title = title;
+    g_start_group.clear();
+    const bool ok = run(KIND_SAVEMENU, 0);
+    g_widget_bytes = NULL;
+
+    if(ok)
+        bytes = work == none ? std::vector<byte>() : work;  // upstream's is_empty: nothing set
+
+    return ok;
 }
 
 // The misc data editor (Quest > Misc Data > 2.55/3.0 Misc Data) for newer quests, at a tab
