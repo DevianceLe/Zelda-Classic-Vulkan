@@ -144,6 +144,9 @@ static bool zasm30_region_ffc_sprite_set(const long arg, long value, const Z30Sp
 static sprite *z30_portal_sprite(long uid);
 static int z30_portal_spawn_screen(const sprite *s);
 
+static void z30_flag_set(long &bits, long n, long count, bool on);
+static long &z30_hero_moveflags();
+
 static Z30Sprite z30_sprite(long uid)
 {
     Z30Sprite r;
@@ -511,8 +514,12 @@ static bool zasm30_sprite_read(const long arg, long &ret, const Z30Sprite &r)
         return true;
     }
     case Z30R_SPRITE_MOVE_FLAGS:
-        ret = (st && Z30_INDEX >= 0 && Z30_INDEX < 32 && (st->move_flags & (1L << Z30_INDEX))) ? 10000 : 0;
+    {
+        // (Link's are the ones Hero->MoveFlags of older scripts names, and his fall goes by)
+        const long flags = r.kind == Z30S_HERO ? z30_hero_moveflags() : st ? st->move_flags : 0;
+        ret = (Z30_INDEX >= 0 && Z30_INDEX < 32 && (flags & (1L << Z30_INDEX))) ? 10000 : 0;
         return true;
+    }
     }
 
     return false;
@@ -729,9 +736,10 @@ static bool zasm30_sprite_write(const long arg, const long value, const Z30Sprit
         return true;
     }
     case Z30R_SPRITE_MOVE_FLAGS:
-        if(st && Z30_INDEX >= 0 && Z30_INDEX < 32)
+        if((st || ishero) && Z30_INDEX >= 0 && Z30_INDEX < 32)
         {
-            if(value) st->move_flags |= (1L << Z30_INDEX);
+            if(ishero) z30_flag_set(z30_hero_moveflags(), Z30_INDEX, 32, value != 0);
+            else if(value) st->move_flags |= (1L << Z30_INDEX);
             else st->move_flags &= ~(1L << Z30_INDEX);
         }
         return true;
