@@ -9,7 +9,6 @@
 //
 // Read and dropped, because 2.53 has no field or room for them:
 //   TILE:    tiles from NEWMAXTILES on; 2.55 allows 214500
-//   WPN:     (ZQuest only) weapon sprites from MAXWPNS (256) on; 2.55 allows 8192, as the player does
 //   SFX v9:  channels past the second; the sample rate and length of OGG sounds
 //            (the OGG holds them too; it is decoded in q30_audio.cpp when first played)
 //
@@ -617,6 +616,11 @@ int q255_read_tiles(Q255Section &s)
     return 0;
 }
 
+#ifdef ZC_ZQEDITOR
+void zq_set_sprite_name(int i, const std::string &name);     // zqeditor/zq_sprites.cpp
+void zq_forget_more_sprites();
+#endif
+
 int q255_read_weapons(Q255Section &s)
 {
     if(s.version < 6 || s.version > 9)
@@ -626,6 +630,11 @@ int q255_read_weapons(Q255Section &s)
 
     if(s.failed || count > MAX_SPRITES_255)
         return qe_invalid;
+
+#ifdef ZC_ZQEDITOR
+    if(s.keep)
+        zq_forget_more_sprites();
+#endif
 
     // v9 moved each sprite's name in front of its data.
     if(s.version < 9)
@@ -639,6 +648,17 @@ int q255_read_weapons(Q255Section &s)
                 if(!s.failed)
                     weapon_string[i][63] = 0;
             }
+#ifdef ZC_ZQEDITOR
+            else if(s.keep)
+            {
+                char name[64];
+                s.read(name, 64);
+                name[63] = 0;
+
+                if(!s.failed)
+                    zq_set_sprite_name(i, name);
+            }
+#endif
             else
                 s.skip(64);
 
@@ -661,6 +681,10 @@ int q255_read_weapons(Q255Section &s)
 
             if(s.keep && i < WPNCNT)
                 store_name(weapon_string[i], 64, name);
+#ifdef ZC_ZQEDITOR
+            else if(s.keep)
+                zq_set_sprite_name(i, name);
+#endif
         }
 
         // In v7 this word is a leftover; the real tile comes later. v8 dropped it.

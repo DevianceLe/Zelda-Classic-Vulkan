@@ -20,8 +20,22 @@ const ZqSlotInfo *zq_slot_info_kept(int type, int slot);
 // A ZScript number typed the way btn says (ZqExport::btn). True when it changed.
 bool zq_script_number(const char *label, int32_t &v, int btn);
 
-// An InitD value of the script in a slot: its field, label and help.
-bool zq_initd_field(const char *id, int type, int slot, int q, int32_t &v);
+// An InitD value of the script in a slot: its field, label and help. what: the label's words before the name the
+// script gives it (NULL: "InitD[0]").
+bool zq_initd_field(const char *id, int type, int slot, int q, int32_t &v, const char *what = NULL);
+
+// The labels and help the script in a slot gives attributes (24 or 10 of them) and flags take the place of those here;
+// one it has no word for stays.
+void zq_script_labels(int type, int slot, std::string *attr, std::string *attr_help, int attrs, std::string *flag, std::string *flag_help);
+
+// One of the quest's weapon sprites, sounds, items or enemies, picked by name (typing finds one, by its number too).
+// lo, hi: the numbers offered. A number that isn't in the list stays until another is picked. True when it changed.
+enum ZqNamedList { ZQN_SPRITE, ZQN_SOUND, ZQN_ITEM, ZQN_ENEMY };
+bool zq_named_field(const char *label, int list, int &n, int lo, int hi, float width = 0);
+
+// A script's slot, picked by name from those of its type. A slot without a script stays as it is until another is
+// picked. True when it changed.
+bool zq_script_field(const char *label, int type, int &slot);
 
 // The exported variables of the script in a slot: 'pairs' holds the values set for this placed
 // script, six bytes each (a word, the variable's id, and an int), as the records keep them. A

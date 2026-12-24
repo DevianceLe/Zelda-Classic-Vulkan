@@ -45,8 +45,12 @@ Zq255Store::Zq255Store()
     clear();
 }
 
+void zq_forget_more_sprites();          // zq_sprites.cpp
+
 void Zq255Store::clear()
 {
+    zq_forget_more_sprites();
+
     for(int i = 0; i < MAXCOMBOS; ++i)
     {
         delete combos[i];
@@ -69,6 +73,7 @@ void Zq255Store::clear()
     guy_moveflags.clear();
     guy_wpnsprite.clear();
     item_records.clear();
+    item_count = -1;
     guy_records.clear();
     dmap_records.clear();
     init_record.clear();

@@ -113,6 +113,10 @@ bool zqx_export_one(bool item, int index, const char *path, std::string &why);
 // read as 0, as 2.55.17 leaves them.
 bool zqx_import_one(bool item, int index, const char *path, std::string &why, std::string &note);
 
+// One weapon sprite (upstream's .zwpnspr), in the format of the quest's own sprites.
+bool zqx_export_sprite(int index, const char *path, std::string &why);
+bool zqx_import_sprite(int index, const char *path, std::string &why);
+
 // A quest template (.zqt, packed) or unencoded quest (.qsu) can replace a 2.55 / 3.0 quest
 // (2.53's Import Quest Template and Import Unencoded Quest) only when it was made in the quest's
 // version or a newer one, as the quest is then saved in its version: false (why says) when it

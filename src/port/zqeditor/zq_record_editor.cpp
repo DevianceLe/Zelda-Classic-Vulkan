@@ -34,6 +34,7 @@
 #include "zq_tape.h"
 #include "zq_item_names.h"
 #include "zq_inst_vars.h"
+#include "zq_lists.h"
 #include "zq_init_scripts.h"
 #include "zq_strings.h"
 
@@ -807,10 +808,10 @@ void nlist_field(TapeField &f)
                 f.bytes[i * w + k] = (byte)((uint64_t)t >> (8 * k));
         }
 
-        if(f.list == TL_ITEM && t >= 0 && t < ITEMCNT && item_string[t])
+        if(f.list == TL_ITEM && t >= 0 && t < Q30_MAXITEMS && !zq_item_name((int)t).empty())
         {
             ImGui::SameLine();
-            ImGui::TextDisabled("%s", item_string[t]);
+            ImGui::TextDisabled("%s", zq_item_name((int)t).c_str());
         }
 
         ImGui::SameLine();
@@ -828,22 +829,17 @@ void nlist_field(TapeField &f)
         f.bytes.insert(f.bytes.end(), (size_t)w, (byte)0);
 }
 
-// A number with the name it refers to (a sound, a sprite).
+// A sound or a sprite, by name.
 void named_number(const char *label, TapeField &f)
 {
-    in_number(label, f);
-    const char *name = NULL;
+    int64_t lo, hi;
+    range(f, lo, hi);
+    int n = (int)f.value;
+    lo = (std::max)(lo, (int64_t)-1);
+    hi = (std::min)(hi, (int64_t)65535);
 
-    if(f.list == TL_SFX && f.value > 0 && f.value < WAV_COUNT)
-        name = sfx_string[f.value];
-    else if(f.list == TL_SPRITE && f.value >= 0 && f.value < WPNCNT)
-        name = weapon_string[f.value];
-
-    if(name && name[0])
-    {
-        ImGui::SameLine();
-        ImGui::TextDisabled("%s", name);
-    }
+    if(zq_named_field(label, f.list == TL_SFX ? ZQN_SOUND : ZQN_SPRITE, n, (int)lo, (int)hi, field_w() * 2.4f))
+        f.value = n;
 }
 
 // upstream's names for a widget type's own flags (new_subscr.h SUBSCR_*_)
@@ -1324,6 +1320,8 @@ void notes_field(const char *label, TapeField &f)
 
 void show_inst(TapeField &f);
 bool script_of(const TapeField &f, const char *end, std::string &config, int &type, int &slot);
+bool initd_of(const TapeField &f, std::string &config, int &type, int &slot, int &q);
+int script_type(const std::string &k);
 
 void field(TapeField &f)
 {
@@ -1334,21 +1332,30 @@ void field(TapeField &f)
         return;
 
     // a placed script's InitD value: a ZScript number, under the name its script gives it
-    if(f.kind == TK_INT && f.width == 4 && f.key.size() > 7 && f.key.compare(f.key.size() - 7, 6, ".initd") == 0)
+    std::string config;
+    int type, slot, which;
+
+    if(initd_of(f, config, type, slot, which))
     {
-        const char end[8] = { '.', 'i', 'n', 'i', 't', 'd', f.key[f.key.size() - 1], 0 };
-        std::string config;
-        int type, slot;
+        int32_t v = (int32_t)f.value;
+        const bool own = !config.empty() && find_field(config + "argc");    // (else the label says whose it is)
 
-        if(isdigit((unsigned char)end[6]) && script_of(f, end, config, type, slot))
-        {
-            int32_t v = (int32_t)f.value;
+        if(zq_initd_field((config + "i").c_str(), type, slot, which, v, own ? NULL : f.label.c_str()))
+            f.value = v;
 
-            if(zq_initd_field(config.c_str(), type, slot, end[6] - '0', v))
-                f.value = v;
+        return;
+    }
 
-            return;
-        }
+    // the script itself
+    if(f.kind == TK_INT && f.width == 2 && (type = script_type(f.key)) >= 0)
+    {
+        slot = (int)f.value;
+
+        if(zq_script_field((f.label + "##" + f.key).c_str(), type, slot))
+            f.value = slot;
+
+        help(f.help);
+        return;
     }
 
     std::string h = f.help;
@@ -1506,33 +1513,120 @@ bool ends_in(const std::string &s, const char *end)
 
 // The placed script a field is of (a script_config of the record: "sc.action", "ffc3.sc"...):
 // its slot type and slot. False: the field isn't part of one.
+// The type of the script a field holds the slot of, by the field's key: a placed script's own data ("sc.action.script",
+// in 2.55's last formats and 3.0's) or, in the formats before, a plain number. -1: something else.
+int script_type(const std::string &k)
+{
+    if(ends_in(k, ".script"))
+    {
+        const std::string config = k.substr(0, k.size() - 7);
+
+        if(find_field(config + ".argc"))
+            return part_of_another(g_re.kind) ? (int)ZQS_GENERIC : g_re.kind == KIND_STRINGS ? -1
+                 : zq_inst_slot_type(g_re.kind == KIND_SUBS ? 6 : g_re.kind, config.c_str());
+    }
+
+    switch(g_re.kind)
+    {
+    case KIND_ITEM:
+        return k == "script" || k == "collect_script" ? ZQS_ITEM : k == "sprite_script" ? ZQS_ITEMSPRITE :
+               k == "w.script" || k == "wd.script" ? ZQS_LWEAPON : -1;
+    case KIND_GUY:
+        return k == "script" ? ZQS_NPC : k == "w.script" || k == "wd.script" ? ZQS_EWEAPON : -1;
+    case KIND_DMAP:
+        return k == "script" || k == "asub_script" || k == "psub_script" || k == "onmap_script" ? ZQS_DMAP : -1;
+    case KIND_SCREEN:
+        return k == "script" ? ZQS_SCREEN : k.compare(0, 3, "ffc") == 0 && ends_in(k, ".script") ? ZQS_FFC : -1;
+    case KIND_SUBS:
+    {
+        int sub = 0, len = 0;
+
+        if(sscanf(k.c_str(), "s%d.script%n", &sub, &len) == 1 && len == (int)k.size())
+            return ZQS_SUBSCREEN;
+    }
+    // fall through
+    case KIND_SUBWIDGET:
+    case KIND_SAVEMENU:
+    case KIND_MISC:
+        return k == "script" || ends_in(k, ".script") ? ZQS_GENERIC : -1;
+    }
+
+    return -1;
+}
+
+int script_slot(const std::string &k)
+{
+    int ffc = -1;
+
+    // an FFC's script is set in 2.53's own dialog
+    if(g_re.kind == KIND_SCREEN && sscanf(k.c_str(), "ffc%d.", &ffc) == 1)
+        return ffc >= 0 && (size_t)g_re.id < TheMaps.size() && ffc < TheMaps[g_re.id].ffc_count() ? TheMaps[g_re.id].ffscript[ffc] : 0;
+
+    const TapeField *s = find_field(k);
+    return s ? (int)s->value : 0;
+}
+
 bool script_of(const TapeField &f, const char *end, std::string &config, int &type, int &slot)
 {
     if(!ends_in(f.key, end))
         return false;
 
     config = f.key.substr(0, f.key.size() - strlen(end));
-    type = part_of_another(g_re.kind) ? (int)ZQS_GENERIC : g_re.kind == KIND_STRINGS ? -1
-         : zq_inst_slot_type(g_re.kind == KIND_SUBS ? 6 : g_re.kind, config.c_str());
+    type = script_type(config + ".script");
+    slot = script_slot(config + ".script");
+    return type >= 0 && find_field(config + ".script") != NULL;
+}
 
-    if(config == "wd")      // a weapon's script, in weapon data before version 5
-        type = g_re.kind == KIND_ITEM ? ZQS_LWEAPON : ZQS_EWEAPON;
+// An InitD value (its key ends in "initd0"...): the script it's for, and which value it is. In the formats before
+// the placed scripts' own data some scripts share theirs (an item's three, a DMap's two subscreen scripts): the
+// script that names the value, as 2.55's editors pick it.
+bool initd_of(const TapeField &f, std::string &config, int &type, int &slot, int &q)
+{
+    const std::string &k = f.key;
 
-    if(type < 0)
+    if(f.kind != TK_INT || f.width != 4 || k.size() < 6 || k.compare(k.size() - 6, 5, "initd") != 0 || k[k.size() - 1] < '0' || k[k.size() - 1] > '7')
         return false;
 
-    int ffc = -1;
+    q = k[k.size() - 1] - '0';
+    config = k.substr(0, k.size() - 6);     // "sc.action.", "w.", "sub_", ""...
+    std::vector<std::string> of;
 
-    if(g_re.kind == KIND_SCREEN && sscanf(config.c_str(), "ffc%d.sc", &ffc) == 1)
+    if(config == "sub_")
     {
-        // an FFC's script is set in 2.53's own dialog
-        slot = ffc >= 0 && (size_t)g_re.id < TheMaps.size() && ffc < TheMaps[g_re.id].ffc_count() ? TheMaps[g_re.id].ffscript[ffc] : 0;
-        return true;
+        of.push_back("psub_script");
+        of.push_back("asub_script");
+    }
+    else
+        of.push_back(config + "script");
+
+    if(config.empty() && g_re.kind == KIND_ITEM)
+    {
+        of.push_back("collect_script");
+        of.push_back("sprite_script");
     }
 
-    const TapeField *s = find_field(config + ".script");
-    slot = s ? (int)s->value : 0;
-    return s != NULL;
+    type = -1;
+    slot = 0;
+    bool named = false;
+
+    for(size_t i = 0; i < of.size() && !named; ++i)
+    {
+        const int t = script_type(of[i]), n = script_slot(of[i]);
+
+        if(t < 0 || !find_field(of[i]))
+            continue;
+
+        const ZqSlotInfo *s = n ? zq_slot_info_kept(t, n) : NULL;
+        named = s && !s->initd[q].empty();
+
+        if(type < 0 || named)
+        {
+            type = t;
+            slot = n;
+        }
+    }
+
+    return type >= 0;
 }
 
 // The values of a placed script's exported variables (a blob the tape keeps, 3.0's).
@@ -2080,7 +2174,29 @@ void editor_layer(void *)
     }
 
     if(e.kind == KIND_ITEM)
+    {
         q30_item_labels((int)e.tape.get("family"), (unsigned)e.tape.get("flags"), g_labels);
+
+        // its scripts' own names for them, the action script's first (upstream's load_meta: 15 of the 16 flags)
+        const char *const of[3] = { "sprite", "collect", "action" };
+        const std::string last = g_labels.flag[15], last_help = g_labels.h_flag[15];
+
+        for(int i = 0; i < 3; ++i)
+        {
+            const std::string old = i == 2 ? std::string("script") : std::string(of[i]) + "_script";
+            const std::string own = std::string("sc.") + (i == 1 ? "pickup" : of[i]) + ".script";
+            const TapeField *s = find_field(own);
+
+            if(!s)
+                s = find_field(old);
+
+            if(s && s->value)
+                zq_script_labels(i == 0 ? ZQS_ITEMSPRITE : ZQS_ITEM, (int)s->value, g_labels.misc, g_labels.h_misc, 10, g_labels.flag, g_labels.h_flag);
+        }
+
+        g_labels.flag[15] = last;
+        g_labels.h_flag[15] = last_help;
+    }
     else if(e.kind == KIND_GUY)
     {
         long attributes[32];
@@ -2480,8 +2596,9 @@ bool commit(RecEditor &e)
         return true;
     }
 
-    char *const old_name = e.kind == KIND_ITEM ? item_string[e.id] : guy_string[e.id];
-    const bool name_changed = !e.name_in_tape && strcmp(old_name, name_now.c_str()) != 0;
+    // (an item past 255 has its name in its record)
+    char *const old_name = e.kind != KIND_ITEM ? guy_string[e.id] : e.id < ITEMCNT ? item_string[e.id] : NULL;
+    const bool name_changed = !e.name_in_tape && old_name && strcmp(old_name, name_now.c_str()) != 0;
 
     if(rec == e.original && !name_changed)
         return true;     // nothing changed
@@ -2497,7 +2614,7 @@ bool commit(RecEditor &e)
         return false;
     }
 
-    if(!e.name_in_tape)
+    if(!e.name_in_tape && old_name)
     {
         strncpy(old_name, name_now.c_str(), 63);
         old_name[63] = 0;
@@ -2656,9 +2773,9 @@ bool run(int kind, int id)
         if(kind == KIND_STRINGS)
             g_re.picked["msg"] = id;
         g_re.name_in_tape = kind >= KIND_DMAP || t.find("name") != NULL;
-        const char *nm = kind == KIND_ITEM ? item_string[id] : kind == KIND_GUY ? guy_string[id]
-                       : kind == KIND_DMAP ? DMaps[id].name : "";
-        strncpy(g_re.name, nm, 63);
+        const std::string nm = kind == KIND_ITEM ? zq_item_name(id) : kind == KIND_GUY ? std::string(guy_string[id])
+                             : kind == KIND_DMAP ? std::string(DMaps[id].name) : std::string();
+        strncpy(g_re.name, nm.c_str(), 63);
         g_re.name[63] = 0;
     }
 
@@ -2895,6 +3012,35 @@ bool zq255_copy_dmap(int dest, int src)
         return false;
 
     return zq255_dmap_commit(dest, rec, why);
+}
+
+// Deletes a newer quest's DMap: its whole record becomes a blank one, as upstream's reset_dmap makes it
+// (with no Mirror DMap, where that has 0). 2.53's reset_dmap left the scripts, the subscreens and an
+// edited record, which the save then refused.
+bool zq255_clear_dmap(int i, std::string &why)
+{
+    std::vector<byte> rec;
+    int v = 0;
+
+    if(!zq255_dmap_record(i, rec, &v))
+    {
+        why = "this quest's DMaps can't be edited this way";
+        return false;
+    }
+
+    const Tape empty;
+    Tape t = rebuilt(empty, KIND_DMAP, v);
+    TapeField *title = v < 20 ? t.find("title") : NULL, *intro = t.find("intro");
+
+    for(size_t k = 0; title && k < 20 && k < title->bytes.size(); ++k)
+        title->bytes[k] = ' ';
+
+    for(size_t k = 0; intro && k < 72 && k < intro->bytes.size(); ++k)
+        intro->bytes[k] = ' ';
+
+    rec.clear();
+    t.encode(rec);
+    return zq255_dmap_commit(i, rec, why);
 }
 
 bool zq_edit_enemy_newer(int index, bool *shown)

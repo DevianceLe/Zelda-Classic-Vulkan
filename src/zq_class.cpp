@@ -1363,6 +1363,9 @@ void copy_mapscr(mapscr *dest, const mapscr *src)
     dest->str=src->str;
     dest->room=src->room;
     dest->item=src->item;
+#ifdef ZC_ZQEDITOR
+    dest->q30_item=src->q30_item;
+#endif
     dest->hasitem=src->hasitem;
     
     for(int i=0; i<4; i++)
@@ -2644,7 +2647,10 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
     if((layer->hasitem != 0) && !(flags&cNOITEM))
     {
         frame=0;
-        putitem2(dest,layer->itemx+x,layer->itemy+y+1-(get_bit(quest_rules, qr_NOITEMOFFSET)),layer->item,lens_hint_item[layer->item][0],lens_hint_item[layer->item][1], 0);
+        const int it=mapscr_item(layer);
+        static int past_hints[2];   // (a newer quest's item past 255)
+        int *hint=it<MAXITEMS ? lens_hint_item[it] : past_hints;
+        putitem2(dest,layer->itemx+x,layer->itemy+y+1-(get_bit(quest_rules, qr_NOITEMOFFSET)),it,hint[0],hint[1], 0);
     }
     
     for(int k=2; k<4; k++)
@@ -4336,7 +4342,7 @@ void zmap::PasteScreenData()
         screens[currscr].flags8 = copymapscr.flags8;
         screens[currscr].flags9 = copymapscr.flags9;
         screens[currscr].flags10 = copymapscr.flags10;
-        screens[currscr].item = copymapscr.item;
+        set_mapscr_item(&screens[currscr], mapscr_item(&copymapscr));
         screens[currscr].hasitem = copymapscr.hasitem;
         screens[currscr].itemx = copymapscr.itemx;
         screens[currscr].itemy = copymapscr.itemy;

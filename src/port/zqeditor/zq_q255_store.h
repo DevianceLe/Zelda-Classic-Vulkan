@@ -78,8 +78,8 @@ struct Zq255Store
     std::map<int, int> item_usesound2, item_override_flags;
     std::map<int, std::string> item_display_name;
     // Items 256 and up (the player's q30_set_high_item): their data is also in itemsbuf, which
-    // ZQuest sizes for them (qst.cpp), so the subscreen layout editor draws them; ZQuest's own
-    // item editors and writers stay within 2.53's 256.
+    // ZQuest sizes for them (qst.cpp), so lists and the subscreen layout editor show them; they are
+    // edited and written as records only (item_records).
     struct HighItem
     {
         long family;            // upstream's class
@@ -98,6 +98,9 @@ struct Zq255Store
     // own version, as the writers will put them in: item or enemy id -> bytes. Only the
     // editor and a load change these; the readers don't.
     std::map<int, std::vector<byte> > item_records, guy_records, dmap_records;
+    // How many items the quest has now, where the item list (zq_lists.cpp) added or deleted some at
+    // the end; the added ones are all in item_records. -1: as many as its file.
+    int item_count;
     std::vector<byte> init_record;      // the INIT section's data as edited (empty: not edited)
     std::vector<byte> rules_section;    // the RULE section as edited, from its version word on
     // a screen's 2.55/3.0-only fields edited in the screen editor: screen index (map * 136 +

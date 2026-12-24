@@ -38,12 +38,15 @@
 #include "zq_q255.h"
 #include "zq_q255_store.h"
 #include "zq_inst_vars.h"
+#include "zq_sprites.h"
+#include "zq_lists.h"
 
 #include <imgui.h>
 
 extern int q255_header_version[3];         // q255_basic.cpp
 bool zq255_has_music_objects();             // zq_music_editor.cpp
 std::string zq_music_label(int n);
+int zq255_items_version(int *count);        // zqw_items.cpp
 std::vector<std::string> zq_save_menu_names();      // zq_save_menus.cpp
 
 namespace
@@ -150,6 +153,12 @@ const char *engine_word(int e)
     return e >= 0 && e <= EX_LEVEL_ITEM ? w[e] : "";
 }
 
+int zq255_items_now()
+{
+    int n = 0;
+    return zq255_items_version(&n) ? n : 0;
+}
+
 // The first and last number of its list.
 void engine_range(int e, int &lo, int &hi)
 {
@@ -160,10 +169,10 @@ void engine_range(int e, int &lo, int &hi)
     case EX_TILE: hi = NEWMAXTILES - 1; return;
     case EX_COMBO: hi = MAXCOMBOS - 1; return;
     case EX_TILE_CSET: case EX_COMBO_CSET: hi = 15; return;
-    case EX_ITEM: lo = -1; hi = ITEMCNT - 1; return;
+    case EX_ITEM: lo = -1; hi = (std::max)(zq255_items_now(), int(ITEMCNT)) - 1; return;
     case EX_ENEMY: hi = eMAXGUYS - 1; return;
     case EX_COUNTER: lo = -1; hi = 255; return;
-    case EX_SPRITE: lo = -1; hi = WPNCNT - 1; return;
+    case EX_SPRITE: lo = -1; hi = zq_sprite_count() - 1; return;
     case EX_SFX: hi = Q30_MAX_SFX - 1; return;
     case EX_MIDI: hi = MAXCUSTOMMIDIS; return;
     case EX_MUSIC: hi = zq255_has_music_objects() ? (int)zq255.music.size() : 0; return;
@@ -183,11 +192,20 @@ std::string engine_name(int e, int n)
 
     switch(e)
     {
-    case EX_ITEM: s = n < 0 ? "(None)" : n < ITEMCNT ? item_string[n] : NULL; break;
+    case EX_ITEM: return n < 0 ? std::string("(None)") : zq_item_name(n);
     case EX_ENEMY: s = n == 0 ? "(None)" : n >= 20 && n < eMAXGUYS ? guy_string[n] : NULL; break;
     case EX_COUNTER: s = q30_counter_name(n); break;
-    case EX_SPRITE: s = n < 0 ? "(None)" : n < WPNCNT ? weapon_string[n] : NULL; break;
-    case EX_SFX: s = n == 0 ? "(None)" : n < WAV_COUNT ? sfx_string[n] : NULL; break;
+    case EX_SPRITE: return n < 0 ? std::string("(None)") : zq_sprite_name(n);
+    case EX_SFX:
+        if(n >= WAV_COUNT)
+        {
+            // (one past 2.53's sounds has no name here: its number, if there is one)
+            const SAMPLE &h = zq255.high_sfx[n - WAV_COUNT];
+            return h.data && h.len ? "Sound " + std::to_string(n) : std::string();
+        }
+
+        s = n == 0 ? "(None)" : sfx_string[n];
+        break;
     case EX_MIDI: s = n == 0 ? "(None)" : customtunes[n - 1].title[0] ? customtunes[n - 1].title : NULL; break;
     case EX_MUSIC: return n == 0 ? std::string("(None)") : zq_music_label(n);
     case EX_FONT: s = n < font_max ? msgfontlist(n, NULL) : NULL; break;
@@ -576,15 +594,132 @@ bool zq_script_number(const char *label, int32_t &v, int btn)
     return true;
 }
 
-bool zq_initd_field(const char *id, int type, int slot, int q, int32_t &v)
+void zq_script_labels(int type, int slot, std::string *attr, std::string *attr_help, int attrs, std::string *flag, std::string *flag_help)
+{
+    const ZqSlotInfo *s = zq_slot_info_kept(type, slot);
+
+    if(!s)
+        return;
+
+    for(int q = 0; q < attrs; ++q)
+    {
+        if(!s->attr[q].empty())
+            attr[q] = s->attr[q];
+
+        if(!s->attr_help[q].empty())
+            attr_help[q] = s->attr_help[q];
+    }
+
+    for(int q = 0; q < 16; ++q)
+    {
+        if(!s->flag[q].empty())
+            flag[q] = s->flag[q];
+
+        if(!s->flag_help[q].empty())
+            flag_help[q] = s->flag_help[q];
+    }
+}
+
+bool zq_script_field(const char *label, int type, int &slot)
+{
+    const std::map<int, std::string> &names = zq_slot_names(type);
+    const int first = zq_slot_type(type).offset, was = slot;
+    const std::map<int, std::string>::const_iterator now = names.find(slot - first);
+    std::string shown = "(None)";
+
+    if(slot || first == 0)
+        shown = (now != names.end() && !now->second.empty() ? now->second : std::string("<no script>")) + " (" + std::to_string(slot) + ")";
+
+    ImGui::SetNextItemWidth(field_w() * 2);
+
+    if(!ImGui::BeginCombo(label, shown.c_str(), ImGuiComboFlags_HeightLarge))
+        return false;
+
+    filter_field();
+
+    if(first && contains("(None)", g_filter) && ImGui::Selectable("(None)", slot == 0))
+        slot = 0;
+
+    // by name, as upstream lists them
+    std::map<std::string, int> sorted;
+
+    for(std::map<int, std::string>::const_iterator it = names.begin(); it != names.end(); ++it)
+        if(!it->second.empty() && contains(it->second, g_filter))
+            sorted[it->second + " (" + std::to_string(it->first + first) + ")"] = it->first + first;
+
+    for(std::map<std::string, int>::const_iterator it = sorted.begin(); it != sorted.end(); ++it)
+    {
+        if(ImGui::Selectable(it->first.c_str(), it->second == was))
+            slot = it->second;
+
+        if(it->second == was && ImGui::IsWindowAppearing())
+            ImGui::SetScrollHereY();
+    }
+
+    ImGui::EndCombo();
+    return slot != was;
+}
+
+bool zq_named_field(const char *label, int list, int &n, int lo, int hi, float width)
+{
+    static const int kinds[] = { EX_SPRITE, EX_SFX, EX_ITEM, EX_ENEMY };
+    const int kind = kinds[list], was = n;
+    int first, last;
+    char l[200];
+    engine_range(kind, first, last);
+    first = (std::max)(first, lo);
+    last = (std::min)(last, hi);
+    const std::string now = n >= first && n <= last ? engine_name(kind, n) : std::string();
+
+    if(now.empty())
+        snprintf(l, sizeof(l), "%d", n);
+    else
+        snprintf(l, sizeof(l), "%s (%03d)", now.c_str(), n);
+
+    ImGui::SetNextItemWidth(width > 0 ? width : field_w() * 2);
+
+    if(!ImGui::BeginCombo(label, l, ImGuiComboFlags_HeightLarge))
+        return false;
+
+    filter_field();
+
+    for(int k = first; k <= last; ++k)
+    {
+        const std::string s = engine_name(kind, k);
+
+        if(s.empty())
+            continue;
+
+        snprintf(l, sizeof(l), "%s (%03d)", s.c_str(), k);
+
+        if(!contains(l, g_filter))
+            continue;
+
+        ImGui::PushID(k);
+
+        if(ImGui::Selectable(l, k == was))
+            n = k;
+
+        if(k == was && ImGui::IsWindowAppearing())
+            ImGui::SetScrollHereY();
+
+        ImGui::PopID();
+    }
+
+    ImGui::EndCombo();
+    return n != was;
+}
+
+bool zq_initd_field(const char *id, int type, int slot, int q, int32_t &v, const char *what)
 {
     const ZqSlotInfo *s = q >= 0 && q < 8 ? zq_slot_info_kept(type, slot) : NULL;
-    char l[320];
+    char own[16], l[400];
+    snprintf(own, sizeof(own), "InitD[%d]", q);
 
     if(s && !s->initd[q].empty())
-        snprintf(l, sizeof(l), "InitD[%d]: %.200s##%s%d", q, s->initd[q].c_str(), id, q);
+        snprintf(l, sizeof(l), "%.60s: %.200s##%s%d", what ? what : own, s->initd[q].c_str(), id, q);
     else
-        snprintf(l, sizeof(l), "InitD[%d]##%s%d", q, id, q);
+        snprintf(l, sizeof(l), "%.60s##%s%d", what ? what : own, id, q);
 
     const bool ch = zq_script_number(l, v, s ? s->initd_type[q] : -1);
 

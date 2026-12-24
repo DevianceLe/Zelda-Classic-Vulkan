@@ -703,9 +703,8 @@ static void read_screen_new(Q255Section &s, mapscr *t, int screen, const word *a
         t->room = read_room(s.getc(), t);
         t->catchall = s.igetw();
 
-        // these two rooms use it as an item id, which reaches 1023 now (the player has room for
-        // every one of them, ZQuest for 2.53's)
-#ifdef ZC_PLAYER_BUILD
+        // these two rooms use it as an item id, which reaches 1023 now
+#if defined(ZC_PLAYER_BUILD) || defined(ZC_ZQEDITOR)
         if((t->room == rSP_ITEM || t->room == rGRUMBLE) && t->catchall >= Q30_MAXITEMS)
 #else
         if((t->room == rSP_ITEM || t->room == rGRUMBLE) && t->catchall >= MAXITEMS)
@@ -722,7 +721,7 @@ static void read_screen_new(Q255Section &s, mapscr *t, int screen, const word *a
 
         if(item < MAXITEMS)
             t->item = (byte)item;
-#ifdef ZC_PLAYER_BUILD
+#if defined(ZC_PLAYER_BUILD) || defined(ZC_ZQEDITOR)
         else if(item < Q30_MAXITEMS)
             set_mapscr_item(t, item);   // 256 and up: kept beside item (mapscr_item)
 #endif

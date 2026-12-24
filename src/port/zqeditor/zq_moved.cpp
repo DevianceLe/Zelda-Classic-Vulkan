@@ -19,6 +19,7 @@
 #include "tiles.h"
 #include "zsys.h"
 #include "zq_moved.h"
+#include "zq_sprites.h"
 #include "zq_autocombo.h"
 #include "zq_favorites.h"
 #include "zq_flags.h"
@@ -312,7 +313,7 @@ void sprite_tiles(const TileFn &fn)
 {
     const bool big = get_bit(quest_rules, qr_BSZELDA) != 0;
 
-    for(int i = 0; i < MAXWPNS; ++i)
+    for(int i = 0; i < zq_sprite_count(); ++i)
     {
         bool no_frames;
         const int w = sprite_width(i, big, no_frames);
@@ -1020,7 +1021,7 @@ std::string name_of(const TileUse &u)
 
         return numbered(i, item_string[i]);
 
-    case ZQ_TU_SPRITE: return numbered(i, weapon_string[i]);
+    case ZQ_TU_SPRITE: return numbered(i, zq_sprite_name(i).c_str());
     case ZQ_TU_STYLE: return kStyles[u.at.part];
 
     case ZQ_TU_OBJECT:

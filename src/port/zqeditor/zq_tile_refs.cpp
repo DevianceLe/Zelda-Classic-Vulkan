@@ -16,6 +16,7 @@
 extern newcombo *combobuf;
 extern itemdata *itemsbuf;
 extern wpndata *wpnsbuf;
+int zq_sprite_count();                      // zq_sprites.cpp
 extern guydata *guysbuf;
 extern MsgStr *MsgStrings;
 extern word msg_count;
@@ -225,7 +226,7 @@ void zq_each_tile_ref(dword section, ZqTileRefFn fn, void *user)
             w.ref(ID_ITEMS, F_ITEM, i, itemsbuf[i].tile, true);
 
     if(w.wants(ID_WEAPONS) && wpnsbuf)
-        for(int i = 0; i < MAXWPNS; ++i)
+        for(int i = 0; i < zq_sprite_count(); ++i)
             w.ref(ID_WEAPONS, F_WEAPON, i, wpnsbuf[i].tile, true);
 
     if(w.wants(ID_GUYS) && guysbuf)

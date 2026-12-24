@@ -1250,6 +1250,7 @@ bool zq_edit_item_newer(int index, bool *shown);     // port/zqeditor/zq_record_
 bool zq_edit_enemy_newer(int index, bool *shown);
 bool zq255_copy_record(bool item, int dest, int src);
 bool zq_newer_one_file(bool item, int index, bool saving);      // zq_files.cpp
+#include "port/zqeditor/zq_lists.h"
 
 void edit_itemdata(int index)
 {
@@ -1260,7 +1261,7 @@ void edit_itemdata(int index)
         bool shown = false;
         zq_edit_item_newer(index, &shown);
         
-        if(shown)
+        if(shown || index>=ITEMCNT)
             return;
     }
     
@@ -1786,6 +1787,12 @@ void ilist_rclick_func(int index, int x, int y)
 
 int onCustomItems()
 {
+    if(zq_list_edit(ZQL_ITEMS))
+    {
+        refresh(rMAP+rCOMBOS);
+        return D_O_K;
+    }
+    
     /*
       char *hold = item_string[0];
       item_string[0] = "rupee (1)";
@@ -1896,7 +1903,7 @@ void edit_weapondata(int index)
         test.frames = atoi(frm);
         test.speed  = atoi(spd);
         test.type   = atoi(typ);
-        test.script = 0; // Not used yet
+        test.script = zq255_quest_is_newer() ? wpnsbuf[index].script : 0; // Not used yet (a 2.55 or 3.0 quest keeps its own)
     }
     while(ret==17);
     
@@ -1910,6 +1917,12 @@ void edit_weapondata(int index)
 
 int onCustomWpns()
 {
+    if(zq_list_edit(ZQL_SPRITES))
+    {
+        refresh(rMAP+rCOMBOS);
+        return D_O_K;
+    }
+    
     /*
       char *hold = item_string[0];
       item_string[0] = "rupee (1)";
@@ -3343,6 +3356,12 @@ void elist_rclick_func(int index, int x, int y)
 
 int onCustomEnemies()
 {
+    if(zq_list_edit(ZQL_ENEMIES))
+    {
+        refresh(rMAP+rCOMBOS);
+        return D_O_K;
+    }
+    
     /*
       char *hold = item_string[0];
       item_string[0] = "rupee (1)";

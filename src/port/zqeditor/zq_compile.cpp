@@ -177,12 +177,25 @@ struct Rd
     void lstr() { long k = l(); if(k < 0) bad = true; else skip((size_t)k); }
 };
 
-void label_help(Rd &r, int count)
+// Labels with their help. to, to_help: where they go (NULL: nowhere), 'most' of them; one that is empty leaves what is there.
+void label_help(Rd &r, int count, std::string *to = NULL, std::string *to_help = NULL, int most = 0)
 {
     for(int i = 0; i < count && !r.bad; ++i)
     {
-        r.cstr();
-        r.wstr();
+        if(!to || i >= most)
+        {
+            r.cstr();
+            r.wstr();
+            continue;
+        }
+
+        const std::string label = r.cstr_get(), text = r.wstr_get();
+
+        if(!label.empty())
+            to[i] = label;
+
+        if(!text.empty())
+            to_help[i] = text;
     }
 }
 
@@ -224,21 +237,24 @@ void read_meta(Rd &r, int meta, LoadedSlot &out, ZqSlotInfo *full = NULL)
             }
         }
 
+        std::string *a = full ? full->attr : NULL, *ah = full ? full->attr_help : NULL;
+
         if(meta < 6)
         {
-            label_help(r, meta < 5 ? 4 : 10);
-            label_help(r, 8);
-            label_help(r, 8);
+            // 2.55's attributes, attribytes and attrishorts, where 3.0's combos have them
+            label_help(r, meta < 5 ? 4 : 10, a, ah, 24);
+            label_help(r, 8, a ? a + 8 : NULL, ah ? ah + 8 : NULL, 8);
+            label_help(r, 8, a ? a + 16 : NULL, ah ? ah + 16 : NULL, 8);
         }
         else
         {
             long count = r.w();
             if(count > 24)
                 r.bad = true;
-            label_help(r, (int)count);
+            label_help(r, (int)count, a, ah, 24);
         }
 
-        label_help(r, 16);
+        label_help(r, 16, full ? full->flag : NULL, full ? full->flag_help : NULL, 16);
     }
 
     if(full)

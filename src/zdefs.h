@@ -340,13 +340,13 @@ typedef word tile_id;
 // MAXITEMS is 1024); 2.53 quests, their saves and ZQuest only ever use the first MAXITEMS.
 #define Q30_MAXITEMS     1024
 #define MAXWPNS          256
-// The sprites the player has room for: a 3.0 quest may have up to 8192 (its MAXSPRITES). 2.53's own
-// quests, and ZQuest, know MAXWPNS of them; an item's sprites are bytes there.
-#ifdef ZC_PLAYER_BUILD
+// The sprites there's room for: a 3.0 quest may have up to 8192 (its MAXSPRITES). 2.53's own quests know
+// MAXWPNS of them; an item's sprites are bytes there, and in ZQuest's itemdata (which edits a newer
+// quest's items as records).
 #define Q30_SPRITES      8192
+#ifdef ZC_PLAYER_BUILD
 typedef unsigned short item_sprite_t;
 #else
-#define Q30_SPRITES      MAXWPNS
 typedef unsigned char item_sprite_t;
 #endif
 #define OLDBETAMAXGUYS   256								//max 2.5 guys through beta 20
@@ -1534,9 +1534,9 @@ struct mapscr
     byte old_cpage;
     short screen_midi;
     byte lens_layer;
-#ifdef ZC_PLAYER_BUILD
+#if defined(ZC_PLAYER_BUILD) || defined(ZC_ZQEDITOR)
     // 2.55/3.0 quests: the screen's item when its number is past 2.53's bytes (256 and up; item
-    // is 0 then). Read it through mapscr_item(). Only the player has it.
+    // is 0 then). Read it through mapscr_item().
     word q30_item;
 #endif
     
@@ -1695,7 +1695,7 @@ struct mapscr
         secretsfx=0;
         holdupsfx=0;
         lens_layer=0;
-#ifdef ZC_PLAYER_BUILD
+#if defined(ZC_PLAYER_BUILD) || defined(ZC_ZQEDITOR)
         q30_item=0;
 #endif
         
@@ -1753,20 +1753,20 @@ struct mapscr
 
 };
 
-// A screen's item number: item, or in the player a 2.55/3.0 quest's item of 256 and up.
+// A screen's item number: item, or a 2.55/3.0 quest's item of 256 and up.
 inline int mapscr_item(const mapscr *m)
 {
-#ifdef ZC_PLAYER_BUILD
+#if defined(ZC_PLAYER_BUILD) || defined(ZC_ZQEDITOR)
     if(m->q30_item)
         return m->q30_item;
 #endif
     return m->item;
 }
 
-// Sets it (a script's Screen->Item): ids past a byte go to q30_item in the player.
+// Sets it (a script's Screen->Item): ids past a byte go to q30_item.
 inline void set_mapscr_item(mapscr *m, int id)
 {
-#ifdef ZC_PLAYER_BUILD
+#if defined(ZC_PLAYER_BUILD) || defined(ZC_ZQEDITOR)
     m->q30_item = (id >= 256 && id < Q30_MAXITEMS) ? (word)id : 0;
     if(m->q30_item)
     {

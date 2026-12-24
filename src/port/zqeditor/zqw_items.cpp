@@ -32,6 +32,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <algorithm>
 #include <map>
 #include <string>
 #include <vector>
@@ -721,6 +722,35 @@ bool walk_255(const std::vector<byte> &body, Layout255 &L)
     return pos == body.size();
 }
 
+// The section with as many items as the quest has now (zq255.item_count): without its last ones, or with
+// the ones added behind them, which are all edited records. From version 67 on (an item's name is in its
+// record).
+void resize_255(std::vector<byte> &body, Layout255 &L)
+{
+    const int want = zq255.item_count;
+
+    if(want < 0 || want == L.count || L.version < 67)
+        return;
+
+    int n = (std::min)(want, (int)L.count);
+    body.resize(L.rec_at[n]);
+    L.rec_at.resize(n + 1);
+
+    for(; n < want; ++n)
+    {
+        std::map<int, std::vector<byte> >::const_iterator it = zq255.item_records.find(n);
+
+        if(it == zq255.item_records.end())
+            break;
+
+        body.insert(body.end(), it->second.begin(), it->second.end());
+        L.rec_at.push_back(body.size());
+    }
+
+    L.count = (word)n;
+    set_le(body, 0, L.count, 2);
+}
+
 void build_255(const std::vector<byte> &body, const Layout255 &L, const std::vector<int> &mode, std::vector<byte> &out)
 {
     out.clear();
@@ -905,6 +935,8 @@ int encode_items_255(const ZqPartContext &ctx, std::vector<byte> &out)
         return ERR_PARSE;
     }
 
+    resize_255(body, L);
+
     if(!tape_check_items(body, L))
         return ERR_PARSE;
 
@@ -1050,9 +1082,12 @@ int zqw_items(PACKFILE *f, const ZqPartContext &ctx)
 
 ZqWriterRegistration g_register(ID_ITEMS, zqw_items, "items, in the quest's own version");
 
-// Edited records count in the section's fingerprint (nothing for a quest with none).
+// Edited records count in the section's fingerprint (nothing for a quest with none), and how many there are.
 void hash_item_records(uint64_t *h)
 {
+    if(zq255.item_count >= 0)
+        zq_hash_add(h, &zq255.item_count, sizeof(zq255.item_count));
+
     for(std::map<int, std::vector<byte> >::const_iterator it = zq255.item_records.begin(); it != zq255.item_records.end(); ++it)
     {
         const int i = it->first;
@@ -1081,23 +1116,32 @@ bool item_layout(std::vector<byte> &orig, std::vector<byte> &body, Layout255 &L,
         return false;
 
     body.assign(orig.begin() + 8, orig.end());
-    return get_le(orig, 4, 4) == body.size() && walk_255(body, L);
+
+    if(get_le(orig, 4, 4) != body.size() || !walk_255(body, L))
+        return false;
+
+    if(!now)        // (what a save would write has them)
+        resize_255(body, L);
+
+    return true;
 }
 // Old quests derive some of this from the rules at load: written on every save (zq_writers.h).
 ZqEverySave g_every_save_items(ID_ITEMS);
 
 } // namespace
 
+int zq255_items_version(int *count);
+
 // ---- the record editor's access (zq_record_editor.cpp) ---------------------------------
 
 // Item i's record as it stands (edited, or as loaded) and the section version; false when the
-// open quest's items aren't a 2.55 / 3.0 section or the file has no record i.
+// open quest's items aren't a 2.55 / 3.0 section or it has no item i.
 bool zq255_item_record(int i, std::vector<byte> &rec, int *version)
 {
     std::vector<byte> orig, body;
     Layout255 L;
 
-    if(i < 0 || i >= MAXITEMS || !item_layout(orig, body, L) || i >= L.count)
+    if(i < 0 || !item_layout(orig, body, L) || i >= L.count)
         return false;
 
     if(version)
@@ -1160,53 +1204,14 @@ bool zq255_item_records_now(std::vector<std::vector<byte> > &recs, int *version)
     return true;
 }
 
-// Puts an edited record in: the section is read with record i replaced, and item i takes
-// what the reader makes of it (itemsbuf, its name, the newer data the store keeps). Returns
-// false (why says) if the reader doesn't take it.
-bool zq255_item_commit(int i, const std::vector<byte> &rec, std::string &why)
+// What ZQuest's own item i is, from a reading of the section.
+void take_item(int i, const Read255 &got)
 {
-    std::vector<byte> orig, body;
-    Layout255 L;
-
-    // (a record past MAXITEMS, which ZQuest keeps as loaded, goes in as its bytes only: the
-    // values a recompile moves on its scripts, zq_compile_remap.cpp)
-    if(i < 0 || !item_layout(orig, body, L) || i >= L.count)
-    {
-        why = "this quest's items can't be edited this way";
-        return false;
-    }
-
-    std::vector<byte> out(orig.begin(), orig.begin() + 8);
-    out.insert(out.end(), body.begin(), body.begin() + L.rec_at[i]);
-    out.insert(out.end(), rec.begin(), rec.end());
-    out.insert(out.end(), body.begin() + L.rec_at[i + 1], body.end());
-    set_le(out, 4, (dword)(out.size() - 8), 4);
-
-    ZqPartContext ctx;
-    memset(&ctx, 0, sizeof(ctx));
-    ctx.zelda_version = header.zelda_version;
-    ctx.build = header.build;
-    ctx.version = L.version;
-    ctx.cversion = L.cversion;
-    Read255 got;
-
-    if(!read_back_255(out, ctx, got))
-    {
-        why = "the item reader doesn't take the record";
-        return false;
-    }
-
-    if(i >= MAXITEMS)
-    {
-        zq255.item_records[i] = rec;
-        return true;
-    }
-
     itemsbuf[i] = got.d[i];
     strncpy(item_string[i], got.names[i].c_str(), 63);
     item_string[i][63] = 0;
 
-#define TAKE(from, to) if(got.from.count(i)) zq255.to[i] = got.from[i]; else zq255.to.erase(i)
+#define TAKE(from, to) if(got.from.count(i)) zq255.to[i] = got.from.find(i)->second; else zq255.to.erase(i)
     TAKE(family, item_family);
     TAKE(usesound2, item_usesound2);
     TAKE(override_flags, item_override_flags);
@@ -1215,35 +1220,149 @@ bool zq255_item_commit(int i, const std::vector<byte> &rec, std::string &why)
     TAKE(sprite, item_sprite_script);
     TAKE(weapon, item_weapon_script);
 #undef TAKE
-    zq255.item_records[i] = rec;
+}
+
+// How many items the open quest can have: 256, and from item version 67 on up to 1024 (0: it has no
+// 2.55 / 3.0 item section).
+int zq255_item_limit()
+{
+    const int v = zq255_items_version(NULL);
+    return v >= 67 ? (int)Q30_MAXITEMS : v ? (int)MAXITEMS : 0;
+}
+
+// Puts edited records in, and makes the quest's items count in number (more: the new ones are among the
+// records; less: the last ones go): the section is read as it is then, and the items edited or gone take
+// what the reader makes of them (itemsbuf, their names, the newer data the store keeps). Returns false
+// (why says) if the reader doesn't take it; nothing is changed then.
+bool zq255_items_set(const std::map<int, std::vector<byte> > &recs, int count, std::string &why)
+{
+    std::vector<byte> orig, body;
+    Layout255 L;
+    typedef std::map<int, std::vector<byte> >::const_iterator It;
+
+    if(!item_layout(orig, body, L) || (!recs.empty() && (recs.begin()->first < 0 || recs.rbegin()->first >= count)) ||
+       (count != L.count && (L.version < 67 || count < 1)))
+    {
+        why = "this quest's items can't be edited this way";
+        return false;
+    }
+
+    if(count > (L.version >= 67 ? (int)Q30_MAXITEMS : (int)MAXITEMS))
+    {
+        why = "this quest has no room for more items";
+        return false;
+    }
+
+    std::vector<byte> out(orig.begin(), orig.begin() + 8);
+    out.insert(out.end(), body.begin(), body.begin() + (L.count ? L.rec_at[0] : body.size()));
+    set_le(out, 8, (dword)count, 2);
+
+    for(int i = 0; i < count; ++i)
+    {
+        const It now = recs.find(i), before = zq255.item_records.find(i);
+
+        // (items 256 and up are what the reader makes of the whole section: as edited before, too)
+        if(now != recs.end())
+            out.insert(out.end(), now->second.begin(), now->second.end());
+        else if(i >= MAXITEMS && before != zq255.item_records.end())
+            out.insert(out.end(), before->second.begin(), before->second.end());
+        else if(i < L.count)
+            out.insert(out.end(), body.begin() + L.rec_at[i], body.begin() + L.rec_at[i + 1]);
+        else
+        {
+            why = "an item in between is missing";
+            return false;
+        }
+    }
+
+    set_le(out, 4, (dword)(out.size() - 8), 4);
+
+    ZqPartContext ctx;
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.zelda_version = header.zelda_version;
+    ctx.build = header.build;
+    ctx.version = L.version;
+    ctx.cversion = L.cversion;
+    const std::map<int, Zq255Store::HighItem> high = zq255.high_items;
+    const std::vector<itemdata> high_data(itemsbuf + MAXITEMS, itemsbuf + Q30_MAXITEMS);
+    Read255 got;
+
+    if(!read_back_255(out, ctx, got))
+    {
+        zq255.high_items = high;
+        std::copy(high_data.begin(), high_data.end(), itemsbuf + MAXITEMS);
+        why = "the item reader doesn't take the record";
+        return false;
+    }
+
+    for(It it = recs.begin(); it != recs.end(); ++it)
+    {
+        if(it->first < MAXITEMS)
+            take_item(it->first, got);
+
+        zq255.item_records[it->first] = it->second;
+    }
+
+    for(int i = count; i < L.count; ++i)
+    {
+        zq255.item_records.erase(i);
+
+        if(i < MAXITEMS)
+        {
+            take_item(i, got);
+            g_items[i] = itemsbuf[i];       // (nothing to write)
+            memcpy(g_names[i], item_string[i], 64);
+        }
+    }
+
+    if(count != L.count)
+        zq255.item_count = count;
+
     return true;
 }
 
-// Quest > Defaults > Items: the records edited in the item editor for newer quests go back to
-// how they were loaded (buffers and store too), so the reset that follows isn't overridden by
-// them when the quest is saved.
+// One edited record.
+bool zq255_item_commit(int i, const std::vector<byte> &rec, std::string &why)
+{
+    int count = 0;
+
+    if(!zq255_items_version(&count) || i < 0 || i >= count)
+    {
+        why = "this quest's items can't be edited this way";
+        return false;
+    }
+
+    std::map<int, std::vector<byte> > one;
+    one[i] = rec;
+    return zq255_items_set(one, count, why);
+}
+
+// Quest > Defaults > Items: the records edited in the item editor for newer quests, and how many there
+// are, go back to how they were loaded (buffers and store too), so the reset that follows isn't
+// overridden by them when the quest is saved.
 void zq255_forget_item_edits()
 {
     std::vector<byte> orig, body;
     Layout255 L;
+    const int had = zq255.item_count;
 
-    if(zq255.item_records.empty() || !item_layout(orig, body, L))
+    if(zq255.item_records.empty() && had < 0)
         return;
 
-    std::vector<int> edited;
+    zq255.item_count = -1;
 
-    for(std::map<int, std::vector<byte> >::const_iterator it = zq255.item_records.begin(); it != zq255.item_records.end(); ++it)
-        edited.push_back(it->first);
+    if(!item_layout(orig, body, L))
+        return;
 
-    for(size_t k = 0; k < edited.size(); ++k)
-    {
-        const int i = edited[k];
-        std::string why;
+    std::map<int, std::vector<byte> > back;
 
-        if(i < L.count)
-            zq255_item_commit(i, std::vector<byte>(body.begin() + L.rec_at[i], body.begin() + L.rec_at[i + 1]), why);
-    }
+    for(int i = 0; i < L.count; ++i)
+        if(zq255.item_records.count(i) || (had >= 0 && i >= had))
+            back[i].assign(body.begin() + L.rec_at[i], body.begin() + L.rec_at[i + 1]);
 
+    zq255.item_records.clear();
+    std::string why;
+    zq255_items_set(back, L.count, why);
     zq255.item_records.clear();
 }
 
@@ -1340,6 +1459,7 @@ bool zq255_items_take(const std::vector<byte> &sec, std::string &why)
     zq255.item_sprite_script = got.sprite;
     zq255.item_weapon_script = got.weapon;
     zq255.item_records.clear();
+    zq255.item_count = -1;
     snapshot();
 
     if(!zq_part_rebase(ID_ITEMS, part))

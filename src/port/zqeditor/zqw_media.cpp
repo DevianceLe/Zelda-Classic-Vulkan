@@ -51,6 +51,7 @@ extern tiledata             *newtilebuf;
 extern wpndata              *wpnsbuf;
 extern char                 *weapon_string[WPNCNT];
 extern const char           *old_weapon_string[wLast];
+#include "zq_sprites.h"
 extern SAMPLE               customsfxdata[WAV_COUNT];
 extern unsigned char        customsfxflag[WAV_COUNT>>3];
 extern char                 *sfx_string[WAV_COUNT];
@@ -1358,23 +1359,23 @@ int WeaponsWriter::body_255(Out &o, Src &s)
     // The reader empties the sprites past the count; one ZQuest filled since goes in too.
     int needed = 0;
 
-    for(int i = 0; i < MAXWPNS; ++i)
+    for(int i = 0; i < Q30_SPRITES; ++i)
     {
         const wpndata &m = wpnsbuf[i];
 
         if(m.tile || m.misc || m.csets || m.frames || m.speed || m.type || m.script ||
-           (i < WPNCNT && default_weapon_name(i) != weapon_string[i]))
+           (i < WPNCNT ? default_weapon_name(i) != weapon_string[i] : !zq_sprite_name(i).empty()))
             needed = i + 1;
     }
 
     int total = needed > count ? needed : count;
 
     if(v < 7)
-        for(int i = 0; i < MAXWPNS && i < total; ++i)
+        for(int i = 0; i < total; ++i)
             if(wpnsbuf[i].script)
                 return cant_hold(name(), "a sprite script (sections before v7 have none)", i);
 
-    for(int i = 0; i < MAXWPNS && i < total; ++i)
+    for(int i = 0; i < total; ++i)
         if(wpnsbuf[i].tile < 0 || (v < 7 && wpnsbuf[i].tile > 0xFFFF))
             return cant_hold(name(), "a sprite tile past 65535", wpnsbuf[i].tile);
 
@@ -1383,14 +1384,22 @@ int WeaponsWriter::body_255(Out &o, Src &s)
     // v6-8: the names first
     for(int i = 0; v < 9 && i < total; ++i)
     {
-        if(i < count && (i >= WPNCNT || (!force && memcmp(want_name[i].data(), weapon_string[i], 64) == 0)))
+        const bool same = i < WPNCNT ? i < count && memcmp(want_name[i].data(), weapon_string[i], 64) == 0 :
+                          i < count && c_string(want_name[i].data(), 63) == zq_sprite_name(i);
+
+        if(i < count && !force && same)
         {
             o.copy(s, names_at + 64LL * i, 64);
             continue;
         }
 
-        char nm[64];
-        memcpy(nm, weapon_string[i], 64);
+        char nm[64] = { 0 };
+
+        if(i < WPNCNT)
+            memcpy(nm, weapon_string[i], 64);
+        else
+            strncpy(nm, zq_sprite_name(i).c_str(), 63);
+
         nm[63] = 0;
         o.put(nm, 64);
     }
@@ -1399,14 +1408,9 @@ int WeaponsWriter::body_255(Out &o, Src &s)
     {
         bool have = i < count;
 
-        if(have && i >= MAXWPNS)        // past this engine's last sprite: kept as it was
-        {
-            o.copy(s, rec_at[i], rec_len[i]);
-            continue;
-        }
-
         Sprite m = sprite_of(wpnsbuf[i]);
-        bool name_same = have && (v < 9 ? true : (i >= WPNCNT || want_name[i] == c_string(weapon_string[i], 64)));
+        const std::string own_name = i < WPNCNT ? c_string(weapon_string[i], 64) : zq_sprite_name(i);
+        bool name_same = have && (v < 9 || want_name[i] == own_name);
 
         if(have && !force && name_same && same_sprite(want[i], m, true))
         {
@@ -1424,7 +1428,7 @@ int WeaponsWriter::body_255(Out &o, Src &s)
             }
             else
             {
-                std::string nm = c_string(weapon_string[i], 63);
+                const std::string nm = own_name.substr(0, 63);
                 o.putc((int)nm.size());
                 o.put(nm.data(), nm.size());
             }
@@ -2613,12 +2617,16 @@ void trace_hashes()
             tiles.add(newtilebuf[t].data, tilesize(newtilebuf[t].format));
     }
 
-    for(int i = 0; i < MAXWPNS; ++i)
+    for(int i = 0; i < zq_sprite_count(); ++i)
     {
         Sprite s = sprite_of(wpnsbuf[i]);
         long f[7] = { s.tile, s.misc, s.csets, s.frames, s.speed, s.type, s.script };
         weapons.add(f, sizeof(f));
-        weapons.add_str(weapon_string[i], 64);
+
+        if(i < WPNCNT)
+            weapons.add_str(weapon_string[i], 64);
+        else
+            weapons.add(zq_sprite_name(i).data(), zq_sprite_name(i).size());
     }
 
     sfx.add(customsfxflag, sizeof(customsfxflag));

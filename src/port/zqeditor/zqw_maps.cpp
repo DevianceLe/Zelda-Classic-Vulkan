@@ -1828,7 +1828,7 @@ bool same_group(int i, const mapscr &a, const mapscr &b)
     case G_ROOM:
         return a.guy == b.guy && a.str == b.str && a.room == b.room && a.catchall == b.catchall;
     case G_ITEM:
-        return a.item == b.item && a.hasitem == b.hasitem && a.itemx == b.itemx && a.itemy == b.itemy;
+        return mapscr_item(&a) == mapscr_item(&b) && a.hasitem == b.hasitem && a.itemx == b.itemx && a.itemy == b.itemy;
     case G_WRC:
         return a.warpreturnc == b.warpreturnc;
     case G_TWARP:
@@ -1904,12 +1904,12 @@ void put_group(Out &o, int i, word v, const mapscr &c, const mapscr &l, const by
     {
         const size_t ib = v < 39 ? 1 : 2;
 
-        if(kp && l.item == c.item && l.hasitem == c.hasitem)
+        if(kp && mapscr_item(&l) == mapscr_item(&c) && l.hasitem == c.hasitem)
             o.pn(kp, ib + 1);
         else
         {
             if(ib == 1) o.p8(c.item);
-            else o.p16(c.item);
+            else o.p16((word)mapscr_item(&c));
 
             o.p8(c.hasitem);
         }

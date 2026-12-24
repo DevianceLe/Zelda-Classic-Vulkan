@@ -54,6 +54,8 @@
 #include "q255.h"
 #include "q30_triggers.h"
 #include "zq_tape.h"
+#include "zq_lists.h"
+#include "zq_sprites.h"
 #include "zqn_255.h"
 #include "q30_screen_gravity.h"
 
@@ -3157,7 +3159,7 @@ bool zqx_export_one(bool item, int index, const char *path, std::string &why)
     {
         char name[64];
         memset(name, 0, sizeof(name));
-        strncpy(name, item ? item_string[index] : guy_string[index], 63);
+        strncpy(name, item ? zq_item_name(index).c_str() : guy_string[index], 63);
         o.b.insert(o.b.end(), name, name + 64);
     }
 
@@ -3297,14 +3299,123 @@ bool zqx_import_one(bool item, int index, const char *path, std::string &why, st
 
     if(one_file_has_name(item, v))
     {
-        char *to = item ? item_string[index] : guy_string[index];
-        strncpy(to, name, 63);
-        to[63] = 0;
+        char *to = !item ? guy_string[index] : index < ITEMCNT ? item_string[index] : NULL;
+
+        if(to)
+        {
+            strncpy(to, name, 63);
+            to[63] = 0;
+        }
     }
 
     extern bool saved;
     saved = false;
     note = std::string("replaced ") + (item ? "item " : "enemy ") + std::to_string(index) + converted;
+    return true;
+}
+
+// ---- one weapon sprite: upstream's writeoneweapon / readoneweapon ---------------------------------
+
+bool zqx_export_sprite(int index, const char *path, std::string &why)
+{
+    const ZqQuestPart *part = zq_find_part(ID_WEAPONS);
+    word v = 0, cv = 0;
+
+    if(!part || !zq_part_versions(*part, &v, &cv) || index < 0 || index >= zq_sprite_count())
+    {
+        why = "this quest holds no such sprite";
+        return false;
+    }
+
+    const wpndata &w = wpnsbuf[index];
+    const std::string name = zq_sprite_name(index);
+    Out o;
+    o.p32(UP_VERSION);
+    o.p32(UP_BUILD);
+    o.p16(v);
+    o.p16(cv);
+
+    if(v >= 9)
+        o.p16((word)name.size());
+
+    for(size_t i = 0; i < (v >= 9 ? name.size() : (size_t)64); ++i)
+        o.p8(i < name.size() ? (byte)name[i] : 0);
+
+    if(v < 8)
+        o.p16((word)(w.tile < 65536 ? w.tile : 0));
+
+    o.p8(w.misc);
+    o.p8(w.csets);
+    o.p8(w.frames);
+    o.p8(w.speed);
+    o.p8(w.type);
+
+    if(v >= 7)
+    {
+        o.p16(w.script);
+        o.p32((dword)w.tile);
+    }
+
+    return write_file(path, o.b, why);
+}
+
+bool zqx_import_sprite(int index, const char *path, std::string &why)
+{
+    std::vector<byte> b;
+
+    if(!read_file(path, b, why))
+        return false;
+
+    In in(b);
+    const dword zversion = in.l();
+    in.l();     // the build
+    const word v = in.w();
+    in.w();
+
+    if(in.bad || zversion < 0x250 || zversion > 0x300 || v > 9)
+    {
+        why = "it isn't a sprite file, or one from a newer ZQuest than this one knows";
+        return false;
+    }
+
+    const size_t n = v >= 9 ? in.w() : 64;
+
+    if(!in.has(n))
+    {
+        why = "the file ends early";
+        return false;
+    }
+
+    std::string name = n ? std::string((const char *)&b[in.pos], n) : std::string();
+    in.pos += n;
+    wpndata w;
+    memset(&w, 0, sizeof(w));
+
+    if(v < 8)
+        w.tile = in.w();
+
+    w.misc = (byte)in.get(1);
+    w.csets = (byte)in.get(1);
+    w.frames = (byte)in.get(1);
+    w.speed = (byte)in.get(1);
+    w.type = (byte)in.get(1);
+
+    if(v >= 7)
+    {
+        w.script = in.w();
+        w.tile = (tile_id)in.l();
+    }
+
+    if(in.bad || w.tile >= NEWMAXTILES)
+    {
+        why = in.bad ? "the file ends early" : "its tile number is past the last one";
+        return false;
+    }
+
+    wpnsbuf[index] = w;
+    zq_set_sprite_name(index, name.c_str());
+    extern bool saved;
+    saved = false;
     return true;
 }
 

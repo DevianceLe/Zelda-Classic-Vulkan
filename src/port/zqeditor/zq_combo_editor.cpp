@@ -381,6 +381,7 @@ void tab_attributes()
 {
     Q30Combo &x = g_ed.x;
     q30_combo_labels(x, g_la, g_ha, g_lf, g_hf);
+    zq_script_labels(ZQS_COMBO, x.script, g_la, g_ha, 24, g_lf, g_hf);
 
     if(!flat() && at(63))
     {
@@ -453,6 +454,7 @@ void tab_flags()
 {
     Q30Combo &x = g_ed.x;
     q30_combo_labels(x, g_la, g_ha, g_lf, g_hf);
+    zq_script_labels(ZQS_COMBO, x.script, g_la, g_ha, 24, g_lf, g_hf);
     ImGui::SeparatorText("Flags");
     {
         Gate g(at(8));
@@ -556,13 +558,30 @@ void inst_values(const char *id, int type, int script, std::vector<byte> &raw)
 
 void sprite_field(const char *label, word &v)
 {
-    in_u16(label, v);
+    int n = v;
 
-    if(v < WPNCNT && weapon_string[v] && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
-        ImGui::SetTooltip("%s", weapon_string[v]);
+    if(zq_named_field(label, ZQN_SPRITE, n, 0, 65535, ImGui::CalcItemWidth()))
+        v = (word)n;
+}
+
+// The same for a sound (a byte's or a word's).
+template<class T> void sound_field(const char *label, T &v)
+{
+    int n = (int)v;
+
+    if(zq_named_field(label, ZQN_SOUND, n, 0, sizeof(T) == 1 ? 255 : 65535, ImGui::CalcItemWidth()))
+        v = (T)n;
 }
 
 // The number of one of a list, by name.
+void in_script(const char *label, int type, word &v)
+{
+    int slot = v;
+
+    if(zq_script_field(label, type, slot))
+        v = (word)slot;
+}
+
 void in_named(const char *label, byte &v, const char *(*name)(int), int count)
 {
     char cur[200];
@@ -794,13 +813,7 @@ void weapon_window()
         if(ImGui::BeginTabItem("Script"))
         {
             const int type = e.weap == 1 || zq_combo_misc_is_lweapon(e.x) ? ZQS_LWEAPON : ZQS_EWEAPON;
-            in_u16(type == ZQS_LWEAPON ? "Player weapon script" : "Enemy weapon script", w.script);
-
-            if(const ZqSlotInfo *s = zq_slot_info_kept(type, w.script))
-            {
-                ImGui::SameLine();
-                ImGui::TextDisabled("%s", s->name.c_str());
-            }
+            in_script(type == ZQS_LWEAPON ? "Player weapon script" : "Enemy weapon script", type, w.script);
 
             for(int q = 0; q < 8; ++q)
             {
@@ -858,10 +871,10 @@ void tab_lifting()
     { r.next(); in_u8("Item", x.liftitm); }
     { r.next(); in_u8("Lift flags (bits)", x.liftflags); }
     { r.next(); in_u8("Graphics (0 this, 1 other, 2 sprite)", x.liftgfx); }
-    { r.next(); Gate g(at(66) || x.liftsprite < 256); in_u16("Sprite", x.liftsprite); }
-    { r.next(); in_u16("Sound", x.liftsfx); }
+    { r.next(); Gate g(at(66) || x.liftsprite < 256); sprite_field("Sprite", x.liftsprite); }
+    { r.next(); sound_field("Sound", x.liftsfx); }
     { r.next(); in_s16("Break sprite", x.liftbreaksprite); }
-    { r.next(); in_u8("Break sound", x.liftbreaksfx); }
+    { r.next(); sound_field("Break sound", x.liftbreaksfx); }
     { r.next(); Gate g(at(34)); in_u8("Height", x.lifthei); }
     { r.next(); Gate g(at(34)); in_u8("Time", x.lifttime); }
     { r.next(); Gate g(at(39)); in_u16("Parent item", x.lift_parent_item); }
@@ -909,28 +922,28 @@ void tab_general()
     ImGui::SeparatorText("Sounds");
     {
         Rows r;
-        { r.next(); Gate g(at(42)); in_u16("Appear", x.sfx_appear); }
-        { r.next(); Gate g(at(42)); in_u16("Disappear", x.sfx_disappear); }
-        { r.next(); Gate g(at(42)); in_u16("Loop", x.sfx_loop); }
-        { r.next(); Gate g(at(42)); in_u16("Walking", x.sfx_walking); }
-        { r.next(); Gate g(at(42)); in_u16("Standing", x.sfx_standing); }
-        { r.next(); Gate g(at(44)); in_u16("Tap", x.sfx_tap); }
-        { r.next(); Gate g(at(49)); in_u16("Landing", x.sfx_landing); }
-        { r.next(); Gate g(at(50)); in_u16("Falling", x.sfx_falling); }
-        { r.next(); Gate g(at(50)); in_u16("Drowning", x.sfx_drowning); }
-        { r.next(); Gate g(at(50)); in_u16("Lava drowning", x.sfx_lava_drowning); }
+        { r.next(); Gate g(at(42)); sound_field("Appear", x.sfx_appear); }
+        { r.next(); Gate g(at(42)); sound_field("Disappear", x.sfx_disappear); }
+        { r.next(); Gate g(at(42)); sound_field("Loop", x.sfx_loop); }
+        { r.next(); Gate g(at(42)); sound_field("Walking", x.sfx_walking); }
+        { r.next(); Gate g(at(42)); sound_field("Standing", x.sfx_standing); }
+        { r.next(); Gate g(at(44)); sound_field("Tap", x.sfx_tap); }
+        { r.next(); Gate g(at(49)); sound_field("Landing", x.sfx_landing); }
+        { r.next(); Gate g(at(50)); sound_field("Falling", x.sfx_falling); }
+        { r.next(); Gate g(at(50)); sound_field("Drowning", x.sfx_drowning); }
+        { r.next(); Gate g(at(50)); sound_field("Lava drowning", x.sfx_lava_drowning); }
     }
 
     ImGui::SeparatorText("Sprites");
     {
         Rows r;
-        { r.next(); Gate g(at(42)); in_u16("Appear##s", x.spr_appear); }
-        { r.next(); Gate g(at(42)); in_u16("Disappear##s", x.spr_disappear); }
-        { r.next(); Gate g(at(42)); in_u16("Walking##s", x.spr_walking); }
-        { r.next(); Gate g(at(42)); in_u16("Standing##s", x.spr_standing); }
-        { r.next(); Gate g(at(50)); in_u16("Falling##s", x.spr_falling); }
-        { r.next(); Gate g(at(50)); in_u16("Drowning##s", x.spr_drowning); }
-        { r.next(); Gate g(at(50)); in_u16("Lava drowning##s", x.spr_lava_drowning); }
+        { r.next(); Gate g(at(42)); sprite_field("Appear##s", x.spr_appear); }
+        { r.next(); Gate g(at(42)); sprite_field("Disappear##s", x.spr_disappear); }
+        { r.next(); Gate g(at(42)); sprite_field("Walking##s", x.spr_walking); }
+        { r.next(); Gate g(at(42)); sprite_field("Standing##s", x.spr_standing); }
+        { r.next(); Gate g(at(50)); sprite_field("Falling##s", x.spr_falling); }
+        { r.next(); Gate g(at(50)); sprite_field("Drowning##s", x.spr_drowning); }
+        { r.next(); Gate g(at(50)); sprite_field("Lava drowning##s", x.spr_lava_drowning); }
     }
 }
 
@@ -938,8 +951,7 @@ void tab_script()
 {
     Q30Combo &x = g_ed.x;
     Gate g(flat() ? at(14) : true);
-    in_u16("Combo script", x.script);
-    help("The combo script's slot number.");
+    in_script("Combo script", ZQS_COMBO, x.script);
     const int n = flat() ? 2 : (at(43) ? 8 : 2);
 
     for(int q = 0; q < 8; ++q)

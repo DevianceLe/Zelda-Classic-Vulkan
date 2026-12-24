@@ -42,6 +42,8 @@
 #include "port/zqeditor/zq_builds.h"
 #include "port/zqeditor/zq_ui_profile.h"
 #include "port/zqeditor/zq_options.h"
+#include "port/zqeditor/zq_lists.h"
+#include "port/zqeditor/zq_sprites.h"
 #include "port/zqeditor/zq_compile.h"
 #endif
 
@@ -752,9 +754,9 @@ void zq_newer_file_done(bool saving, const char *path, bool ok, const std::strin
 bool zq_newer_one_file(bool item, int index, bool saving)
 {
     char title[160];
-    extern char *item_string[];
     extern char *guy_string[];
-    const char *name = item ? item_string[index] : guy_string[index];
+    const std::string called = item ? zq_item_name(index) : std::string(guy_string[index]);
+    const char *name = called.c_str();
 
     if(saving)
         snprintf(title, sizeof(title), "Save %s '%s' #%d (.%s)", item ? "Item" : "NPC", name, index, item ? "zitem" : "znpc");
@@ -767,6 +769,25 @@ bool zq_newer_one_file(bool item, int index, bool saving)
     std::string why, note;
     const bool ok = saving ? zqx_export_one(item, index, temppath, why) : zqx_import_one(item, index, temppath, why, note);
     zq_newer_file_done(saving, temppath, ok, why, note);
+    return ok && !saving;
+}
+
+// The same for the sprite list's .zwpnspr files.
+bool zq_sprite_one_file(int index, bool saving)
+{
+    char title[160];
+
+    if(saving)
+        snprintf(title, sizeof(title), "Save Sprite '%s' #%d (.zwpnspr)", zq_sprite_name(index).c_str(), index);
+    else
+        snprintf(title, sizeof(title), "Load Sprite (replacing '%s' #%d) (.zwpnspr)", zq_sprite_name(index).c_str(), index);
+
+    if(!getname(title, "zwpnspr", NULL, datapath, false))
+        return false;
+
+    std::string why;
+    const bool ok = saving ? zqx_export_sprite(index, temppath, why) : zqx_import_sprite(index, temppath, why);
+    zq_newer_file_done(saving, temppath, ok, why, "");
     return ok && !saving;
 }
 

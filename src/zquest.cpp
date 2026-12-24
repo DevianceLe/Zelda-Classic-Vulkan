@@ -607,6 +607,7 @@ fix LinkModifiedY()
 #include "port/zqeditor/zq_hotkeys.h"        // 2.55's and 3.0's hotkeys and favourite commands
 #include "port/zqeditor/zq_flags.h"          // flags and combo types by the open quest's numbers and names
 #include "port/zqeditor/zq_options.h"        // the options 2.55 and 3.0 have and 2.53 doesn't
+#include "port/zqeditor/zq_lists.h"          // their list windows (items, enemies, DMaps...)
 bool zq255_screen_ffc_layer(int index, int ffc, int layer);     // port/zqeditor/zqw_maps.cpp
 bool zq_in_backups(const char *path);                           // zq_files.cpp
 #endif
@@ -4312,10 +4313,10 @@ void drawpanel(int pnl)
             {
                 jwin_draw_frame(menu1,panel[8].x+14+(32*i),panel[8].y+12,20,20,FR_DEEP);
                 
-                if(i==0 && scr->hasitem && scr->item > 0)
+                if(i==0 && scr->hasitem && mapscr_item(scr) > 0)
                 {
                     rectfill(menu1,panel[8].x+16+(32*i),panel[8].y+14,panel[8].x+31+(32*i),panel[8].y+29,0);
-                    overtile16(menu1, itemsbuf[scr->item].tile,panel[8].x+16+(32*i),panel[8].y+14,itemsbuf[scr->item].csets&15,0);
+                    overtile16(menu1, itemsbuf[mapscr_item(scr)].tile,panel[8].x+16+(32*i),panel[8].y+14,itemsbuf[mapscr_item(scr)].csets&15,0);
                 }
                 else
                     blit(icon_bmp[i][coord_frame], menu1, 0, 0, panel[8].x+16+(32*i),panel[8].y+14, 16, 16);
@@ -4441,10 +4442,10 @@ void drawpanel(int pnl)
             {
                 jwin_draw_frame(menu1,panel[1].x+14+(32*i),panel[1].y+4,20,20,FR_DEEP);
                 
-                if(i==0 && scr->hasitem && scr->item > 0)
+                if(i==0 && scr->hasitem && mapscr_item(scr) > 0)
                 {
                     rectfill(menu1,panel[8].x+16+(32*i),panel[1].y+6,panel[1].x+31+(32*i),panel[1].y+21,0);
-                    overtile16(menu1, itemsbuf[scr->item].tile,panel[1].x+16+(32*i),panel[1].y+6,itemsbuf[scr->item].csets&15,0);
+                    overtile16(menu1, itemsbuf[mapscr_item(scr)].tile,panel[1].x+16+(32*i),panel[1].y+6,itemsbuf[mapscr_item(scr)].csets&15,0);
                 }
                 else
                     blit(icon_bmp[i][coord_frame], menu1, 0, 0, panel[1].x+16+(32*i),panel[1].y+6, 16, 16);
@@ -4561,7 +4562,7 @@ void drawpanel(int pnl)
                 switch(rtype)
                 {
                 case rSP_ITEM:
-                    textprintf_ex(menu1,pfont,panel[3].x+7+xofs,panel[3].y+32,jwin_pal[jcBOXFG],-1,"%s",item_string[scr->catchall]);
+                    textprintf_ex(menu1,pfont,panel[3].x+7+xofs,panel[3].y+32,jwin_pal[jcBOXFG],-1,"%s",zq_item_name(scr->catchall).c_str());
                     break;
                     
                 case rINFO:
@@ -6010,7 +6011,7 @@ void refresh(int flags)
         switch(Map.CurrScr()->room)
         {
         case rSP_ITEM:
-            sprintf(buf,"Special Item is %s",item_string[Map.CurrScr()->catchall]);
+            sprintf(buf,"Special Item is %s",zq_item_name(Map.CurrScr()->catchall).c_str());
             show_screen_error(buf,i++, vc(15));
             break;
             
@@ -13094,6 +13095,24 @@ int onUsedCombos()
 int onItem()
 {
     restore_mouse();
+    
+    if(zq_list_shown(ZQL_ITEMS))
+    {
+        const int ret=zq_list_pick(ZQL_ITEMS,"Select Item",Map.CurrScr()->hasitem ? mapscr_item(Map.CurrScr()) : ZQL_NONE,true);
+        
+        if(ret!=ZQL_CANCEL)
+        {
+            saved=false;
+            Map.CurrScr()->hasitem=ret!=ZQL_NONE;
+            
+            if(ret!=ZQL_NONE)
+                set_mapscr_item(Map.CurrScr(),ret);
+        }
+        
+        refresh(rMAP+rMENU);
+        return D_O_K;
+    }
+    
     build_bii_list(true);
     int exit_status;
     int current_item=Map.CurrScr()->hasitem != 0 ? Map.CurrScr()->item : -2;
@@ -13157,7 +13176,7 @@ int onRType()
     switch(Map.CurrScr()->room)
     {
     case rSP_ITEM:
-        Map.CurrScr()->catchall=bound(c,0,ITEMCNT-1);
+        Map.CurrScr()->catchall=bound(c,0,zq255_quest_is_newer() ? Q30_MAXITEMS-1 : ITEMCNT-1);
         break;
         // etc...
     }
@@ -13240,6 +13259,13 @@ int onCatchall()
     {
     case rSP_ITEM:
         int exit_status;
+        
+        if(zq_list_shown(ZQL_ITEMS))
+        {
+            ret=zq_list_pick(ZQL_ITEMS,"Select Special Item",Map.CurrScr()->catchall,false);
+            break;
+        }
+        
         build_bii_list(false);
         
         do
@@ -13918,9 +13944,9 @@ void drawdmap(int dmap)
     }
 }
 
-void drawdmap_screen(int x, int y, int w, int h, int dmap)
+// The same as drawdmap_screen, into a bitmap
+static void drawdmap_into(BITMAP *tempbmp, int dmap)
 {
-    BITMAP *tempbmp = create_bitmap_ex(8,w,h);
     clear_to_color(tempbmp, vc(0));
     zcolors mc=misc.colors;
     
@@ -13940,7 +13966,19 @@ void drawdmap_screen(int x, int y, int w, int h, int dmap)
     }
     
     masked_blit(dmapbmp_small,tempbmp,0,0,8,7,65,33);
-    
+}
+
+// A DMap's map for its list (zq_lists.cpp): 80x48
+void zq_dmap_picture(BITMAP *dest, int dmap)
+{
+    drawdmap(dmap);
+    drawdmap_into(dest,dmap);
+}
+
+void drawdmap_screen(int x, int y, int w, int h, int dmap)
+{
+    BITMAP *tempbmp = create_bitmap_ex(8,w,h);
+    drawdmap_into(tempbmp,dmap);
     blit(tempbmp,screen,0,0,x,y,w,h);
     destroy_bitmap(tempbmp);
     
@@ -14808,6 +14846,7 @@ static DIALOG editdmap_dlg[] =
 
 bool zq_edit_dmap_newer(int index, bool *shown);    // port/zqeditor/zq_record_editor.cpp
 bool zq255_copy_dmap(int dest, int src);
+bool zq255_clear_dmap(int i, std::string &why);
 
 void editdmap(int index)
 {
@@ -15103,6 +15142,9 @@ static DIALOG selectdmap_dlg[] =
 
 int onDmaps()
 {
+    if(zq_list_edit(ZQL_DMAPS))
+        return D_O_K;
+        
     int ret;
     char buf[40];
     dmap_list_size=MAXDMAPS;
@@ -15139,7 +15181,11 @@ int onDmaps()
             
             if(jwin_alert("Confirm Delete",buf,NULL,NULL,"&Yes","&No",'y','n',lfont)==1)
             {
-                reset_dmap(d);
+                std::string why;
+                
+                if(!zq255_quest_is_newer() || !zq255_clear_dmap(d, why))
+                    reset_dmap(d);
+                    
                 saved=false;
             }
         }
@@ -15499,6 +15545,10 @@ static DIALOG selectmidi_dlg[] =
 int onMidis()
 {
     stopMusic();
+    
+    if(zq_list_edit(ZQL_MIDIS))
+        return D_O_K;
+        
     int ret;
     char buf[MIDI_TRACK_BUFFER_SIZE];
     number_list_size=MAXCUSTOMTUNES;
@@ -18677,6 +18727,19 @@ int onEnemies()
         {
             int exit_status;
             int i = enemy_dlg[2].d1;
+            
+            if(zq_list_shown(ZQL_ENEMIES))
+            {
+                const int enemy = zq_list_pick(ZQL_ENEMIES,"Select Enemy",Map.CurrScr()->enemy[i],true);
+                
+                if(enemy!=ZQL_CANCEL)
+                {
+                    saved=false;
+                    Map.CurrScr()->enemy[i] = enemy==ZQL_NONE ? 0 : enemy;
+                }
+                
+                break;
+            }
             
             do
             {
@@ -22308,6 +22371,12 @@ void change_sfx(SAMPLE *sfx1, SAMPLE *sfx2)
 
 int onSelectSFX()
 {
+    if(zq_list_edit(ZQL_SOUNDS))
+    {
+        refresh(rMAP+rCOMBOS);
+        return D_O_K;
+    }
+    
     int index = select_sfx("Select SFX",0);
     
     while(index >= 0)
@@ -25423,6 +25492,18 @@ int main(int argc,char **argv)
             exit(ret == 0 ? 0 : 3);
         }
         
+        // -qst-lists-test in.qst out.qst report.txt: what 3.0's list windows do with items, sprites, enemies,
+        // DMaps, sounds and MIDIs (zq_lists.cpp), a save in the quest's own version, and what comes back
+        int liststest_arg = used_switch(argc,argv,"-qst-lists-test");
+
+        if(liststest_arg && argc>liststest_arg+3)
+        {
+            extern int zq_lists_test(const char *in, const char *out, const char *report);
+            int ret = zq_lists_test(argv[liststest_arg+1],argv[liststest_arg+2],argv[liststest_arg+3]);
+            al_trace("-qst-lists-test result: %d\n", ret);
+            exit(ret == 0 ? 0 : 3);
+        }
+
         // -qst-favs-test in.qst out.qst report.txt: the favorites, the lists' places and the map tabs as
         // the quest has them, some changed, a save in the quest's own version, and what comes back
         int favstest_arg = used_switch(argc,argv,"-qst-favs-test");

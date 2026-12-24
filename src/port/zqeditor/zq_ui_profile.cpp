@@ -910,6 +910,16 @@ void move_rects(const zq_ui_layout *l)
     }
 }
 
+// The combo lists past a profile's count: out of the way, or the frames and arrows ZQuest draws for all
+// three of them would show over the map (keep_on_screen moves whatever is right of the screen into it).
+void hide_spare_lists()
+{
+    const size_and_pos none = { -4000, -4000, 1, 1 };
+
+    for(int j = zq_combo_columns; is_large && j < 3; ++j)
+        combolist[j] = combolistscrollers[j] = comboaliaslist[j] = comboalias_preview[j] = none;
+}
+
 // Every panel inside the screen: a profile's places made for another screen size (a 912-px wide one
 // shown on 800 px) would otherwise be drawn past the bitmap's edge. A panel is moved in, then cut to
 // the screen if it is still bigger.
@@ -1037,6 +1047,8 @@ void show(const Known *k)
     {
         restore_base();
         move_rects(p->layout);
+        hide_spare_lists();
+        keep_on_screen();
     }
 
     if(!same)
@@ -1161,6 +1173,7 @@ void zq_ui_after_layout()
     zq_combo_columns = 3;       // the layout's own count: a profile's rects may lower it
     take_base();
     move_rects(shown_layout());
+    hide_spare_lists();
     keep_on_screen();
 
     if(current_combolist >= zq_combo_columns)

@@ -902,7 +902,10 @@ int q255_read_items(Q255Section &s)
             memset(&itemsbuf[i], 0, sizeof(itemdata));
             itemsbuf[i].count = -1;
             itemsbuf[i].playsound = WAV_SCALE;
-            reset_itembuf(&itemsbuf[i], i);
+
+            // (from v67 on they are blank)
+            if(s.version < 67 || i < items_to_read)
+                reset_itembuf(&itemsbuf[i], i);
 
             if(i >= items_to_read)
                 reset_itemname(i);

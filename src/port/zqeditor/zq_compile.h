@@ -124,6 +124,8 @@ struct ZqSlotInfo
     std::string name, info, setup;              // 3.0: the texts of @ScriptInfo and @ScriptSetup
     std::string initd[8], initd_help[8];
     int initd_type[8];                          // as ZqExport::btn
+    std::string attr[24], attr_help[24];        // what the script calls its combo's (or item's) attributes and flags
+    std::string flag[16], flag_help[16];
     std::vector<ZqExport> exports;
     ZqSlotInfo() { for(int q = 0; q < 8; ++q) initd_type[q] = -1; }
 };
