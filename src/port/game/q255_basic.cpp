@@ -110,6 +110,13 @@ bool q255_old_gauge_layout()
 }
 // qr_OLD_STRING_EDITOR_MARGINS: every string uses upstream's old_margins {8, 0, 8, -8}.
 static bool g_old_string_margins = true;
+
+// ZQuest (zqw_basic.cpp): the two rules above as they are now, before it reads a file's strings.
+void q255_set_string_rules(bool old_frame, bool old_margins)
+{
+    g_old_string_frame = old_frame;
+    g_old_string_margins = old_margins;
+}
 static const int Q255_QR_OLD_STRING_EDITOR_MARGINS = 202;
 
 bool q30_passive_on_top()

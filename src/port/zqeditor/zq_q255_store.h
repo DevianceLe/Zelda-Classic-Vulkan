@@ -114,6 +114,9 @@ struct Zq255Store
     // string editor cleared them (-1: the defaults) or pasted another string over them (that
     // string's index, whose record they then use). zqw_basic.cpp's write_strings_255 reads it.
     std::map<int, int> string_extras_from;
+    // Tools > Fix Tools > Old Strings Fix cleared the rule the loaded strings' frames were stored by:
+    // the writer makes each 16 pixels wider and higher (zqw_basic.cpp)
+    bool string_frames_fixed;
     std::map<std::string, TapeField> sub_fields;        // and the SUBS section ("s2.p1.w4.x")
     // The SUBS section's data (after its size) as the subscreen layout editor last left it, with
     // widgets or pages added, removed or moved (empty: as loaded or last saved). It replaces the

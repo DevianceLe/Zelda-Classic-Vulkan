@@ -66,6 +66,10 @@ PROC_ACTIONS = {
     'do_OpenQuestFile': ('File/Open', 0),
     'onMenuSnapshot': ('Etc/Take Snapshot', 0),
     'onScreenNotes': ('@screen_notes', 0x255),
+    'std::bind': ('Tools/Fix Tools/Old Strings Fix', 0x255),
+    'onStrFix': ('Tools/Fix Tools/Old Strings Fix', 0x255),
+    'onEffectFix': ('Tools/Fix Tools/Effect Square Fix', 0x255),
+    'onPitFix': ('Tools/Fix Tools/Pit and Liquid Damage Fix', 0x255),
     'browse_screen_notes': ('@browse_notes', 0x255),
     # 2.55.12 on: the alias, pool and autocombo pages (lambdas calling call_*_pages)
     'lambda:call_alias_pages': ('Quest/Graphics/Combo Aliases', 0),
@@ -79,9 +83,8 @@ NO_FUNCTION = set('''
 onTileset onImport_StringsTSV onExport_StringsTSV onImport_Tilepack onImport_Tilepack_To
 onImport_Combopack onImport_Combopack_To onImport_Comboaliaspack onImport_Comboaliaspack_To
 onImport_Doorset onExport_Package onExport_Tilepack onExport_Combopack onExport_Comboaliaspack
-onExport_Doorset onQMiscValues onWaterSolidity onEffectFix onPalFix onPitFix onStrFix
-onBuggedNextComboLocationReport onImportZASM onZstringshelp do_zq_hotkey_dialog
-do_zq_list_hotkeys_dialog toggleConsole onMapscrSnapshot onDMapLevelsReport std::bind
+onExport_Doorset onQMiscValues onImportZASM onZstringshelp do_zq_hotkey_dialog
+do_zq_list_hotkeys_dialog toggleConsole onMapscrSnapshot
 '''.split())
 
 LAYOUT_NOTE = ("2.55's screen is 912x684. Its expanded mode (2.53's Large one grown: the map, its page "

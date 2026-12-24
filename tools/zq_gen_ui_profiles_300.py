@@ -110,12 +110,18 @@ MAP = {
     'onToggleCurrentScreenOutline': '@screen_outline',
     # Tools
     'onFlags': 'Tools/Combo Flags', 'onCSetFix': 'Tools/Color Set Fix',
+    'onWaterSolidity': 'Tools/Fix Tools/Liquid Solidity Fix', 'onEffectFix': 'Tools/Fix Tools/Effect Square Fix',
+    'onPalFix': 'Tools/Fix Tools/Level Palette Fix', 'onPitFix': 'Tools/Fix Tools/Pit and Liquid Damage Fix',
+    'onStrFix': 'Tools/Fix Tools/Old Strings Fix', 'std::bind': 'Tools/Fix Tools/Old Strings Fix',
+    'onRemoveOldArrivalSquare': 'Tools/Fix Tools/Green Arrival Square Fix',
     'onTemplate': 'Tools/NES Dungeon Template', 'onReTemplate': 'Tools/Apply Template to All',
     'onPreviewMode': 'Tools/Preview Mode',
     'onDrawingModeNormal': 'Tools/Drawing Mode/Normal', 'onDrawingModeRelational': 'Tools/Drawing Mode/Relational',
     'onDrawingModeDungeon': 'Tools/Drawing Mode/Dungeon Carving', 'onDrawingModeAlias': 'Tools/Drawing Mode/Combo Alias',
     'onDrawingModePool': ('@pool', 0x255), 'onDrawingModeAuto': ('@auto', 0x255),
     'onUsedCombos': 'Tools/List Combos Used',
+    'onBuggedNextComboLocationReport': 'Tools/Quest Reports/Bugged Next-> Combo Locations',
+    'onDMapLevelsReport': 'Tools/Quest Reports/DMap Levels',
     'onComboLocationReport': 'Tools/Quest Reports/Combo Locations',
     'onComboTypeLocationReport': 'Tools/Quest Reports/Combo Type Locations',
     'onEnemyLocationReport': 'Tools/Quest Reports/Enemy Locations',
@@ -154,6 +160,8 @@ ACTION_NEEDS = {
     '@q30_misc_sfx': 0x255, '@q30_script_rules': 0x255, '@q30_compiler_settings': 0x255,
     '@q30_save_menus': 0x300, '@q30_global_initd': 0x300,
     '@screen_notes': 0x255, '@browse_notes': 0x255,
+    'Tools/Fix Tools/Effect Square Fix': 0x255, 'Tools/Fix Tools/Pit and Liquid Damage Fix': 0x255,
+    'Tools/Fix Tools/Old Strings Fix': 0x255,
 }
 # known procedures with no editor here (so they aren't reported as unmapped)
 NONE = set('''onQMiscValues onSlotAssign onImportZASM onExportZASM
@@ -161,8 +169,7 @@ onImport_Tilepack onImport_Tilepack_To onImport_Combopack onImport_Combopack_To 
 onImport_Comboaliaspack_To onImport_Doorset onImport_StringsTSV onExport_Tilepack onExport_Combopack
 onExport_Comboaliaspack onExport_Doorset onExport_StringsTSV onExport_Package onZstringshelp
 do_zq_hotkey_dialog do_zq_list_hotkeys_dialog toggleConsole onMapscrSnapshot playZCForever
-onBuggedNextComboLocationReport onDMapLevelsReport onWaterSolidity onEffectFix onPalFix onPitFix onStrFix
-onRemoveOldArrivalSquare std std::bind call_screen_triggers_dialog
+std call_screen_triggers_dialog
 onToggleHighQualityScreenRendering'''.split())
 
 

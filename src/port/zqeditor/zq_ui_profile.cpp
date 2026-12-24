@@ -299,6 +299,9 @@ int path_needs(const std::string &path)
         { "Quest/Scripts/3.0 Global InitD...", 0x300 },
         { "Screen/2.55/3.0 Screen Data...", 0x255 },
         { "Edit/Maps/Scrolling Regions...", 0x300 },
+        { "Tools/Fix Tools/Effect Square Fix", 0x255 },
+        { "Tools/Fix Tools/Pit and Liquid Damage Fix", 0x255 },
+        { "Tools/Fix Tools/Old Strings Fix", 0x255 },
     };
 
     for(size_t i = 0; i < sizeof(list) / sizeof(list[0]); ++i)

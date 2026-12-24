@@ -252,6 +252,8 @@ void set_pal()
     set_palette_range(RAMpal,0,192,true);
 }
 
+void zq255_load_level_csets(int level);     // port/zqeditor/zq_fix_tools.cpp: a 2.55/3.0 level's own CSets 1, 5, 7 and 8
+
 void loadlvlpal(int level)
 {
     Color=level;
@@ -275,6 +277,7 @@ void loadlvlpal(int level)
         si+=3;
     }
     
+    zq255_load_level_csets(level);
     reset_pal_cycling();
     set_pal();
 }

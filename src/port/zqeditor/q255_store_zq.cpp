@@ -76,6 +76,7 @@ void Zq255Store::clear()
     misc_fields.clear();
     string_fields.clear();
     string_extras_from.clear();
+    string_frames_fixed = false;
     sub_fields.clear();
     subs_base.clear();
     screen_fields.clear();

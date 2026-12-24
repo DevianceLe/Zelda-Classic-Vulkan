@@ -1044,14 +1044,36 @@ static MENU integrity_check_menu[] =
     {  NULL,                                NULL,                      NULL,                     0,            NULL   }
 };
 
+int onBuggedNextComboLocationReport();       // questReport.cpp
+int onDMapLevelsReport();
+int onWaterSolidity();                       // port/zqeditor/zq_fix_tools.cpp
+int onEffectFix();
+int onPalFix();
+int onPitFix();
+int onStrFix();
+int onRemoveOldArrivalSquare();
+
+static MENU fixtools_menu[] =
+{
+    { (char *)"&Liquid Solidity Fix",       onWaterSolidity,           NULL,                     0,            NULL   },
+    { (char *)"&Effect Square Fix",         onEffectFix,               NULL,                     0,            NULL   },
+    { (char *)"Level &Palette Fix",         onPalFix,                  NULL,                     0,            NULL   },
+    { (char *)"Pit and Liquid &Damage Fix", onPitFix,                  NULL,                     0,            NULL   },
+    { (char *)"&Old Strings Fix",           onStrFix,                  NULL,                     0,            NULL   },
+    { (char *)"&Green Arrival Square Fix",  onRemoveOldArrivalSquare,  NULL,                     0,            NULL   },
+    {  NULL,                                NULL,                      NULL,                     0,            NULL   }
+};
+
 static MENU quest_reports_menu[] =
 {
+    { (char *)"&Bugged Next-> Combo Locations", onBuggedNextComboLocationReport, NULL,           0,            NULL   },
     { (char *)"&Combo Locations",           onComboLocationReport,     NULL,                     0,            NULL   },
     { (char *)"&Combo Type Locations",      onComboTypeLocationReport, NULL,                     0,            NULL   },
     { (char *)"&Enemy Locations",           onEnemyLocationReport,     NULL,                     0,            NULL   },
     { (char *)"&Item Locations",            onItemLocationReport,      NULL,                     0,            NULL   },
     { (char *)"&Script Locations",          onScriptLocationReport,    NULL,                     0,            NULL   },
     { (char *)"&What Links Here",           onWhatWarpsReport,         NULL,                     0,            NULL   },
+    { (char *)"&DMap Levels",               onDMapLevelsReport,        NULL,                     0,            NULL   },
     { (char *)"In&tegrity Check\t ",        NULL,                      integrity_check_menu,     0,            NULL   },
     {  NULL,                                NULL,                      NULL,                     0,            NULL   }
 };
@@ -1060,6 +1082,7 @@ static MENU tool_menu[] =
 {
     { (char *)"Combo &Flags\tF8",           onFlags,                   NULL,                     0,            NULL   },
     { (char *)"&Color Set Fix",             onCSetFix,                 NULL,                     0,            NULL   },
+    { (char *)"Fi&x Tools\t ",               NULL,                      fixtools_menu,            0,            NULL   },
     { (char *)"&NES Dungeon Template",      onTemplate,                NULL,                     0,            NULL   },
     { (char *)"&Apply Template to All",     onReTemplate,              NULL,                     0,            NULL   },
     { (char *)"",                           NULL,                      NULL,                     0,            NULL   },
@@ -24874,6 +24897,45 @@ int main(int argc,char **argv)
             }
 
             al_trace("-qst-init-edit-test result: %d %s\n", ret, why.c_str());
+            exit(ret == 0 ? 0 : 3);
+        }
+
+        // -qst-fix-test in.qst out.qst report.txt: Tools > Fix Tools' changes and the two reports of
+        // 2.55 and 3.0, then a save in the quest's own version
+        int fixtest_arg = used_switch(argc,argv,"-qst-fix-test");
+
+        if(fixtest_arg && argc>fixtest_arg+3)
+        {
+            extern bool skip_quest_password;
+            extern bool zq_batch_load;
+            extern int zq_save_own_format_ex(const char *filename, bool encode, bool all_parts, std::string &why);
+            extern int zq_fix_tools_test(FILE *out);
+            extern void zq_reports_test(FILE *out);
+            skip_quest_password = true;
+            zq_batch_load = true;
+            int ret = load_quest(argv[fixtest_arg+1],true,true);
+            std::string why;
+            FILE *out = fopen(argv[fixtest_arg+3], "w");
+
+            if(ret == qe_OK && !out)
+                ret = 9;
+
+            if(ret == qe_OK)
+            {
+                zq_reports_test(out);
+                ret = zq_fix_tools_test(out);
+            }
+
+            if(ret == qe_OK)
+                ret = zq_save_own_format_ex(argv[fixtest_arg+2], true, false, why);
+
+            if(out)
+            {
+                fprintf(out, "result %d %s\n", ret, why.c_str());
+                fclose(out);
+            }
+
+            al_trace("-qst-fix-test result: %d %s\n", ret, why.c_str());
             exit(ret == 0 ? 0 : 3);
         }
 

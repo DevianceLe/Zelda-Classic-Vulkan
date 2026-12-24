@@ -1259,7 +1259,7 @@ int write_text_255(Out &out, const std::vector<byte> &b, const Str255 *o, const 
 // record its 2.55/3.0 settings come from (o, unless 2.53's editor cleared or pasted over it;
 // NULL: the defaults, string 0's).
 int write_string_255(Out &out, const std::vector<byte> &b, const Str255 *o, const Str255 *ex, const Str255 *tmpl, const MsgStr &m,
-                     int i, word v, bool old_frame)
+                     int i, word v, bool old_frame, bool file_old_frame)
 {
     int r = write_text_255(out, b, o, m, i, v);
 
@@ -1303,7 +1303,7 @@ int write_string_255(Out &out, const std::vector<byte> &b, const Str255 *o, cons
     {
         word now = k ? m.h : m.w;
 
-        if(o && !strict() && frame_size_255(rd16(b, o->w_at + 2 * k), old_frame) == now)
+        if(o && !strict() && old_frame == file_old_frame && frame_size_255(rd16(b, o->w_at + 2 * k), old_frame) == now)
             out.copy(b, o->w_at + 2 * k, 2);
         else
         {
@@ -1523,6 +1523,7 @@ int write_strings_255(PACKFILE *f, const std::vector<byte> &b)
         return ZQW_BAD_PART;
 
     const bool old_frame = old_string_frame_255();
+    const bool file_old_frame = old_frame || zq255.string_frames_fixed;     // the loaded records
     const Str255 *tmpl = count ? &recs[0] : NULL;       // string 0 keeps upstream's defaults
     Out out;
     out.copy(b, 0, 8);
@@ -1539,11 +1540,22 @@ int write_strings_255(PACKFILE *f, const std::vector<byte> &b)
             ex = (from->second >= 0 && from->second < count) ? &recs[from->second] : NULL;
         else if(o && was && !zqw_force_serialize && same_string(MsgStrings[i], *was))
         {
+            const size_t at = out.b.size();
             out.copy(b, o->at, o->end - o->at);
+
+            if(old_frame != file_old_frame)
+                for(int k = 0; k < 2; ++k)      // upstream's Old Strings Fix: 16 more
+                {
+                    const size_t to = at + (o->w_at - o->at) + 2 * k;
+                    const word size = (word)(rd16(b, o->w_at + 2 * k) + 16);
+                    out.b[to] = (byte)size;
+                    out.b[to + 1] = (byte)(size >> 8);
+                }
+
             continue;
         }
 
-        int r = write_string_255(out, b, o, ex, tmpl, MsgStrings[i], i, v, old_frame);
+        int r = write_string_255(out, b, o, ex, tmpl, MsgStrings[i], i, v, old_frame, file_old_frame);
 
         if(r)
             return r;
@@ -2663,9 +2675,38 @@ void hash_string_fields(uint64_t *h)
         zq_hash_add(h, &it->first, sizeof(it->first));
         zq_hash_add(h, &it->second, sizeof(it->second));
     }
+
+    if(zq255.string_frames_fixed)
+        zq_hash_add(h, &zq255.string_frames_fixed, sizeof(zq255.string_frames_fixed));
 }
 
 ZqStoreHashRegistration g_hash_strings(ID_STRINGS, hash_string_fields);
+
+// How wide each string's text runs in 2.53's string editor, by its margins and the rules
+// (q255_readstrings): sec, the STR section with the edits in.
+void msg_wraps(const std::vector<byte> &sec, int v)
+{
+    if(v < 7 || sec.size() < 8)
+        return;
+
+    ZqRuleSection s;
+    const int bit = 202;                // upstream's qr_OLD_STRING_EDITOR_MARGINS
+    const bool old_margins = zq255_rules_get(s) && bit / 8 < (int)s.total && bit_of(s.rules, bit);
+    const int frame = old_string_frame_255() ? 0 : 16;
+    const std::vector<byte> body(sec.begin() + 8, sec.end());
+    Tape t;
+    TapeParser tp(body.empty() ? NULL : &body[0], body.size(), 0, &t);
+    zq_tape_strings(tp, v);
+    const int count = (int)t.get("count");
+    char kl[32], kr[32];
+
+    for(int i = 0; i < count; ++i)
+    {
+        snprintf(kl, sizeof(kl), "msg%d.margin_left", i);
+        snprintf(kr, sizeof(kr), "msg%d.margin_right", i);
+        q30_set_msg_wrap_extra(i, frame - (old_margins ? 0 : (int)t.get(kl) + (int)t.get(kr)));
+    }
+}
 
 } // namespace
 
@@ -2715,24 +2756,27 @@ bool zq255_strings_commit(const std::map<std::string, TapeField> &edits, std::st
         return false;
     }
 
-    if(v >= 7)
-    {
-        const std::vector<byte> body(merged.begin() + 8, merged.end());
-        Tape t;
-        TapeParser tp(body.empty() ? NULL : &body[0], body.size(), 0, &t);
-        zq_tape_strings(tp, v);
-        const int count = (int)t.get("count");
-        char kl[32], kr[32];
-
-        for(int i = 0; i < count; ++i)
-        {
-            snprintf(kl, sizeof(kl), "msg%d.margin_left", i);
-            snprintf(kr, sizeof(kr), "msg%d.margin_right", i);
-            q30_set_msg_wrap_extra(i, 16 - ((int)t.get(kl) + (int)t.get(kr)));
-        }
-    }
-
+    msg_wraps(merged, v);
     return true;
+}
+
+// The version of the open quest's 2.55/3.0 strings (0: none).
+int zq255_strings_version()
+{
+    std::vector<byte> rec;
+    int v = 0;
+    return zq255_strings_record(rec, &v) ? v : 0;
+}
+
+// The strings' text wrapping again, after a rule changed (zq_fix_tools.cpp).
+void zq255_msg_wraps()
+{
+    const ZqQuestPart *p = find_part(ID_STRINGS);
+    std::vector<byte> b, merged;
+    std::string why;
+
+    if(header.zelda_version == 0x255 && p && part_bytes(*p, b) && b.size() >= 8 && merge_string_fields(b, rd16(b, 0), merged, why))
+        msg_wraps(merged, rd16(b, 0));
 }
 
 // 2.53's string editor (zq_strings.cpp) clears a string or pastes another over it. In a 2.55/3.0
@@ -2790,6 +2834,17 @@ void zq255_string_copied(int from, int to)
     zq255.string_extras_from[to] = src;
 }
 
+// Before an import reads a file's strings: the reader goes by the rules as they are now (Fix Tools or
+// the rules window may have changed them since the quest was opened).
+void q255_set_string_rules(bool old_frame, bool old_margins);   // q255_basic.cpp
+
+void zq255_strings_reader_rules()
+{
+    ZqRuleSection s;
+    const int bit = 202;                // upstream's qr_OLD_STRING_EDITOR_MARGINS
+    q255_set_string_rules(old_string_frame_255(), zq255_rules_get(s) && bit / 8 < (int)s.total && bit_of(s.rules, bit));
+}
+
 // After an import put a whole string table in (zq_exports.cpp, with zq_part_rebase): the strings
 // as they stand are what the writer compares with from now on, and they have no settings edited
 // apart from it (the part holds the imported table, settings and all).
@@ -2803,4 +2858,5 @@ void zq255_strings_rebased()
 
     zq255.string_fields.clear();
     zq255.string_extras_from.clear();
+    zq255.string_frames_fixed = false;  // the part's frames are as the rules have them now
 }

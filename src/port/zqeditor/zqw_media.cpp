@@ -42,6 +42,8 @@
 #include "zq_q255_store.h"
 #include "zq_writers.h"
 
+byte *q255_level_cset(int level, int k);        // q255_media.cpp: a level's own CSet 1, 5, 7 or 8
+
 extern miscQdata            misc;
 extern byte                 *colordata;
 extern char                 palnames[MAXLEVELS][17];
@@ -787,16 +789,27 @@ int CsetWriter::body(Out &o, Src &s)
 
         int h = home(j);
 
-        if(h < 0)       // 2.55's four extra CSets per level: nowhere in 2.53, kept as they were
+        // 2.55's four extra CSets per level: nowhere in 2.53, in the reader's table
+        const byte *m = h >= 0 ? colordata + h * CSET_BYTES :
+                        q255_level_cset((j - pdFULL) / V5_LEVEL_CSETS, (j - pdFULL) % V5_LEVEL_CSETS - pdLEVEL);
+
+        if(!m)
         {
             o.put(orig, CSET_BYTES);
             continue;
         }
 
-        const byte *m = colordata + h * CSET_BYTES;
-
         if(!bits8)
         {
+            if(h < 0 && !force)     // (the reader masks a damaged value; one left alone stays as it was)
+            {
+                for(int k = 0; k < CSET_BYTES; ++k)
+                    enc[k] = (orig[k] & 63) == m[k] ? orig[k] : m[k];
+
+                o.put(enc, CSET_BYTES);
+                continue;
+            }
+
             o.put(m, CSET_BYTES);
             continue;
         }

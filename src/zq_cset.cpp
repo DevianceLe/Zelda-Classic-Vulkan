@@ -1284,8 +1284,13 @@ int d_cset_proc(int msg,DIALOG *d,int c)
 byte mainpal_csets[30]    = { 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14, 11,11,12,12,12,11, 10,10,10,12,10,10,10,10,9 };
 byte levelpal_csets[26]   = { 2,3,4,9,2,3,4,2,3,4, 2, 3, 4,       15,15,15,15, 7,7,7, 8,8,8, 0,0,0 };
 byte levelpal2_csets[26]  = { 2,3,4,9,2,0,1,2,3,4, 5, 6, 7,       15,15,15,15, 8,  9,9,9,9,9,9,9,9 };
+byte levelpal3_csets[30]  = { 1,5,7,8 };       // a 2.55/3.0 level's own (port/zqeditor/zq_fix_tools.cpp)
 byte spritepal_csets[30]  = { 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14, 14,14,14,14,14,14, 14,14,14,14,14,14,14,14,14 };
 byte spritepal2_csets[30] = { 15,16,17,18,19,20,21,22,23,24,25,26,27,28,29, 14,14,14,14,14,14, 14,14,14,14,14,14,14,14,14 };
+
+bool zq255_level_csets_used();
+void zq255_edit_level_csets(int level, bool back);
+void zq255_copy_level_csets(int from, int to);
 
 static DIALOG colors_dlg[] =
 {
@@ -1610,6 +1615,8 @@ void copyPal(int src, int dest)
     
     for(int i=0; i<pdLEVEL*16*3; i++)
         colordata[destStart+i]=colordata[srcStart+i];
+        
+    zq255_copy_level_csets(src, dest);
 }
 
 int onColors_Levels()
@@ -1621,6 +1628,29 @@ int onColors_Levels()
     {
         char buf[40];
         sprintf(buf,"Level %X Palettes",index);
+        
+        if(zq255_level_csets_used())
+        {
+            int which = jwin_alert3(buf,"Edit CSets 2, 3, 4 and 9 and the fades,","or the level's own CSets 1, 5, 7 and 8?",NULL,"&2 3 4 9","&1 5 7 8","&Cancel",'2','1','c',lfont);
+            
+            if(which==2)
+            {
+                zq255_edit_level_csets(index,false);
+                int own9 = EditColors(buf,newerpdTOTAL,4,levelpal3_csets);
+                zq255_edit_level_csets(index,true);
+                loadlvlpal(Color);
+                
+                if(own9)
+                {
+                    load_cset(RAMpal,9,newerpdTOTAL+colors_dlg[2].d2);
+                    set_pal();
+                }
+            }
+            
+            if(which!=1)
+                continue;
+        }
+        
         int l9 = EditColors(buf,index*pdLEVEL+poLEVEL,pdLEVEL,cycle?levelpal2_csets:levelpal_csets);
         setup_lcolors();
         

@@ -94,6 +94,7 @@ bool zq255_guys_take(const std::vector<byte> &sec, std::string &why);
 int zq255_items_version(int *count);
 bool zq255_items_take(const std::vector<byte> &sec, std::string &why);
 void zq255_strings_rebased();
+void zq255_strings_reader_rules();
 bool zq255_item_record(int i, std::vector<byte> &rec, int *version);
 bool zq255_item_commit(int i, const std::vector<byte> &rec, std::string &why);
 bool zq255_guy_record(int i, std::vector<byte> &rec, int *version);
@@ -1714,6 +1715,7 @@ bool zqx_import_strings(const char *path, std::string &why, std::string &note)
     const std::vector<MsgStr> strings(MsgStrings, MsgStrings + keep_size);
     const word keep_count = msg_count;
     const std::map<int, int> wrap = zq255.msg_wrap_extra;
+    zq255_strings_reader_rules();
 
     if(read_255(q255_read_strings, v, cv, data, true) != 0)
     {

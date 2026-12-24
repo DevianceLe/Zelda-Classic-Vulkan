@@ -2317,6 +2317,132 @@ int onComboLocationReport()
     return D_O_K;
 }
 
+// 2.55's and 3.0's report of combos of the Next types whose square has a flag that secrets are
+// triggered at: the combo changes, and so does what triggers them (upstream's
+// BuggedNextComboLocationReport).
+static bool next_type(int type)
+{
+    switch(type)
+    {
+    case cSLASHNEXT:
+    case cBUSHNEXT:
+    case cTALLGRASSNEXT:
+    case cSLASHNEXTITEM:
+    case cSLASHNEXTTOUCHY:
+    case cSLASHNEXTITEMTOUCHY:
+    case cBUSHNEXTTOUCHY:
+        return true;
+    }
+    
+    return false;
+}
+
+static bool secret_trigger_flag(int flag)
+{
+    return (flag>=mfSECRETS01 && flag<=mfSECRETS16) || (flag>=mfBLOCKTRIGGER && flag<=mfSTRIKE) || flag==mfSINGLE || flag==mfSINGLE16;
+}
+
+void BuggedNextComboLocationReport()
+{
+    char buf[256];
+    
+    for(int m=0; m<Map.getMapCount(); ++m)
+    {
+        for(int s=0; s<MAPSCRS; ++s)
+        {
+            mapscr *ts=&TheMaps[m*MAPSCRS+s];
+            
+            if(!(ts->valid&mVALID))
+                continue;
+                
+            for(int c=0; c<176; ++c)
+            {
+                if(next_type(combobuf[ts->data[c]].type) && secret_trigger_flag(ts->sflag[c]))
+                {
+                    sprintf(buf, "Found a buggy Next-> Combo ID (%d) using flag (%d) on map (%d), screen (%d) at position (%d).\n", ts->data[c], ts->sflag[c], m+1, s, c);
+                    quest_report_str+=buf;
+                }
+            }
+        }
+    }
+}
+
+int onBuggedNextComboLocationReport()
+{
+    quest_report_str="";
+    BuggedNextComboLocationReport();
+    
+    restore_mouse();
+    
+    if(quest_report_str!="")
+        showQuestReport(vc(15),vc(0));
+    else
+        jwin_alert("Combo Locations", "No buggy ->Next combos.", NULL,NULL,"OK",NULL,13,27,lfont);
+        
+    return D_O_K;
+}
+
+// The DMaps of each level number (upstream's onDMapLevelsReport).
+void DMapLevelsReport()
+{
+    std::map<int, std::string> levels;
+    int nameless=0;
+    char buf[128];
+    quest_report_str="This report lists the dmaps currently set for each Level number.\n";
+    
+    for(int q=0; q<MAXDMAPS; ++q)
+    {
+        if(!DMaps[q].level && !DMaps[q].name[0])
+        {
+            ++nameless;
+            continue;
+        }
+        
+        std::string &l=levels[DMaps[q].level];
+        sprintf(buf, "%s%d: '%.32s'", l.empty() ? "" : ", ", q, DMaps[q].name);
+        l+=buf;
+    }
+    
+    if(!levels.count(0))
+    {
+        sprintf(buf, "\nLevel 0:\n%d dmaps with empty names, presumably empty.\n", nameless);
+        quest_report_str+=buf;
+    }
+    
+    for(std::map<int, std::string>::iterator it=levels.begin(); it!=levels.end(); ++it)
+    {
+        sprintf(buf, "\nLevel %d:\n", it->first);
+        quest_report_str+=buf;
+        quest_report_str+=it->second;
+        quest_report_str+="\n";
+        
+        if(!it->first && nameless)
+        {
+            sprintf(buf, "...and %d unnamed dmaps.\n", nameless);
+            quest_report_str+=buf;
+        }
+    }
+}
+
+int onDMapLevelsReport()
+{
+    DMapLevelsReport();
+    restore_mouse();
+    showQuestReport(vc(15),vc(0));
+    return D_O_K;
+}
+
+// (-qst-fix-test) both reports' text
+void zq_reports_test(FILE *f)
+{
+    quest_report_str="";
+    BuggedNextComboLocationReport();
+    fprintf(f, "bugged next combos:\n%s", quest_report_str.c_str());
+    DMapLevelsReport();
+    fprintf(f, "%s", quest_report_str.c_str());
+    quest_report_str="";
+}
+
 typedef struct combotype_location_node
 {
     int map;

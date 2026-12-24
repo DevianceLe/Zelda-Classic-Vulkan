@@ -1252,7 +1252,7 @@ int get_qst_buffers()
     memrequested+=(newerpsTOTAL);
     Z_message("Allocating color data buffer (%s)... ", byte_conversion2(newerpsTOTAL,memrequested,-1,-1));
     
-    if((colordata=(byte*)zc_malloc(newerpsTOTAL))==NULL)
+    if((colordata=(byte*)zc_malloc(newerpsTOTAL+4*16*3))==NULL)    // (4 CSets more: ZQuest edits a level's own ones there)
         return 0;
         
     Z_message("OK\n");                                        // Allocating color data buffer...
