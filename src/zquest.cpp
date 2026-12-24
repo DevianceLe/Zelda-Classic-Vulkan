@@ -610,6 +610,7 @@ fix LinkModifiedY()
 #include "port/zqeditor/zq_lists.h"          // their list windows (items, enemies, DMaps...)
 #include "port/zqeditor/zq_sounds.h"         // and their sounds and MIDIs
 bool zq255_screen_ffc_layer(int index, int ffc, int layer);     // port/zqeditor/zqw_maps.cpp
+void zq255_screen_ffc_script_new(int index, int ffc);           // port/zqeditor/zqw_maps.cpp
 bool zq_in_backups(const char *path);                           // zq_files.cpp
 #endif
 
@@ -22071,7 +22072,12 @@ int onEditFFCombo(int ffcombo)
         if(!zq255_quest_is_newer() || atoi(xystring[6])!=Map.CurrScr()->ffdelay[ffcombo])
             Map.CurrScr()->ffdelay[ffcombo] = atoi(xystring[6])<10000?zc_max(0,atoi(xystring[6])):9999;
             
-        Map.CurrScr()->ffscript[ffcombo] = biffs[ffcombo_dlg[55].d1].second + 1;
+        const word script = biffs[ffcombo_dlg[55].d1].second + 1;
+        
+        if(script!=Map.CurrScr()->ffscript[ffcombo])
+            zq255_screen_ffc_script_new(Map.getCurrMap()*MAPSCRS+Map.getCurrScr(),ffcombo);
+            
+        Map.CurrScr()->ffscript[ffcombo] = script;
         
         int cw = atoi(wstring[0])<65?zc_max(1,atoi(wstring[0])):64;
         int ch = atoi(wstring[1])<65?zc_max(1,atoi(wstring[1])):64;

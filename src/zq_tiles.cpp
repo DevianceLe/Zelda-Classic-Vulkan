@@ -10859,28 +10859,9 @@ REDRAW:
                 break;
                 
             case 2:
-            {
-                tile=tile2=zc_min(tile,tile2);
-                
-                if(copy>=0 && tile!=copy)
-                {
-                    go_combos();
-                    
-                    for(int i=0; i<copycnt; i++)
-                    {
-                        zc_swap(combobuf[copy+i],combobuf[tile+i]);
-                        zq255_combo_swap(copy+i, tile+i);
-                    }
-                    
-                    saved=false;
-                    setup_combo_animations();
-                    setup_combo_animations2();
-                }
-                
+                swap_combos(tile,tile2,copy,copycnt);
                 redraw=true;
-                copy=-1;
-            }
-            break;
+                break;
             
             case 3:
             {

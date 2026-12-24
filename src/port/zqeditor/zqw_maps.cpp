@@ -3741,6 +3741,29 @@ bool zq255_screen_ffc_layer(int index, int ffc, int layer)
     return true;
 }
 
+// Another script picked for a freeform combo of a 3.0 quest (zquest.cpp's onEditFFCombo): what was set
+// for the old one's exported variables goes, as in the data windows (zq_inst_vars.cpp).
+void zq255_screen_ffc_script_new(int index, int ffc)
+{
+    std::vector<byte> rec;
+    word v = 0;
+
+    if(index < 0 || (size_t)index >= TheMaps.size() || !screen_raw((size_t)index, rec, v) || v < 41)
+        return;
+
+    char k[32];
+    TapeField count, values;
+    snprintf(k, sizeof(k), "ffc%d.sc.instc", ffc);
+    count.key = k;
+    count.kind = TK_HIDDEN;
+    count.width = 2;
+    snprintf(k, sizeof(k), "ffc%d.sc.inst", ffc);
+    values.key = k;
+    values.kind = TK_BLOB;
+    zq255.screen_fields[index][count.key] = count;
+    zq255.screen_fields[index][values.key] = values;
+}
+
 // Test runs (-qst-lens-edit-test): the 2.55/3.0 screen data editor's edit of a screen's Lens
 // "shows" layers (zq_record_editor.cpp), on one screen of a v28+ quest.
 bool zq255_test_lens_edit(int index, int show)

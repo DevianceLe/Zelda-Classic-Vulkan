@@ -17,7 +17,8 @@
  *   Windows build, so enemies and scripts get the same random numbers).
  *
  * Every header the game includes must be listed below before the macro;
- * a header first included after it would see 'long' as 'int'.
+ * a header first included after it would see 'long' as 'int'. Some compilers
+ * don't mind, others stop ("long double" in GCC 10's <unordered_map>).
  *
  * Written from scratch for zcport.
  */
@@ -71,6 +72,7 @@
 
 /* ---- C++ headers -------------------------------------------------------- */
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <bitset>
 #include <cassert>
@@ -108,7 +110,11 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <tuple>
+#include <type_traits>
 #include <typeinfo>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 

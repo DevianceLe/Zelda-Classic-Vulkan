@@ -63,6 +63,7 @@ bool zq255_strings_commit(const std::map<std::string, TapeField> &edits, std::st
 bool zq255_subs_record(std::vector<byte> &rec, int *version);                // zqw_init.cpp
 bool zq255_subs_commit(const std::map<std::string, TapeField> &edits, std::string &why);
 void zq255_screen_fields_sync(int index);
+void zq255_screen_ffc_script_new(int index, int ffc);
 void zq255_screen_adopt(int index);
 bool zq255_screen_held(int index, const std::string &key, int64_t &value);
 void zq255_screen_hold(int index, const std::string &key, int64_t bits, int64_t value);
@@ -3232,6 +3233,10 @@ int zq_set_fields(const char *list, const char *report)
             m.ffdata[n] = (word)atoi(w[3].c_str());
             m.ffx[n] = atoi(w[4].c_str()) * 10000;
             m.ffy[n] = atoi(w[5].c_str()) * 10000;
+
+            if(m.ffscript[n] != atoi(w[6].c_str()))
+                zq255_screen_ffc_script_new(id, n);
+
             m.ffscript[n] = (word)atoi(w[6].c_str());
             m.ffwidth[n] = m.ffheight[n] = 15;
             m.numff |= 1 << n;

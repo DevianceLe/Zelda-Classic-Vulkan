@@ -418,7 +418,8 @@ static void swap_combos(int &tile, int &tile2, int &copy, int copycnt)
     {
         go_combos();
         
-        for(int i=0; i<copycnt; i++)
+        // (not past the last combo)
+        for(int i=0; i<copycnt && zc_max(copy,tile)+i<MAXCOMBOS; i++)
         {
             zc_swap(combobuf[copy+i],combobuf[tile+i]);
             zq255_combo_swap(copy+i, tile+i);
