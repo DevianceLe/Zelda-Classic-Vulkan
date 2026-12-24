@@ -1182,3 +1182,8 @@ void set_settings_loader(LoadSettingsFn fn) { g_settings_loader = fn; }
 } // namespace zcdisplay
 
 #endif // __SWITCH__
+
+extern "C" int zcport_joy_identity(int, char *, int, char *, int)
+{
+   return 0;      // (one layout for whatever is attached)
+}

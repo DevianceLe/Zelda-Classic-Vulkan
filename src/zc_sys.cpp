@@ -75,6 +75,7 @@ int q30_current_shield(bool require_active);    // link.cpp: upstream getCurrent
 #endif
 #include "port/game/ui_dialogs.h"
 #include "port/game/player_options.h"
+#include "port/game/control_schemes.h"
 #include "zcport/platform.h"     // zcport_ticks_ms: the "Press a button" wait's hold-to-cancel
 #include "port/game/q30_audio.h" // 2.55/3.0 music and sound: empty and inert for 2.53 quests
 #else
@@ -455,6 +456,7 @@ void load_game_configs()
     use_save_indicator = get_config_int(cfg_sect,"save_indicator",0);
     zc_192b163_compatibility = get_config_int(cfg_sect,"zc_192b163_compatibility",0);
     //emulation_patches[emuITEMPERSEG] = get_config_int(cfg_sect,"zc_segment_drop_emulation",0);
+    zc_schemes_load();
 }
 
 void save_game_configs()
@@ -469,6 +471,7 @@ void save_game_configs()
 
     // Not changed in-game; rewritten so the setting stays visible in zc.cfg.
     set_config_int(cfg_sect,"window_display",get_config_int(cfg_sect,"window_display",0));
+    zc_schemes_save_begin();    // (the standard scheme's controls from here ...)
     set_config_int(cfg_sect,"joystick_index",joystick_index);
     set_config_int(cfg_sect,"js_stick_1_x_stick",js_stick_1_x_stick);
     set_config_int(cfg_sect,"js_stick_1_x_axis",js_stick_1_x_axis);
@@ -524,6 +527,7 @@ void save_game_configs()
     set_config_int(cfg_sect,"btn_down",DDbtn);
     set_config_int(cfg_sect,"btn_left",DLbtn);
     set_config_int(cfg_sect,"btn_right",DRbtn);
+    zc_schemes_save_end();      // (... to here)
     
     set_config_int(cfg_sect,"epilepsy_flash_reduction",epilepsyFlashReduction);
     
@@ -4757,18 +4761,18 @@ void syskeys()
     {
 	if( CheatModifierKeys() )
 	{
-			if(ReadKey(KEY_ASTERISK) || ReadKey(KEY_H))   game->set_life(game->get_maxlife());
+			if(zc_cheat_key(CK_LIFE))   game->set_life(game->get_maxlife());
 			
-			if(ReadKey(KEY_SLASH_PAD) || ReadKey(KEY_M))  game->set_magic(game->get_maxmagic());
+			if(zc_cheat_key(CK_MAGIC))  game->set_magic(game->get_maxmagic());
 			
-			if(ReadKey(KEY_R))          game->set_drupy(999);
+			if(zc_cheat_key(CK_MONEY))          game->set_drupy(999);
 			
-			if(ReadKey(KEY_B))
+			if(zc_cheat_key(CK_BOMBS))
 			{
 			    onCheatBombs();
 			}
 			
-			if(ReadKey(KEY_A))
+			if(zc_cheat_key(CK_ARROWS))
 			{
 			    onCheatArrows();
 			}
@@ -4779,7 +4783,7 @@ void syskeys()
     {
 	if( CheatModifierKeys() )
 	{
-			if(rI())
+			if(zc_cheat_key(CK_CLOCK))
 			{
 			    setClock(!getClock());
 			    cheat_superman=getClock();
@@ -4793,17 +4797,17 @@ void syskeys()
 	if( CheatModifierKeys() )
 	{
 		
-			if(rF11())
+			if(zc_cheat_key(CK_WALLS))
 			{
 			    onNoWalls();
 			}
 			
-			if(rQ())
+			if(zc_cheat_key(CK_FAST))
 			{
 			    onGoFast();
 			}
 			
-			if(ReadKey(KEY_F))
+			if(zc_cheat_key(CK_FREEZE))
 			{
 			    if(Link.getAction()==freeze)
 			    {
@@ -4815,41 +4819,44 @@ void syskeys()
 			    }
 			}
 			
-			if(ReadKey(KEY_G))   onGoToComplete();
+			if(zc_cheat_key(CK_GOTO))   onGoToComplete();
 			
-			if(ReadKey(KEY_0))   onShowLayer0();
+			if(zc_cheat_key(CK_L0))   onShowLayer0();
 			
-			if(ReadKey(KEY_1))   onShowLayer1();
+			if(zc_cheat_key(CK_L1))   onShowLayer1();
 			
-			if(ReadKey(KEY_2))   onShowLayer2();
+			if(zc_cheat_key(CK_L2))   onShowLayer2();
 			
-			if(ReadKey(KEY_3))   onShowLayer3();
+			if(zc_cheat_key(CK_L3))   onShowLayer3();
 			
-			if(ReadKey(KEY_4))   onShowLayer4();
+			if(zc_cheat_key(CK_L4))   onShowLayer4();
 			
-			if(ReadKey(KEY_5))   onShowLayer5();
+			if(zc_cheat_key(CK_L5))   onShowLayer5();
 			
-			if(ReadKey(KEY_6))   onShowLayer6();
+			if(zc_cheat_key(CK_L6))   onShowLayer6();
 			
 			//if(ReadKey(KEY_7))   onShowLayerO();
-			if(ReadKey(KEY_7))   onShowLayerF();
+			if(zc_cheat_key(CK_FFC))   onShowLayerF();
 			
-			if(ReadKey(KEY_8))   onShowLayerS();
+			if(zc_cheat_key(CK_SPRITES))   onShowLayerS();
 			
-			if(ReadKey(KEY_W))   onShowLayerW();
+			if(zc_cheat_key(CK_WALKABLE))   onShowLayerW();
 			
-			if(ReadKey(KEY_L))   onLightSwitch();
+			if(zc_cheat_key(CK_LIGHT))   onLightSwitch();
 			
-			if(ReadKey(KEY_V))   onIgnoreSideview();
+			if(zc_cheat_key(CK_SIDEVIEW))   onIgnoreSideview();
 			
-			if(ReadKey(KEY_K))   onKillCheat();
-			if(ReadKey(KEY_O))   onShowLayerO();
-			if(ReadKey(KEY_P))   onShowLayerP();
-			if(ReadKey(KEY_C))   onShowHitboxes();
-			if(ReadKey(KEY_F))   onShowFFScripts();
+			if(zc_cheat_key(CK_KILL))   onKillCheat();
+			if(zc_cheat_key(CK_OVERHEAD))   onShowLayerO();
+			if(zc_cheat_key(CK_PUSH))   onShowLayerP();
+			if(zc_cheat_key(CK_HITBOX))   onShowHitboxes();
+			if(zc_cheat_key(CK_FFSCRIPTS))   onShowFFScripts();
 		
 	}
     }
+    
+    if((get_debug() || cheat>=1) && CheatModifierKeys())
+        zc_more_cheat_keys(get_debug() ? 4 : cheat);
     
     if(volkeys)
     {
@@ -6488,6 +6495,28 @@ int onGoTo()
     return D_O_K;
 }
 
+// A cheat's window, opened by its key.
+void zc_cheat_dialog(int (*proc)())
+{
+    if(!Playing)
+        return;
+        
+    system_pal();
+    music_pause();
+    pause_all_sfx();
+    show_mouse(screen);
+    proc();
+    eat_buttons();
+    
+    if(key[KEY_ESC])
+        key[KEY_ESC]=0;
+        
+    show_mouse(NULL);
+    game_pal();
+    music_resume();
+    resume_all_sfx();
+}
+
 int onGoToComplete()
 {
     if(!Playing)
@@ -8031,6 +8060,13 @@ static int onGamepadSetup()
 }
 #endif
 
+static int onControlSchemes()
+{
+    zc_schemes_window();
+    save_game_configs();
+    return D_O_K;
+}
+
 static MENU controls_menu[] =
 {
     { (char *)"Key &Buttons...",            onKeyboard,              NULL,                      0, NULL },
@@ -8042,6 +8078,7 @@ static MENU controls_menu[] =
     { (char *)"Extra &Pad Support (applies next start)", onPadSupport, NULL,                    0, NULL },
     { (char *)"&Gamepad Setup...",          onGamepadSetup,          NULL,                      0, NULL },
 #endif
+    { (char *)"Control Sche&mes...",        onControlSchemes,        NULL,                      0, NULL },
     { NULL,                                 NULL,                    NULL,                      0, NULL }
 };
 
@@ -10643,6 +10680,7 @@ void q30_apply_disabled_buttons();     // ffscript.cpp (q30_scripts_regs.h): Inp
 
 void load_control_state()
 {
+    zc_schemes_poll();
     control_state[0]=key[DUkey]||(analog_movement ? STICK_1_Y.d1 || STICK_1_Y.pos - js_stick_1_y_offset < -STICK_PRECISION : joybtn(DUbtn));
     control_state[1]=key[DDkey]||(analog_movement ? STICK_1_Y.d2 || STICK_1_Y.pos - js_stick_1_y_offset > STICK_PRECISION : joybtn(DDbtn));
     control_state[2]=key[DLkey]||(analog_movement ? STICK_1_X.d1 || STICK_1_X.pos - js_stick_1_x_offset < -STICK_PRECISION : joybtn(DLbtn));

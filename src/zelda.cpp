@@ -237,6 +237,7 @@ END_OF_FUNCTION(update_script_counter)
 bool q30_quest_rule(int id);         // q30_triggers.cpp
 
 #include "port/game/player_options.h"
+#include "port/game/control_schemes.h"
 
 void throttleFPS()
 {
@@ -1851,6 +1852,7 @@ int init_game()
 //Load the quest
     //setPackfilePassword(datapwd);
     int ret = load_quest(game);
+    zc_schemes_quest(qstpath);
     
     if(ret != qe_OK)
     {
@@ -5375,7 +5377,11 @@ int main(int argc, char* argv[])
         // outside a game the picture is 224 rows (init_game sets the quest's); a continue
         // (cont_game, no init_game) keeps the game's
         if(Quit!=qCONT)
+        {
             zc_set_view_height(224);
+            zc_schemes_quest(NULL);
+        }
+        
         titlescreen(load_save);
         
         load_save=0;

@@ -2033,12 +2033,9 @@ int hook_joy_count(void)
 
 // Joystick 0 (the game's default joystick_index) is whichever pad was used last, so any
 // connected pad plays: a second device (an adapter's empty port, a virtual pad, a wheel) can't
-// take it. The others are the devices in the order they came, as before.
-int hook_joy_poll(int index, ZCPORT_JOY_STATE *state)
+// take it. The others are the devices in the order they came, as before. With the joy lock held.
+int joy_slot(int index)
 {
-   if (!g || !g->running || !state)
-      return -1;
-   std::lock_guard<std::mutex> guard(g->joy_mutex);
    if (index < 0 || index >= (int)g->joys.size())
       return -1;
    if (index == 0) {
@@ -2046,6 +2043,17 @@ int hook_joy_poll(int index, ZCPORT_JOY_STATE *state)
          if (g->joys[i].last_used > g->joys[index].last_used)
             index = (int)i;
    }
+   return index;
+}
+
+int hook_joy_poll(int index, ZCPORT_JOY_STATE *state)
+{
+   if (!g || !g->running || !state)
+      return -1;
+   std::lock_guard<std::mutex> guard(g->joy_mutex);
+   index = joy_slot(index);
+   if (index < 0)
+      return -1;
    *state = g->joys[index].st;
    return 0;
 }
@@ -2485,3 +2493,16 @@ bool test_screen(SDL_Rect *r)
    return true;
 }
 } // namespace zcport_sdl
+
+extern "C" int zcport_joy_identity(int index, char *id, int id_size, char *name, int name_size)
+{
+   if (!g || !g->running)
+      return 0;
+   std::lock_guard<std::mutex> guard(g->joy_mutex);
+   index = joy_slot(index);
+   if (index < 0)
+      return 0;
+   SDL_GUIDToString(SDL_GetJoystickGUIDForID(g->joys[index].id), id, id_size);
+   snprintf(name, name_size, "%s", g->joys[index].name.c_str());
+   return 1;
+}

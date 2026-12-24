@@ -158,6 +158,9 @@ void zcport_pump_events(void);
 
 uint64_t zcport_ticks_us(void);       /* monotonic, any thread */
 uint32_t zcport_ticks_ms(void);       /* monotonic, wraps after ~49 days */
+/* Which gamepad joystick 'index' is, in the order joy_poll() has: an id that stays the same from
+ * one start to the next (all pads of one kind share it) and its name. 0 if there is none. */
+int zcport_joy_identity(int index, char *id, int id_size, char *name, int name_size);
 void zcport_sleep_ms(unsigned int ms);
 
 #ifdef __cplusplus
