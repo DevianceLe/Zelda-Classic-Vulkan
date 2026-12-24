@@ -108,6 +108,7 @@ set(ZQEDITOR_SOURCES
 	${ZCPORT_DIR}/zqeditor/zq_lists.cpp
 	${ZCPORT_DIR}/zqeditor/zq_sounds.cpp
 	${ZCPORT_DIR}/zqeditor/zq_string_codes.cpp
+	${ZCPORT_DIR}/zqeditor/zq_string_editor.cpp
 	${ZCPORT_DIR}/zqeditor/zq_trigger_text.cpp
 	${ZCPORT_DIR}/zqeditor/zq_trigger_graph.cpp
 	${ZCPORT_DIR}/zqeditor/zq_trigger_editor.cpp

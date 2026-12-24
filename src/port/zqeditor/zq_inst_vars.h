@@ -34,7 +34,7 @@ void zq_script_labels(int type, int slot, std::string *attr, std::string *attr_h
 enum ZqNamedList
 {
     ZQN_SPRITE, ZQN_SOUND, ZQN_ITEM, ZQN_ENEMY, ZQN_ITEM_OR_0, ZQN_DROPSET, ZQN_COUNTER, ZQN_STRING, ZQN_WEAPON, ZQN_SAVE_MENU,
-    ZQN_COMBO_TYPE, ZQN_COMBO_FLAG, ZQN_ITEM_CLASS, ZQN_ENEMY_CLASS
+    ZQN_COMBO_TYPE, ZQN_COMBO_FLAG, ZQN_ITEM_CLASS, ZQN_ENEMY_CLASS, ZQN_MIDI, ZQN_MUSIC, ZQN_BOTTLE
 };
 bool zq_named_field(const char *label, int list, int &n, int lo, int hi, float width = 0);
 

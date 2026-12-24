@@ -663,7 +663,7 @@ bool zq_script_field(const char *label, int type, int &slot)
 bool zq_named_field(const char *label, int list, int &n, int lo, int hi, float width)
 {
     static const int kinds[] = { EX_SPRITE, EX_SFX, EX_ITEM, EX_ENEMY, EX_ITEM, EX_DROPSET, EX_COUNTER, EX_STRING, EX_WEAPON, EX_SAVE_MENU,
-                                 EX_COMBO_TYPE, EX_COMBO_FLAG, EX_ITEM_CLASS, EX_ENEMY_CLASS };
+                                 EX_COMBO_TYPE, EX_COMBO_FLAG, EX_ITEM_CLASS, EX_ENEMY_CLASS, EX_MIDI, EX_MUSIC, EX_BOTTLE };
     const int kind = kinds[list], was = n;
     const bool none_is_0 = list == ZQN_ITEM_OR_0;
     int first, last;

@@ -878,6 +878,7 @@ struct Editor
     bool fit;                   // pick the largest zoom the window shows whole (next frame)
     bool all_items;             // the preview has every item, as upstream's "Show Unowned Items"
     bool ask_close;             // asking whether to drop the changes
+    bool keys_busy;             // the frame before: a menu or window was open, or a field was typed in
     bool placed;                // the window has been shown
     ImVec2 vp_size;             // ZQuest's window's size then
     // requests to the game thread
@@ -890,7 +891,7 @@ struct Editor
                add_type(W_TEXT), zoom(2), grid(false), snap(false), grid_x(8), grid_y(8), grid_xofs(0), grid_yofs(0), canvas_h(176),
                px_dirty(false), boxes_for(-1), changes(0), tex(NULL), drag(DRAG_NONE), drag_x(0), drag_y(0), drag_undo(false),
                field_undo(false), clip_sub(-1), clip_page(-1), clip_v(0), has_page_clip(false), page_clip_v(0), ask_delete_page(false),
-               fit(true), all_items(false), ask_close(false), placed(false), want_props(-1), want_ok(false) {}
+               fit(true), all_items(false), ask_close(false), keys_busy(false), placed(false), want_props(-1), want_ok(false) {}
 };
 
 Editor g_ed;
@@ -2419,9 +2420,11 @@ void view_bar()
 void keys()
 {
     Editor &e = g_ed;
+    // (Dear ImGui has closed a menu already when its Escape gets here)
+    const bool was_busy = e.keys_busy;
+    e.keys_busy = ImGui::IsAnyItemActive() || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup);
 
-    if(ImGui::IsAnyItemActive() || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup) ||
-       !ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
+    if(e.keys_busy || !ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
         return;
 
     const ImGuiIO &io = ImGui::GetIO();
@@ -2453,7 +2456,7 @@ void keys()
         show_page(e.sub, e.page - 1);
     if(ImGui::IsKeyPressed(ImGuiKey_PageDown, false) && cur_sub() && e.page + 1 < (int)cur_sub()->pages.size())
         show_page(e.sub, e.page + 1);
-    if(ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+    if(!was_busy && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
         e.ask_close = true;
 }
 

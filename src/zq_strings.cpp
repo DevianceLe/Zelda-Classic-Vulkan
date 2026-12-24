@@ -788,8 +788,48 @@ int onStrings()
     return D_O_K;
 }
 
+bool zq255_quest_is_newer();                 // port/zqeditor/q255_store_zq.cpp
+bool zq_edit_string(int index, int style_of, bool can_link, bool &link);     // port/zqeditor/zq_string_editor.h
+
+// OK in the string editor on a new message: it goes into the list after addAfter (-1: at the end).
+static void count_new_string(int index, int addAfter)
+{
+    if(index!=msg_count)
+        return;
+
+    if(addAfter!=-1)
+    {
+        MsgStrings[index].listpos = MsgStrings[addAfter].listpos+1;
+        
+        // Go through strings with higher listpos and increment listpos
+        for(int j=msg_count-1; j>=MsgStrings[index].listpos; j--)
+        {
+            MsgStrings[addtomsglist(j)].listpos++;
+        }
+        
+        msglistcache.clear();
+    }
+    
+    ++msg_count;
+    MsgStrings[msg_count].sfx=18;
+    MsgStrings[msg_count].listpos=msg_count;
+}
+
 void editmsg(int index, int addAfter)
 {
+    if(zq255_quest_is_newer())
+    {
+        bool link=false;
+
+        if(zq_edit_string(index, atoi(static_cast<char*>(strlist_dlg[22].dp)), addAfter>0, link))
+            count_new_string(index, addAfter);
+        else if(addAfter!=-1)
+            MsgStrings[index].listpos = msg_count;
+
+        editmsg_dlg[32].flags = link ? D_SELECTED : 0;
+        return;
+    }
+
     char setitle[80];
     sprintf(setitle, "String Editor (%d)", index);
     
@@ -915,25 +955,7 @@ void editmsg(int index, int addAfter)
         MsgStrings[index].stringflags = editmsg_dlg[27].flags & D_SELECTED ? MsgStrings[index].stringflags | STRINGFLAG_CONT : MsgStrings[index].stringflags & ~STRINGFLAG_CONT;
         MsgStrings[index].stringflags = editmsg_dlg[28].flags & D_SELECTED ? MsgStrings[index].stringflags | STRINGFLAG_WRAP : MsgStrings[index].stringflags & ~STRINGFLAG_WRAP;
         
-        if(index==msg_count)
-        {
-            if(addAfter!=-1)
-            {
-                MsgStrings[index].listpos = MsgStrings[addAfter].listpos+1;
-                
-                // Go through strings with higher listpos and increment listpos
-                for(int j=msg_count-1; j>=MsgStrings[index].listpos; j--)
-                {
-                    MsgStrings[addtomsglist(j)].listpos++;
-                }
-                
-                msglistcache.clear();
-            }
-            
-            ++msg_count;
-            MsgStrings[msg_count].sfx=18;
-            MsgStrings[msg_count].listpos=msg_count;
-        }
+        count_new_string(index, addAfter);
     }
     else if(ret==7 && addAfter!=-1)
     {

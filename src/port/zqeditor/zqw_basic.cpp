@@ -35,6 +35,7 @@
 #include "sfx.h"
 #include "zq_writers.h"
 #include "zq_q255_store.h"
+#include "q255_text.h"
 #include "zq_rule_names.h"
 
 extern zquestheader header;
@@ -1201,6 +1202,26 @@ bool text_to_ascii(const char *s, std::string &out)
 int write_text_255(Out &out, const std::vector<byte> &b, const Str255 *o, const MsgStr &m, int i, word v)
 {
     const bool ascii = v >= 11;
+    std::map<int, std::string>::const_iterator own = zq255.string_texts.find(i);
+
+    // the string editor's, unless 2.53's changed it since
+    if(own != zq255.string_texts.end())
+    {
+        char was[MSGSIZE + 1];
+
+        if(q255_editor_message_text(was, own->second.data(), own->second.size(), ascii, NULL) && same_text(was, m.s))
+        {
+            if(v >= 9)
+                out.l((dword)own->second.size());
+
+            out.put(own->second.data(), own->second.size());
+
+            if(v < 9)
+                out.zeros(MSGSIZE + 1 - own->second.size());
+
+            return ZQW_OK;
+        }
+    }
 
     if(o)
     {
@@ -1538,7 +1559,7 @@ int write_strings_255(PACKFILE *f, const std::vector<byte> &b)
 
         if(from != zq255.string_extras_from.end())      // cleared, or pasted over (2.53's editor)
             ex = (from->second >= 0 && from->second < count) ? &recs[from->second] : NULL;
-        else if(o && was && !zqw_force_serialize && same_string(MsgStrings[i], *was))
+        else if(o && was && !zqw_force_serialize && !zq255.string_texts.count(i) && same_string(MsgStrings[i], *was))
         {
             const size_t at = out.b.size();
             out.copy(b, o->at, o->end - o->at);
@@ -2676,6 +2697,12 @@ void hash_string_fields(uint64_t *h)
         zq_hash_add(h, &it->second, sizeof(it->second));
     }
 
+    for(std::map<int, std::string>::const_iterator it = zq255.string_texts.begin(); it != zq255.string_texts.end(); ++it)
+    {
+        zq_hash_add(h, &it->first, sizeof(it->first));
+        zq_hash_add(h, it->second.data(), it->second.size());
+    }
+
     if(zq255.string_frames_fixed)
         zq_hash_add(h, &zq255.string_frames_fixed, sizeof(zq255.string_frames_fixed));
 }
@@ -2784,6 +2811,8 @@ void zq255_msg_wraps()
 // source's settings and its edits from the string data editor. Nothing for older quests.
 bool zq255_quest_is_newer();    // zq_q255.h
 
+static void zq255_string_text_copied(int from, int to);
+
 static void drop_string_edits(int i)
 {
     char pre[24];
@@ -2801,6 +2830,7 @@ void zq255_string_cleared(int i)
         return;
 
     drop_string_edits(i);
+    zq255.string_texts.erase(i);
     zq255.string_extras_from[i] = -1;
 }
 
@@ -2813,6 +2843,7 @@ void zq255_string_copied(int from, int to)
     const int src = f != zq255.string_extras_from.end() ? f->second : from;
 
     drop_string_edits(to);
+    zq255_string_text_copied(from, to);
 
     char pre[24], to_pre[24];
     snprintf(pre, sizeof(pre), "msg%d.", from);
@@ -2857,6 +2888,230 @@ void zq255_strings_rebased()
         memcpy(&g_loaded.strings[0], MsgStrings, (size_t)msg_count * sizeof(MsgStr));
 
     zq255.string_fields.clear();
+    zq255.string_texts.clear();
     zq255.string_extras_from.clear();
     zq255.string_frames_fixed = false;  // the part's frames are as the rules have them now
 }
+
+// ---- the string editor of 2.55 and 3.0 quests (zq_string_editor.cpp) -------------------
+
+extern int msg_strings_size;
+
+namespace
+{
+
+// Whether ZQuest's string (2.53's, so at most MSGSIZE bytes) is still what the reader makes of this text.
+bool text_shown_as(const std::string &raw, bool ascii, const char *s)
+{
+    char was[MSGSIZE + 1];
+    return q255_editor_message_text(was, raw.data(), raw.size(), ascii, NULL) && same_text(was, s);
+}
+
+// String i's whole text as the STR section holds it now: the string editor's, else the file's, else what 2.53's editor
+// left. False when the quest's strings aren't 2.55's or 3.0's.
+bool string_raw(int i, std::string &raw, word &v)
+{
+    const ZqQuestPart *p = find_part(ID_STRINGS);
+    std::vector<byte> b;
+
+    if(header.zelda_version != 0x255 || !p || !part_bytes(*p, b) || b.size() < 10 || i < 0 || i >= msg_strings_size)
+        return false;
+
+    In in(b, 0);
+    v = in.w();
+    in.w();
+    in.l();
+    const int count = in.w();
+
+    if(v < 5 || v > 13)
+        return false;
+
+    const bool ascii = v >= 11;
+    raw.clear();
+
+    if(i >= msg_count)
+        return true;
+
+    std::map<int, std::string>::const_iterator own = zq255.string_texts.find(i);
+
+    if(own != zq255.string_texts.end() && text_shown_as(own->second, ascii, MsgStrings[i].s))
+    {
+        raw = own->second;
+        return true;
+    }
+
+    if(i < count)
+    {
+        Str255 s;
+
+        for(int k = 0; k <= i; ++k)
+            if(!parse_string_255(in, v, s))
+                return false;
+
+        raw.assign(s.text_n ? (const char *)&b[s.text_at] : "", s.text_n);
+        raw.resize((std::min)(raw.find('\0'), raw.size()));
+
+        if(text_shown_as(raw, ascii, MsgStrings[i].s))
+            return true;
+    }
+
+    if(ascii)
+        return text_to_ascii(MsgStrings[i].s, raw);
+
+    raw.assign(MsgStrings[i].s, text_length(MsgStrings[i].s));
+    return true;
+}
+
+} // namespace
+
+// (the text 2.53's string has no room for comes along)
+static void zq255_string_text_copied(int from, int to)
+{
+    std::string raw;
+    word v;
+
+    if(string_raw(from, raw, v))
+        zq255.string_texts[to] = raw;
+}
+
+// String i's whole text in the form 2.55 and 3.0 show (q255_text.h). longest: the most bytes the quest's format holds.
+bool zq255_string_text(int i, std::string &text, size_t &longest)
+{
+    std::string raw;
+    word v = 0;
+
+    if(!string_raw(i, raw, v))
+        return false;
+
+    longest = v >= 9 ? 8192 : MSGSIZE;
+
+    if(v < 11)
+        return q255_binary_to_text(raw, text);
+
+    text = q255_text_named(raw);
+    return true;
+}
+
+// Whether the quest's format can hold this text. raw: as it would be in the file.
+bool zq255_string_text_fits(const std::string &text, std::string &raw, std::string &why)
+{
+    const int v = zq255_strings_version();
+    const size_t longest = v >= 9 ? 8192 : MSGSIZE;
+    char l[120];
+    raw = text;
+
+    if(v >= 11 ? text.size() <= longest : q255_text_to_binary(text, longest, raw))
+        return true;
+
+    snprintf(l, sizeof(l), "The text is too long: this quest's format holds %d characters.", (int)longest);
+    why = l;
+    return false;
+}
+
+bool zq255_string_text_set(int i, const std::string &text, std::string &why)
+{
+    std::string now, raw;
+    size_t longest;
+
+    if(i < 0 || i >= msg_strings_size)
+        return false;
+
+    if(i < msg_count && zq255_string_text(i, now, longest) && now == text)
+        return true;                        // (unchanged: its bytes stay)
+
+    if(!zq255_string_text_fits(text, raw, why))
+        return false;
+
+    char s[MSGSIZE + 1];
+
+    if(!q255_editor_message_text(s, raw.data(), raw.size(), zq255_strings_version() >= 11, NULL))
+    {
+        why = "the text doesn't read back";
+        return false;
+    }
+
+    memcpy(MsgStrings[i].s, s, sizeof(s));
+    zq255.string_texts[i] = raw;
+    return true;
+}
+
+// String i's settings that 2.53 has none of, by their key without "msg<i>."; edited: with the edits made so far.
+bool zq255_string_extras(int i, bool edited, std::map<std::string, TapeField> &out)
+{
+    std::vector<byte> rec;
+    int v = 0;
+    out.clear();
+
+    if(!zq255_strings_record(rec, &v))
+        return false;
+
+    Tape t;
+    TapeParser p(rec.empty() ? NULL : &rec[0], rec.size(), 0, &t);
+
+    if(!zq_tape_strings(p, v))
+        return false;
+
+    std::map<int, int>::const_iterator from = zq255.string_extras_from.find(i);
+    int src = from != zq255.string_extras_from.end() ? from->second : i;
+
+    if(src < 0 || src >= (int)t.get("count"))
+        src = 0;                            // (string 0 has upstream's defaults, as write_strings_255 takes them)
+
+    char pre[24];
+    snprintf(pre, sizeof(pre), "msg%d.", src);
+    const size_t n = strlen(pre);
+
+    for(size_t k = 0; k < t.f.size(); ++k)
+        if(t.f[k].extra && t.f[k].key.compare(0, n, pre) == 0)
+            out[t.f[k].key.substr(n)] = t.f[k];
+
+    snprintf(pre, sizeof(pre), "msg%d.", i);
+
+    for(std::map<std::string, TapeField>::iterator f = out.begin(); f != out.end(); ++f)
+    {
+        f->second.key = pre + f->first;
+
+        if(!edited)
+            continue;
+
+        std::map<std::string, TapeField>::const_iterator e = zq255.string_fields.find(f->second.key);
+
+        if(e != zq255.string_fields.end())
+        {
+            f->second.value = e->second.value;
+            f->second.bytes = e->second.bytes;
+        }
+    }
+
+    return true;
+}
+
+bool zq255_string_extras_set(int i, const std::map<std::string, TapeField> &now, std::string &why)
+{
+    std::map<std::string, TapeField> was, edits = zq255.string_fields;
+
+    if(!zq255_string_extras(i, false, was))
+        return now.empty();
+
+    for(std::map<std::string, TapeField>::const_iterator f = now.begin(); f != now.end(); ++f)
+    {
+        std::map<std::string, TapeField>::const_iterator w = was.find(f->first);
+
+        if(w == was.end())
+            continue;
+
+        if(w->second.value == f->second.value)
+            edits.erase(w->second.key);
+        else
+        {
+            TapeField e = w->second;
+            e.value = f->second.value;
+            edits[e.key] = e;
+        }
+    }
+
+    return zq255_strings_commit(edits, why);
+}
+
+// Whether a string's width and height are with its frame's 16 pixels in the file and in 3.0's editor.
+bool zq255_string_frame_counts() { return !old_string_frame_255(); }

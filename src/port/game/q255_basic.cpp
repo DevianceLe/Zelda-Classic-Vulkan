@@ -58,6 +58,7 @@
 #include "precompiled.h" //always first
 
 #include "q255.h"
+#include "q255_text.h"
 #include "q30.h"
 #include "q30_triggers.h"
 #include "q30_savemenu.h"
@@ -858,6 +859,157 @@ int q255_editor_command_args(int code, bool *runs_here)
 
     return c ? c->min_args : -1;
 }
+
+// ---- for ZQuest's string editor (q255_text.h) ----
+
+#ifdef ZC_ZQEDITOR
+
+void q255_text_codes(const std::string &str, std::vector<Q255TextCode> &out)
+{
+    const size_t last = str.size();
+    size_t cur = 0;
+    out.clear();
+
+    while(cur < last)               // (as copy_ascii_text)
+    {
+        const char c = str[cur];
+
+        if(c == '{')
+        {
+            ++cur;
+
+            while(cur < last)
+            {
+                if(str[cur] == '\\' && cur + 1 < last)
+                {
+                    cur += 2;
+                    continue;
+                }
+
+                if(str[cur++] == '}')
+                    break;
+            }
+
+            continue;
+        }
+
+        if(c != '\\' || cur + 1 == last)
+        {
+            ++cur;
+            continue;
+        }
+
+        if(str[cur + 1] == '{' || str[cur + 1] == '}' || str[cur + 1] == '\\')
+        {
+            cur += 2;
+            continue;
+        }
+
+        Q255TextCode t;
+        int args[Q255_SCC_MAX_ARGS], num_args = 0;
+        t.start = cur;
+        t.code = 0;
+        t.valid = parse_scc_command(str, cur, t.code, args, num_args);
+        t.length = cur - t.start;
+
+        // the arguments as they are written: what stands between the slashes after the code
+        size_t at = str.find('\\', t.start + 1);
+
+        for(int i = 0; t.valid && i < num_args && at != std::string::npos; ++i)
+        {
+            const size_t next = str.find('\\', at + 1);
+            t.args.push_back(str.substr(at + 1, next == std::string::npos ? next : next - at - 1));
+            at = next;
+        }
+
+        out.push_back(t);
+    }
+}
+
+static std::string scc_as_text(int code, const std::vector<std::string> &args)
+{
+    const SccCommand *c = find_scc_command(code);
+    std::string s = "\\" + (c ? std::string(c->name) : std::to_string(code));
+
+    for(size_t i = 0; i < args.size(); ++i)
+        s += "\\" + args[i];
+
+    return s + "\\ ";
+}
+
+std::string q255_text_named(const std::string &text)
+{
+    std::vector<Q255TextCode> codes;
+    q255_text_codes(text, codes);
+    std::string out;
+    size_t at = 0;
+
+    for(size_t i = 0; i < codes.size(); ++i)
+    {
+        if(!codes[i].valid)
+            continue;
+
+        out.append(text, at, codes[i].start - at);
+        out += scc_as_text(codes[i].code, codes[i].args);
+        at = codes[i].start + codes[i].length;
+    }
+
+    return out + text.substr(at);
+}
+
+bool q255_text_to_binary(const std::string &text, size_t max, std::string &out)
+{
+    MsgWriter w(max);
+    copy_ascii_text(text, w);
+    out = w.text;
+    return !w.full;
+}
+
+bool q255_binary_to_text(const std::string &str, std::string &out)
+{
+    size_t last = str.find_last_not_of(' ');        // (as copy_binary_text: the spaces at the end are no codes)
+    last = last == std::string::npos ? 0 : last + 1;
+    out.clear();
+
+    for(size_t cur = 0; cur < str.size(); ++cur)
+    {
+        const byte c = (byte)str[cur];
+        const SccCommand *defn = (c >= 32 && c <= 126) || cur >= last ? NULL : find_scc_command((int)c - 1);
+
+        if(!defn)
+        {
+            if(c < 32)
+                return false;
+
+            if(c == '\\' || c == '{')
+                out += '\\';
+
+            out += (char)c;
+            continue;
+        }
+
+        std::vector<std::string> args;
+
+        for(int i = 0; i < defn->min_args; ++i)
+        {
+            size_t at = cur;
+
+            if(!skip_binary_argument(str, cur))
+                return false;
+
+            args.push_back(std::to_string((byte)str[at + 1] - 1 + (cur - at > 1 ? 254 * (byte)str[cur] : 0)));
+        }
+
+        if(defn->code == MSGC_NEWLINE)
+            out += '\n';
+        else
+            out += scc_as_text(defn->code, args);
+    }
+
+    return true;
+}
+
+#endif
 
 // ---- save menus -----------------------------------------------------------------
 

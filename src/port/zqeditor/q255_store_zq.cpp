@@ -80,6 +80,7 @@ void Zq255Store::clear()
     rules_section.clear();
     misc_fields.clear();
     string_fields.clear();
+    string_texts.clear();
     string_extras_from.clear();
     string_frames_fixed = false;
     sub_fields.clear();
