@@ -1186,6 +1186,7 @@ LinkClass   Link;
 #include "ending.h"
 #include "port/game/q30_scripts.h"
 #include "port/game/q30_regions.h"
+#include "port/game/q30_show.h"
 #include "port/game/q30_triggers.h"   // q30_trig_defer_screen_load (init_game)
 
 #include "zc_sys.h"
@@ -1813,6 +1814,7 @@ int init_game()
     show_layer_0=show_layer_1=show_layer_2=show_layer_3=show_layer_4=show_layer_5=show_layer_6=true;
     show_layer_over=show_layer_push=show_sprites=show_ffcs=true;
     cheat_superman=do_cheat_light=do_cheat_goto=show_walkflags=show_ff_scripts=show_hitboxes=false;
+    q30_show_forget();
     
     for(int x = 0; x < Q30_MAXITEMS; x++)
     {
@@ -3656,6 +3658,8 @@ void game_loop()
 #endif
 
     //  walkflagx=0; walkflagy=0;
+    q30_triglog_frame();        // 2.55/3.0: the trigger log cheat
+    
     if(fadeclk>=0)
     {
         if(fadeclk==0 && currscr<128)

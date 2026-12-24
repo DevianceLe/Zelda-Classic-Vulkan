@@ -64,6 +64,7 @@
 
 #include "ffscript.h"
 #include "port/game/q30_regions.h" // 3.0 scrolling regions' camera (draw_lens_over): 0 for 2.53 quests
+#include "port/game/q30_show.h"
 bool q30_item_flag(int item, dword bit);    // port/game/q30_triggers.h (item_tile_mod's active shields)
 bool q30_using_active_shield(int itm);      // link.cpp: an active shield raised (-1: the current one)
 int q30_current_shield(bool require_active);    // link.cpp: upstream getCurrentShield
@@ -3818,6 +3819,7 @@ void updatescr(bool allowwavy)
         show_details();
     if(show_ff_scripts)
         show_ffscript_names();
+    q30_show_text(framebuf);
     
     bool clearwavy = (wavy <= 0);
     
@@ -4498,6 +4500,35 @@ int onShowLayerF()
 int onShowLayerW()
 {
     show_walkflags=!show_walkflags;
+    
+    if(show_walkflags)
+        show_effectflags=false;
+        
+    return D_O_K;
+}
+// 2.55 and 3.0 quests only (q30_show.cpp)
+int onShowLayerE()
+{
+    show_effectflags=!show_effectflags;
+    
+    if(show_effectflags)
+        show_walkflags=false;
+        
+    return D_O_K;
+}
+int onShowTriggerProx()
+{
+    show_trigger_prox=!show_trigger_prox;
+    return D_O_K;
+}
+int onShowTriggerLog()
+{
+    show_trigger_log=!show_trigger_log;
+    return D_O_K;
+}
+int onShowViewportFollow()
+{
+    show_viewport_follow=!show_viewport_follow;
     return D_O_K;
 }
 int onShowFFScripts()
@@ -8509,6 +8540,10 @@ static MENU show_menu[] =
     { (char *)"Walkability\tW",		  onShowLayerW,                 NULL,                      0, NULL },
     { (char *)"Current FFC Scripts\tF",	  onShowFFScripts,              NULL,                      0, NULL },
     { (char *)"Hitboxes\tC",				  onShowHitboxes,               NULL,                      0, NULL },
+    { NULL,                                 onShowLayerE,             NULL,                      0, NULL },    // (2.55/3.0 quests, below)
+    { NULL,                                 onShowTriggerProx,        NULL,                      0, NULL },
+    { NULL,                                 onShowTriggerLog,         NULL,                      0, NULL },
+    { NULL,                                 onShowViewportFollow,     NULL,                      0, NULL },
     { NULL,                                 NULL,                     NULL,                      0, NULL }
 };
 
@@ -9651,6 +9686,15 @@ void System()
             show_menu[12].flags = show_walkflags ? D_SELECTED : 0;
             show_menu[13].flags = show_ff_scripts ? D_SELECTED : 0;
             show_menu[14].flags = show_hitboxes ? D_SELECTED : 0;
+            // (the list ends before these in a 2.53 quest)
+            show_menu[15].text = Playing && q30_active() ? (char *)"Effects" : NULL;
+            show_menu[16].text = (char *)"Trigger Proximity";
+            show_menu[17].text = (char *)"Trigger Log";
+            show_menu[18].text = (char *)"Viewport Follow";
+            show_menu[15].flags = show_effectflags ? D_SELECTED : 0;
+            show_menu[16].flags = show_trigger_prox ? D_SELECTED : 0;
+            show_menu[17].flags = show_trigger_log ? D_SELECTED : 0;
+            show_menu[18].flags = show_viewport_follow ? D_SELECTED : 0;
         }
         
         settings_menu[11].flags = heart_beep ? D_SELECTED : 0;

@@ -38,6 +38,7 @@
 #include "particles.h"
 #include "mem_debug.h"
 #include "port/game/q30_triggers.h"
+#include "port/game/q30_show.h"
 #include "port/game/q30_regions.h"
 void q30_markBmap_dmap(int dir, int sc, int dmap);  // zc_subscr.cpp: 2.55/3.0 only
 bool q30_msg_blit(BITMAP *dest, int dy, int h);    // q30_msg.cpp: 2.55/3.0 strings, translucent ones too
@@ -3137,6 +3138,14 @@ void put_walkflags(BITMAP *dest,int x,int y,int xofs,int yofs, word cmbdat,int l
 // Walkflags L4 cheat
 void do_walkflags(BITMAP *dest,mapscr* layer,int x, int y, int tempscreen)
 {
+    if(q30_active())    // (2.55/3.0: draw_screen shows them as 3.0 does when it is done; here a scroll's screens)
+    {
+        if(dest==framebuf)
+            q30_show_scroll(dest, layer, tempscreen==3, x, y);
+            
+        return;
+    }
+    
     if(show_walkflags)
     {
         for(int i=0; i<176; i++)
@@ -4412,6 +4421,7 @@ void draw_screen(mapscr* this_screen, bool showlink)
     q30_ffc_layer(framebuf, 7, 7, this_screen, false);
     
     q30_msg_blit_screen(framebuf, playing_field_offset, zc_field_h(), 2);
+    q30_show_draw(framebuf);    // 2.55/3.0: the Show cheats' overlays
     
     set_clip_rect(scrollbuf, 0, 0, scrollbuf->w, scrollbuf->h);
 }

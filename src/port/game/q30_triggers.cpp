@@ -28,6 +28,7 @@
 #include "q30_triggers.h"
 #include "q30_scripts.h"
 #include "q30_regions.h"
+#include "q30_show.h"
 #include "q30_screen_gravity.h"
 #include "q30_inst_over.h"
 #include "zscriptversion.h"
@@ -2841,10 +2842,44 @@ bool can_perm_secret()
 }
 
 bool do_trigger(const H &h, size_t idx, int special = 0, weapon *w = NULL);
+
+// ---- the trigger log (q30_show.cpp) ----
+
+// Why the last check of a trigger's conditions failed, and the values behind it
+const char *g_why = "";
+std::string g_why_more;
+
+#define COND_FAIL(reason) do { g_why = reason; g_why_more.clear(); return false; } while(0)
+#define COND_FAIL_WITH(reason, ...) do { g_why = reason; \
+        g_why_more = show_trigger_log ? q30_text(__VA_ARGS__) : std::string(); return false; } while(0)
+
+Q30TrigAt log_at(const H &h, size_t idx)
+{
+    Q30TrigAt at;
+    at.screen = homescr;
+    at.layer = h.layer;
+    at.pos = h.pos;
+    at.ffc = h.ffc;
+    h_xy(h, at.x, at.y);
+    h_size(h, at.w, at.h);
+    at.x += q30_region_origin_x();
+    at.y += q30_region_origin_y();
+    at.combo = h_data(h);
+    at.index = (int)idx;
+    const Q30Combo *c = h_combo(h);
+
+    if(c && idx < c->triggers.size())
+        at.label = c->triggers[idx].label;
+
+    return at;
+}
+
 void toggle_switches(dword flags, bool entry);
 void toggle_gswitch(int state, bool entry);
 
 typedef bool (*TrigCond)(const Q30Trigger &t, size_t idx, void *ctx);
+
+std::string cause_name(TrigCond cond, void *ctx);      // what these triggers are set off by, for the log (the file's end)
 
 bool execute(const H &h, TrigCond cond, void *ctx, int special = 0, weapon *w = NULL)
 {
@@ -2853,6 +2888,7 @@ bool execute(const H &h, TrigCond cond, void *ctx, int special = 0, weapon *w = 
     if(!c || c->triggers.empty())
         return false;
 
+    const Q30TrigCause log_cause(show_trigger_log ? cause_name(cond, ctx) : std::string());
     int cid = h_data(h);
     bool ret = false;
 
@@ -3278,17 +3314,44 @@ bool has_item_for(int item_id)
 
 int q30_abs(int v) { return v < 0 ? -v : v; }
 
+// names in the trigger log's reasons
+const char *const log_dirs[8] = { "Up", "Down", "Left", "Right", "Up-Left", "Up-Right", "Down-Left", "Down-Right" };
+const char *const log_states[17] = { "Door Up", "Door Down", "Door Left", "Door Right", "Screen Item", "Special Item",
+    "Some Enemies Never Return", "Enemies Temp No Return", "Lockblock", "Boss Lockblock", "Chest", "Locked Chest", "Boss Chest",
+    "Secrets", "Visited", "Light Triggers", "All Enemies Don't Return" };
+
+const char *log_item(int item)
+{
+    return item >= 0 && item < ITEMCNT && item_string[item] ? item_string[item] : "the item";
+}
+
+std::string log_counter(int ctr)
+{
+    static const char *const names[7] = { "Life", "Rupees", "Bombs", "Arrows", "Magic", "Keys", "Super Bombs" };
+    return ctr < 0 ? std::string("the counter") : ctr < 7 ? std::string(names[ctr]) : q30_text("Custom %d", ctr - 6);
+}
+
+int log_low_bit(dword bits)
+{
+    int n = 0;
+
+    while(n < 31 && !(bits & (1u << n)))
+        ++n;
+
+    return n;
+}
+
 bool conditions(const H &h, size_t idx, bool &hasitem, bool side_effects)
 {
     const Q30Combo *c = h_combo(h);
 
     if(!c || idx >= c->triggers.size())
-        return false;
+        COND_FAIL("invalid trigger");
 
     const Q30Trigger &t = c->triggers[idx];
 
     if(t.flags.get(Q30TF_MAPVIEW_ONLY))
-        return false;
+        COND_FAIL("the map view setting");
 
     int hero_x = int(Link.getX()), hero_y = int(Link.getY());
     int center_x, center_y;
@@ -3300,7 +3363,7 @@ bool conditions(const H &h, size_t idx, bool &hasitem, bool side_effects)
         bool off_screen = t.flags.get(Q30TF_VIEWPORT_REQ_OFFSCREEN);
 
         if(on_screen && off_screen)
-            return false;
+            COND_FAIL("both 'On Screen' and 'Off Screen' are required");
 
         if(on_screen || off_screen)
         {
@@ -3311,7 +3374,7 @@ bool conditions(const H &h, size_t idx, bool &hasitem, bool side_effects)
             bool inside = !(cx + w <= -r || cx >= 256 + r || cy + ht <= -r || cy >= 176 + r);
 
             if(on_screen != inside)
-                return false;
+                COND_FAIL("the viewport position");
         }
     }
 
@@ -3322,10 +3385,10 @@ bool conditions(const H &h, size_t idx, bool &hasitem, bool side_effects)
         if(t.flags.get(Q30TF_INVERTITEM))
         {
             if(hasitem)
-                return false;
+                COND_FAIL_WITH("Req Item (inverted)", "the player has %s (#%d)", log_item(t.triggeritem), t.triggeritem);
         }
         else if(!hasitem)
-            return false;
+            COND_FAIL_WITH("Req Item", "the player doesn't have %s (#%d)", log_item(t.triggeritem), t.triggeritem);
     }
 
     if(t.trigprox)
@@ -3350,10 +3413,10 @@ bool conditions(const H &h, size_t idx, bool &hasitem, bool side_effects)
         if(t.flags.get(Q30TF_INVERTPROX))
         {
             if(d < t.trigprox)
-                return false;
+                COND_FAIL_WITH("Proximity (inverted)", "the player is %dpx away, needs %dpx or more", (int)d, (int)t.trigprox);
         }
         else if(d >= t.trigprox)
-            return false;
+            COND_FAIL_WITH("Proximity", "the player is %dpx away, needs less than %dpx", (int)d, (int)t.trigprox);
     }
 
     if(t.flags.get(Q30TF_REQ_X_LE) || t.flags.get(Q30TF_REQ_X_GE) || t.flags.get(Q30TF_REQ_Y_LE) || t.flags.get(Q30TF_REQ_Y_GE)
@@ -3368,24 +3431,24 @@ bool conditions(const H &h, size_t idx, bool &hasitem, bool side_effects)
             targ_y += center_y - 8;
 
         if(t.flags.get(Q30TF_REQ_X_LE) && hero_x > targ_x)
-            return false;
+            COND_FAIL_WITH("Player X", "the player's X is %d, needs %d or less", hero_x, targ_x);
 
         if(t.flags.get(Q30TF_REQ_X_GE) && hero_x < targ_x)
-            return false;
+            COND_FAIL_WITH("Player X", "the player's X is %d, needs %d or more", hero_x, targ_x);
 
         if(t.flags.get(Q30TF_REQ_Y_LE) && hero_y > targ_y)
-            return false;
+            COND_FAIL_WITH("Player Y", "the player's Y is %d, needs %d or less", hero_y, targ_y);
 
         if(t.flags.get(Q30TF_REQ_Y_GE) && hero_y < targ_y)
-            return false;
+            COND_FAIL_WITH("Player Y", "the player's Y is %d, needs %d or more", hero_y, targ_y);
 
         long jump = -(long)int(Link.getFall()) * 100;   // fall is 1/100 pixel per frame, negative is up; upstream compares it to a zfix
 
         if(t.flags.get(Q30TF_REQ_JUMP_LE) && jump > t.req_player_jump)
-            return false;
+            COND_FAIL_WITH("Player Jump", "the player's jump is %g, needs %g or less", jump / 10000.0, t.req_player_jump / 10000.0);
 
         if(t.flags.get(Q30TF_REQ_JUMP_GE) && jump < t.req_player_jump)
-            return false;
+            COND_FAIL_WITH("Player Jump", "the player's jump is %g, needs %g or more", jump / 10000.0, t.req_player_jump / 10000.0);
     }
 
     long z_pix = (long)int(Link.getZ()) * 10000;
@@ -3393,19 +3456,19 @@ bool conditions(const H &h, size_t idx, bool &hasitem, bool side_effects)
     if(t.flags.get(Q30TF_INVERT_PLAYER_Z))
     {
         if(z_pix >= t.req_player_z)
-            return false;
+            COND_FAIL_WITH("Player Z (inverted)", "the player's Z is %g, needs less than %g", z_pix / 10000.0, t.req_player_z / 10000.0);
     }
     else if(z_pix < t.req_player_z)
-        return false;
+        COND_FAIL_WITH("Player Z", "the player's Z is %g, needs %g or more", z_pix / 10000.0, t.req_player_z / 10000.0);
 
     if(t.req_player_dir && !(t.req_player_dir & (1 << Link.getDir())))
-        return false;
+        COND_FAIL_WITH("Player Dir", "the player faces %s", log_dirs[Link.getDir() & 7]);
 
     if(t.flags.get(Q30TF_PLAYER_STANDING) && Link.q30_hz() > (fix)0)
-        return false;
+        COND_FAIL("Player is standing");
 
     if(t.flags.get(Q30TF_PLAYER_NOTSTANDING) && Link.q30_hz() <= (fix)0)
-        return false;
+        COND_FAIL("Player is not standing");
 
     if(t.flags.get(Q30TF_COND_DARK) || t.flags.get(Q30TF_COND_NODARK))
     {
@@ -3418,10 +3481,10 @@ bool conditions(const H &h, size_t idx, bool &hasitem, bool side_effects)
             lit = !lit;
 
         if(t.flags.get(Q30TF_COND_DARK) && lit)
-            return false;
+            COND_FAIL("Dark");
 
         if(t.flags.get(Q30TF_COND_NODARK) && !lit)
-            return false;
+            COND_FAIL("Not Dark");
     }
 
     states_setup();
@@ -3430,7 +3493,7 @@ bool conditions(const H &h, size_t idx, bool &hasitem, bool side_effects)
     if(t.trigstatemap > 0)
     {
         if(t.trigstatemap > map_count)
-            return false;
+            COND_FAIL("the state map doesn't exist");
 
         mi = (t.trigstatemap - 1) * MAPSCRSNORMAL + t.trigstatescreen;
     }
@@ -3444,10 +3507,10 @@ bool conditions(const H &h, size_t idx, bool &hasitem, bool side_effects)
             bool has = (states & (1 << q)) != 0;
 
             if(t.req_screen_state.get(q) && !has)
-                return false;
+                COND_FAIL_WITH("Req States", "%s isn't set", log_states[q]);
 
             if(t.unreq_screen_state.get(q) && has)
-                return false;
+                COND_FAIL_WITH("Unreq States", "%s is set", log_states[q]);
         }
     }
 
@@ -3458,10 +3521,10 @@ bool conditions(const H &h, size_t idx, bool &hasitem, bool side_effects)
             bool has = (g_xstates[mi] & (1u << q)) != 0;
 
             if(t.req_screen_ex_state.get(q) && !has)
-                return false;
+                COND_FAIL_WITH("Req ExStates", "ExState %d isn't set", q);
 
             if(t.unreq_screen_ex_state.get(q) && has)
-                return false;
+                COND_FAIL_WITH("Unreq ExStates", "ExState %d is set", q);
         }
     }
 
@@ -3475,10 +3538,10 @@ bool conditions(const H &h, size_t idx, bool &hasitem, bool side_effects)
             bool has = (g_xdoors[mi * 4 + dir] & (1 << q)) != 0;
 
             if(t.req_screen_ex_door[dir].get(q) && !has)
-                return false;
+                COND_FAIL_WITH("Req ExDoors", "ExDoor %s %d isn't set", log_dirs[dir], q);
 
             if(t.unreq_screen_ex_door[dir].get(q) && has)
-                return false;
+                COND_FAIL_WITH("Unreq ExDoors", "ExDoor %s %d is set", log_dirs[dir], q);
         }
     }
 
@@ -3487,7 +3550,7 @@ bool conditions(const H &h, size_t idx, bool &hasitem, bool side_effects)
         bool unreq = t.flags.get(Q30TF_COMBOPOSSTATE_UNREQ);
 
         if(req && unreq)
-            return false;
+            COND_FAIL("both req and unreq Position State");
 
         if(req || unreq)
         {
@@ -3495,7 +3558,7 @@ bool conditions(const H &h, size_t idx, bool &hasitem, bool side_effects)
             byte state = q30_pos_state(cur_mi(), key);
 
             if(req != ((state & (1 << t.combopos_state)) != 0))
-                return false;
+                COND_FAIL_WITH("Position State", "PosState %d %s", (int)t.combopos_state, req ? "isn't set" : "is set");
         }
     }
 
@@ -3503,34 +3566,34 @@ bool conditions(const H &h, size_t idx, bool &hasitem, bool side_effects)
         int lvl = t.trigdmlevel > -1 ? t.trigdmlevel : cur_dlevel();
 
         if(t.flags.get(Q30TF_LITEM_COND) && (t.trig_levelitems & q30_level_items(lvl)) != t.trig_levelitems)
-            return false;
+            COND_FAIL("Req Level Items");
 
         if(t.flags.get(Q30TF_LITEM_REVCOND) && (t.trig_levelitems & q30_level_items(lvl)) == t.trig_levelitems)
-            return false;
+            COND_FAIL("Unreq Level Items");
 
         if((t.req_level_state & g_lvlswitches[lvl]) != t.req_level_state)
-            return false;
+            COND_FAIL_WITH("Req LevelStates", "LevelState %d isn't set for level %d", log_low_bit(t.req_level_state & ~g_lvlswitches[lvl]), lvl);
 
         if(t.unreq_level_state & g_lvlswitches[lvl])
-            return false;
+            COND_FAIL_WITH("Unreq LevelStates", "LevelState %d is set for level %d", log_low_bit(t.unreq_level_state & g_lvlswitches[lvl]), lvl);
 
         for(int q = 0; q < 256; ++q)
         {
             if(t.req_global_state.get(q) && !g_gswitch_timers[q])
-                return false;
+                COND_FAIL_WITH("Req GlobalStates", "GlobalState %d isn't set", q);
 
             if(t.unreq_global_state.get(q) && g_gswitch_timers[q])
-                return false;
+                COND_FAIL_WITH("Unreq GlobalStates", "GlobalState %d is set", q);
         }
     }
 
     if(t.chance_numerator < t.chance_denominator || !t.chance_numerator)
     {
         if(t.chance_numerator <= 0 || t.chance_denominator <= 0)
-            return false;
+            COND_FAIL("Chance (0 in N)");
 
         if(zc_rand_range(t.chance_denominator - 1) >= t.chance_numerator)     // upstream's zc_rand(d - 1)
-            return false;
+            COND_FAIL_WITH("Chance", "the %d in %d roll missed", (int)t.chance_numerator, (int)t.chance_denominator);
     }
 
     // everything checking for side effects goes here
@@ -3554,10 +3617,11 @@ bool conditions(const H &h, size_t idx, bool &hasitem, bool side_effects)
         }
 
         if(t.flags.get(Q30TF_COUNTERGE) && ctrval < ctrcost && !inf)
-            return false;
+            COND_FAIL_WITH("Counter: Require >=", "%s is %d, needs %d or more", log_counter(t.trigctr).c_str(), ctrval, ctrcost);
 
         if(t.flags.get(Q30TF_COUNTERLT) && (ctrval >= ctrcost || inf))
-            return false;
+            COND_FAIL_WITH("Counter: Require <", "%s is %s, needs less than %d", log_counter(t.trigctr).c_str(),
+                           inf ? "infinite" : q30_text("%d", ctrval).c_str(), ctrcost);
     }
 
     return true;
@@ -4077,8 +4141,10 @@ bool active_has(const H &h, size_t idx)
 
 static int g_trig_trace = -1;
 
-bool run_trigger_core(const H &h, size_t idx, int special, weapon *w)
+bool run_trigger_core(const H &h, size_t idx, int special, weapon *w, Q30TrigEnd &end)
 {
+    end = Q30TL_NOTHING;
+
     if(h.is_ffc() && rule(qr30_OLD_FFC_FUNCTIONALITY))
         return false;
 
@@ -4108,6 +4174,7 @@ bool run_trigger_core(const H &h, size_t idx, int special, weapon *w)
             wpn_set_fired_once(w, key, cid, idx);
 
         do_weapon_fx(w, t);
+        end = Q30TL_WEAPON_EFFECTS;
         return true;
     }
 
@@ -4143,7 +4210,10 @@ bool run_trigger_core(const H &h, size_t idx, int special, weapon *w)
     }
 
     if(force_ex)
+    {
+        end = Q30TL_REAPPLIED;
         return true;
+    }
 
     if(g_trig_trace < 0)
         g_trig_trace = getenv("ZC_Q30_TRIGTRACE") ? 1 : 0;
@@ -4154,6 +4224,7 @@ bool run_trigger_core(const H &h, size_t idx, int special, weapon *w)
             al_trace("q30 trig FAIL cid %d idx %d type %d lyr %d pos %d ffc %d wpn %d item %d inv %d frame %d\n", cid, (int)idx, c->type, h.layer, h.pos, h.ffc,
                      w ? w->id : -1, (int)c->triggers[idx].triggeritem, (int)c->triggers[idx].flags.get(Q30TF_INVERTITEM), frame);
 
+        end = Q30TL_FAILED;
         trigger_string(t, false);
         return false;
     }
@@ -4173,7 +4244,10 @@ bool run_trigger_core(const H &h, size_t idx, int special, weapon *w)
         // shooter that doesn't fire ends the trigger here: none of its other effects run)
         if((t.flags.get(Q30TF_CMBTYPEFX) || c->type == Q30C_CUSTOMBLOCK)
            && !trigger_type_effects(h, c, t, idx, w, special, cid, used_bit))
+        {
+            end = Q30TL_TYPE_FAILED;
             return false;
+        }
 
         if(!check_bit)
             results(h, t, idx, hasitem, used_bit, special, timer, cid, ocs, w);
@@ -4196,14 +4270,16 @@ bool run_trigger_core(const H &h, size_t idx, int special, weapon *w)
         trigger_string(t, true);
     }
 
+    // (a weapon still touching a combo it has triggered already did nothing new)
+    end = !dorun ? Q30TL_COOLDOWN : check_bit ? Q30TL_NOTHING : Q30TL_FIRED;
     return true;
 }
 
-bool do_trigger(const H &h, size_t idx, int special, weapon *w)
+static bool do_trigger_run(const H &h, size_t idx, int special, weapon *w, Q30TrigEnd &end)
 {
     if(rule(qr30_BROKEN_SELF_TRIGGERING_TRIGGERS))
     {
-        bool broken_ret = run_trigger_core(h, idx, special, w);
+        bool broken_ret = run_trigger_core(h, idx, special, w, end);
         states_flush();
         return broken_ret;
     }
@@ -4217,9 +4293,25 @@ bool do_trigger(const H &h, size_t idx, int special, weapon *w)
     a.layer = h.layer;
     a.idx = idx;
     g_active.push_back(a);
-    bool ret = run_trigger_core(h, idx, special, w);
+    bool ret = run_trigger_core(h, idx, special, w, end);
     g_active.pop_back();
     states_flush();
+    return ret;
+}
+
+bool do_trigger(const H &h, size_t idx, int special, weapon *w)
+{
+    Q30TrigEnd end = Q30TL_NOTHING;
+
+    if(!show_trigger_log)
+        return do_trigger_run(h, idx, special, w, end);
+
+    const Q30TrigAt at = log_at(h, idx);        // (before it changes its combo)
+    const int by = w ? w->id : -1;
+    Q30TrigRun run;
+    q30_triglog_begin(run);
+    const bool ret = do_trigger_run(h, idx, special, w, end);
+    q30_triglog_end(run, at, by, end, g_why, g_why_more);
     return ret;
 }
 
@@ -6136,6 +6228,7 @@ void update_timers_for(const H &h, PosInfo &timer, const Q30Combo *c)
                 if(++ti.clk >= t.trigtimer)
                 {
                     ti.clk = 0;
+                    const Q30TrigCause log_cause(show_trigger_log ? q30_text("Timed (%d frames)", (int)t.trigtimer) : std::string());
 
                     if(do_trigger(h, idx) && t.flags.get(Q30TF_CANCEL_TRIGGER))
                         break;
@@ -6385,6 +6478,7 @@ bool q30_trigger_ffc(int ffc, int idx)
     if(ffc < 0 || ffc >= tmpscr->ffc_count() || idx < 0)
         return false;
 
+    const Q30TrigCause log_cause("a script");
     return do_trigger(H(ffc), (size_t)idx);
 }
 
@@ -6393,6 +6487,7 @@ bool q30_trigger_combo_at(int layer, int pos, int idx)
     if(layer < 0 || layer > 6 || pos < 0 || pos >= 176 || idx < 0)
         return false;
 
+    const Q30TrigCause log_cause("a script");
     return do_trigger(H(layer, pos), (size_t)idx);
 }
 
@@ -7244,8 +7339,25 @@ static void trig_group_visit(const H &h, void *)
         {
             const Q30Trigger &t = c->triggers[idx];
 
+            if(show_trigger_log && (t.flags.get(Q30TF_TGROUP_LESS) || t.flags.get(Q30TF_TGROUP_GREATER)))
+            {
+                std::string waits;
+
+                if(t.flags.get(Q30TF_TGROUP_LESS))
+                    waits = q30_text("< %d", (int)t.trig_group_val);
+
+                if(t.flags.get(Q30TF_TGROUP_GREATER))
+                    waits += (waits.empty() ? "" : " or ") + q30_text("> %d", (int)t.trig_group_val);
+
+                q30_triglog_group(t.trig_group, g_trig_groups[t.trig_group], waits);
+            }
+
             if(!cond_group(t, idx, NULL))
                 continue;
+
+            const Q30TrigCause log_cause(show_trigger_log
+                ? q30_text("Trigger Group %d %s %d", (int)t.trig_group, g_trig_groups[t.trig_group] < t.trig_group_val ? "<" : ">", (int)t.trig_group_val)
+                : std::string());
 
             if(do_trigger(h, idx) && t.flags.get(Q30TF_CANCEL_TRIGGER))
                 cancelled = true;
@@ -7754,12 +7866,17 @@ struct WeaponMatch
     weapon *w;
 };
 
-static bool match_weapon(weapon *w, const Q30Trigger &t)
+static bool match_weapon(weapon *w, const Q30Trigger &t, std::string *why = NULL)
 {
     int wid = w->id;
 
     if(int(w->z) > 0 && t.flags.get(Q30TF_ONLY_GROUND_WPN))
-        return false;
+    {
+        if(!why)
+            return false;
+
+        *why = "it's only set off by weapons on the ground, and this one is in the air";
+    }
 
     // (upstream's isLWeapon: an enemy's script weapon has no level check, and sets off the enemy flags)
     const bool lw = (wid >= wScript1 && wid <= wScript10) ? w->q30_mirrored || Lwpns.getByUID(w->getUID()) == w : wid < wEnemyWeapons;
@@ -7775,7 +7892,13 @@ static bool match_weapon(weapon *w, const Q30Trigger &t)
             tlv = 1;
 
         if(!(t.flags.get(Q30TF_INVERTMINMAX) ? lv <= tlv : lv >= tlv))
-            return false;
+        {
+            if(!why)
+                return false;
+
+            if(why->empty())
+                *why = q30_text("the weapon is level %d, and it needs level %d or %s", lv, tlv, t.flags.get(Q30TF_INVERTMINMAX) ? "lower" : "higher");
+        }
     }
 
     // a weapon imitating another matches that one's trigger (upstream MatchComboTrigger)
@@ -7867,6 +7990,56 @@ static bool trig_once_this_frame(int key, int cid, size_t idx, const H &h, weapo
     return fired;
 }
 
+// The trigger log: the triggers here that this kind of weapon sets off, but not this one
+static void log_weapon_misses(const H &h, weapon *w)
+{
+    const Q30Combo *c = h_combo(h);
+
+    for(size_t idx = 0; c && idx < c->triggers.size(); ++idx)
+    {
+        std::string why;
+
+        if(match_weapon(w, c->triggers[idx], &why) && !why.empty())
+            q30_triglog_note(log_at(h, idx), w->id, "didn't fire: " + why);
+    }
+}
+
+// ... and those that fire sets off, but not this fire
+static void log_fire_misses(const H &h, const int *flags, int n, weapon *w, weapon *by)
+{
+    static const int kinds[4] = { Q30TF_ANYFIRE, Q30TF_STRONGFIRE, Q30TF_MAGICFIRE, Q30TF_DIVINEFIRE };
+    static const char *const names[4] = { "Any Fire", "Strong Fire", "Magic Fire", "Divine Fire" };
+    const Q30Combo *c = h_combo(h);
+
+    for(size_t idx = 0; c && idx < c->triggers.size(); ++idx)
+    {
+        const Q30Trigger &t = c->triggers[idx];
+        std::string needs, is;
+        bool match = false;
+
+        for(int k = 0; k < 4; ++k)
+        {
+            const bool wanted = t.flags.get(kinds[k]), here = std::find(flags, flags + n, kinds[k]) != flags + n;
+
+            if(wanted)
+                needs += (needs.empty() ? "" : " or ") + std::string(names[k]);
+
+            if(here)
+                is += (is.empty() ? "" : ", ") + std::string(names[k]);
+
+            match = match || (wanted && here);
+        }
+
+        if(needs.empty())
+            continue;
+
+        if(!match)
+            q30_triglog_note(log_at(h, idx), by ? by->id : -1, "didn't fire: it's set off by " + needs + ", and this fire is " + is);
+        else if(w && int(w->z) > 0 && t.flags.get(Q30TF_ONLY_GROUND_WPN))
+            q30_triglog_note(log_at(h, idx), by ? by->id : -1, "didn't fire: it's only set off by weapons on the ground, and this one is in the air");
+    }
+}
+
 static void match_weapon_at(weapon *w, int bx, int by, int layer)
 {
     if(q30_weapon_no_triggers(w))
@@ -7892,6 +8065,9 @@ static void match_weapon_at(weapon *w, int bx, int by, int layer)
             int cid = h_data(h);
             const Q30Combo *c = q30_combo(cid);
 
+            if(show_trigger_log)
+                log_weapon_misses(h, w);
+
             for(size_t idx = 0; c && idx < c->triggers.size(); ++idx)
             {
                 if(!match_weapon(w, c->triggers[idx]))
@@ -7916,6 +8092,9 @@ static void match_weapon_at(weapon *w, int bx, int by, int layer)
 
     if(!c)
         return;
+
+    if(show_trigger_log)
+        log_weapon_misses(h, w);
 
     for(size_t idx = 0; idx < c->triggers.size(); ++idx)
     {
@@ -8701,6 +8880,7 @@ void q30_trig_fire(weapon *w, int x, int y, int levels)
 
     int positions[4][2] = {{x, y}, {x, y + 15}, {x + 15, y}, {x + 15, y + 15}};
     weapon *const by = q30_version_rule(445) ? NULL : w;       // (qr_FIRE_LEVEL_TRIGGERS_ARENT_WEAPONS)
+    const Q30TrigCause log_cause("Burning");
 
     for(int q = 0; q < 7; ++q)
     {
@@ -8729,6 +8909,9 @@ void q30_trig_fire(weapon *w, int x, int y, int levels)
 
             if(!c)
                 continue;
+
+            if(show_trigger_log)
+                log_fire_misses(h, flags, n, w, by);
 
             for(size_t idx = 0; idx < c->triggers.size(); ++idx)
             {
@@ -8766,6 +8949,9 @@ void q30_trig_fire(weapon *w, int x, int y, int levels)
 
         if(!c)
             continue;
+
+        if(show_trigger_log)
+            log_fire_misses(h, flags, n, w, by);
 
         for(size_t idx = 0; idx < c->triggers.size(); ++idx)
         {
@@ -10307,6 +10493,7 @@ bool q30_trig_buttons(int d)
                     continue;
 
                 did_trigger = true;
+                const Q30TrigCause log_cause("Button press");
                 bool success = do_trigger(h, idx);
 
                 if(success || t.fail_msgstr)
@@ -17371,4 +17558,43 @@ int q30_wpn_trigger_burn(long uid)
 {
     std::map<long, int>::const_iterator it = g_wpn_burn.find(uid);
     return it == g_wpn_burn.end() ? 0 : it->second;
+}
+
+// ---- what sets triggers off, for the trigger log (upstream's TriggerData::set_cause) ----
+namespace
+{
+std::string cause_name(TrigCond cond, void *ctx)
+{
+    if(cond == cond_flag)
+        switch((int)(intptr_t)ctx)
+        {
+        case Q30TF_CMBTYPECAUSES: return "ComboType Causes->";
+        case Q30TF_SHUTTER: return "Shutter->";
+        case Q30TF_ENEMIESKILLED: return "Enemies->";
+        case Q30TF_LENSON: return "Lens On->";
+        case Q30TF_LENSOFF: return "Lens Off->";
+        case Q30TF_DIVETRIG: return "Dive->";
+        case Q30TF_DIVESENSTRIG: return "Dive-> (Sensitive)";
+        case Q30TF_BLOCK_TRIGGER_SAME_LAYER: return "Block (Same Layer)";
+        case Q30TF_BLOCK_TRIGGER_ANY_LAYER: return "Block (Any Layer)";
+        case Q30TF_PUSHEDTRIG: return "Pushed->";
+        }
+
+    if(cond == cond_copycat) return q30_text("Copycat %d", g_copycat_id);
+    if(cond == cond_large) return "Large Combo Copycat";
+    if(cond == cond_level_trigger) return "LevelState toggles";
+    if(cond == cond_global_trigger) return "GlobalState toggles";
+    if(cond == cond_screenload) return "On screen load";
+    if(cond == cond_screenunload) return "On screen unload";
+    if(cond == cond_secrets) return "Secrets->";
+    if(cond == cond_quake) return "Quake Hammer";
+    if(cond == cond_auto) return "Always";
+    if(cond == cond_step_nonsens || cond == cond_step_any) return *(const bool *)ctx ? "Step-> or Swim->" : "Step->";
+    if(cond == cond_step_sens) return *(const bool *)ctx ? "Step-> or Swim-> (Sensitive)" : "Step-> (Sensitive)";
+    if(cond == cond_land_here) return "Land Here->";
+    if(cond == cond_land_anywhere) return "Land Anywhere->";
+    if(cond == cond_push) return "Push->";
+    if(cond == cond_light) return "Light beam";
+    return std::string();
+}
 }

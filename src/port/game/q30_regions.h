@@ -107,6 +107,15 @@ void q30_set_dmap_viewport_follow(int dmap, int which, long v);
 // tick_viewport_follow: dead zone, lookahead and recentering, from init data or the DMap).
 // Nothing for 2.53 quests.
 void q30_region_tick_camera();
+// What the "Viewport Follow" cheat shows, in region pixels: the target's middle, the camera's focus, the aim
+// (the target plus the lead it holds) and where that is easing to, and the dead zone. False: the
+// camera isn't following (a script or a cutscene has it).
+struct Q30FollowView
+{
+    int target_x, target_y, focus_x, focus_y, aim_x, aim_y, want_x, want_y, deadzone_w, deadzone_h;
+    bool leads;
+};
+bool q30_region_follow_view(Q30FollowView *f);
 
 // The camera of a "Cutscene Effects" combo (upstream's CameraEffect): it goes to a place, waits there, and
 // comes back to Link or stays. a: the combo's attributes 1-7 (speed, frames it waits, easing, what the place

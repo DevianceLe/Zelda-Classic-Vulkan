@@ -179,10 +179,11 @@ struct FollowState
     int64_t x, y;           // the focus, in region pixels
     int64_t tx, ty;         // Link's centre when last seen
     int64_t lx, ly;         // the lookahead offset
+    int64_t wx, wy;         // ... and what it was last easing to
     int idle;               // frames Link has stood still
 };
 
-FollowState g_fs = { 0, 0, 0, 0, 0, 0, 0 };
+FollowState g_fs = { 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 bool g_fs_reset = true;     // put the focus on Link when next looked at (a warp has placed him)
 
 // Viewport-> for scripts (upstream's scripting/types/viewport.cpp): a script's overrides of the
@@ -1521,6 +1522,7 @@ void q30_region_tick_camera()
         const int64_t want = !lookahead ? 0 : !moving ? offset
                              : bound_lookahead((delta < 0 ? -lookahead : delta > 0 ? lookahead : 0) * Z,
                                                axis ? s.deadzone_h : s.deadzone_w, axis ? 80 : 120);
+        (axis ? g_fs.wy : g_fs.wx) = want;
         offset += clamp64(want - offset, -speed, speed);
     }
 
@@ -1537,6 +1539,30 @@ void q30_region_tick_camera()
     g_tick_vx = g_cam_vx;
     g_tick_vy = g_cam_vy;
     g_tick_frame = frame;
+}
+
+bool q30_region_follow_view(Q30FollowView *f)
+{
+    if(!q30_active() || g_vp_mode == 2 || q30_camera_effect_on())
+        return false;
+
+    const Follow s = follow_settings();
+    int64_t tx, ty;
+    link_centre(&tx, &ty);
+    f->target_x = z_int(tx);
+    f->target_y = z_int(ty);
+    const int64_t ax = tx + bound_lookahead(g_fs.lx, s.deadzone_w, 120), ay = ty + bound_lookahead(g_fs.ly, s.deadzone_h, 80);
+    f->aim_x = z_int(ax);
+    f->aim_y = z_int(ay);
+    // (as follow_focus leaves it; outside a region nothing keeps it up)
+    f->focus_x = z_int(clamp64(g_fs.x, ax - (s.deadzone_w / 2) * Z, ax + (s.deadzone_w / 2) * Z));
+    f->focus_y = z_int(clamp64(g_fs.y, ay - (s.deadzone_h / 2) * Z, ay + (s.deadzone_h / 2) * Z));
+    f->want_x = z_int(tx + g_fs.wx);
+    f->want_y = z_int(ty + g_fs.wy);
+    f->deadzone_w = s.deadzone_w;
+    f->deadzone_h = s.deadzone_h;
+    f->leads = s.lookahead_x || s.lookahead_y;
+    return true;
 }
 
 // ---- the camera of "Cutscene Effects" combos (upstream's CameraEffect, zc/maps.cpp) ----------
