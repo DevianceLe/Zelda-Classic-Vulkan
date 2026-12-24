@@ -170,7 +170,7 @@ Every quest in the PureZC collection, 843 quest files, run through the player tw
 
 **Platforms**
 
-- Everything new since X.15.1 was only tried on Linux. On 64-bit Windows, X.17 was started for one short check with 2.53 quests, with the same results as on Linux.
+- Everything new since X.15.1 was only tried on Linux. On 64-bit Windows, X.17 passed the same checks with 2.53 quests, and ten 2.55 and 3.0 quests were started; its new windows haven't been tried there.
 - ZQuest's ZScript compilers for 2.55 and 3.0 Nightly quests (zscript255 and zscript30, built from those versions' own compilers) and its new editors for those quests (scrolling regions, combo pools, autocombos, music, hero settings, ZInfo, subscreen layouts, exports and imports): each editor was opened and saved on a test quest, and all 93 newer quests in this collection still save back unchanged.
 - Every platform has been run on real hardware: Windows (32-bit, 64-bit and ARM64), Linux (x86_64 and ARM64), macOS (Apple Silicon and Intel) and Nintendo Switch. Linux was also tested on Debian 13 and Arch Linux in virtual machines with Mesa's software Vulkan driver. EndeavourOS froze while booting in the test virtual machine, before the game could run.
 - Android starts, but 2.55 and 3.0 Nightly quests haven't been tested on it.

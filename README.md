@@ -62,6 +62,7 @@ Want to know if a quest works? See the **[quest compatibility list](COMPATIBILIT
 
 - Record your games and play them back (Misc > Replay), take over in the middle of a replay, or save every frame of it as a picture
 - Control schemes: several sets of keys, gamepad buttons and cheat keys, for every quest, one quest, or one kind of gamepad
+- The menu and the player's windows can be used with a gamepad alone: its right face button (B on an Xbox pad) goes back
 - A CRT filter, flat or curved (Settings > Video Settings)
 - Settings > More Options...: a folder of your choice for the saved games, pause in the background, a frame limit, the time played, starting with a saved game, no sound, the size of snapshots, any font for menus and dialogs, a window that keeps its shape while you resize it
 - Saved games can't be cut short by a full disk any more, and older ones are kept in `backup/` (the 10 newest; `save_backups` in `zc.cfg` changes that)
@@ -78,7 +79,7 @@ Want to know if a quest works? See the **[quest compatibility list](COMPATIBILIT
 - Searching in every list by typing
 - 3.0's command-line jobs, such as `-package`, `-smart-assign`, exports and imports
 
-What was tried and what wasn't is on the [compatibility page](COMPATIBILITY.md#what-still-doesnt-work). Gamepad schemes haven't been tried with a real gamepad.
+What was tried and what wasn't is on the [compatibility page](COMPATIBILITY.md#what-still-doesnt-work). Gamepads were tried with emulated ones, not yet with a real one.
 
 ## New in X.16
 
