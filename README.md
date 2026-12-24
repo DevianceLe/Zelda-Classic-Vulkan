@@ -1,4 +1,4 @@
-# ZC Vulkan X.15.1
+# ZC Vulkan X.16
 
 [![Build](https://github.com/DevianceLe/Zelda-Classic-Vulkan/actions/workflows/build.yml/badge.svg)](https://github.com/DevianceLe/Zelda-Classic-Vulkan/actions/workflows/build.yml)
 
@@ -44,13 +44,11 @@ Zelda Classic is a game engine and quest editor for making and playing custom ad
 
 Get the latest Windows zips (x86, x64, ARM64), Linux `.tar.gz` (x86_64, aarch64), Switch zip and Android APK from the [Releases page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest).
 
-X.15.1 came out without a macOS file. The newest macOS download is in [X.15](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/tag/vX.15), one program for Apple Silicon and Intel. The first builds of this port are in [`downloads/`](downloads/).
+The macOS download is one program for Apple Silicon and Intel. If the latest release has none, take the one from [X.15](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/tag/vX.15). The first builds of this port are in [`downloads/`](downloads/).
 
 Want to know if a quest works? See the **[quest compatibility list](COMPATIBILITY.md)**.
 
-## New since X.15.1
-
-These changes are in the source but not in a download yet. They will come with X.16.
+## New in X.16
 
 **Playing 2.55 and 3.0 Nightly quests**
 
@@ -127,7 +125,7 @@ What that means in practice:
 
 **Written, but not yet confirmed in play on 2.55 and 3.0 Nightly quests**
 
-- Most of what is [new since X.15.1](#new-since-x151)
+- Most of what is [new in X.16](#new-in-x16)
 - The hero's timed lifting and the bug net's backswing
 - Liquid that hurts or heals the hero, drowning or falling at the screen edge, and the magic mirror's portal in scrolling regions
 - The Roc's Feather's extra jumps, coyote time and power setting, and the enemies' own fire, bomb and summon sounds

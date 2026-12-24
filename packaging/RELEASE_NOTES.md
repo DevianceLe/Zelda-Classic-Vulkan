@@ -1,3 +1,54 @@
+## What's new in X.16
+
+The biggest update for 2.55 and 3.0 quests so far: the player follows many more of their rules, and ZQuest can edit most of what 3.0's own editor can. 2.53 quests are unchanged.
+
+**Playing 2.55 and 3.0 quests**
+
+- Every quest rule and script variable that 3.0's player reads is now read here too. Many had no effect before
+- Freeform combos can be solid, carry Link like a platform, count as water, and be grabbed by the hookshot
+- Push blocks have their own speed, push limits and sounds. They push what is in their way, slide on ice, drown, and fall in sideview
+- Enemies follow 3.0's defenses and their own flags. Large ones keep their whole body off walls, they can drown, and some stay dead for good
+- Items ask for both of their costs, from any counter. If Link can't pay, a lower item steps in
+- The stepladder, hookshot (diagonally too), hover boots, raft, bombs and whatever Link carries over his head follow the quest's rules
+- Water, ice, pits, damage combos, armos, graves, mirrors and shields go by the settings of the quest, the combo and the item
+- 3.0's cutscene combos walk Link and move the camera, and the Map button runs a DMap's map script
+- 3.0's newer drawing order, and its second height (FakeZ) for Link, enemies, weapons and items
+
+**Scripts in 2.55 and 3.0 quests**
+
+- Scripts start with the values set for their exported variables
+- Many script variables and commands that did nothing now work, among them stunning Link, making him fall or drown, `Game->OverrideItems[]` and everything `Game->Suspend[]` can stop
+- `WarpEx` follows its flags, and scripts can use up to 8,192 weapon sprites
+
+**Editing 2.55 and 3.0 quests in ZQuest**
+
+- Several screens at once, with drawing tools that work across all of them (Ctrl with - and +)
+- Quest > Test starts the player on a screen you choose, and undo goes back step by step, with Redo
+- A window that shows how a screen's combo triggers work together, and an editor that says in words what each one does
+- All 128 freeform combos of a 3.0 screen, the weapon data of combos, save menus, level states, screen flags and lens layers
+- Moving tiles or combos takes along everything in the quest that uses them, and ZQuest warns before it overwrites one that is in use
+- 3.0's keys and right-click menus on the tile and combo pages
+- Searchable lists of items, weapon sprites, enemies, DMaps, sounds and MIDIs. A quest in the newest 3.0 format can have more than 256 items and sprites, 1,023 sounds (.wav or .ogg) and 512 MIDIs
+- Scripts, sprites and sounds picked by name, with the labels a script gives its own settings
+- Each build's own hotkeys, which you can change, favorite commands, and the settings of 3.0's options window
+- Every combo flag, the nine pages of favorites, notes on screens, 3.0's Fix Tools, and older saves kept as backups
+- Tile, combo, alias and door set packs, strings as a table (.tsv), single scripts as ZASM text, and tilesets loaded into a new quest
+- A quest packed together with the player, ready to hand out (File > Export > Package)
+
+These need the 2.55 or 3.0 interface. ZQuest switches to it when you open such a quest, or you can pick it in the Interface menu.
+
+**Fixes**
+
+- In quests made in any version but 2.53, saving after you deleted a MIDI crashed ZQuest and lost the changes since the last save. MIDIs you add to such a quest are saved now too
+- ZQuest could refuse to save a 3.0 quest after you added a freeform combo
+- The Windows downloads no longer start with a quest folder that only exists on the developer's PC
+
+**Tested,** on Linux only; the Windows version was compiled but not run:
+
+- 2.53 quests are unchanged: four re-saves byte for byte, and the recorded 1st Quest run, all 2,478 frames
+- The 93 newer quests open and re-save unchanged in ZQuest. Of the deep sweep's 984 spots, 943 match 3.0 exactly (905 in X.15.1), 38 differ only where the scene is random, and 3 still differ
+- Most of the new player features were tried with test scripts, not yet in the quests that use them or against 3.0's own player. Many of ZQuest's new windows were only tried briefly, so keep a copy of your quest
+
 ## What's new in X.15.1
 
 A fix release for X.15. 2.53 quests are unchanged.
@@ -417,9 +468,9 @@ The version is now named X.13: the "X" is the brand, and the quest format is unc
 
 - **2.53 quests are unchanged:** the 1st, 2nd and 5th Quests and Dream's Realm re-save byte for byte as before, and a recorded 1st Quest run plays exactly the same on all 2,478 frames.
 - All 93 2.55 and 3.0 Nightly quests in the PureZC collection load, and ZQuest re-saves each of them unchanged. ZQuest opens and saves every quest in the collection that loads (836) and reloads the same data.
-- 2.55 and 3.0 Nightly features are compared with ZC 3.0's own player on the same input: a sweep of 442 spots in those quests (440 match exactly, 2 still differ) and a deeper one of 984 spots (905 match exactly, 15 still differ, the rest only where the scene is random), Mystical Harps screen by screen, 3.0's mazes, screen scrolling and dark rooms frame by frame, and the feature test suite in `tests/feature_suite` (all 31 of its features that aren't random exactly as 3.0, 7 more differing only where the scene is random; 933 of 939 3.0 script commands behaving as 3.0's).
+- 2.55 and 3.0 Nightly features are compared with ZC 3.0's own player on the same input: a sweep of 442 spots in those quests (441 match exactly, 1 still differs) and a deeper one of 984 spots (943 match exactly, 3 still differ, the rest only where the scene is random), Mystical Harps screen by screen, 3.0's mazes, screen scrolling and dark rooms frame by frame, and the feature test suite in `tests/feature_suite` (all 31 of its features that aren't random exactly as 3.0, 7 more differing only where the scene is random; 933 of 939 3.0 script commands behaving as 3.0's).
 - The whole PureZC collection (842 quests) was last toured screen by screen on 2026-11-25, before X.13: no crash and no hang.
-- For X.15 these checks ran on Windows and on Linux (CachyOS) machines, and both gave the same results. For X.15.1 they ran on Linux only.
+- For X.15 these checks ran on Windows and on Linux (CachyOS) machines, and both gave the same results. For X.15.1 and X.16 they ran on Linux only.
 - Running without Vulkan was tried on Windows (32-bit and 64-bit, player and ZQuest), with Vulkan hidden from the game: both came up on Direct3D 11 with their menus. Software drawing works too. Linux, macOS and Android haven't been tried without Vulkan.
 - Every platform has been run on real hardware: Windows (32-bit, 64-bit and ARM64), Linux (x86_64 and ARM64), macOS (Apple Silicon and Intel) and the Nintendo Switch.
 - The changes for identical results on ARM (made in 2.53.444.12) were checked by reading the generated code; they haven't been run on ARM hardware yet.
@@ -427,6 +478,7 @@ The version is now named X.13: the "X" is the brand, and the quest format is unc
 
 ## Still not working
 
+- ZQuest doesn't have 3.0's combo and item wizards, or the newer tools of its tile editor
 - 6 of 3.0's script values (values from the machine's own settings or clock, a stack write past the stack's end, one line 3.0's own test run prints); no quest in the collection uses them
 - A save made before 2.53.444.10, for a 2.55 or 3.0 quest whose hearts aren't 16 HP, gets the quest's own life amount when it loads. If it was saved again by 2.53.444.10 to X.13 and its old amount is itself a whole number of the quest's hearts (Kirby's Castle is one), it keeps the old amount; a new save is right
 - Android hasn't been tried with 2.55 or 3.0 Nightly quests
