@@ -606,6 +606,7 @@ fix LinkModifiedY()
 #ifdef ZC_ZQEDITOR
 #include "port/zqeditor/zq_ui_profile.h"     // the interface per build
 #include "port/zqeditor/zq_quest_browser.h"
+#include "port/zqeditor/zq_editor_help.h"
 #include "port/zqeditor/zq_hotkeys.h"        // 2.55's and 3.0's hotkeys and favourite commands
 #include "port/zqeditor/zq_flags.h"          // flags and combo types by the open quest's numbers and names
 #include "port/zqeditor/zq_options.h"        // the options 2.55 and 3.0 have and 2.53 doesn't
@@ -1242,6 +1243,8 @@ static MENU edit_menu[] =
 int onDrawingModePool();
 int onDrawingModeAuto();
 
+int onOldHelp();
+
 static MENU drawing_mode_menu[] =
 {
     { (char *)"&Normal",                    onDrawingModeNormal,       NULL,                     0,            NULL   },
@@ -1413,7 +1416,7 @@ static MENU tunes_menu[] =
 
 static MENU etc_menu[] =
 {
-    { (char *)"&Help",                      onHelp,                    NULL,                     0,            NULL   },
+    { (char *)"&Help",                      onOldHelp,                 NULL,                     0,            NULL   },
     { (char *)"&About",                     onAbout,                   NULL,                     0,            NULL   },
 #ifdef ZC_PORT
     { (char *)"&Video Settings...",         onZQVidMode,               NULL,                     0,            NULL   },
@@ -1790,6 +1793,8 @@ static int onOpenBrace()
     return onDecreaseFlag();
 }
 
+int onEscape();                     // port/zqeditor/zq_minimap_zoom.h
+
 static DIALOG dialogs[] =
 {
     // still unused:  jm
@@ -1823,7 +1828,7 @@ static DIALOG dialogs[] =
     { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    0,       0,       KEY_F10,        0, (void *) onTileWarp, NULL, NULL },
     { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    0,       0,       KEY_F11,        0, (void *) onSideWarp, NULL, NULL },
     { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    0,       0,       KEY_F12,        0, (void *) onLayers, NULL, NULL },
-    { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    0,       0,       KEY_ESC,        0, (void *) onExit, NULL, NULL },
+    { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    0,       0,       KEY_ESC,        0, (void *) onEscape, NULL, NULL },
     { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    0,       0,       KEY_A,          0, (void *) onCatchall, NULL, NULL },
     { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    0,       0,       KEY_B,          0, (void *) onResetTransparency, NULL, NULL },
     { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    0,       0,       KEY_C,          0, (void *) onCopy, NULL, NULL },
@@ -4851,6 +4856,7 @@ void zq_autocombo_command(int index, int screen, int pos, int cmd, int arg);
 
 #include "port/zqeditor/zq_view_many.h"     // 3.0's view of several screens
 #include "port/zqeditor/zq_flag_mode.h"     // placing flags in 2.55's and 3.0's interfaces
+#include "port/zqeditor/zq_minimap_zoom.h"  // 2.55's and 3.0's enlarged minimap
 
 static bool favorites_newer_panel();        // port/zqeditor/zq_favorites_panel.h
 static void draw_favorites();
@@ -6419,6 +6425,8 @@ void refresh(int flags)
             textout_shadowed_right_ex(menu1,sfont,dm_names[draw_mode],mapscreen_x+((16+(showedges?1:0))*16*mapscreensize)-1,mapscreen_y+((showedges?1:0)*16*mapscreensize),vc(15),vc(0),-1);
         }
     }
+    
+    draw_large_minimap(menu1);
     
     if((tooltip_timer>=tooltip_maxtimer)&&(tooltip_box.x>=0&&tooltip_box.y>=0))
     {
@@ -8953,6 +8961,9 @@ void domouse()
         clear_tooltip();
     }
     
+    if(minimap_mouse(x,y))
+        return;
+        
     // For some reason, this causes an invisible cursor in a windowed ZQuest...
     /*if(!isinRect(x,y,startxint,startyint,int(startx+(256*view_scale())-1),int(starty+(176*view_scale())-1)))
     {
@@ -9809,6 +9820,17 @@ void domouse()
     {
         ViewVisit visit;        // (its menu is for the screen under the mouse)
         
+        if(reset_map_tab(x,y))
+            return;
+            
+        if(is_large && zq_opt_on() && isinRect(x,y,combolist_window.x-64,0,combolist_window.x-1,15))
+        {
+            fix_drawing_mode_menu();
+            popup_menu(drawing_mode_menu,x,y);
+            refresh(rALL);
+            return;
+        }
+            
         if(draw_mode==dm_auto && isinRect(x,y,startxint,startyint, int(startx+(256*view_scale())-1), int(starty+(176*view_scale())-1)))
         {
             // the Autocombo mode erases with the right button (Ctrl: the fill tool erases)
@@ -23174,10 +23196,21 @@ void doHelp(int bg,int fg)
     delete(EditboxModel*)(help_dlg[2].dp);
 }
 
-int onHelp()
+int onOldHelp()
 {
     restore_mouse();
     doHelp(vc(15),vc(0));
+    return D_O_K;
+}
+
+// F1
+int onHelp()
+{
+    if(zq_ui_profile_gen()<0x300)
+        return onOldHelp();
+        
+    restore_mouse();
+    zq_editor_help();
     return D_O_K;
 }
 

@@ -89,6 +89,11 @@ void set_look(int kind, const unsigned *colors13);
  * Called from layers, every frame. */
 void set_capture(bool mouse, bool keys);
 
+/* The Shift, Ctrl (or Cmd) and Alt keys held at the last click or key press: what a window opened
+ * was opened with. During a session the game's own key table doesn't have them. Thread-safe. */
+enum { HELD_SHIFT = 1, HELD_CTRL = 2, HELD_ALT = 4 };
+int pressed_mods();
+
 } // namespace zcui
 
 #endif /* ZCPORT_UI_H */

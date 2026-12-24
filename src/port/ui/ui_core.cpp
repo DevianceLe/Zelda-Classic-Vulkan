@@ -49,6 +49,7 @@ std::atomic<float> g_scale(1.0f);         // display scale x user scale
 std::atomic<float> g_user_scale(1.0f);
 std::atomic<bool> g_capture_mouse(false);
 std::atomic<bool> g_capture_keys(false);
+std::atomic<int> g_pressed_mods(0);
 
 std::mutex g_frame_mutex;
 std::condition_variable g_frame_cv;
@@ -397,6 +398,31 @@ bool is_input_event(Uint32 type)
     }
 }
 
+// For pressed_mods().
+#if defined(__APPLE__)
+const int CTRL_KEYS = SDL_KMOD_CTRL | SDL_KMOD_GUI;
+#else
+const int CTRL_KEYS = SDL_KMOD_CTRL;
+#endif
+
+void note_mods(const SDL_Event &ev)
+{
+    static SDL_Keymod held = SDL_KMOD_NONE;
+    bool press = ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_MOUSE_BUTTON_UP;
+
+    if(ev.type == SDL_EVENT_WINDOW_FOCUS_LOST)
+        held = SDL_KMOD_NONE;
+    else if(ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_KEY_UP)
+    {
+        held = ev.key.mod;
+        press = ev.type == SDL_EVENT_KEY_DOWN;
+    }
+
+    if(press)
+        g_pressed_mods = (held & SDL_KMOD_SHIFT ? zcui::HELD_SHIFT : 0) | (held & CTRL_KEYS ? zcui::HELD_CTRL : 0) |
+                         (held & SDL_KMOD_ALT ? zcui::HELD_ALT : 0);
+}
+
 #endif // !__SWITCH__
 
 // Optional self-test window (environment ZPLAYER_UI_TEST=1).
@@ -472,6 +498,11 @@ void end_session()
     if(g_sessions.load() > 0)
         --g_sessions;
     g_redraw = true;
+}
+
+int pressed_mods()
+{
+    return g_pressed_mods.load();
 }
 
 bool session_active()
@@ -597,6 +628,7 @@ bool event(const SDL_Event &ev)
     if(!g_attached)
         return false;
     ImGui_ImplSDL3_ProcessEvent(&ev);
+    note_mods(ev);
     if(ev.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED)
         refresh_scale();
     if(ev.type == SDL_EVENT_KEY_UP || ev.type == SDL_EVENT_MOUSE_BUTTON_UP ||

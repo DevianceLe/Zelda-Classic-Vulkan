@@ -405,8 +405,8 @@ const zq_ui_menu_row menu_30_239[] =
 
     { 0, "Et&C", NULL },
     { 1, "Help", NULL },
-    { 2, "&Editor Help", "Etc/Help" },
-    { 2, "&Old Help (Outdated)", "" },
+    { 2, "&Editor Help", "@editor_help" },
+    { 2, "&Old Help (Outdated)", "Etc/Help" },
     { 2, "&Strings Help", "" },
     { 1, "&About", "Etc/About" },
     { 1, "&Video Mode", "Etc/Video Settings..." },

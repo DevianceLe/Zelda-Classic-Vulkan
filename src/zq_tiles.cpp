@@ -8192,6 +8192,7 @@ void do_convert_tile(int tile, int tile2, int cs, bool rect_sel, bool fourbit, b
 
 int select_tile(int &tile,int &flip,int type,int &cs,bool edit_cs,int exnow, bool always_use_flip)
 {
+    PickStart start(tile,cs,last_tile_picked,edit_cs,type!=0);
     ZQ_PAGE_SCOPE();
     reset_combo_animations();
     reset_combo_animations2();
@@ -9452,7 +9453,7 @@ REDRAW:
     register_used_tiles();
     setup_combo_animations();
     setup_combo_animations2();
-    return done-1;
+    return start.end(done-1);
 }
 
 int onTiles()
@@ -9791,6 +9792,10 @@ void draw_combo_list_window()
 
 int select_combo_2(int &tile,int &cs)
 {
+    if(pick_drawn_combo(tile,cs))
+        return 1;
+        
+    PickStart start(tile,cs,last_combo_picked,true);
     ZQ_PAGE_SCOPE();
     reset_combo_animations();
     reset_combo_animations2();
@@ -10180,7 +10185,7 @@ down:
     comeback();
     setup_combo_animations();
     setup_combo_animations2();
-    return done-1;
+    return start.end(done-1);
 }
 
 static DIALOG advpaste_dlg[] =

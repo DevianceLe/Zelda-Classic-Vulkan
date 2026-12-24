@@ -7,6 +7,8 @@
 #ifndef ZQ_PAGE_KEYS_H
 #define ZQ_PAGE_KEYS_H
 
+#include "zcport/ui.h"
+
 bool zq_pick_turns=false;               // the tile being picked is a combo's: R turns it
 static bool page_pictured=false;        // the picture key is still down
 static int combopage_animate=1;
@@ -42,6 +44,64 @@ struct ComboPage
     int low() const { return zc_min(tile,tile2); }
     int high() const { return zc_max(tile,tile2); }
 };
+
+// ---- a picker opened with a key held -----------------------------------------------------------------------
+//
+// As upstream's swatches: Ctrl opens the page where something was picked last (a tile or combo of another
+// window too, so that several alike are set quickly), Alt takes the combo that is drawn with (with Shift only
+// its CSet) without the page.
+
+static bool pick_with(int mod) { return (zcui::pressed_mods() & mod) != 0; }
+
+struct PickStart
+{
+    int &value, &cs;
+    const int old_value, old_cs;
+    int (&last)[2];
+    bool jumped;
+    
+    PickStart(int &v, int &c, int (&l)[2], bool with_cs, bool picks=true) : value(v), cs(c), old_value(v), old_cs(c), last(l), jumped(false)
+    {
+        if(!picks || !zq_opt_on() || !(page_ctrl() || pick_with(zcui::HELD_CTRL)) || last[0]<0)
+            return;
+            
+        jumped=true;
+        value=last[0];
+        
+        if(with_cs)
+            cs=last[1];
+    }
+    
+    int end(int picked)
+    {
+        if(picked>0)
+        {
+            last[0]=value;
+            last[1]=cs;
+        }
+        else if(jumped)
+        {
+            value=old_value;
+            cs=old_cs;
+        }
+        
+        return picked;
+    }
+};
+
+static int last_tile_picked[2]={ -1, 0 }, last_combo_picked[2]={ -1, 0 };
+
+static bool pick_drawn_combo(int &combo, int &cs)
+{
+    if(!zq_opt_on() || !(page_alt() || pick_with(zcui::HELD_ALT)))
+        return false;
+        
+    if(!page_shift() && !pick_with(zcui::HELD_SHIFT))
+        combo=Combo;
+        
+    cs=CSet;
+    return true;
+}
 
 // ---- menus: each entry leaves its number --------------------------------------------------------------------
 
