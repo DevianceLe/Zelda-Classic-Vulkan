@@ -49,6 +49,7 @@
 #include "port/zqeditor/zq_q255.h"
 #include "port/zqeditor/zq_sections.h"
 #include "port/zqeditor/zq_tile_refs.h"
+#include "port/zqeditor/zq_walk_overlay.h"
 #include "port/zqeditor/zq_zinfo.h"
 bool zq_undo_in_steps();     // port/zqeditor/zq_undo.cpp
 #include "port/game/quest_version.h"
@@ -1188,6 +1189,9 @@ void zmap::put_walkflags_layered(BITMAP *dest,int x,int y,int pos,int layer)
 
 void put_walkflags(BITMAP *dest,int x,int y,word cmbdat,int layer)
 {
+    if(zq255_walk_combo(dest,x,y,cmbdat))     // (2.55/3.0 quests)
+        return;
+
     newcombo c = combobuf[cmbdat];
     
     for(int i=0; i<4; i++)
@@ -2777,7 +2781,7 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
         }
     }
     
-    if(flags&cWALK)
+    if((flags&cWALK) && !zq255_walk_squares(dest,x,y,layer,prv_mode ? prvlayers : NULL,LayerMaskInt,0,175,1,true))
     {
         if(LayerMaskInt[0]!=0)
         {
@@ -3093,7 +3097,7 @@ void zmap::drawrow(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
         }
     }
     
-    if(flags&cWALK)
+    if((flags&cWALK) && !zq255_walk_squares(dest,x,y-(c&0xF0),layer,NULL,LayerMaskInt,c,(c&0xF0)+15,1,false))
     {
         if(LayerMaskInt[0]!=0)
         {
@@ -3412,7 +3416,7 @@ void zmap::drawcolumn(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
         }
     }
     
-    if(flags&cWALK)
+    if((flags&cWALK) && !zq255_walk_squares(dest,x-((c&15)<<4),y,layer,NULL,LayerMaskInt,c,175,16,false))
     {
         if(LayerMaskInt[0]!=0)
         {
@@ -3615,7 +3619,7 @@ void zmap::drawblock(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
         }
     }
     
-    if(flags&cWALK)
+    if((flags&cWALK) && !zq255_walk_squares(dest,x-((c&15)<<4),y-(c&0xF0),layer,NULL,LayerMaskInt,c,c,1,false))
     {
         if(LayerMaskInt[0]!=0)
         {

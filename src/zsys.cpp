@@ -701,7 +701,13 @@ int encode_file_007(const char *srcfile, const char *destfile, int key2, const c
     fputc(c2&255, dest);
     
     fclose(src);
-    fclose(dest);
+
+    // (a full disk: what is left of the file is no use)
+    const bool failed = ferror(dest)!=0;
+
+    if(fclose(dest)!=0 || failed)
+        return 6;
+
     return 0;
 }
 

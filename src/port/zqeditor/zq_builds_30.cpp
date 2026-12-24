@@ -1,12 +1,12 @@
 // The 3.0 builds ZQuest can save a quest as or start a new quest in (zq_builds.h).
 //
-// Upstream's 3.0 builds are its 3.0.0-prerelease.N tags on main (its site's 3.0 nightlies, 246 of
-// them to 2026-12-20) and the commit our 3.0 Nightly writers followed first (ef321f8, between 236 and
+// Upstream's 3.0 builds are its 3.0.0-prerelease.N tags on main (its site's 3.0 nightlies, 247 of
+// them to 2026-12-23) and the commit our 3.0 Nightly writers followed first (ef321f8, between 236 and
 // 237). tools/zq_gen_30_builds.py reads every one's section versions, cversions, compat rule
-// version, ZASM metadata version and header writer from upstream's history (240 to 246, which the
+// version, ZASM metadata version and header writer from upstream's history (240 to 247, which the
 // local copy of it doesn't hold, from a list of what changed) and groups the runs of builds that
 // write quests alike (zq_builds_30_table.h): each run is one entry here, named by the date of its
-// first build. 247 builds, 93 formats.
+// first build. 248 builds, 93 formats.
 //
 // Save As a build: the quest is written as 3.0 Nightly (zq_save_newer, every section in the newest
 // format, with upstream's conversions of an older quest made), then each section whose version
@@ -2147,17 +2147,17 @@ const char *zq30_format_date(int fmt)
 const char *const OLDEST_OFFERED = "2023-11-12";
 
 // Orders within the 3.0 builds (gen 0x300 only compares with itself): the prerelease number,
-// 1 to 246; our 3.0 Nightly (what 246 writes) is 247. A catalog entry stands for its run of
+// 1 to 247; our 3.0 Nightly (what 247 writes) is 248. A catalog entry stands for its run of
 // builds and takes the run's last number, so a quest made in any build of the run is offered it;
 // the newest run is our 3.0 Nightly's.
-static const long ORDER_NIGHTLY = 247;
+static const long ORDER_NIGHTLY = 248;
 
 static long run_order(int f)
 {
     return f == newest_format() ? ORDER_NIGHTLY : (long)zq30_formats[f].last_n;
 }
 
-// The order of upstream's 3.0.0-prerelease.n (1 to 246; 247: our 3.0 Nightly), whether or not
+// The order of upstream's 3.0.0-prerelease.n (1 to 247; 248: our 3.0 Nightly), whether or not
 // the catalog lists its run: what the 3.0 interface profiles sort by.
 long zq30_order_of_prerelease(int n)
 {

@@ -17393,6 +17393,12 @@ void LinkClass::checkspecial(bool q30_other)
 // Upstream runs the generic Step-> triggers inside checkspecial2, after its early returns: not while
 // walking through walls, not off the 8-pixel grid with old-style warps, and not while Link stands on
 // the warp he just came out of (2.55/3.0; q30_trig_link_frame asks).
+bool LinkClass::q30_on_sv_ground(bool &platforms)
+{
+    platforms = int(fall) >= 0 && !q30_fallthrough_input();
+    return isSideview() && !q30_on_svladder;
+}
+
 bool LinkClass::q30_step_blocked()
 {
     if(get_bit(quest_rules,qr_OLDSTYLEWARP) && !diagonalMovement && ((int(y)&7) || (int(x)&7)))

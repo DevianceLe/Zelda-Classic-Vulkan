@@ -136,6 +136,7 @@ set(ZQEDITOR_SOURCES
 	# the editors, the map editor's Pool and Autocombo drawing modes and upstream's patterns
 	${ZCPORT_DIR}/zqeditor/zq_cpool.cpp
 	${ZCPORT_DIR}/zqeditor/zq_cpool_editor.cpp
+	${ZCPORT_DIR}/zqeditor/zq_walk_overlay.cpp
 	${ZCPORT_DIR}/zqeditor/zq_autocombo_draw.cpp
 	${ZCPORT_DIR}/zqeditor/zq_engravings.cpp
 	${ZCPORT_DIR}/zqeditor/autocombo/autopattern_base.cpp

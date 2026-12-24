@@ -8807,19 +8807,6 @@ static bool cond_step_any(const Q30Trigger &t, size_t, void *ctx)
         || (swim && (t.flags.get(Q30TF_SWIMTRIG) || t.flags.get(Q30TF_SWIMSENSTRIG)));
 }
 
-static bool has_step_trigger(const Q30Combo *c)
-{
-    for(size_t q = 0; c && q < c->triggers.size(); ++q)
-    {
-        const Q30Trigger &t = c->triggers[q];
-
-        if(t.flags.get(Q30TF_STEP) || t.flags.get(Q30TF_STEPSENS) || t.flags.get(Q30TF_SWIMTRIG) || t.flags.get(Q30TF_SWIMSENSTRIG))
-            return true;
-    }
-
-    return false;
-}
-
 // The automatic triggers of one screen: the current one, or another screen of a 3.0 scrolling
 // region standing in for it (upstream's for_some_rpos in HeroClass::animate visits every screen
 // of the region, row by row, each with its valid layers; without qr_AUTOCOMBO_ANY_LAYER the visit
@@ -8922,6 +8909,163 @@ static void new_darkroom_palette();
 static void mirror_portal_frame();
 static void bunny_frame();
 
+// The combo positions at the corners of a box, each with the layers a bridge there leaves open, a bit
+// for each (upstream's getRposes).
+static std::map<int, int> step_positions(int x1, int y1, int x2, int y2)
+{
+    std::map<int, int> out;
+    const int xs[2] = {x1, x2}, ys[2] = {y1, y2};
+    const bool old_cover = rule(588);       // qr_OLD_BRIDGE_COMBO_COVER
+
+    for(int i = 0; i < 4; ++i)
+    {
+        const int px = xs[i >> 1], py = ys[i & 1];
+
+        if(px < 0 || py < 0 || px > 255 || py > 175)
+            continue;
+
+        const int pos = ((py >> 4) << 4) + (px >> 4);
+        int lyr = out.count(pos) ? out[pos] : 6;
+
+        if(old_cover)
+            lyr = 0;
+
+        while(lyr > 0 && !q30_has_bridge_at(px, py, lyr))
+            --lyr;
+
+        out[pos] = lyr;
+    }
+
+    for(std::map<int, int>::iterator it = out.begin(); it != out.end(); ++it)
+        it->second = 0x7F & ~((1 << it->second) - 1);
+
+    return out;
+}
+
+// Whether a layer in bits has a combo with one of the triggers that count as something to step on
+static bool step_there(int pos, int bits, bool swim_too)
+{
+    for(int lyr = 6; lyr >= 0; --lyr)
+    {
+        H h(lyr, pos);
+        const Q30Combo *c = (bits & (1 << lyr)) && h_scr(h) ? h_combo(h) : NULL;
+
+        for(size_t q = 0; c && q < c->triggers.size(); ++q)
+        {
+            const Q30Trigger &t = c->triggers[q];
+
+            if(t.flags.get(Q30TF_STEP) || t.flags.get(Q30TF_STEPSENS)
+               || (swim_too && (t.flags.get(Q30TF_SWIMTRIG) || t.flags.get(Q30TF_SWIMSENSTRIG))))
+                return true;
+        }
+    }
+
+    return false;
+}
+
+// The Step-> triggers of steps (when all of them are something to step on), then the sensitive ones
+// of sens; a layer that triggered by the first doesn't by the second.
+static void run_steps(const std::map<int, int> &steps, std::map<int, int> sens, bool on_steps, bool swim)
+{
+    std::map<int, int>::const_iterator it;
+
+    for(it = steps.begin(); on_steps && it != steps.end(); ++it)
+        for(int lyr = 6; lyr >= 0; --lyr)
+        {
+            H h(lyr, it->first);
+
+            if((it->second & (1 << lyr)) && h_scr(h) && execute(h, cond_step_nonsens, &swim) && sens.count(it->first))
+                sens[it->first] &= ~(1 << lyr);
+        }
+
+    for(it = sens.begin(); it != sens.end(); ++it)
+        for(int lyr = 6; lyr >= 0; --lyr)
+        {
+            H h(lyr, it->first);
+
+            if((it->second & (1 << lyr)) && h_scr(h))
+                execute(h, cond_step_sens, &swim);
+        }
+}
+
+// Whether Link stands on the ground at a point just under his feet in sideview: a solid combo, or a
+// sideview platform or a sideview ladder's top. On a solid FFC it is that he stands on, not the combo
+// behind it.
+static bool step_ground(int x, int y, bool platforms)
+{
+    if(q30_solid_ffc_point(x, y))
+        return false;
+
+    return _walkflag(x, y, 1) || (platforms && q30_sideview_platform_at(x, y));
+}
+
+// Of the positions under the row from x1 to x2, those with ground somewhere in that row
+static std::map<int, int> ground_positions(int x1, int x2, int y, bool platforms)
+{
+    std::map<int, int> all = step_positions(x1, y, x2, y), out;
+
+    for(int x = x1; x <= x2; x = (x & ~7) + 8)      // (solidity is by quarters of a combo)
+    {
+        const int pos = ((y >> 4) << 4) + (x >> 4);
+
+        if(x >= 0 && x <= 255 && all.count(pos) && step_ground(x, y, platforms))
+            out[pos] = all[pos];
+    }
+
+    return out;
+}
+
+// Upstream's generic Step-> triggers (checkspecial2). In sideview Link stands on top of the ground, not
+// in it, so there the row under his feet counts too (prerelease 247). A sensitive trigger and an FFC's
+// don't mind his being in the air, as upstream.
+static void step_triggers(int tx, int ty)
+{
+    bool swim = Link.isSwimming();
+    const int top = ty + (Link.getBigHitbox() ? 0 : 8);
+    const std::map<int, int> steps = step_positions(tx + 4, ty + 4, tx + 11, ty + 11);
+    const bool grounded = Link.q30_hz() <= (fix)0 || (tmpscr[0].flags2 & fAIRCOMBOS);
+    bool on_steps = true;
+    std::map<int, int>::const_iterator it;
+
+    for(it = steps.begin(); on_steps && it != steps.end(); ++it)
+        on_steps = grounded && step_there(it->first, it->second, true);
+
+    run_steps(steps, step_positions(tx, top, tx + 15, ty + 15), on_steps, swim);
+
+    bool platforms = false;
+    const bool sideview_ground = !swim && Link.q30_on_sv_ground(platforms);
+    const int feet = ty + 16;
+
+    // (off the grid he stands in a combo, such as one solid in its lower half: that was above)
+    if(sideview_ground && ty % 16 == 0 && feet <= 175)
+    {
+        const std::map<int, int> under = ground_positions(tx + 4, tx + 11, feet, platforms);
+        bool on = under.size() == step_positions(tx + 4, feet, tx + 11, feet).size();
+
+        for(it = under.begin(); on && it != under.end(); ++it)
+            on = step_there(it->first, it->second, false);
+
+        run_steps(under, ground_positions(tx, tx + 15, feet, platforms), on, swim);
+    }
+
+    for(int i = 0; i < tmpscr[0].ffc_count(); ++i)
+    {
+        if(!tmpscr[0].ffdata[i] || (tmpscr[0].ffflags[i] & ffCHANGER))
+            continue;
+
+        bool found = false;
+
+        for(int s = 0; s < 4 && !found; ++s)
+            found = ffc_at(i, tx + (s & 1 ? 11 : 4), ty + (s & 2 ? 11 : 4));
+
+        if(!found && sideview_ground && q30_ffc_solid(tmpscr[0], i))
+            found = ffc_at(i, tx + 4, feet) || ffc_at(i, tx + 11, feet);
+
+        if(found)
+            execute(H(i), cond_step_any, &swim);
+    }
+}
+
 void q30_trig_link_frame()
 {
     if(!q30_active())
@@ -8965,96 +9109,7 @@ if(g_pending_warp_type >= 0)
 
     // step triggers
     if(Link.getAction() != freeze && !msgstr_blocking_step() && !Link.q30_step_blocked())
-    {
-        bool swim = Link.isSwimming();
-        const int tx = x, ty = y;
-        int step_rects[4][2] = {{tx + 4, ty + 4}, {tx + 11, ty + 4}, {tx + 4, ty + 11}, {tx + 11, ty + 11}};
-        int sens_rects[4][2] = {{tx, ty + 8}, {tx + 15, ty + 8}, {tx, ty + 15}, {tx + 15, ty + 15}};
-        bool z_clear = Link.q30_hz() <= (fix)0 || (tmpscr[0].flags2 & fAIRCOMBOS);
-
-        if(z_clear)
-        {
-            bool found_nonstep = false;
-
-            for(int s = 0; s < 4 && !found_nonstep; ++s)
-            {
-                int rpos = ((step_rects[s][1] >> 4) << 4) + (step_rects[s][0] >> 4);
-
-                if(rpos < 0 || rpos > 175)
-                    continue;
-
-                bool found = false;
-
-                for(int lyr = 6; lyr >= 0 && !found; --lyr)
-                {
-                    H h(lyr, rpos);
-
-                    if(!h_scr(h))
-                        continue;
-
-                    found = has_step_trigger(h_combo(h));
-                }
-
-                if(!found)
-                    found_nonstep = true;
-            }
-
-            bool done_rpos[176];
-            memset(done_rpos, 0, sizeof(done_rpos));
-
-            for(int s = 0; s < 4; ++s)
-            {
-                int rpos = ((step_rects[s][1] >> 4) << 4) + (step_rects[s][0] >> 4);
-
-                if(rpos < 0 || rpos > 175 || done_rpos[rpos])
-                    continue;
-
-                done_rpos[rpos] = true;
-
-                for(int lyr = 6; lyr >= 0; --lyr)
-                {
-                    H h(lyr, rpos);
-
-                    if(h_scr(h) && !found_nonstep)
-                        execute(h, cond_step_nonsens, &swim);
-                }
-            }
-
-            memset(done_rpos, 0, sizeof(done_rpos));
-
-            for(int s = 0; s < 4; ++s)
-            {
-                int rpos = ((sens_rects[s][1] >> 4) << 4) + (sens_rects[s][0] >> 4);
-
-                if(rpos < 0 || rpos > 175 || done_rpos[rpos])
-                    continue;
-
-                done_rpos[rpos] = true;
-
-                for(int lyr = 6; lyr >= 0; --lyr)
-                {
-                    H h(lyr, rpos);
-
-                    if(h_scr(h))
-                        execute(h, cond_step_sens, &swim);
-                }
-            }
-
-            for(int i = 0; i < tmpscr[0].ffc_count(); ++i)
-            {
-                if(!tmpscr[0].ffdata[i] || (tmpscr[0].ffflags[i] & ffCHANGER))
-                    continue;
-
-                bool found = false;
-
-                for(int s = 0; s < 4 && !found; ++s)
-                    found = ffc_at(i, step_rects[s][0], step_rects[s][1]);
-
-                if(found)
-                    execute(H(i), cond_step_any, &swim);
-            }
-        }
-    }
+        step_triggers(x, y);
 
     // dive triggers
     if(Link.isDiving())

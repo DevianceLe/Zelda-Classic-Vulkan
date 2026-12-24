@@ -508,6 +508,7 @@ void reset_swordcharge();
     int getHeldItem();
     void setHeldItem(int newitem);
     bool isDiving();
+    bool q30_on_sv_ground(bool &platforms);  // 2.55/3.0: sideview, off ladders (the ground is under his feet)
     bool q30_step_blocked();     // 2.55/3.0: checkspecial2's early returns that also stop generic step triggers
     void q30_do_hit(int hdir, int iframes);     // 2.55/3.0: upstream's doHit (hdir -1: no knockback)
     bool q30_trigger_damage(int cid);           // ... trigger_damage_combo: a trigger set a damage combo off

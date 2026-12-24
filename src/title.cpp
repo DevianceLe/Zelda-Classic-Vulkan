@@ -2076,7 +2076,9 @@ int writesaves(gamedata *savedata, PACKFILE *f)
     return 0;
 }
 
-int save_savedgames()
+extern "C" bool zcport_replace_file(const char *from, const char *to);      // port/al/files_path.cpp
+
+static int write_savedgames()
 {
     if(saves==NULL)
         return 1;
@@ -2111,8 +2113,21 @@ int save_savedgames()
         return 4;
     }
     
-    pack_fclose(f);
-    int ret = encode_file_007(tmpfilename, SAVE_FILE, 0x413F0000 + (frame&0xffff), SAVE_HEADER, ENC_METHOD_MAX-1);
+    // (the end of the file is written as it is closed)
+    if(pack_fclose(f)!=0)
+    {
+        delete_file(tmpfilename);
+        return 4;
+    }
+    
+    // Written beside the old saves first: a full disk leaves those as they were.
+    std::string newfile = std::string(SAVE_FILE) + ".new";
+    int ret = encode_file_007(tmpfilename, newfile.c_str(), 0x413F0000 + (frame&0xffff), SAVE_HEADER, ENC_METHOD_MAX-1);
+    
+    if(ret==0 && !zcport_replace_file(newfile.c_str(), SAVE_FILE))
+        ret = encode_file_007(tmpfilename, SAVE_FILE, 0x413F0000 + (frame&0xffff), SAVE_HEADER, ENC_METHOD_MAX-1);
+    
+    delete_file(newfile.c_str());       // (still there when it could not take the old one's place)
     
     if(ret)
         ret += 100;
@@ -2133,11 +2148,30 @@ int save_savedgames()
     f2=fopen(iname,"wb");
     byte *di2 = (byte *)iconbuffer;
     
-    for(dword i=0; (i<sizeof(savedicon)*MAXSAVES); i++)
+    for(dword i=0; f2 && (i<sizeof(savedicon)*MAXSAVES); i++)
         fputc(*(di2++),f2);
         
-    fclose(f2);
+    if(f2)
+        fclose(f2);
+
     zc_free(iname);
+    return ret;
+}
+
+// Says so when the saves could not be written, as 3.0 does.
+int save_savedgames()
+{
+    const int ret = write_savedgames();
+
+    if(ret>1)
+    {
+        char num[32];
+        sprintf(num, "(Error %d)", ret);
+        system_pal();
+        jwin_alert("Error Writing Saves","The saved games could not be written.","Is the disk full or write protected?",num,"O&K",NULL,'k',0,lfont);
+        game_pal();
+    }
+
     return ret;
 }
 

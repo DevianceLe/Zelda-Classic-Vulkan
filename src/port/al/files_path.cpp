@@ -14,6 +14,8 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -786,6 +788,29 @@ time_t file_time(AL_CONST char *filename)
         return 0;
 
     return t;
+}
+
+// The file from takes the place of the file to, in one step: whoever opens to gets the old one or the new
+// one whole. False (to is as it was) when the system can't.
+bool zcport_replace_file(const char *from, const char *to)
+{
+    ErrnoKeeper keep;
+
+#ifdef _WIN32
+    return MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING) != 0;
+#elif defined(NINTENDO_SWITCH) || defined(__SWITCH__)
+    // (its rename doesn't replace a file)
+    if(rename(from, to) == 0)
+        return true;
+
+    remove(to);
+    return rename(from, to) == 0;
+#else
+    char *real = realpath(to, NULL);        // (a link stays a link)
+    const bool done = rename(from, real ? real : to) == 0;
+    free(real);
+    return done;
+#endif
 }
 
 int delete_file(AL_CONST char *filename)

@@ -52,6 +52,8 @@
 #include <string>
 #include <vector>
 
+extern "C" bool zcport_replace_file(const char *from, const char *to);      // files_path.cpp
+
 namespace
 {
 
@@ -400,12 +402,28 @@ void write_config(Config &cfg)
         }
     }
 
-    FILE *f = fopen(cfg.filename.c_str(), "wb");
+    // Written beside the old file, which it then replaces: another copy of the program that reads it just
+    // now gets a whole file, and a full disk leaves the old one.
+    const std::string part = cfg.filename + ".new";
+    bool in_place = true;
 
-    if(f)
+    if(FILE *f = fopen(part.c_str(), "wb"))
     {
-        fwrite(out.data(), 1, out.size(), f);
-        fclose(f);
+        bool whole = fwrite(out.data(), 1, out.size(), f) == out.size();
+        whole = fclose(f) == 0 && whole;
+        in_place = whole && !zcport_replace_file(part.c_str(), cfg.filename.c_str());
+
+        if(!whole || in_place)
+            remove(part.c_str());
+    }
+
+    if(in_place)
+    {
+        if(FILE *f = fopen(cfg.filename.c_str(), "wb"))
+        {
+            fwrite(out.data(), 1, out.size(), f);
+            fclose(f);
+        }
     }
 
     cfg.dirty = false;
