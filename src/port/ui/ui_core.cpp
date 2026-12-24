@@ -11,6 +11,7 @@
 #include <switch.h>
 struct SDL_Window;   // no SDL on Switch: the context is fed by platform_switch.cpp
 #else
+#include <SDL3/SDL.h>
 #include <imgui_impl_sdl3.h>
 #endif
 
@@ -76,6 +77,12 @@ int g_look_kind = 0;
 unsigned g_look_colors[13];
 std::atomic<int> g_look_serial(0);
 int g_look_done = 0;
+
+std::mutex g_font_mutex;
+std::string g_font_wanted;                 // a file in customfonts, or ""
+std::string g_font_now;                    // (platform thread)
+std::vector<std::pair<std::string, ImFont *> > g_fonts;    // those read so far (NULL: it can't be)
+std::atomic<bool> g_font_changed(false);
 
 // The classic look: jwin's roles (box, light, medlt, meddark, dark, boxfg, titlel, titler, titlefg,
 // textbg, textfg, selbg, selfg) on ImGui's colours, square corners, a frame on every control.
@@ -308,6 +315,54 @@ void load_fonts()
     if(!f)
         f = io.Fonts->AddFontDefault();
     io.FontDefault = f;
+}
+
+const char *const FONT_FOLDER = "customfonts";
+
+// The font asked for (platform thread, outside a UI frame). Those of before stay: a text in the
+// last frame's lists may still be drawn with one.
+void refresh_font()
+{
+    if(!g_font_changed.exchange(false))
+        return;
+
+    std::string want;
+    {
+        std::lock_guard<std::mutex> guard(g_font_mutex);
+        want = g_font_wanted;
+    }
+
+    if(want == g_font_now)
+        return;
+
+    g_font_now = want;
+    ImGuiIO &io = ImGui::GetIO();
+    ImFont *f = NULL;
+    bool known = want.empty();
+
+    for(size_t i = 0; i < g_fonts.size() && !known; ++i)
+        if(g_fonts[i].first == want)
+        {
+            f = g_fonts[i].second;
+            known = true;
+        }
+
+    if(!known)
+    {
+        ImFontConfig cfg;
+        cfg.Flags |= ImFontFlags_NoLoadError;
+        const std::string path = std::string(FONT_FOLDER) + "/" + want;
+
+        if(FILE *probe = fopen(path.c_str(), "rb"))
+        {
+            fclose(probe);
+            f = io.Fonts->AddFontFromFileTTF(path.c_str(), 0.0f, &cfg);
+        }
+
+        g_fonts.push_back(std::make_pair(want, f));
+    }
+
+    io.FontDefault = f ? f : io.Fonts->Fonts[0];
 }
 
 void make_context()
@@ -553,6 +608,39 @@ void set_user_scale(float factor)
         g_redraw = true;
 }
 
+void set_font(const char *file)
+{
+    {
+        std::lock_guard<std::mutex> guard(g_font_mutex);
+        g_font_wanted = file ? file : "";
+    }
+    g_font_changed = true;
+    g_redraw = true;
+}
+
+std::vector<std::string> font_files()
+{
+    std::vector<std::string> out;
+#if !defined(__SWITCH__)
+    int n = 0;
+    char **list = SDL_GlobDirectory(FONT_FOLDER, NULL, 0, &n);
+
+    for(int i = 0; list && i < n; ++i)
+    {
+        const std::string s = list[i];
+        const size_t dot = s.find_last_of('.');
+
+        if(dot != std::string::npos && (!SDL_strcasecmp(s.c_str() + dot, ".ttf") || !SDL_strcasecmp(s.c_str() + dot, ".otf") ||
+                                        !SDL_strcasecmp(s.c_str() + dot, ".ttc")))
+            out.push_back(s);
+    }
+
+    SDL_free(list);
+    std::sort(out.begin(), out.end());
+#endif
+    return out;
+}
+
 float user_scale()
 {
     return g_user_scale.load();
@@ -663,6 +751,7 @@ ImDrawData *build_frame()
     }
 
     refresh_scale();
+    refresh_font();
 #if !defined(__SWITCH__)
     ImGui_ImplSDL3_NewFrame();
 #endif
@@ -706,6 +795,8 @@ void shutdown()
     if(g_context_made)
     {
         ImGui::DestroyContext();
+        g_fonts.clear();
+        g_font_now.clear();
         g_context_made = false;
     }
 }

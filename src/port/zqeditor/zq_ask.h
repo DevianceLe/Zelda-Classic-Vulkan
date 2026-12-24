@@ -41,10 +41,12 @@ struct ZqAsk
     std::vector<ZqAskNum> nums;
     std::vector<ZqAskReal> reals;
     std::vector<ZqAskKey> keys;             // (more than twenty stand in two columns)
+    std::string copy_name, copy_text;       // a button that puts this text in the clipboard ("": none)
+    bool copied;
     bool open, focus;                       // (the window's own)
     int answer;                             // -1: not yet
 
-    ZqAsk() : open(false), focus(false), answer(-1) {}
+    ZqAsk() : copied(false), open(false), focus(false), answer(-1) {}
 };
 
 // The button pressed (the last: nothing is to be done); the checks and numbers as set then.

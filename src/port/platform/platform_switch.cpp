@@ -235,6 +235,7 @@ zcdisplay::Settings display_defaults()
    s.touch_size = 1.0f;
    s.touch_opacity = 0.6f;
    s.crt = zcdisplay::CRT_NONE;
+   s.lock_aspect = false;   // no window there
    s.renderer = zcdisplay::RENDERER_AUTO;   // one renderer there (OpenGL ES)
    return s;
 }

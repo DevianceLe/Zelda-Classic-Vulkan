@@ -4826,6 +4826,10 @@ int main(int argc, char* argv[])
     
     if(used_switch(argc,argv,"-v1")) Throttlefps=true;
     
+    if(used_switch(argc,argv,"-show-fps")) ShowFPS=true;
+    
+    if(used_switch(argc,argv,"-show-time") && !zc_player_opt.showtime) zc_player_opt.showtime=1;
+    
     
     resolve_password(zeldapwd);
     debug_enabled = used_switch(argc,argv,"-d") && !strcmp(get_config_string("zeldadx","debug",""),zeldapwd);
@@ -4880,6 +4884,13 @@ int main(int argc, char* argv[])
 	for ( int q = 0; q < 1024; ++q ) { save_file_name[q] = 0; }
         strcpy(save_file_name,get_config_string("SAVEFILE","save_filename","zc.sav"));
 	SAVE_FILE = (char *)save_file_name;
+    }
+    // The folder chosen for the saves; a quest that runs on its own, a test or a replay keeps to where it runs.
+    const std::string saves_folder = (standalone_mode || replay_active()) ? std::string() : zc_save_folder_ready();
+    if(!saves_folder.empty() && saves_folder.size() + strlen(save_file_name) + 2 < sizeof(save_file_name))
+    {
+        const std::string whole = saves_folder + "/" + get_filename(save_file_name);
+        strcpy(save_file_name, whole.c_str());
     }
     //al_trace("Current save file is: %s\n", save_file_name);
     if(save_arg && (argc>(save_arg+1)))
@@ -5326,6 +5337,7 @@ int main(int argc, char* argv[])
 #endif
 // load saved games
     Z_message("Loading saved games... ");
+    zc_save_folder_tell();
     
     if(load_savedgames() != 0)
     {

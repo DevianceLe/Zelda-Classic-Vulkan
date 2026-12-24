@@ -30,6 +30,9 @@
 #include "zq_tiles.h"
 #include "zq_misc.h"
 #include "zq_cset.h"
+#ifdef ZC_ZQEDITOR
+#include "port/zqeditor/zq_options.h"
+#endif
 
 extern int d_dummy_proc(int msg,DIALOG *d,int c);
 extern int d_dropdmaplist_proc(int msg,DIALOG *d,int c);
@@ -176,8 +179,18 @@ int ratio = 32;
 
 
 
+#ifdef ZC_ZQEDITOR
+bool zq_cset_window(int dataset);     // port/zqeditor/zq_cset_window.cpp
+#endif
+
 void edit_dataset(int dataset)
 {
+#ifdef ZC_ZQEDITOR
+
+    if(zq_ui_profile_gen()>=0x300 && zq_cset_window(dataset))
+        return;
+
+#endif
     ZQ_PAGE_SCOPE();
     PALETTE holdpal;
     memcpy(holdpal,RAMpal,sizeof(RAMpal));
@@ -1539,7 +1552,7 @@ int EditColors(const char *caption,int first,int count,byte *label)
         }
 	if ( ret == 43 )
 	{
-		if(getname("Export Subscreen (.sub)",".png",NULL,datapath,false))
+		if(getname("Save Palette (.png)","png",NULL,datapath,false))
 		{
 			//bool cancel;
 			//char buf[80],buf2[80],
@@ -1550,7 +1563,11 @@ int EditColors(const char *caption,int first,int count,byte *label)
 		}
 	}
     }
+#ifdef ZC_ZQEDITOR
+    while((ret<23 || (ret==43 && zq_opt_on())) && ret!=0);      // (2.53's closes once it has saved a picture)
+#else
     while(ret<23&&ret!=0);
+#endif
     
     while(gui_mouse_b())
     {

@@ -161,6 +161,26 @@ void ask_layer(void *)
             elsewhere = elsewhere || (i && ImGui::IsItemFocused());
         }
 
+        if(!a.copy_name.empty())
+        {
+            ImGui::SameLine();
+
+            if(ImGui::Button(a.copy_name.c_str()))
+            {
+                ImGui::SetClipboardText(a.copy_text.c_str());
+                a.copied = true;
+            }
+
+            elsewhere = elsewhere || ImGui::IsItemFocused();
+
+            if(a.copied)
+            {
+                ImGui::SameLine();
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextDisabled("It is in the clipboard.");
+            }
+        }
+
         if(ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
             open = false;
 

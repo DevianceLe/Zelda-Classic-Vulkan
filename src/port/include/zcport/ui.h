@@ -28,6 +28,9 @@
 #ifndef ZCPORT_UI_H
 #define ZCPORT_UI_H
 
+#include <string>
+#include <vector>
+
 namespace zcui
 {
 
@@ -77,6 +80,12 @@ float scale();
  * Thread-safe. */
 void set_user_scale(float factor);
 float user_scale();
+
+/* The letters of menus and windows: a font file in the folder "customfonts" beside the program
+ * (.ttf, .otf or .ttc; its name), or "" for the system's. A file that can't be read: the system's.
+ * Takes effect with the next UI frame. Thread-safe. */
+void set_font(const char *file);
+std::vector<std::string> font_files();
 
 /* The windows' look (an editor's interface profile): 0 the port's own flat dark look; 1 classic,
  * square and framed, in the 13 jwin colours given (0xRRGGBB: box, light, medlt, meddark, dark,

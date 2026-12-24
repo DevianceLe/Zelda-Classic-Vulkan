@@ -25696,6 +25696,15 @@ int main(int argc,char **argv)
         }
 
 #ifdef ZC_ZQEDITOR
+        // -copy-qst, -package, -export-strings and 3.0's other jobs (port/zqeditor/zq_commands.cpp)
+        {
+            extern int zq_command_switches(int argc, char **argv);
+            int r = zq_command_switches(argc, argv);
+
+            if(r >= 0)
+                exit(r);
+        }
+
         // -qst-export, -qst-import, -qst-timed-save (port/zqeditor/zq_exports.cpp)
         {
             extern int zqx_test_switches(int argc, char **argv);

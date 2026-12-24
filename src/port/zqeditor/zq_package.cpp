@@ -107,10 +107,18 @@ const char fresh_config[] =
 
 } // namespace
 
+// The same under a name of its own (the switch -package): NULL for the quest's title.
+bool zq_package_quest_as(const char *quest, const char *as, std::string &where, std::string &why);
+
 // Makes the package of the quest file open; where: its folder as shown to the user.
 bool zq_package_quest(const char *quest, std::string &where, std::string &why)
 {
-    const std::string name = clean_name(header.title, sizeof(header.title));
+    return zq_package_quest_as(quest, NULL, where, why);
+}
+
+bool zq_package_quest_as(const char *quest, const char *as, std::string &where, std::string &why)
+{
+    const std::string name = as && *as ? clean_name(as, strlen(as)) : clean_name(header.title, sizeof(header.title));
     const std::string root = zq_program_dir() + "packages";
     std::string file = quest ? quest : "";
     const size_t cut = file.find_last_of("/\\");

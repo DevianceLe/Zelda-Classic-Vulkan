@@ -5,6 +5,8 @@
 #ifndef ZC_PLAYER_OPTIONS_H
 #define ZC_PLAYER_OPTIONS_H
 
+#include <string>
+
 struct ZcPlayerOptions
 {
     int pause_in_background;    // the game waits while another window has the keyboard
@@ -16,7 +18,11 @@ struct ZcPlayerOptions
     int quickload_last;         // else the one played last
     int skip_title;             // straight to the file select screen
     int nosound;
+    int title_look;             // the ZQuest Classic title's backdrop: TITLE_LOOK_*
+    char save_folder[1024];     // where the saved games are ("": beside the player)
 };
+
+enum { TITLE_LOOK_SEASONAL, TITLE_LOOK_STANDARD, TITLE_LOOK_HALLOWEEN, TITLE_LOOK_COUNT };
 
 extern ZcPlayerOptions zc_player_opt;
 
@@ -25,6 +31,10 @@ void zc_player_options_save();
 
 // The window; returns when it is closed. The caller saves the config.
 void zc_player_options_window();
+
+// The saves' folder for this run, made if it isn't there; "" when none is chosen or it can't be used.
+std::string zc_save_folder_ready();
+void zc_save_folder_tell();             // says so in the second case (once the screen is up)
 
 // The game's frame, before anything else: waits as long as the window is in the background.
 void zc_wait_in_background();

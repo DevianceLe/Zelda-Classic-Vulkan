@@ -87,6 +87,8 @@ set(ZQEDITOR_SOURCES
 	${ZCPORT_DIR}/zqeditor/zq_init_scripts.cpp
 	${ZCPORT_DIR}/zqeditor/zq_save_menus.cpp
 	${ZCPORT_DIR}/zqeditor/zq_ask.cpp
+	${ZCPORT_DIR}/zqeditor/zq_cset_window.cpp
+	${ZCPORT_DIR}/zqeditor/zq_commands.cpp
 	${ZCPORT_DIR}/zqeditor/zq_fix_tools.cpp
 	${ZCPORT_DIR}/zqeditor/zq_packs.cpp
 	${ZCPORT_DIR}/zqeditor/zq_package.cpp

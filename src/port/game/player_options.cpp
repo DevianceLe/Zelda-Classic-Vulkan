@@ -19,6 +19,9 @@
 #include "zcport/display.h"
 #include "zcport/ui.h"
 #include "player_options.h"
+#include "save_backups.h"
+#include "jwin.h"
+#include "jwinfsel.h"
 
 #include <imgui.h>
 
@@ -29,6 +32,10 @@ void music_resume();
 void pause_all_sfx();
 void resume_all_sfx();
 
+extern char *SAVE_FILE;
+extern FONT *lfont;
+std::string zc_save_icons_name(const char *file);
+
 ZcPlayerOptions zc_player_opt;
 
 namespace
@@ -36,7 +43,9 @@ namespace
 
 const char *const SECTION = "zeldadx";
 
-bool g_open = false, g_close = false, g_focus = false;
+bool g_open = false, g_close = false, g_focus = false, g_browse = false;
+
+const char *const title_looks[TITLE_LOOK_COUNT] = { "seasonal", "standard", "halloween" };     // (in the config)
 
 int clamped(int v, int lo, int hi)
 {
@@ -126,8 +135,55 @@ void layer(void *)
         check("Start with the game played last", &o.quickload_last, "The saved game played last starts at once when the player does.");
         ImGui::EndDisabled();
         check("Skip the title screen", &o.skip_title, "Straight to the file select screen, also after a reset.");
+        ImGui::SetNextItemWidth(200 * sc);
+        ImGui::Combo("ZQuest Classic title", &o.title_look, "By the season\0Standard\0Halloween\0");
+        ImGui::SetItemTooltip("The backdrop of Settings > Title Screen > ZQuest Classic.\nBy the season: Halloween's on October 31st, the plain blue on other days.");
         check("No sound", &o.nosound, "No music and no sound effects at all. From the next start on.");
 
+#ifndef __SWITCH__
+        heading("Saved games");
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Folder:");
+        ImGui::SameLine();
+        const float room = 230 * sc;
+        std::string where = o.save_folder[0] ? o.save_folder : "Beside the player";
+
+        // (its end says more than its start)
+        if(ImGui::CalcTextSize(where.c_str()).x > room)
+        {
+            while(where.size() > 1 && ImGui::CalcTextSize(("..." + where).c_str()).x > room)
+            {
+                size_t n = 1;
+
+                while(n < where.size() && ((unsigned char)where[n] & 0xC0) == 0x80)
+                    ++n;
+
+                where.erase(0, n);
+            }
+
+            where = "..." + where;
+        }
+
+        ImGui::TextUnformatted(where.c_str());
+        ImGui::SetItemTooltip("%s", o.save_folder[0] ? o.save_folder : "The folder the player runs in, as in 2.53.");
+        ImGui::SameLine(0, 12 * sc);
+
+        if(ImGui::Button("Choose..."))
+            g_browse = true;
+
+        ImGui::SetItemTooltip("Another folder for the saved games, from the next start on.");
+
+        if(o.save_folder[0])
+        {
+            ImGui::SameLine();
+
+            if(ImGui::Button("Default"))
+                o.save_folder[0] = 0;
+
+            ImGui::SetItemTooltip("Back to the player's own folder, from the next start on.");
+        }
+
+#endif
         heading("Snapshots (F12)");
         ImGui::SetNextItemWidth(150 * sc);
         ImGui::InputInt("Size (times the game's)", &o.snapshot_scale, 1, 1);
@@ -179,6 +235,18 @@ void zc_player_options_load()
     o.quickload_last = get_config_int(SECTION, "quickload_last", 0) != 0;
     o.skip_title = get_config_int(SECTION, "skip_title", 0) != 0;
     o.nosound = get_config_int(SECTION, "nosound", 0) != 0;
+    o.title_look = TITLE_LOOK_SEASONAL;
+    const char *const look = get_config_string(SECTION, "title_screen", "seasonal");
+
+    for(int i = 0; i < TITLE_LOOK_COUNT; ++i)
+        if(!stricmp(look, title_looks[i]))
+            o.title_look = i;
+
+    const char *const folder = get_config_string(SECTION, "save_folder", "");
+    o.save_folder[0] = 0;
+
+    if(strlen(folder) < sizeof(o.save_folder))
+        strcpy(o.save_folder, folder);
 }
 
 void zc_player_options_save()
@@ -193,6 +261,87 @@ void zc_player_options_save()
     set_config_int(SECTION, "quickload_last", o.quickload_last);
     set_config_int(SECTION, "skip_title", o.skip_title);
     set_config_int(SECTION, "nosound", o.nosound);
+    set_config_string(SECTION, "title_screen", title_looks[o.title_look]);
+    set_config_string(SECTION, "save_folder", o.save_folder);
+}
+
+static bool g_folder_missing;
+
+std::string zc_save_folder_ready()
+{
+    std::string folder = zc_player_opt.save_folder;
+
+    while(folder.size() > 1 && (folder[folder.size() - 1] == '/' || folder[folder.size() - 1] == '\\'))
+        folder.erase(folder.size() - 1);
+
+    if(!folder.empty() && !save_make_folder(folder.c_str()))
+    {
+        al_trace("The folder for the saved games, %s, can't be used; they are kept beside the player\n", folder.c_str());
+        g_folder_missing = true;
+        folder.clear();
+    }
+
+    return folder;
+}
+
+// A drive that isn't there, say: the saves go beside the player this time, and the setting stays.
+void zc_save_folder_tell()
+{
+    if(!g_folder_missing)
+        return;
+
+    g_folder_missing = false;
+    std::string folder = zc_player_opt.save_folder;
+
+    if(folder.size() > 60)
+        folder = "..." + folder.substr(folder.size() - 57);
+
+    system_pal();
+    jwin_alert("Folder for the Saved Games", folder.c_str(), "can't be opened or written to.",
+               "This time the saved games are read and kept beside the player.", "O&K", NULL, 'o', 0, lfont);
+    game_pal();
+}
+
+// Another folder for the saves; the ones there are now can go along.
+static void choose_save_folder()
+{
+    char path[2048];
+    strcpy(path, zc_player_opt.save_folder);
+
+    if(path[0])
+        put_backslash(path);
+
+    if(!jwin_dfile_select_ex("Folder for the Saved Games", path, "sav", sizeof(path), -1, -1, lfont))
+        return;
+
+    std::string folder = path;
+
+    while(folder.size() > 1 && (folder[folder.size() - 1] == '/' || folder[folder.size() - 1] == '\\'))
+        folder.erase(folder.size() - 1);
+
+    if(folder.empty() || folder.size() >= sizeof(zc_player_opt.save_folder))
+        return;
+
+    if(!save_make_folder(folder.c_str()))
+    {
+        jwin_alert("Folder for the Saved Games", "This folder can't be opened or written to.", "The one before stays.", NULL,
+                   "O&K", NULL, 'o', 0, lfont);
+        return;
+    }
+
+    strcpy(zc_player_opt.save_folder, folder.c_str());
+    const std::string to = folder + "/" + get_filename(SAVE_FILE), icons = zc_save_icons_name(SAVE_FILE);
+
+    if(exists(to.c_str()) || !exists(SAVE_FILE))
+        return;
+
+    if(jwin_alert("Folder for the Saved Games", "It has no saved games yet.", "Copy the ones you have now there?", "It is used from the next start on.",
+                  "&Copy", "&Don't copy", 'c', 'd', lfont) != 1)
+        return;
+
+    if(!save_copy_file(SAVE_FILE, to.c_str()) ||
+       (exists(icons.c_str()) && !save_copy_file(icons.c_str(), (folder + "/" + get_filename(icons.c_str())).c_str())))
+        jwin_alert("Folder for the Saved Games", "The saved games could not be copied there.", "They are still where they were.", NULL, "O&K", NULL, 'o', 0, lfont);
 }
 
 void zc_player_options_window()
@@ -207,7 +356,7 @@ void zc_player_options_window()
             return;
 
         g_open = g_focus = true;
-        g_close = false;
+        g_close = g_browse = false;
     }
 
     const int id = zcui::add_layer(layer, NULL, 600);
@@ -216,10 +365,26 @@ void zc_player_options_window()
     for(;;)
     {
         zcui::wait_frame(100);
-        bool done;
+        bool done, browse;
         {
             zcui::Lock lock;
             done = g_close;
+            browse = g_browse;
+        }
+
+        if(browse && !done)
+        {
+            // (the window waits, unseen, while a folder is chosen)
+            {
+                zcui::Lock lock;
+                g_open = g_browse = false;
+            }
+            zcui::end_session();
+            choose_save_folder();
+            zcui::begin_session();
+            zcui::Lock lock;
+            g_open = g_focus = true;
+            continue;
         }
 
         if(done || close_button_quit || !zcui::available())

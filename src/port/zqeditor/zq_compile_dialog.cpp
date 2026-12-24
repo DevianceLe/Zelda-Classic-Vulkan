@@ -811,6 +811,33 @@ void page_assign(CompileDialog &e, float sc)
                 if(!it->second.empty() && !zq_slot_found(e.result, k, it->second))
                     it->second.clear();
 
+    ImGui::SameLine();
+
+    if(ImGui::Button("Clear All", ImVec2(110 * sc, 0)))
+        ImGui::OpenPopup("##clearall");
+
+    if(ImGui::BeginPopup("##clearall"))
+    {
+        ImGui::TextUnformatted("Empty the slots of every type?");
+
+        if(ImGui::Button("Clear All", ImVec2(110 * sc, 0)))
+        {
+            for(int k = 0; k < ZQS_COUNT; ++k)
+                for(std::map<int, std::string>::iterator it = e.names[k].begin(); it != e.names[k].end(); ++it)
+                    if(!(k == ZQS_GLOBAL && it->first == 0))
+                        it->second.clear();
+
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::SameLine();
+
+        if(ImGui::Button("Cancel", ImVec2(90 * sc, 0)))
+            ImGui::CloseCurrentPopup();
+
+        ImGui::EndPopup();
+    }
+
     if(!e.error.empty())
     {
         ImGui::SameLine();

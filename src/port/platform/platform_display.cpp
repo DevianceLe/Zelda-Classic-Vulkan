@@ -419,6 +419,21 @@ void configure_window(Settings &s, bool opening, int lw, int lh)
             ww, wh, zcport_sdl::window_refresh_hz(), screen_index(SDL_GetDisplayForWindow(win)));
 }
 
+// The window's shape when its edge is dragged: the game's screen's, or any.
+void apply_aspect(bool lock)
+{
+   SDL_Window *win = zcport_sdl::window();
+   if (!win)
+      return;
+   int lw = 0, lh = 0;
+   zcport_sdl::logical_size(&lw, &lh);
+   const float shape = !lock ? 0.0f : lw > 0 && lh > 0 ? (float)lw / lh : 4.0f / 3.0f;
+   float now = 0.0f, most = 0.0f;
+   SDL_GetWindowAspectRatio(win, &now, &most);
+   if (now != shape || most != shape)
+      SDL_SetWindowAspectRatio(win, shape, shape);
+}
+
 // Scaling, vsync and UI scale ('all': whatever was applied before).
 void apply_picture(const Settings &s, bool all)
 {
@@ -430,6 +445,7 @@ void apply_picture(const Settings &s, bool all)
       zcport_sdl::set_vsync(s.vsync);
    if (all || s.crt != g_applied.crt)
       zcport_sdl::set_crt(s.crt);
+   apply_aspect(s.lock_aspect);
    if (all || s.ui_scale != g_applied.ui_scale)
       zcui::set_user_scale(s.ui_scale);
 }
@@ -686,6 +702,7 @@ Settings defaults()
    s.display = 0;
    s.scaling = SCALING_FIT;
    s.crt = CRT_NONE;
+   s.lock_aspect = false;
    s.vsync = false;
    s.show_fps = false;
    s.ui_scale = 1.0f;

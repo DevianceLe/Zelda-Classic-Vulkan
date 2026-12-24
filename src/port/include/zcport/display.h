@@ -95,6 +95,7 @@ struct Settings
                              // start, then wherever the window is
     int scaling;             // Scaling
     int crt;                 // Crt
+    bool lock_aspect;        // dragging the window's edge keeps its shape
     bool vsync;              // present on the display's refresh
     bool show_fps;           // frame-rate overlay
     float ui_scale;          // multiplies the display's own UI scale

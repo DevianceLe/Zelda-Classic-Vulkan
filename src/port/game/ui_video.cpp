@@ -94,6 +94,10 @@ int g_layout_request = -1;      // 0 Large, 1 Small: for the game thread to appl
 void fps_layer(void *);
 void start_test_hook();   // TEMP TEST HOOK
 
+// The font of menus and windows: a file in customfonts, or "".
+std::string g_font;
+std::vector<std::string> g_font_files;      // those there when Video Settings opened
+
 // The platform's settings loader: at the first set_gfx_mode(), game thread.
 void load_settings(Settings *s)
 {
@@ -130,9 +134,12 @@ void load_settings(Settings *s)
     if (s->crt < zcdisplay::CRT_NONE || s->crt > zcdisplay::CRT_CURVED)
         s->crt = zcdisplay::CRT_NONE;
 #endif
+    s->lock_aspect = get_config_int(kGameSection, "drag_aspect", 0) != 0;      // (3.0's)
     s->vsync = get_config_int(kSection, "vsync", 0) != 0;
     s->show_fps = get_config_int(kSection, "show_fps", 0) != 0;
     s->ui_scale = get_config_int(kSection, "ui_scale", 100) / 100.0f;
+    g_font = get_config_string(kSection, "ui_font", "");
+    zcui::set_font(g_font.c_str());
     const char *tc = get_config_string(kSection, "touch_controls", "auto");
     s->touch_mode = same_text(tc, "always") ? zcdisplay::TOUCH_ALWAYS
                   : same_text(tc, "never") ? zcdisplay::TOUCH_NEVER : zcdisplay::TOUCH_AUTO;
@@ -505,6 +512,14 @@ void display_section(VideoUi &u, const Settings &cur, float sc)
             n.window_h = hs[v];
             commit(u, cur, n);
         }
+        bool lock = cur.lock_aspect;
+        if (ImGui::Checkbox("Keep its shape##aspect", &lock))
+        {
+            Settings n = cur;
+            n.lock_aspect = lock;
+            commit(u, cur, n);
+        }
+        ImGui::SetItemTooltip("Dragging the window's edge keeps the proportions of the game's screen,\nso there are no bars beside the picture.");
     }
     else if (cur.mode == zcdisplay::MODE_BORDERLESS)
     {
@@ -732,6 +747,27 @@ void interface_section(VideoUi &u, const Settings &cur, float sc)
         commit(u, cur, n);
     }
     ImGui::SetItemTooltip("Size of menus and dialogs, on top of the monitor's own scaling.");
+#if !defined(__SWITCH__)
+    {
+        row("Font");
+        const std::vector<std::string> &files = g_font_files;
+        std::vector<std::string> fonts(1, "Standard");
+        int font = 0;
+        for (size_t i = 0; i < files.size(); i++)
+        {
+            fonts.push_back(files[i].substr(0, files[i].find_last_of('.')));
+            if (files[i] == g_font)
+                font = (int)i + 1;
+        }
+        if (combo("##uifont", &font, fonts))
+        {
+            g_font = font ? files[font - 1] : std::string();
+            zcui::set_font(g_font.c_str());
+        }
+        ImGui::SetItemTooltip("The letters of menus and dialogs. For more to choose from, make a folder named customfonts\n"
+                              "beside the program and put font files (.ttf or .otf) in it.");
+    }
+#endif
 #ifdef ZC_ZQEDITOR
     {
         row("Editor layout");
@@ -1066,6 +1102,7 @@ void zplayer_video_settings()
         if (g_ui.open)
             return;
         g_ui.open = true;
+        g_font_files = zcui::font_files();
         g_ui.close = false;
         g_ui.focus = true;
         g_ui.confirming = false;
@@ -1166,9 +1203,11 @@ void zplayer_video_save_config()
 #ifndef ZC_ZQEDITOR
     set_config_int(kGameSection, "crt_filter", s.crt);
 #endif
+    set_config_int(kGameSection, "drag_aspect", s.lock_aspect ? 1 : 0);
     set_config_int(kSection, "vsync", s.vsync ? 1 : 0);
     set_config_int(kSection, "show_fps", s.show_fps ? 1 : 0);
     set_config_int(kSection, "ui_scale", (int)std::lround(s.ui_scale * 100.0f));
+    set_config_string(kSection, "ui_font", g_font.c_str());
     static const char *const kTouchKeys[3] = { "auto", "always", "never" };
     set_config_string(kSection, "touch_controls", kTouchKeys[s.touch_mode >= 0 && s.touch_mode < 3 ? s.touch_mode : 0]);
     set_config_int(kSection, "touch_size", (int)std::lround(s.touch_size * 100.0f));

@@ -42,6 +42,8 @@
 #include "zsys.h"
 #include "q255.h"
 #include "zq_compile.h"
+#include "zq_page.h"
+#include "port/game/quest_version.h"
 #include "zq_compile_proc.h"
 #include "zq_q255_store.h"
 #include "zq_rule_names.h"
@@ -1166,6 +1168,31 @@ bool read_back(const std::vector<byte> &sec, bool keep)
 }
 
 } // namespace
+
+extern byte quest_rules[QUESTRULES_SIZE];
+
+// 3.0's "Report Info": this program's version and the open quest's version and rules, as a chat shows code.
+std::string zq_report_info()
+{
+    std::string qr;
+
+    if(zq255_quest_is_newer())
+        qr = rules_hex(q255_header_version[0] >= 3, NULL);
+    else
+    {
+        char buf[3];
+
+        for(int i = 0; i < 100; ++i)        // (as many as 3.0 has: those past 2.53's are off)
+        {
+            snprintf(buf, sizeof(buf), "%02X", i < QUESTRULES_SIZE ? quest_rules[i] : 0);
+            qr += buf;
+        }
+    }
+
+    const std::string made = zc_quest_built_with(header.zelda_version, header.build);
+    return "```\n" ZQ_WINDOW_NAME "\nBuild Date: " __DATE__ ", " __TIME__ "\nQuest: " + (made.empty() ? std::string("unknown version") : made) +
+           "\nQR:##" + qr + "##\n```";
+}
 
 const ZqSlotTypeInfo &zq_slot_type(int t)
 {

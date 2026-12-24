@@ -22,6 +22,13 @@
 #include "zsys.h"
 #include "zq_class.h"
 #include "port/zqeditor/zq_flags.h"
+#ifdef ZC_ZQEDITOR
+#include "port/zqeditor/zq_options.h"
+#include "port/zqeditor/zq_ask.h"
+#include "zcport/ui.h"
+
+std::string zq_report_info();      // port/zqeditor/zq_compile.cpp
+#endif
 #include <string.h>
 #include <stdio.h>
 
@@ -1386,6 +1393,22 @@ int onAbout()
     char buf2[80];
     char buf3[80];
     
+#ifdef ZC_ZQEDITOR
+    // (the newer interfaces': with 3.0's report info)
+    if(zq_opt_on() && !get_debug() && zcui::available())
+    {
+        ZqAsk a;
+        a.title = "About ZQuest Editor";
+        a.text = std::string(ZQ_WINDOW_NAME) + "\n\nBased on Zelda Classic " ZELDA_VERSION_STR ". 'The Travels of Link' sequenced by Jeff Glenen.";
+        a.help = "Copy Report Info: this version and the quest's rules as text, for a question or a bug report.";
+        a.buttons.push_back("OK");
+        a.copy_name = "Copy Report Info";
+        a.copy_text = zq_report_info();
+        zq_ask(a);
+        return D_O_K;
+    }
+#endif
+
     if(get_debug())
     {
 #if IS_BETA

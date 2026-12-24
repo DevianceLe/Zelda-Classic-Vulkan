@@ -30,6 +30,7 @@
 #include "jwinfsel.h"
 #include "title.h"
 #include "aglogo.h"   // the ZQuest Classic logo
+#include "port/game/title_halloween.h"
 #if defined(__SWITCH__)
 #include "replay.h"   // replay_active()
 #endif
@@ -823,7 +824,8 @@ static void v25_titlescreen()
 // left and slots through the letters with a flash, and the screen waits for a press. Upstream
 // lays the logo over the game's picture at the window's own resolution; here it is part of the
 // 8-bit frame, at the same place and size (46 lines high), in palette entries 1 to 222 with the
-// backdrop in 223. The art and the music are in assets/zc, with their terms and credits.
+// backdrop in 223. The art and the music are in assets/zc, with their terms and credits. At
+// Halloween its backdrop is a scene of its own (port/game/title_halloween.cpp), in 224 to 233.
 
 extern byte epilepsyFlashReduction;
 
@@ -858,7 +860,7 @@ static bool ZQC_pressed(unsigned &held)
 // Returns false, having shown nothing, if the logo's file isn't there.
 static bool ZQC_titlescreen()
 {
-    enum { LOGO_H = 46, LOGO_COLOURS = 222, BACKDROP = 223, CRAWL = 150, THRUST = 16, FLASH = 12, HIT = CRAWL + THRUST, LEAVE = 30 };
+    enum { LOGO_H = 46, LOGO_COLOURS = 222, BACKDROP = 223, SCENE = 224, SCENE_END = SCENE + TITLE_SCENE_COLOURS - 1, CRAWL = 150, THRUST = 16, FLASH = 12, HIT = CRAWL + THRUST, LEAVE = 30 };
 
     Zc3Logo logo;
 
@@ -918,12 +920,26 @@ static bool ZQC_titlescreen()
     int counter = 0, f = 0;
     bool show_text = false, done = false;
     unsigned held = ~0u;
+    TitleScene *const scene = title_scene_create(framebuf->w, framebuf->h, SCENE);
 
     do
     {
         load_control_state();
         y = start_y + (rest_y - start_y) * zc_min(1.0, (double)counter / CRAWL);
-        clear_to_color(framebuf, BACKDROP);
+
+        if(scene)
+        {
+            title_scene_update(scene, steady, counter < (logo.own ? CRAWL : HIT));
+            title_scene_draw(scene, framebuf);
+
+            if(memcmp(RAMpal + SCENE, steady + SCENE, sizeof(RGB) * TITLE_SCENE_COLOURS))
+            {
+                memcpy(RAMpal + SCENE, steady + SCENE, sizeof(RGB) * TITLE_SCENE_COLOURS);
+                refreshpal = true;
+            }
+        }
+        else
+            clear_to_color(framebuf, BACKDROP);
 
         if(counter == CRAWL && !logo.own)
         {
@@ -947,7 +963,7 @@ static bool ZQC_titlescreen()
         {
             const double flash = 0.85 * (1.0 - (double)(counter - HIT) / FLASH);
 
-            for(int i = 1; i <= BACKDROP; ++i)
+            for(int i = 1; i <= (scene ? (int)SCENE_END : (int)BACKDROP); ++i)
             {
                 RAMpal[i].r = (unsigned char)(steady[i].r + (63 - steady[i].r) * flash);
                 RAMpal[i].g = (unsigned char)(steady[i].g + (63 - steady[i].g) * flash);
@@ -1004,12 +1020,21 @@ static bool ZQC_titlescreen()
 
 #endif
 
-        clear_to_color(framebuf, BACKDROP);
+        if(scene)
+        {
+            title_scene_update(scene, RAMpal, false);
+            title_scene_draw(scene, framebuf);
+            refreshpal = true;
+        }
+        else
+            clear_to_color(framebuf, BACKDROP);
+
         draw_sprite(framebuf, logo.layer[0], x, (int)floor(y + (-LOGO_H - y) * ratio));
         advanceframe(true);
     }
 
     music_stop();
+    title_scene_free(scene);
 
     if(woosh)
         destroy_sample(woosh);
@@ -1642,6 +1667,18 @@ void set_up_standalone_save()
     load_game_icon(saves, true, 0);
 }
 
+// zc.icn for zc.sav. (2.53 cut the path at its first dot, also one in a folder's name.)
+std::string zc_save_icons_name(const char *file)
+{
+    std::string name = file;
+    const size_t slash = name.find_last_of("/\\"), dot = name.find('.', slash == std::string::npos ? 0 : slash + 1);
+
+    if(dot != std::string::npos)
+        name.erase(dot);
+
+    return name + ".icn";
+}
+
 // call once at startup
 void q30_note_save_file(gamedata *saves, int count, int64_t written);  // q30_triggers.cpp: saves from before 2.53.444.10
 
@@ -1712,14 +1749,7 @@ int load_savedgames()
 
     q30_note_save_file(saves, MAXSAVES, (int64_t)file_time(SAVE_FILE));   // (when the file was last written)
         
-    strcpy(iname, SAVE_FILE);
-    
-    for(int i=0; iname[i]!='\0'; iname[i]=='.'?iname[i]='\0':i++)
-    {
-        /* do nothing */
-    }
-    
-    strcat(iname,".icn");
+    strcpy(iname, zc_save_icons_name(SAVE_FILE).c_str());
     
     if(!exists(iname))
     {
@@ -2143,14 +2173,7 @@ static int write_savedgames()
     
     FILE *f2=NULL;
     char *iname = (char *)zc_malloc(2048);
-    strcpy(iname, SAVE_FILE);
-    
-    for(int i=0; iname[i]!='\0'; iname[i]=='.'?iname[i]='\0':i++)
-    {
-        /* do nothing */
-    }
-    
-    strcat(iname,".icn");
+    strcpy(iname, zc_save_icons_name(SAVE_FILE).c_str());
     
     f2=fopen(iname,"wb");
     byte *di2 = (byte *)iconbuffer;

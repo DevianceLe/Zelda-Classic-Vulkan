@@ -125,6 +125,32 @@ bool copy(const char *from, const char *to)
 
 } // namespace
 
+bool save_copy_file(const char *from, const char *to)
+{
+    return copy(from, to);
+}
+
+// With the folders above it. Only a file written there shows on every system that saves will be, too.
+bool save_make_folder(const char *folder)
+{
+    const std::string dir = folder;
+
+    for(size_t i = 1; i < dir.size(); ++i)
+        if(dir[i] == '/' || dir[i] == '\\')
+            make_folder(dir.substr(0, i));
+
+    make_folder(dir);
+    const std::string probe = dir + "/zc_probe.tmp";
+    FILE *f = fopen(probe.c_str(), "wb");
+
+    if(!f)
+        return false;
+
+    fclose(f);
+    remove(probe.c_str());
+    return true;
+}
+
 static int save_backups_kept()
 {
     return get_config_int("zeldadx", "save_backups", 10);
