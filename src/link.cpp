@@ -40,6 +40,7 @@
 #include "port/game/q30_triggers.h"
 #include "port/game/q30_regions.h"
 #include "port/game/q30_scripts.h"
+#include "port/game/session_replay.h"
 #include "port/game/q30.h"
 
 extern int skipcont;                          // zelda.cpp
@@ -8608,7 +8609,7 @@ bool LinkClass::startwpn(int itemid)
         // upstream's replays (hero.cpp: frames_to_wait = sound.get_len_frames())
         const int q30_whistle_frames = (q30_active() && replay_active()) ? q30_sfx_len_frames(itemsbuf[itemid].usesound) : -1;
         
-        for(int q30_n = 0; q30_whistle_frames >= 0 ? q30_n < q30_whistle_frames : sfx_allocated(itemsbuf[itemid].usesound); ++q30_n)
+        for(int q30_n = 0; q30_whistle_frames >= 0 ? q30_n < q30_whistle_frames : zc_session_value(SV_SOUND, sfx_allocated(itemsbuf[itemid].usesound))!=0; ++q30_n)
         {
             advanceframe(true);
             
@@ -25946,7 +25947,7 @@ void LinkClass::getTriforce(int id2)
         advanceframe(true);
         ++f;
     }
-    while(f<q30_tf_len || (!q30_tf_nomidi && midi_pos > 0) || (!q30_tf_music && zcmusic!=NULL && zcmusic->position<800));   // 800 may not be just right, but it works
+    while(f<q30_tf_len || zc_session_value(SV_TUNE, (!q30_tf_nomidi && midi_pos > 0) || (!q30_tf_music && zcmusic!=NULL && zcmusic->position<800))!=0);   // 800 may not be just right, but it works
     
     action=none;
     holdclk=0;

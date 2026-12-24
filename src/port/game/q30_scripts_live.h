@@ -1631,7 +1631,7 @@ static bool z30_live_game(const long arg, bool write, long value, long &ret)
         return true;
     case Z30R_JOYPADPRESS:      // read-only
         if(!write && z30_live_idx(32, n))
-            ret = joybtn((int)n) ? 10000 : 0;
+            ret = zc_session_value(SV_PAD + (int)n, joybtn((int)n)) ? 10000 : 0;
         return true;
     case Z30R_BUTTONHELD:       // (raw values, as upstream's)
         if(z30_live_idx(18, n))

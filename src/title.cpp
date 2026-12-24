@@ -31,6 +31,8 @@
 #include "title.h"
 #include "aglogo.h"   // the ZQuest Classic logo
 #include "port/game/title_halloween.h"
+#include "port/game/session_replay.h"
+#include "port/game/replay_saves.h"
 #if defined(__SWITCH__)
 #include "replay.h"   // replay_active()
 #endif
@@ -1054,9 +1056,11 @@ static bool ZQC_titlescreen()
 static const char *SAVE_HEADER = "Zelda Classic Save File";
 extern char *SAVE_FILE;
 
-int readsaves(gamedata *savedata, PACKFILE *f)
+// 'one': a single saved game out of a replay, which isn't a save file (zc_save_slot_borrow)
+int readsaves(gamedata *savedata, PACKFILE *f, bool one = false)
 {
-	memset(emulation_patches,0,sizeof(emulation_patches));
+	if(!one)
+		memset(emulation_patches,0,sizeof(emulation_patches));
     //word item_count;
     word qstpath_len;
     word save_count;
@@ -1106,6 +1110,9 @@ int readsaves(gamedata *savedata, PACKFILE *f)
     }
     
     // Excess saves would get deleted, so...
+    if(one && save_count!=1)
+        return 5;
+        
     if(standalone_mode && save_count>1)
     {
         system_pal();
@@ -1116,7 +1123,7 @@ int readsaves(gamedata *savedata, PACKFILE *f)
                    "OK",NULL,'o',0,lfont);
         exit(0);
     }
-    else if(!standalone_mode && save_count==1)
+    else if(!standalone_mode && save_count==1 && !one)
     {
         system_pal();
         
@@ -1429,7 +1436,7 @@ int readsaves(gamedata *savedata, PACKFILE *f)
             return 39;
         }
         
-        if(standalone_mode && strcmp(savedata[i].qstpath, standalone_quest)!=0)
+        if(standalone_mode && !one && strcmp(savedata[i].qstpath, standalone_quest)!=0)
         {
             system_pal();
             jwin_alert("Invalid save file",
@@ -1702,6 +1709,11 @@ int load_savedgames()
             return 1;
     }
     
+    if(zc_session_from_switch())    // (-replay: neither read nor written)
+    {
+        goto init;
+    }
+    
     // see if it's there
     if(!exists(fname))
     {
@@ -1874,7 +1886,7 @@ init:
 }
 
 
-int writesaves(gamedata *savedata, PACKFILE *f)
+int writesaves(gamedata *savedata, PACKFILE *f, int count = MAXSAVES)
 {
     int section_id=ID_SAVEGAME;
     int section_version=V_SAVEGAME;
@@ -1907,12 +1919,12 @@ int writesaves(gamedata *savedata, PACKFILE *f)
     //word item_count=iMax;
     word qstpath_len=0;
     
-    if(!p_iputw(MAXSAVES,f))
+    if(!p_iputw(count,f))
     {
         return 5;
     }
     
-    for(int i=0; i<MAXSAVES; i++)
+    for(int i=0; i<count; i++)
     {
         qstpath_len=(word)strlen(savedata[i].qstpath);
         
@@ -2109,10 +2121,114 @@ int writesaves(gamedata *savedata, PACKFILE *f)
 
 extern "C" bool zcport_replace_file(const char *from, const char *to);      // port/al/files_path.cpp
 
+// ---- a saved game for a replay (port/game/session_replay.cpp) ----
+
+static gamedata *lent_game = NULL;      // what the slot lent to a replay held
+static savedicon lent_icon;
+static int lent_slot = 0, lent_current = 0;
+
+bool zc_save_slot_write(int slot, std::vector<unsigned char> &to)
+{
+    char tmpfilename[32];
+    temp_name(tmpfilename);
+    PACKFILE *f = pack_fopen_password(tmpfilename, F_WRITE, "");
+    
+    if(!f)
+        return false;
+        
+    bool ok = writesaves(saves+slot, f, 1)==0;
+    
+    if(pack_fclose(f)!=0)
+        ok = false;
+        
+    if(FILE *r = ok ? fopen(tmpfilename, "rb") : NULL)
+    {
+        unsigned char part[4096];
+        
+        for(size_t n; (n = fread(part, 1, sizeof(part), r)) > 0;)
+            to.insert(to.end(), part, part+n);
+            
+        fclose(r);
+    }
+    
+    delete_file(tmpfilename);
+    return ok && !to.empty();
+}
+
+bool zc_save_slot_borrow(int slot, const std::vector<unsigned char> &from, const char *quest)
+{
+    if(!saves || lent_game || from.empty())
+        return false;
+        
+    char tmpfilename[32];
+    temp_name(tmpfilename);
+    FILE *w = fopen(tmpfilename, "wb");
+    
+    if(!w)
+        return false;
+        
+    bool ok = fwrite(&from[0], 1, from.size(), w)==from.size();
+    ok = fclose(w)==0 && ok;
+    gamedata *read = new gamedata;
+    read->Clear();
+    
+    if(PACKFILE *f = ok ? pack_fopen_password(tmpfilename, F_READ, "") : NULL)
+    {
+        ok = readsaves(read, f, true)==0;
+        pack_fclose(f);
+    }
+    else
+        ok = false;
+        
+    delete_file(tmpfilename);
+    
+    if(ok)
+    {
+        if(*quest)
+        {
+            strncpy(read->qstpath, quest, sizeof(read->qstpath)-1);
+            read->qstpath[sizeof(read->qstpath)-1] = 0;
+            read->set_quest(255);
+        }
+        
+        lent_slot = slot>=0 && slot<MAXSAVES ? slot : 0;
+        lent_current = currgame;
+        lent_game = new gamedata;
+        *lent_game = saves[lent_slot];
+        lent_icon = iconbuffer[lent_slot];
+        saves[lent_slot] = *read;
+        currgame = lent_slot;
+    }
+    
+    delete read;
+    return ok;
+}
+
+void zc_save_slot_return()
+{
+    if(!lent_game)
+        return;
+        
+    saves[lent_slot] = *lent_game;
+    iconbuffer[lent_slot] = lent_icon;
+    currgame = lent_current;
+    delete lent_game;
+    lent_game = NULL;
+}
+
 static int write_savedgames()
 {
     if(saves==NULL)
         return 1;
+
+    if(zc_session_guest())      // (a game out of a replay: the player's own saves stay as they are)
+    {
+        zc_session_tell_unsaved();
+        return 0;
+    }
+    
+    if(zc_session_from_switch())    // (-replay only plays)
+        return 0;
 
     if(zc_test_mode)    // (ZQuest's Test: never over the player's saves)
         return 0;
@@ -2201,6 +2317,8 @@ int save_savedgames()
         jwin_alert("Error Writing Saves","The saved games could not be written.","Is the disk full or write protected?",num,"O&K",NULL,'k',0,lfont);
         game_pal();
     }
+    else if(!ret)
+        zc_session_saved();
 
     return ret;
 }
@@ -3600,6 +3718,29 @@ void titlescreen(int lsave)
         return;
     }
 
+    // Replays from the menu (port/game/session_replay.cpp): the one in progress ends as its game is left,
+    // and the next one starts without the title and the file select screen
+    if(q!=qRELOAD)
+    {
+        zc_session_leave();
+
+        if(zc_session_pending())
+        {
+            zc_session_begin();
+
+            if(!Quit)
+                init_game();
+
+            return;
+        }
+
+        if(zc_session_from_switch())    // (-replay: that was all)
+        {
+            Quit=qEXIT;
+            return;
+        }
+    }
+
     // 2.55/3.0 in standalone mode (upstream 3.0): there is no file select screen to go back to,
     // so a game quit from the continue screen, a save menu or a script asks whether to close the
     // program or load the last save again. Dying without a continue screen loads it at once.
@@ -3736,7 +3877,9 @@ void titlescreen(int lsave)
     if(!Quit)
     {
         title_game_loaded = true;
+        zc_session_begin();
         init_game();
+        zc_session_loaded();
     }
 }
 

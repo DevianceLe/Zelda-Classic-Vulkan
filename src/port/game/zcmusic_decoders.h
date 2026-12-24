@@ -9,7 +9,7 @@
 //   MP3           minimp3                      replaces almp3
 //   IT/XM/S3M/MOD DUMB 2.0                     replaces DUMB 0.9.3 + aldumb
 //   NSF/GBS/SPC/
-//   VGM/GYM       Game_Music_Emu 0.6.5         replaces Game_Music_Emu 0.3.0
+//   VGM/GYM       Game_Music_Emu 0.6.6         replaces Game_Music_Emu 0.3.0
 //
 // Written for zcport (no Allegro code).
 

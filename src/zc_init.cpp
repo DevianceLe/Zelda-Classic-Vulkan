@@ -29,6 +29,7 @@
 #include "gamedata.h"
 #include "link.h"
 #include "zc_init.h"
+#include "port/game/session_replay.h"
 
 int onCheatConsole()
 {
@@ -54,13 +55,32 @@ int onCheatConsole()
     init_dlg[1705].flags |= D_DISABLED;
 //  the following statement has no effect, as the D_DISABLED flag is ignored by the jwin_tab_proc
 //  init_tabs[4].flags |= D_DISABLED;
+    zinitdata *was = new zinitdata(*zinit2);
     int rval = doInit(zinit2);
-    resetItems(game, zinit2, false);
+    
+    if(!zc_session_link_data(was, zinit2, (int)sizeof(zinitdata)))
+        resetItems(game, zinit2, false);
+        
+    delete was;
     delete zinit2;
     ringcolor(false);
     return rval;
 }
 
+
+// A replay's: 'count' pairs of a place in the init data and the byte there after the window was closed.
+void zc_link_data_apply(const int *pairs, int count)
+{
+    zinitdata *z = copyIntoZinit(game);
+    
+    for(int i=0; i<count; i++)
+        if(pairs[i*2]>=0 && pairs[i*2]<(int)sizeof(zinitdata))
+            ((byte *)z)[pairs[i*2]] = (byte)pairs[i*2+1];
+            
+    resetItems(game, z, false);
+    delete z;
+    ringcolor(false);
+}
 
 void center_zc_init_dialog()
 {

@@ -237,6 +237,7 @@ END_OF_FUNCTION(update_script_counter)
 bool q30_quest_rule(int id);         // q30_triggers.cpp
 
 #include "port/game/player_options.h"
+#include "port/game/session_replay.h"
 #include "port/game/control_schemes.h"
 
 void throttleFPS()
@@ -1793,7 +1794,7 @@ int init_game()
     }
     q30_region_forget();        // 3.0 scrolling regions: none until a screen is loaded
 
-    zc_game_srand(replay_seed(time(0)));      // also upstream's generators (port/game/zc_rng.h)
+    zc_game_srand(replay_seed((unsigned int)zc_session_value(SV_SEED, (int)time(0))));      // also upstream's generators (port/game/zc_rng.h)
     //introclk=intropos=msgclk=msgpos=dmapmsgclk=0;
 	draw_screen_clip_rect_x1=0; //Prevent the ending sequence from carrying over through 'Reset System' -Z
 	draw_screen_clip_rect_x2=255;
@@ -5354,7 +5355,7 @@ int main(int argc, char* argv[])
 #endif
     
     // AG logo (not before one of ZQuest's tests)
-    if(!fast_start && !zc_test_mode && !replay_active())
+    if(!fast_start && !zc_test_mode && !replay_active() && !zc_session_from_switch())
     {
         set_volume(240,-1);
         aglogo(tmp_scr, scrollbuf, resx, resy);
@@ -5544,6 +5545,7 @@ int main(int argc, char* argv[])
     
     music_stop();
     kill_sfx();
+    zc_session_leave();     // (the program is left out of a game)
     
 quick_quit:
     show_saving(screen);

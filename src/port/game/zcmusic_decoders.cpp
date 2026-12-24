@@ -40,7 +40,7 @@
 #error "zcmusic_decoders.cpp needs DUMB 2 (third_party/dumb), not include/dumb"
 #endif
 #if !defined(GME_VERSION) || GME_VERSION < 0x000605
-#error "zcmusic_decoders.cpp needs Game_Music_Emu 0.6.5 (third_party/gme), not include/gme"
+#error "zcmusic_decoders.cpp needs Game_Music_Emu 0.6.6 (third_party/gme), not include/gme"
 #endif
 #if !defined(VGM_YM2612_GENS)
 #error "zc_gme's VGM_YM2612_GENS must reach its users (the Vgm_Emu class layout depends on it)"

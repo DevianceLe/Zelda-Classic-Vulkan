@@ -3952,7 +3952,7 @@ static bool zasm30_command(word cmd)
     }
 
     case Z30C_GETENHMUSICPOS:
-        set_register(sarg1, q30_enh_get_pos());
+        set_register(sarg1, zc_session_value(SV_MUSIC_AT, (int)q30_enh_get_pos()));
         return true;
 
     case Z30C_SETENHMUSICPOS:
@@ -3964,7 +3964,7 @@ static bool zasm30_command(word cmd)
         return true;
 
     case Z30C_GETENHMUSICLEN:
-        set_register(sarg1, q30_enh_get_length());
+        set_register(sarg1, zc_session_value(SV_MUSIC_LONG, (int)q30_enh_get_length()));
         return true;
 
     case Z30C_SETENHMUSICLOOP:
@@ -3992,7 +3992,7 @@ static bool zasm30_command(word cmd)
         return true;
 
     case Z30C_GETSFXCOMPLETION:
-        set_register(sarg1, q30_sfx_completion(get_register(sarg1) / 10000));
+        set_register(sarg1, zc_session_value(SV_SFX_AT, (int)q30_sfx_completion(get_register(sarg1) / 10000)));
         return true;
 
     case Z30C_LOADMUSICDATA:
@@ -4488,7 +4488,7 @@ static bool zasm30_command(word cmd)
 
         const int64_t r1 = (int)zc_mt_next(g), r2 = (int)zc_mt_next(g);
         const int sign = ((int)zc_mt_next(g) % 2) ? 1 : -1;
-        const int32_t seed = (int32_t)((int64_t)time(0) + r1 * r2 * sign);
+        const int32_t seed = (int32_t)((int64_t)zc_session_time(time(0)) + r1 * r2 * sign);
         zc_mt_seed(g, (unsigned int)seed);
         ri->d[2] = seed;
         return true;

@@ -361,6 +361,10 @@ bool q30_savemenu_save_point(int menu, bool continue_point)
 enum { Z30_QR_OLD_F6 = 175 };
 static bool zasm30_f6_pending = false, zasm30_f6_active = false;
 
+// (port/game/session_replay.cpp)
+bool q30_f6_asked() { return zasm30_f6_pending; }
+void q30_f6_ask(bool on) { zasm30_f6_pending = on; }
+
 bool q30_try_quit()
 {
     if(!zasm30_ffscript_version && quest_header_zelda_version < 0x255)
@@ -2405,8 +2409,8 @@ static bool z30_misc_reg(const long arg, long &ret, const long value, const bool
         ret = 0;
         if(!z30_array_index(Z30_INDEX, 127, n))
             return true;
-        if(write) key[n] = value ? 1 : 0;
-        else ret = key[n] ? 10000 : 0;
+        if(!write) ret = zc_session_value(SV_KEY + (int)n, key[n] != 0) ? 10000 : 0;
+        else if(!zc_session_playing()) key[n] = value ? 1 : 0;
         return true;
     case Z30R_SIMULATEKEYPRESS:
         if(!write)
@@ -2796,7 +2800,7 @@ static bool zasm30_sys_command(word cmd)
         // upstream's do_srndrnd: the time, plus or minus the product of two 32-bit draws
         const int64_t r1 = zc_rand32(), r2 = zc_rand32();
         const int sign = zc_rand_range(1) ? 1 : -1;
-        const int32_t seed = (int32_t)((int64_t)time(0) + r1 * r2 * sign);
+        const int32_t seed = (int32_t)((int64_t)zc_session_time(time(0)) + r1 * r2 * sign);
         set_register(sarg1, seed);
         zc_mt_seed(&zc_rng_main, (unsigned int)seed);
         return true;

@@ -65,6 +65,7 @@
 #include "ffscript.h"
 #include "port/game/q30_regions.h" // 3.0 scrolling regions' camera (draw_lens_over): 0 for 2.53 quests
 #include "port/game/q30_show.h"
+#include "port/game/session_replay.h"  // Misc > Replay
 bool q30_item_flag(int item, dword bit);    // port/game/q30_triggers.h (item_tile_mod's active shields)
 bool q30_using_active_shield(int itm);      // link.cpp: an active shield raised (-1: the current one)
 int q30_current_shield(bool require_active);    // link.cpp: upstream getCurrentShield
@@ -461,7 +462,16 @@ void load_game_configs()
     zc_schemes_load();
 }
 
+static void write_game_configs();
+
 void save_game_configs()
+{
+    zc_session_config_begin();
+    write_game_configs();
+    zc_session_config_end();
+}
+
+static void write_game_configs()
 {
 	packfile_password("");
 
@@ -713,6 +723,25 @@ static void show_time_played(BITMAP *target)
             textout_ex(target,zfont,buf,x+i%3-1,y+i/3-1,BLACK,-1);
             
     textout_ex(target,zfont,buf,x,y,WHITE,-1);
+}
+
+// A replay's time and length, in the picture's top right corner.
+static void show_replay_text(BITMAP *target)
+{
+    const std::string text = zc_session_text();
+    int x = scrx+280-text_length(zfont,text.c_str()), y = scry+16;
+    
+    if(sbig)
+    {
+        x += (screen_scale-1)*120;
+        y -= (screen_scale-1)*104;
+    }
+    
+    for(int i=0; i<9; i++)
+        if(i!=4)
+            textout_ex(target,zfont,text.c_str(),x+i%3-1,y+i/3-1,BLACK,-1);
+            
+    textout_ex(target,zfont,text.c_str(),x,y,WHITE,-1);
 }
 
 void show_fps(BITMAP *target)
@@ -3916,6 +3945,7 @@ void updatescr(bool allowwavy)
     //TODO: Optimize blit 'overcalls' -Gleeok
     BITMAP *source = nosubscr ? panorama : wavybuf;
     replay_capture_frame(source);
+    zc_session_picture(source);
     q30_last_shown = source;
     BITMAP *target = NULL;
     
@@ -3997,6 +4027,9 @@ void updatescr(bool allowwavy)
         
     if(zc_player_opt.showtime && Playing && !replay_active())
         show_time_played(target);
+        
+    if(zc_session_playing())
+        show_replay_text(target);
         
     if(Paused)
         show_paused(target);
@@ -4479,7 +4512,7 @@ int onGoFast()
 // 2.55's and 3.0's "Trigger Secrets": the screen the hero is on, and for good.
 int onSecretsCheat()
 {
-    if(Playing && q30_active())
+    if(Playing && q30_active() && !zc_session_cheat(SC_SECRETS))
         hidden_entrance(0,true,false,-6);
         
     return D_O_K;
@@ -4487,7 +4520,7 @@ int onSecretsCheat()
 
 int onSecretsCheatPerm()
 {
-    if(Playing && q30_active())
+    if(Playing && q30_active() && !zc_session_cheat(SC_SECRETS_PERM))
     {
         hidden_entrance(0,true,false,-6);
         setmapflag(mSECRET);
@@ -4498,6 +4531,9 @@ int onSecretsCheatPerm()
 
 int onKillCheat()
 {
+    if(zc_session_cheat(SC_KILL))
+        return D_O_K;
+        
     for(int i=0; i<guys.Count(); i++)
     {
         if(!(((enemy*)guys.spr(i))->flags & guy_doesntcount))((enemy*)guys.spr(i))->kickbucket();
@@ -4673,7 +4709,17 @@ static void restoreInput()
     key[Exkey4]=storedInput[13];
 }
 
+static void read_syskeys();
+static bool standing_still = false;     // advanceframe(): the game is paused
+
 void syskeys()
+{
+    zc_session_sys_enter(standing_still);
+    read_syskeys();
+    zc_session_sys_leave();
+}
+
+static void read_syskeys()
 {
 	  //Saffith's method of separating system and game key bindings. Can't do this!!
     //backupAndClearInput(); //This caused input to become randomly 'stuck'. -Z
@@ -4738,7 +4784,7 @@ void syskeys()
     }
     
     bool q30_try_quit();    // q30_scripts_sys.h: a 2.55/3.0 quest's F6 (upstream's onTryQuit); false for 2.53
-    if(ReadKey(KEY_F6))    if(!q30_try_quit() && !get_bit(quest_rules, qr_NOCONTINUE)) f_Quit(qQUIT);
+    if(ReadKey(KEY_F6) && !zc_session_playing())    if(!q30_try_quit() && !get_bit(quest_rules, qr_NOCONTINUE)) f_Quit(qQUIT);
     
 #ifndef ALLEGRO_MACOSX
     if(ReadKey(KEY_F9))    f_Quit(qRESET);
@@ -4896,7 +4942,7 @@ void syskeys()
 #ifndef ALLEGRO_MACOSX
     if(ReadKey(KEY_F8))  Showpal=!Showpal;
     
-    if(ReadKey(KEY_F7))
+    if(ReadKey(KEY_F7) && !zc_session_on)
     {
         Matrix(ss_speed, ss_density, 0);
         game_pal();
@@ -4906,7 +4952,7 @@ void syskeys()
     // the OS doesn't let us use F9 and F10...
     if(ReadKey(KEY_F10))  Showpal=!Showpal;
     
-    if(ReadKey(KEY_F9))
+    if(ReadKey(KEY_F9) && !zc_session_on)
     {
         Matrix(ss_speed, ss_density, 0);
         game_pal();
@@ -4987,7 +5033,7 @@ void syskeys()
     
 bottom:
 
-    if(input_idle(true) > after_time())
+    if(input_idle(true) > after_time() && !zc_session_on)      // (a replay's random numbers would differ)
     {
         Matrix(ss_speed, ss_density, 0);
         game_pal();
@@ -5046,10 +5092,14 @@ void advanceframe(bool allowwavy, bool sfxcleanup)
     q30_debugger_frame();
     q30_region_sprlog();    // (tests: ZC_REGION_SPRLOG)
 
+    zc_session_stand();
+
     while(Paused && !Advance && !Quit)
     {
         // have to call this, otherwise we'll get an infinite loop
+        standing_still = true;
         syskeys();
+        standing_still = false;
         // to keep fps constant
         updatescr(allowwavy);
         
@@ -7548,6 +7598,9 @@ int queding(const char *s1,char *s2,char *s3)
 
 int onQuit()
 {
+    if(zc_session_playing())    // (the replay ends its games itself)
+        return D_O_K;
+        
     if(Playing && q30_quest_rule(362))      // 2.55/3.0, qr_DISABLE_F6: from the menu neither
         return D_O_K;
 
@@ -7893,6 +7946,9 @@ int onCheatArrows()
 
 int onCheatBombs()
 {
+    if(zc_session_cheat(SC_BOMBS))
+        return D_O_K;
+        
     //getitem(iBombs,true);
     for(int i=0; i<MAXITEMS; i++)
     {
@@ -7987,7 +8043,8 @@ int onScreenSaver()
     {
         clear_keybuf();
         scare_mouse();
-        Matrix(ss_speed, ss_density, 30);
+        if(!zc_session_on)      // (it draws on the game's random numbers)
+            Matrix(ss_speed, ss_density, 30);
         system_pal();
         unscare_mouse();
     }
@@ -8614,6 +8671,16 @@ int onConsoleZScript()
 	}
 }
 
+static MENU replay_menu[] =
+{
+    { (char *)"&Record New Games",          onReplayRecordNew,       NULL,                      0, NULL },
+    { (char *)"&Stop...",                   onReplayStop,            NULL,                      0, NULL },
+    { (char *)"&Load Replay...",            onReplayLoad,            NULL,                      0, NULL },
+    { (char *)"Save a &Copy...",            onReplaySave,            NULL,                      0, NULL },
+    { (char *)"Snapshot &All Frames",       onReplayFrames,          NULL,                      0, NULL },
+    { NULL,                                 NULL,                    NULL,                      0, NULL }
+};
+
 static MENU misc_menu[] =
 {
     { (char *)"&About...",                  onAbout,                 NULL,                      0, NULL },
@@ -8626,6 +8693,7 @@ static MENU misc_menu[] =
     { (char *)"Quest &Directory...",        onQstPath,               NULL,                      0, NULL },
     { (char *)"",                           NULL,                    NULL,                      0, NULL },
     { (char *)"Take &Snapshot\tF12",        onSnapshot,              NULL,                      0, NULL },
+    { (char *)"Re&play",                    NULL,                    replay_menu,               0, NULL },
     { (char *)"Sc&reen Saver...",           onScreenSaver,           NULL,                      0, NULL },
     //{ (char *)"1.92b163 Compat.",                     on192b163compatibility,                 NULL,                      0, NULL },
     { (char *)"Save ZC Configuration",           OnSaveZCConfig,           NULL,                      0, NULL },
@@ -9784,11 +9852,21 @@ void System()
 	//compat_patch_menu[8].flags = ( quest_header_zelda_version > 0x210 ) ? D_DISABLED : ((emulation_patches[emuFIXTRIFORCECELLAR])?D_SELECTED:0);
 	
 	//compat_patch_menu[0].flags =(zc_192b163_compatibility)?D_SELECTED:0;
-	misc_menu[12].flags =(zconsole)?D_SELECTED:0;
-	misc_menu[13].flags =(zscript_debugger || q30_debugger_is_open())?D_SELECTED:0;
-	misc_menu[14].text = q30_active() ? (char *)"Log Stack Trace on Trace" : NULL;
-	misc_menu[14].flags = q30_log_print_traces ? D_SELECTED : 0;
+	misc_menu[13].flags =(zconsole)?D_SELECTED:0;
+	misc_menu[14].flags =(zscript_debugger || q30_debugger_is_open())?D_SELECTED:0;
+	misc_menu[15].text = q30_active() ? (char *)"Log Stack Trace on Trace" : NULL;
+	misc_menu[15].flags = q30_log_print_traces ? D_SELECTED : 0;
         q30_debugger_frame();
+        
+        {
+            bool record_new, frames, can_stop, can_save;
+            zc_session_menu_state(record_new, frames, can_stop, can_save);
+            replay_menu[0].flags = record_new ? D_SELECTED : 0;
+            replay_menu[1].flags = can_stop ? 0 : D_DISABLED;
+            replay_menu[1].text = zc_session_playing() ? (char *)"&Stop and Play On..." : (char *)"&Stop Recording...";
+            replay_menu[3].flags = can_save ? 0 : D_DISABLED;
+            replay_menu[4].flags = frames ? D_SELECTED : 0;
+        }
         
         /*
           if(!Playing || (!zcheats.flags && !debug))
@@ -9863,7 +9941,7 @@ void System()
             simulate_keypress(KEY_G << 8);
             
         {
-            if(input_idle(true) > after_time())
+            if(input_idle(true) > after_time() && !zc_session_on)
                 // run Screeen Saver
             {
 				// Screen saver enabled for now.
@@ -10730,6 +10808,19 @@ void load_control_state()
         control_state[15]= STICK_2_Y.pos - js_stick_2_y_offset > STICK_PRECISION;
         control_state[16]= STICK_2_X.pos - js_stick_2_x_offset < -STICK_PRECISION;
         control_state[17]= STICK_2_X.pos - js_stick_2_x_offset > STICK_PRECISION;
+    }
+    
+    if(zc_session_on)
+    {
+        int held = 0;
+        
+        for(int i=0; i<18; i++)
+            held |= control_state[i] ? 1<<i : 0;
+            
+        held = zc_session_value(SV_BUTTONS, held);
+        
+        for(int i=0; i<18; i++)
+            control_state[i] = (held>>i & 1) != 0;
     }
     
     void q30_cutscene_input();      // q30_triggers.cpp: a 2.55/3.0 cutscene's locked buttons

@@ -246,6 +246,7 @@ void Spc_Dsp::run( int clock_count )
 		voice_t* v = m.voices;
 		uint8_t* v_regs = m.regs;
 		int vbit = 1;
+
 		do
 		{
 			// Wraps at 64K like the hardware: a high dir and srcn would otherwise read past ram.

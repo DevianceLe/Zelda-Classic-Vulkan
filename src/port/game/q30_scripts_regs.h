@@ -1008,7 +1008,7 @@ static void zasm30_update_input()
 {
     for(int q = 0; q < 127; ++q)
     {
-        const bool down = key[q] != 0;
+        const bool down = zc_session_value(SV_KEY + q, key[q] != 0) != 0;
         zasm30_key_press[q] = down && !zasm30_key_was_down[q];
         zasm30_key_input[q] = down;
         zasm30_key_was_down[q] = down;
@@ -2386,7 +2386,7 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
 
     switch(arg)
     {
-    case Z30R_ENGINE_MUSIC_ACTIVE: ret = q30_engine_music_active() ? 10000 : 0; return true;
+    case Z30R_ENGINE_MUSIC_ACTIVE: ret = zc_session_value(SV_MUSIC_ENGINE, q30_engine_music_active()) ? 10000 : 0; return true;
     case Z30R_MUSICUPDATECOND:     ret = q30_music_update_cond() * 10000; return true;
     case Z30R_MUSICUPDATEFLAGS:    ret = q30_music_update_flag(Z30_INDEX) ? 10000 : 0; return true;
     case Z30R_NUM_MUSICS:          ret = q30_music_count() * 10000; return true;
@@ -2823,8 +2823,8 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
         ret = z30_array_index(Z30_INDEX, 32, n) ? q30_questmisc[n] * (q30_quest_rule(653) ? 10000 : 1) : 0;
         return true;
     }
-    case Z30R_READKEY: ret = (Z30_INDEX >= 0 && Z30_INDEX < 127 && key[Z30_INDEX]) ? 10000 : 0; return true;
-    case Z30R_KEYMODIFIERS: ret = key_shifts * 10000; return true;
+    case Z30R_READKEY: ret = (Z30_INDEX >= 0 && Z30_INDEX < 127 && zc_session_value(SV_KEY + Z30_INDEX, key[Z30_INDEX] != 0)) ? 10000 : 0; return true;
+    case Z30R_KEYMODIFIERS: ret = zc_session_value(SV_SHIFTS, key_shifts) * 10000; return true;
     case Z30R_BUTTONPRESS:
     case Z30R_BUTTONINPUT:
     {
@@ -3077,9 +3077,9 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
         case 0: ret = get_register(INPUTMOUSEX); break;
         case 1: ret = get_register(INPUTMOUSEY); break;
         case 2: ret = get_register(INPUTMOUSEZ); break;
-        case 3: ret = (gui_mouse_b() & 1) ? 10000 : 0; break;
-        case 4: ret = (gui_mouse_b() & 2) ? 10000 : 0; break;
-        case 5: ret = (gui_mouse_b() & 4) ? 10000 : 0; break;
+        case 3: ret = (zc_session_value(SV_MOUSE_B, gui_mouse_b()) & 1) ? 10000 : 0; break;
+        case 4: ret = (zc_session_value(SV_MOUSE_B, gui_mouse_b()) & 2) ? 10000 : 0; break;
+        case 5: ret = (zc_session_value(SV_MOUSE_B, gui_mouse_b()) & 4) ? 10000 : 0; break;
         default: ret = 0; break;
         }
         return true;
@@ -3985,7 +3985,7 @@ static bool zasm30_set_register_inner(const long arg, const long value)
         return true;
     }
     case Z30R_READKEY: return true;
-    case Z30R_KEYMODIFIERS: key_shifts = value / 10000; return true;
+    case Z30R_KEYMODIFIERS: if(!zc_session_playing()) key_shifts = value / 10000; return true;
     case Z30R_BUTTONPRESS:
     case Z30R_BUTTONINPUT:
     {

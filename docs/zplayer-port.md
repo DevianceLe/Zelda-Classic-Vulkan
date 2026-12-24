@@ -194,7 +194,7 @@ All under `ZC_PORT` (or in the zplayer build's source list); the Allegro `zelda`
 
 - `src/zcmusic.cpp` is replaced by `src/port/game/zcmusic_port.cpp`: the same API on
   the decoders under `third_party/` instead of the Allegro add-ons (stb_vorbis for
-  OGG, minimp3 for MP3, DUMB 2 for IT/XM/S3M/MOD, Game_Music_Emu 0.6.5 for
+  OGG, minimp3 for MP3, DUMB 2 for IT/XM/S3M/MOD, Game_Music_Emu 0.6.6 for
   NSF/GBS/SPC/VGM/GYM; `zcmusic_decoders.cpp`), feeding zcport audio streams with
   the original's rates, buffer sizes and volumes. What the game can observe follows
   `src/zcmusic.cpp`: which files load (ZScript `PlayEnhancedMusic()` returns it, the

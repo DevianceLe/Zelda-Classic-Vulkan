@@ -29,6 +29,7 @@ FFScript FFCore;
 #include "zscriptversion.h"
 #include "rendertarget.h"
 #include "port/game/q30_scripts.h"
+#include "port/game/session_replay.h"
 #include "port/game/q30_regions.h"
 #include "port/game/q30_scripts_defs.h"
 
@@ -4017,7 +4018,7 @@ static bool q30_mouse_xy(int index, long &ret)
     if(index)
     {
         const int topOffset = (resy / 2) - ((112 - offset) * screen_scale);
-        ret = ((gui_mouse_y() - topOffset) / screen_scale) * 10000;
+        ret = zc_session_value(SV_MOUSE_Y, (gui_mouse_y() - topOffset) / screen_scale) * 10000;
         return true;
     }
 
@@ -4412,7 +4413,7 @@ long get_register(const long arg)
             break;
 
         int leftOffset=(resx/2)-(128*screen_scale);
-        ret=((gui_mouse_x()-leftOffset)/screen_scale)*10000;
+        ret=zc_session_value(SV_MOUSE_X, (gui_mouse_x()-leftOffset)/screen_scale)*10000;
         break;
     }
 
@@ -4424,16 +4425,16 @@ long get_register(const long arg)
 	int mousequakeoffset = 56+((int)(sin((double)(--quakeclk*2-frame))*4));
 	int tempoffset = (quakeclk > 0) ? mousequakeoffset : playing_field_offset;
         int topOffset=(resy/2)-((112-tempoffset)*screen_scale);
-        ret=((gui_mouse_y()-topOffset)/screen_scale)*10000;
+        ret=zc_session_value(SV_MOUSE_Y, (gui_mouse_y()-topOffset)/screen_scale)*10000;
         break;
     }
     
     case INPUTMOUSEZ:
-        ret=(gui_mouse_z())*10000;
+        ret=zc_session_value(SV_MOUSE_Z, gui_mouse_z())*10000;
         break;
         
     case INPUTMOUSEB:
-        ret=(gui_mouse_b())*10000;
+        ret=zc_session_value(SV_MOUSE_B, gui_mouse_b())*10000;
         break;
         
     case INPUTPRESSSTART:
@@ -6625,7 +6626,8 @@ void set_register(const long arg, const long value)
     case INPUTMOUSEX:
     {
         int leftOffset=(resx/2)-(128*screen_scale);
-        position_mouse((value/10000)*screen_scale+leftOffset, gui_mouse_y());
+        if(!zc_session_playing())   // (what scripts read there is in the replay)
+            position_mouse((value/10000)*screen_scale+leftOffset, gui_mouse_y());
         break;
     }
     
@@ -6634,12 +6636,14 @@ void set_register(const long arg, const long value)
 	int mousequakeoffset = 56+((int)(sin((double)(--quakeclk*2-frame))*4));
 	int tempoffset = (quakeclk > 0) ? mousequakeoffset : playing_field_offset;
         int topOffset=(resy/2)-((112-tempoffset)*screen_scale);
-        position_mouse(gui_mouse_x(), (value/10000)*screen_scale+topOffset);
+        if(!zc_session_playing())
+            position_mouse(gui_mouse_x(), (value/10000)*screen_scale+topOffset);
         break;
     }
     
     case INPUTMOUSEZ:
-        position_mouse_z(value/10000);
+        if(!zc_session_playing())
+            position_mouse_z(value/10000);
         break;
         
 ///----------------------------------------------------------------------------------------------------//
@@ -10296,7 +10300,7 @@ void do_combotile(const bool v)
 // second, day of year, daylight saving.
 static long zasm255_clock(long type)
 {
-    time_t now = time(NULL);
+    time_t now = zc_session_time(time(NULL));
     struct tm *t = localtime(&now);
 
     if(!t)

@@ -35,6 +35,7 @@
 #include "zelda.h"
 #include "zc_sys.h"
 #include "replay.h"
+#include "port/game/session_replay.h"
 
 extern byte epilepsyFlashReduction;
 
@@ -1290,7 +1291,15 @@ void replay_init(int argc, char *argv[])
             if(same_text(a, "-record"))
                 g_rec_path = argv[++i];
             else if(same_text(a, "-replay"))
+            {
+                if(zc_session_play_file(argv[i+1]))     // (one from the player's menu)
+                {
+                    ++i;
+                    continue;
+                }
+
                 g_play_path = argv[++i];
+            }
             else
                 g_hash_path = argv[++i];
             g_enabled = true;

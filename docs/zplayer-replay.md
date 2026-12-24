@@ -1,5 +1,57 @@
 # Replays and frame hashes
 
+There are two kinds of recording. Players use the one in the menu, Misc > Replay
+(`.zcplay`, next section). The rest of this page is about the raw recorder of the
+command line (`.zcr`), which the automatic tests use: it records a run of the whole
+program, title screen included, and hashes every frame.
+
+## Replays from the menu (`.zcplay`)
+
+| Misc > Replay | what |
+|---|---|
+| Record New Games | While it is on, every game started new is recorded, and goes on being recorded each time it is loaded again (`[zeldadx] replay_new_saves`). |
+| Stop Recording... / Stop Replay... | The game isn't recorded any further, now or later; or, in a playback, play on yourself from there. |
+| Load Replay... | Plays a recording back. |
+| Save a Copy... | A copy of the recording of the game in progress. |
+| Snapshot All Frames | While a replay runs, every picture is saved in `replays/<name>-frames`, numbered without gaps. |
+
+`-replay FILE.zcplay` plays one back and ends the program; with `-unthrottled` as fast as
+it can. The last line it prints says how it went: `as recorded`, `pictures differ`, or
+`went another way`.
+
+Recordings are in the folder `replays`, one file per saved game, named after the quest, the
+saved game and the time. `replays/index.txt` says which saved game goes on in which file; one
+that was played without the recorder in between (in another copy of the player) isn't found
+there and isn't recorded any further.
+
+A playback doesn't touch the saved games: it runs in a borrowed slot, and nothing of it is
+written, also when you play on yourself. While it runs, F6 and the game's buttons do nothing;
+the menu works, and what you change there (sound, video) stays yours.
+
+### The file
+
+Text, one event per line. A session (from choosing the saved game to leaving it) holds:
+
+- the quest's path, size and checksum, and the saved game it started from, packed
+- the settings that change how a game plays, and the random seed
+- the inputs: buttons, mouse, keys and the clock as the quest's scripts read them, the
+  position of music and sounds where scripts or the whistle wait for it. Each is written only
+  when it changes, with the number of the call that read it, not with the time
+- cheats, and what the Link Data window changed
+- pauses, and how the session ended
+- once a second a check of the place, life and random numbers, and one of the picture
+
+Playing back reads the same calls from the file. A check that doesn't fit is reported once
+(in `allegro.log` and beside the time shown, as a `?`), and the playback goes on.
+
+If the quest isn't where it was, the player asks where it is now; if it has changed, it says
+so before it starts. A recording made with another version of the player can go another way.
+
+The code is in `src/port/game/session_replay.cpp`; its header says how to add a value that a
+game can read.
+
+## The raw recorder
+
 The player can record the input of a session, play it back exactly, and write
 a hash of every frame it shows. Playing the same recording in the Allegro build
 and in zplayer and diffing the two hash logs proves that zplayer renders the

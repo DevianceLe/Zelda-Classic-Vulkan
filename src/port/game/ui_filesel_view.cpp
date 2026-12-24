@@ -57,11 +57,12 @@ struct View
     int last_focused;           // row with the keyboard focus last frame
     int focus_row;              // row to move the keyboard focus to, or -1
     bool nav_alive;             // some item of ours had the keyboard focus last frame
+    int opening;                // frames after opening in which OK may still be given the focus
     std::string typeahead;
     double typeahead_time;
 
     View() : serial(0), path_serial(0), path_active(false), path_focused(false), panel_focused(false),
-             list_serial(0), last_focused(-1), focus_row(-1), nav_alive(false), typeahead_time(0.0) {}
+             list_serial(0), last_focused(-1), focus_row(-1), nav_alive(false), opening(20), typeahead_time(0.0) {}
 };
 
 View g_view;
@@ -547,7 +548,7 @@ void draw_list(State &st, float s, float height, bool act_key, bool keys_ok)
     }
 }
 
-void draw_footer(State &st, float s)
+void draw_footer(State &st, float s, bool act_key, bool keys_ok)
 {
     ImGuiIO &io = ImGui::GetIO();
     const ImGuiStyle &style = ImGui::GetStyle();
@@ -618,9 +619,27 @@ void draw_footer(State &st, float s)
     ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_HeaderActive));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImGui::GetStyleColorVec4(ImGuiCol_SliderGrabActive));
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImGui::GetStyleColorVec4(ImGuiCol_HeaderActive));
+    // Opened with the name of a new file filled in: Enter takes it, as in the original.
+    // (The window's own first choice of a focus comes later than the first frame: until OK has it.)
+    bool to_ok = false;
+    if(g_view.opening > 0 && !st.loading)
+    {
+        --g_view.opening;
+        const std::string p = path_text();
+        to_ok = st.sel < 0 && !p.empty() && p[p.size() - 1] != '/' && p[p.size() - 1] != '\\' && !g_view.path_active;
+        if(to_ok)
+            ImGui::SetKeyboardFocusHere();
+        else
+            g_view.opening = 0;
+        zcui::request_redraw();
+    }
     ImGui::BeginDisabled(st.loading);
-    if(ImGui::Button(st.ok_label.c_str(), ImVec2(bw, 0.0f)))
+    const bool ok = ImGui::Button(st.ok_label.c_str(), ImVec2(bw, 0.0f));
+    // (after a mouse click ImGui itself takes no Enter for a button)
+    if(ok || (ImGui::IsItemFocused() && act_key && keys_ok && !st.loading))
         push(st, REQ_OK, 0, path_text(), io.NavVisible);
+    if(to_ok && ImGui::IsItemFocused())
+        g_view.opening = 0;
     ImGui::EndDisabled();
     ImGui::PopStyleColor(3);
 
@@ -725,7 +744,7 @@ void view_layer(void *)
     draw_list(st, s, main_h, act_key, keys_ok);
     ImGui::EndGroup();
 
-    draw_footer(st, s);
+    draw_footer(st, s, act_key, keys_ok);
     {
         ImGuiContext &g = *GImGui;
         g_view.nav_alive = g.NavId != 0 && g.NavIdIsAlive && g.NavWindow &&
