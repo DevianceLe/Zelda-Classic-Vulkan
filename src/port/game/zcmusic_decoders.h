@@ -76,6 +76,9 @@ BlockDecoder *open_mp3_seekable(const void *data, int32_t len);
 // samples ('*channels' per frame). The caller frees it.
 bool decode_ogg_sample(const void *data, int32_t len, short **pcm, int *channels, int *rate, int32_t *frames);
 
+// Its sample rate and how many frames it has, without decoding it all. False when it isn't an OGG Vorbis file.
+bool ogg_sample_length(const void *data, int32_t len, int *rate, int32_t *frames);
+
 // ---- tracker modules (DUMB) -----------------------------------------------------
 
 enum ModuleKind { MODULE_IT, MODULE_XM, MODULE_S3M, MODULE_MOD };

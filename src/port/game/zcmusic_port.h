@@ -47,6 +47,9 @@ void zcmusic_port_set_fadeoutframes(ZCMUSIC *zcm, int v);
 // A whole OGG file to signed 16-bit interleaved samples. *pcm is malloc'd.
 bool zcmusic_port_decode_ogg_sample(const void *data, long len, short **pcm, int *channels, int *rate, int *frames);
 
+// An OGG file's sample rate and length in frames, without decoding it all.
+bool zcmusic_port_ogg_length(const void *data, long len, int *rate, int *frames);
+
 #ifdef __cplusplus
 }
 #endif

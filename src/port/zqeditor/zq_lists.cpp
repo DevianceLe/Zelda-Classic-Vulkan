@@ -28,7 +28,6 @@
 #include "qst.h"
 #include "tiles.h"
 #include "zsys.h"
-#include "mem_debug.h"
 #include "zcport/ui.h"
 #include "zq_ask.h"
 #include "zq_compile.h"
@@ -37,6 +36,7 @@
 #include "zq_lists.h"
 #include "zq_options.h"
 #include "zq_q255_store.h"
+#include "zq_sounds.h"
 #include "zq_sprites.h"
 #include "zq_tape.h"
 #include "zq_tiles.h"
@@ -46,8 +46,6 @@
 
 extern bool saved;
 extern wpndata *wpnsbuf;
-extern SAMPLE customsfxdata[WAV_COUNT];
-extern byte customsfxflag[WAV_COUNT>>3];
 
 bool zq255_quest_is_newer();                                                            // q255_store_zq.cpp
 bool zq255_item_record(int i, std::vector<byte> &rec, int *version);                    // zqw_items.cpp
@@ -63,9 +61,6 @@ bool zq_newer_one_file(bool item, int index, bool saving);                      
 bool zq_sprite_one_file(int index, bool saving);
 void zq_dmap_picture(BITMAP *dest, int dmap);                                           // zquest.cpp
 void editdmap(int index);
-void edit_tune(int i);
-int onEditSFX(int index);
-void change_sfx(SAMPLE *sfx1, SAMPLE *sfx2);
 void edit_enemydata(int index);                                                         // zq_custom.cpp
 
 namespace
@@ -740,137 +735,27 @@ bool dmap_clear(int i)
     return true;
 }
 
-// -- sounds --
+// -- sounds and MIDIs (zq_sounds.cpp) --
 
-int sound_count() { return WAV_COUNT - 1; }
-std::string sound_name(int i) { return sfx_string[i]; }
-
-void sound_about(int i, std::string &text, Pic &)
-{
-    const SAMPLE &s = customsfxdata[i];
-    char b[200];
-    text = std::string(sfx_string[i]) + "\n";
-
-    if(!s.data || !s.len)
-    {
-        text += "[Empty]\n";
-        return;
-    }
-
-    const std::map<int, std::vector<byte> >::const_iterator ogg = zq255.ogg_sfx.find(i);
-    snprintf(b, sizeof(b), "Type: %s\nLength: %.2f seconds\nFrequency: %d Hz\nBits: %d\nChannels: %d\n",
-             ogg != zq255.ogg_sfx.end() && !ogg->second.empty() ? "OGG" : "WAV", s.freq ? (double)s.len / s.freq : 0.0, (int)s.freq, (int)s.bits,
-             s.stereo ? 2 : 1);
-    text += b;
-}
-
-bool sound_edit(int i)
-{
-    zcui::end_session();                // (its own dialog)
-    onEditSFX(i);
-    zcui::begin_session();
-    return true;
-}
-
-bool sound_paste(int to, int from)
-{
-    change_sfx(&customsfxdata[to], &customsfxdata[from]);
-    memcpy(sfx_string[to], sfx_string[from], 36);
-    set_bit(customsfxflag, to - 1, 1);
-    const std::map<int, std::vector<byte> >::const_iterator ogg = zq255.ogg_sfx.find(from);
-
-    if(ogg != zq255.ogg_sfx.end())
-        zq255.ogg_sfx[to] = std::vector<byte>(ogg->second);
-    else
-        zq255.ogg_sfx.erase(to);
-
-    saved = false;
-    return true;
-}
-
-bool sound_clear(int i)
-{
-    SAMPLE none;
-    memset(&none, 0, sizeof(none));
-    none.bits = 8;
-    none.freq = 22050;
-    none.priority = 128;
-    change_sfx(&customsfxdata[i], &none);
-    sprintf(sfx_string[i], "s%03d", i);
-    set_bit(customsfxflag, i - 1, 1);
-    zq255.ogg_sfx.erase(i);
-    saved = false;
-    return true;
-}
-
-// -- MIDIs --
-
-int midi_count() { return MAXCUSTOMTUNES; }
+void sound_about(int i, std::string &text, Pic &) { text = zq_sound_name(i) + "\n" + zq_sound_about(i); }
 
 std::string midi_name(int i)
 {
-    const zctune &m = customtunes[i - 1];
-    return m.data ? m.title : "(Empty)";
+    const zctune *m = zq_tune(i);
+
+    if(!m || !m->data)
+        return "(Empty)";
+
+    const std::string title = zq_tune_title(i);
+    return title.empty() || title[0] == ' ' ? "zzUntitled" : title;      // (upstream's)
 }
 
 void midi_about(int i, std::string &text, Pic &)
 {
-    const zctune &m = customtunes[i - 1];
+    static const zctune none;
+    const zctune *const there = zq_tune(i), &m = there ? *there : none;
     text = line("Index", i) + line("Volume", m.volume) + "Loop: " + (m.loop ? "On" : "Off") + "\n" + line("Start", (int)m.start) +
-           line("Loop Start", (int)m.loop_start) + line("Loop End", (int)m.loop_end) + "Title: " + m.title + "\n";
-}
-
-bool midi_edit(int i)
-{
-    zcui::end_session();                // (its own dialog)
-    edit_tune(i - 1);
-    zcui::begin_session();
-    return true;
-}
-
-bool midi_paste(int to, int from)
-{
-    const zctune &m = customtunes[from - 1];
-    zctune &d = customtunes[to - 1];
-    MIDI *copy = NULL;
-
-    if(m.data && m.format == MFORMAT_MIDI)
-    {
-        const MIDI *o = (const MIDI *)m.data;
-        copy = (MIDI *)zc_malloc(sizeof(MIDI));
-
-        if(!copy)
-            return refused("MIDIs", "there is not enough memory");
-
-        memset(copy, 0, sizeof(MIDI));
-        copy->divisions = o->divisions;
-
-        for(int k = 0; k < MIDI_TRACKS; ++k)
-            if(o->track[k].data && o->track[k].len > 0)
-            {
-                copy->track[k].data = (unsigned char *)zc_malloc(o->track[k].len);
-
-                if(copy->track[k].data)
-                {
-                    memcpy(copy->track[k].data, o->track[k].data, o->track[k].len);
-                    copy->track[k].len = o->track[k].len;
-                }
-            }
-    }
-
-    d.reset();
-    d.copyfrom(m);
-    d.format = m.format;
-    d.data = copy;
-    saved = false;
-    return true;
-}
-
-bool midi_clear(int i)
-{
-    customtunes[i - 1].reset();
-    saved = false;
-    return true;
+           line("Loop Start", (int)m.loop_start) + line("Loop End", (int)m.loop_end) + "Title: " + zq_tune_title(i) + "\n";
 }
 
 // ---- the kinds -----------------------------------------------------------------------------------------
@@ -894,23 +779,39 @@ struct Kind
     bool (*remove)(int i);
     bool (*swap)(int a, int b);
     bool (*file)(int i, bool saving);
+    bool (*empty)(int i);
+    int (*clean)();                     // the empty ones go; how many there were
 };
 
 const Kind g_kinds[ZQL_KINDS] =
 {
     { "itemdata", "Select Item", "Item", "<New Item>", true, 0, ZQL_NONE, item_count, zq255_item_limit, item_name, NULL, item_about, item_edit,
-      item_paste, item_paste_parts, item_clear, item_remove, item_swap, item_file },
+      item_paste, item_paste_parts, item_clear, item_remove, item_swap, item_file, NULL, NULL },
     { "spritedata", "Select Sprite", "Sprite", "<New Sprite>", true, 0, ZQL_NONE, zq_sprite_count, zq_sprite_limit, zq_sprite_name, NULL, sprite_about,
-      zq_edit_sprite, sprite_paste, NULL, sprite_clear, sprite_remove, sprite_swap, zq_sprite_one_file },
+      zq_edit_sprite, sprite_paste, NULL, sprite_clear, sprite_remove, sprite_swap, zq_sprite_one_file, NULL, NULL },
     { "enemydata", "Select Enemy", "Enemy", NULL, true, 0, 0, enemy_count, NULL, enemy_name, enemy_hidden, enemy_about, enemy_edit, enemy_paste, NULL,
-      NULL, NULL, NULL, enemy_file },
+      NULL, NULL, NULL, enemy_file, NULL, NULL },
     { "dmap", "Select DMap", "DMap", NULL, false, 0, ZQL_NONE, dmap_count, NULL, dmap_name, NULL, dmap_about, dmap_edit, dmap_paste, NULL, dmap_clear,
-      NULL, NULL, NULL },
-    { "sfxdata", "Select SFX", "SFX", NULL, true, 1, 0, sound_count, NULL, sound_name, NULL, sound_about, sound_edit, sound_paste, NULL, sound_clear,
-      NULL, NULL, NULL },
-    { "mididata", "Select MIDI", "MIDI", NULL, false, 1, 0, midi_count, NULL, midi_name, NULL, midi_about, midi_edit, midi_paste, NULL, midi_clear,
-      NULL, NULL, NULL }
+      NULL, NULL, NULL, NULL, NULL },
+    { "sfxdata", "Select SFX", "SFX", "<New SFX>", true, 1, 0, zq_sound_count, zq_sound_limit, zq_sound_name, NULL, sound_about, zq_sound_edit,
+      zq_sound_copy, NULL, zq_sound_clear, zq_sound_remove, zq_sound_swap, zq_sound_one_file, zq_sound_empty, zq_sounds_clean_up },
+    { "mididata", "Select MIDI", "MIDI", NULL, false, 1, 0, zq_tune_limit, NULL, midi_name, NULL, midi_about, zq_tune_edit, zq_tune_copy, NULL,
+      zq_tune_clear, NULL, NULL, NULL, NULL, NULL }
 };
+
+// "items", "item" (SFX is both)
+std::string called(const Kind &k, bool many)
+{
+    if(!strcmp(k.one, "SFX"))
+        return k.one;
+
+    std::string s = k.one;
+
+    for(size_t i = 0; i < s.size(); ++i)
+        s[i] = (char)tolower((unsigned char)s[i]);
+
+    return many ? s + "s" : s;
+}
 
 struct Kept                             // of a kind, from one opening to the next
 {
@@ -946,13 +847,13 @@ struct Entry
     std::string name, label;
 };
 
-enum Act { ACT_NONE, ACT_OK, ACT_EDIT, ACT_COPY, ACT_PASTE, ACT_PARTS, ACT_CLEAR, ACT_DELETE, ACT_UP, ACT_DOWN, ACT_SAVE, ACT_LOAD };
+enum Act { ACT_NONE, ACT_OK, ACT_EDIT, ACT_COPY, ACT_PASTE, ACT_PARTS, ACT_CLEAR, ACT_DELETE, ACT_UP, ACT_DOWN, ACT_SAVE, ACT_LOAD, ACT_CLEAN };
 
 struct ListEd
 {
     bool open, close, focus, busy;
     int kind;
-    bool picking, with_none, grows;
+    bool picking, with_none, grows, has_empty;
     std::string title;
     std::vector<Entry> entries;
     int fresh;                          // the number of "<New ...>" (-1: not there)
@@ -963,7 +864,7 @@ struct ListEd
     bool sort, looked_at, reveal;       // for the game thread: sort anew, another entry is picked; for the layer: scroll to it
     Shown pic;
 
-    ListEd() : open(false), close(false), focus(false), busy(false), kind(0), picking(false), with_none(false), grows(false), fresh(-1), sel(0), copied(-1),
+    ListEd() : open(false), close(false), focus(false), busy(false), kind(0), picking(false), with_none(false), grows(false), has_empty(false), fresh(-1), sel(0), copied(-1),
                alpha(false), act(ACT_NONE), sort(false), looked_at(false), reveal(false) {}
 };
 
@@ -1082,6 +983,7 @@ bool can(const ListEd &e, int act)
     case ACT_UP: return one && e.grows && k.swap && !e.alpha && e.sel > k.first;
     case ACT_DOWN: return one && e.grows && k.swap && !e.alpha && e.sel + 1 < (int)e.entries.size() + k.first - (e.fresh >= 0 ? 1 : 0) - (e.with_none ? 1 : 0);
     case ACT_SAVE: case ACT_LOAD: return one && k.file;
+    case ACT_CLEAN: return e.grows && k.clean && e.has_empty;
     }
 
     return false;
@@ -1375,15 +1277,25 @@ void list_layer(void *)
 
             if(below > 0)
             {
-                const float w = (ImGui::GetContentRegionAvail().x - 2 * ImGui::GetStyle().ItemSpacing.x) / 3;
+                const int n = k.clean ? 4 : 3;
+                const float w = (ImGui::GetContentRegionAvail().x - (n - 1) * ImGui::GetStyle().ItemSpacing.x) / n;
+
+                if(k.clean)
+                {
+                    button(e, "Cleanup", ACT_CLEAN, w);
+                    ImGui::SameLine();
+                }
+
                 button(e, "Delete", ACT_DELETE, w);
                 ImGui::SameLine();
                 button(e, "Up", ACT_UP, w);
                 ImGui::SameLine();
                 button(e, "Down", ACT_DOWN, w);
                 ImGui::PushTextWrapPos(0);
-                ImGui::TextDisabled("%ss can be moved while the list isn't alphabetized. Moving or deleting them doesn't change what uses them: it "
-                                    "then has the %s that got its number.", k.one, lower(k.one).c_str());
+                std::string many = called(k, true);
+                many[0] = (char)toupper((unsigned char)many[0]);
+                ImGui::TextDisabled("%s can be moved while the list isn't alphabetized. Moving or deleting them doesn't change what uses them: it "
+                                    "then has the %s that got its number.", many.c_str(), called(k, false).c_str());
                 ImGui::PopTextWrapPos();
             }
         }
@@ -1426,6 +1338,15 @@ void look(const Kind &k, int sel, int copied, bool entry, Pic &pic, std::string 
         copied_name = k.name(copied);
 }
 
+bool any_empty(const Kind &k)
+{
+    for(int i = 0; k.empty && i < k.count(); ++i)
+        if(k.empty(k.first + i))
+            return true;
+
+    return false;
+}
+
 int run(int kind, bool picking, const char *title, int start, bool with_none, int most)
 {
     const Kind &k = g_kinds[kind];
@@ -1438,6 +1359,8 @@ int run(int kind, bool picking, const char *title, int start, bool with_none, in
 
     if(entries.empty())
         return ZQL_CANCEL;
+
+    bool has_empty = grow && any_empty(k);
 
     if(kept.copied >= k.first + k.count())
         kept.copied = -1;
@@ -1465,6 +1388,7 @@ int run(int kind, bool picking, const char *title, int start, bool with_none, in
         g_l.picking = picking;
         g_l.with_none = with_none;
         g_l.grows = grow;
+        g_l.has_empty = has_empty;
         g_l.title = title ? title : k.title;
         g_l.entries.swap(entries);
         g_l.fresh = fresh;
@@ -1546,8 +1470,8 @@ int run(int kind, bool picking, const char *title, int start, bool with_none, in
             if(act == ACT_CLEAR)
                 snprintf(ask, sizeof(ask), "Clear %s #%d, '%.100s'?\nThis will reset it to blank.", k.one, sel, name.c_str());
             else
-                snprintf(ask, sizeof(ask), "This will delete %s #%d, '%.100s'.\nAll %ss after it move down by one; what uses them may need their new "
-                         "numbers.", k.one, sel, name.c_str(), lower(k.one).c_str());
+                snprintf(ask, sizeof(ask), "This will delete %s #%d, '%.100s'.\nAll %s after it move down by one; what uses them may need their new "
+                         "numbers.", k.one, sel, name.c_str(), called(k, true).c_str());
 
             a.text = ask;
             a.buttons.push_back(act == ACT_CLEAR ? "Clear" : "Delete");
@@ -1559,7 +1483,26 @@ int run(int kind, bool picking, const char *title, int start, bool with_none, in
             if(changed && act == ACT_DELETE)
             {
                 kept.copied = kept.copied == sel ? -1 : kept.copied > sel ? kept.copied - 1 : kept.copied;
-                sel = (std::min)(sel, k.first + k.count() - 1);
+                sel = (std::max)(k.first, (std::min)(sel, k.first + k.count() - 1));
+            }
+
+            break;
+        }
+
+        case ACT_CLEAN:
+        {
+            ZqAsk a;
+            a.title = "Clear empty " + called(k, true) + "?";
+            a.text = "This will delete every " + called(k, false) + " that has no sound.\nAll " + called(k, true) +
+                     " after one of them move down; what uses them may need their new numbers.";
+            a.buttons.push_back("Delete");
+            a.buttons.push_back("Cancel");
+            changed = zq_ask(a) == 0 && k.clean() > 0;
+
+            if(changed)
+            {
+                kept.copied = -1;
+                sel = (std::max)(k.first, (std::min)(sel, k.first + k.count() - 1));
             }
 
             break;
@@ -1588,6 +1531,9 @@ int run(int kind, bool picking, const char *title, int start, bool with_none, in
 
         if(sort || changed)
             collect(kind, picking, with_none, grow, alpha, most, entries, fresh);
+
+        if(changed)
+            has_empty = grow && any_empty(k);
 
         if(looked || changed)
         {
@@ -1624,7 +1570,10 @@ int run(int kind, bool picking, const char *title, int start, bool with_none, in
         }
 
         if(changed)
+        {
             g_l.sel = sel;
+            g_l.has_empty = has_empty;
+        }
 
         g_l.copied = kept.copied;
 
@@ -1873,8 +1822,11 @@ std::string zq_item_name(int i)
 
 bool zq_list_shown(int kind)
 {
-    // (2.55's ZQuest has this window for items; 3.0's for all of them)
-    if(!zq255_quest_is_newer() || !zcui::available() || zq_ui_profile_gen() < (kind == ZQL_ITEMS ? 0x255 : 0x300))
+    if(!zq255_quest_is_newer() || !zcui::available())
+        return false;
+
+    // (2.55's ZQuest has this window for items, 3.0's for all of them; in an older interface it is there for what 2.53's lists end before)
+    if(zq_ui_profile_gen() < (kind == ZQL_ITEMS ? 0x255 : 0x300) && !grows(kind) && !(kind == ZQL_MIDIS && zq_tune_limit() > MAXCUSTOMTUNES))
         return false;
 
     return kind != ZQL_ITEMS || item_count() > 0;
@@ -1924,6 +1876,13 @@ Snapshot snapshot(int from = 0)
             text = g_kinds[k].name(i) + "/" + text;
             std::replace(text.begin(), text.end(), '\n', '/');
             snprintf(b, sizeof(b), "pic %d %d %d %d %d %d %d %d %d", p.tile, p.cset, p.flip, p.frames, p.speed, p.delay, p.skip_x, p.skip_y, p.flash);
+
+            if(k == ZQL_SOUNDS || k == ZQL_MIDIS)
+            {
+                const uint64_t h = k == ZQL_SOUNDS ? zq_sound_hash(i) : zq_tune_hash(i);
+                snprintf(b, sizeof(b), "data %08x%08x", (unsigned)(h >> 32), (unsigned)h);
+            }
+
             snprintf(b + 120, 40, "%s %04d", g_kinds[k].one, i);
             s[b + 120] = text + b;
         }
@@ -1959,12 +1918,14 @@ int tell_changes(FILE *f, const Snapshot &a, const Snapshot &b)
     return n;
 }
 
-// A MIDI put where there was none and another taken away, a sound put over another and one taken away.
-void change_sounds(FILE *f)
+// A MIDI put where there was none and another taken away, a sound put over another and one taken away; new ones,
+// where the quest can have more. ZQ_TEST_SOUNDS: sound files to load, with ';' between them. Each sound loaded
+// is written as out.<number>.wav (and .ogg) and must be the same when it is read back.
+void change_sounds(FILE *f, const char *out)
 {
     int there[2] = { 0, 0 }, free_one = 0;
 
-    for(int i = midi_count(); i > 0; --i)
+    for(int i = MAXCUSTOMTUNES; i > 0; --i)
         if(!customtunes[i - 1].data)
             free_one = i;
         else
@@ -1974,13 +1935,73 @@ void change_sounds(FILE *f)
         }
 
     if(there[0] && free_one)
-        fprintf(f, "MIDI %d pasted to %d, which was empty: %d\n", there[0], free_one, midi_paste(free_one, there[0]));
+        fprintf(f, "MIDI %d pasted to %d, which was empty: %d\n", there[0], free_one, zq_tune_copy(free_one, there[0]));
 
     if(there[1])
-        fprintf(f, "MIDI %d deleted: %d\n", there[1], midi_clear(there[1]));
+        fprintf(f, "MIDI %d deleted: %d\n", there[1], zq_tune_clear(there[1]));
 
     if(zq_find_part(ID_SFX))            // (2.10's files have no place for them)
-        fprintf(f, "sound 5 pasted to 20: %d; sound 21 cleared: %d\n", sound_paste(20, 5), sound_clear(21));
+        fprintf(f, "sound 5 pasted to 20: %d; sound 21 cleared: %d\n", zq_sound_copy(20, 5), zq_sound_clear(21));
+
+    const std::string long_name = "A name that is much longer than the thirty-five characters which 2.53 has room for, " + std::string(60, 'x');
+
+    if(zq_tune_limit() > MAXCUSTOMTUNES && there[0])
+    {
+        fprintf(f, "MIDI %d pasted to 300: %d\n", there[0], zq_tune_copy(300, there[0]));
+        zq_set_tune_title(300, long_name);
+        zq_set_tune_title(there[0], "2" + long_name);
+    }
+
+    int next = 22;
+
+    if(zq_sounds_counted())
+    {
+        const int n = zq_sound_count();
+        fprintf(f, "%d sounds of at most %d\n", n, zq_sound_limit());
+        fprintf(f, "sound 3 pasted as %d, a new one: %d\n", n + 1, zq_sound_copy(n + 1, 3));
+        zq_set_sound_name(n + 1, long_name);
+        fprintf(f, "sound 4 pasted as 300: %d\n", zq_sound_copy(300, 4));
+        next = 301;
+    }
+
+    std::string files = getenv("ZQ_TEST_SOUNDS") ? getenv("ZQ_TEST_SOUNDS") : "";
+
+    while(!files.empty() && zq_find_part(ID_SFX))
+    {
+        const size_t end = files.find(';');
+        const std::string path = files.substr(0, end);
+        files.erase(0, end == std::string::npos ? files.size() : end + 1);
+        std::string why;
+        const bool ok = zq_sound_load(next, path.c_str(), why);
+        std::string text = zq_sound_about(next);
+        std::replace(text.begin(), text.end(), '\n', '/');
+        fprintf(f, "sound %d from %s: %d %s; %s/%s\n", next, get_filename(path.c_str()), ok, why.c_str(), zq_sound_name(next).c_str(), text.c_str());
+
+        for(int k = 0; ok && k < 2; ++k)
+        {
+            char to[2048];
+            snprintf(to, sizeof(to), "%s.%d%s", out, next, k ? ".ogg" : ".wav");
+            const uint64_t was = zq_sound_hash(next);
+            const std::string name = zq_sound_name(next);
+            const bool saved_it = zq_sound_save(next, to, why);
+            fprintf(f, "  saved as %s: %d %s\n", k ? ".ogg" : ".wav", saved_it, saved_it ? "" : why.c_str());
+
+            if(saved_it && k == (text.find("Type: .ogg") == 0))
+                fprintf(f, "  read back: %d, %s\n", zq_sound_load(next, to, why), zq_sound_hash(next) == was ? "the same" : "ANOTHER SOUND");
+
+            zq_set_sound_name(next, name);
+        }
+
+        ++next;
+    }
+
+    if(zq_sounds_counted())
+    {
+        fprintf(f, "sounds 300 and 3 change places: %d\n", zq_sound_swap(300, 3));
+        fprintf(f, "sound 10 deleted: %d\n", zq_sound_remove(10));
+        fprintf(f, "%d empty ones deleted\n", zq_sounds_clean_up());
+        fprintf(f, "%d sounds now\n", zq_sound_count());
+    }
 }
 
 } // namespace
@@ -2001,7 +2022,7 @@ int zq_lists_test(const char *in, const char *out, const char *report)
     {
         fprintf(f, "a 2.53 quest: it has 2.53's lists\n");
         const Snapshot start = snapshot(ZQL_SOUNDS);
-        change_sounds(f);
+        change_sounds(f, out);
         const Snapshot now = snapshot(ZQL_SOUNDS);
         tell_changes(f, start, now);
         ret = zq_save_own_format(out, true, why);
@@ -2078,7 +2099,7 @@ int zq_lists_test(const char *in, const char *out, const char *report)
 
         fprintf(f, "enemy 20 pasted to 180: %d\n", enemy_paste(180, 20));
         fprintf(f, "DMap 0 pasted to 4: %d; DMap 1 cleared: %d\n", dmap_paste(4, 0), dmap_clear(1));
-        change_sounds(f);
+        change_sounds(f, out);
 
         const Snapshot now = snapshot();
         tell_changes(f, start, now);

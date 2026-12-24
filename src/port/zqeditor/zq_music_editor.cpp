@@ -34,6 +34,7 @@
 #include "zcport/ui.h"
 #include "zq_imgui_fit.h"
 #include "zq_q255_store.h"
+#include "zq_sounds.h"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -1206,17 +1207,8 @@ void read_tune_names()
 {
     std::vector<std::string> names;
 
-    for(int i = 0; i < MAX_MIDIS_30; ++i)
-    {
-        const char *t = "";
-
-        if(i < MAXCUSTOMTUNES)
-            t = customtunes[i].title;
-        else if((size_t)(i - MAXCUSTOMTUNES) < zq255.high_tunes.size())
-            t = zq255.high_tunes[i - MAXCUSTOMTUNES].title;
-
-        names.push_back(std::string(t, strnlen(t, 36)));
-    }
+    for(int i = 1; i <= MAX_MIDIS_30; ++i)
+        names.push_back(zq_tune_title(i));
 
     zcui::Lock lock;
     g_me.tune_names.swap(names);

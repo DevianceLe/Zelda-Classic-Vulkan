@@ -1660,4 +1660,15 @@ bool zcmusic_port_decode_ogg_sample(const void *data, long len, short **pcm, int
     return true;
 }
 
+bool zcmusic_port_ogg_length(const void *data, long len, int *rate, int *frames)
+{
+    int32_t f = 0;
+
+    if(!data || len <= 0 || !dec::ogg_sample_length(data, (int32_t)len, rate, &f))
+        return false;
+
+    *frames = (int)f;
+    return true;
+}
+
 } // extern "C"

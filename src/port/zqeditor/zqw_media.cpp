@@ -39,6 +39,7 @@
 #include "tiles.h"
 #include "sfx.h"
 #include "q30_audio.h"
+#include "zcmusic_port.h"
 #include "zq_q255_store.h"
 #include "zq_writers.h"
 
@@ -1875,13 +1876,13 @@ const std::vector<byte> *v9_ogg(int id)
     return it == zq255.ogg_sfx.end() ? NULL : &it->second;
 }
 
-// What ZQuest holds for a v9 id: a sample (a flagged slot, or any filled one past 255),
-// an OGG file, or nothing.
+// What ZQuest holds for a v9 id: a sample (this format has no default sounds: one of ZQuest's own is written
+// too), an OGG file, or nothing.
 byte v9_kind(int id)
 {
     const SAMPLE *slot = v9_slot(id);
 
-    if(slot && (id < WAV_COUNT ? sfx_flag(customsfxflag, id) : slot->data != NULL))
+    if(slot && slot->data && slot->len)
         return SAMPLE_WAV;
 
     if(v9_ogg(id))
@@ -1890,21 +1891,22 @@ byte v9_kind(int id)
     return SAMPLE_NONE;
 }
 
-bool v9_name_unchanged(const SfxEntry &e, int id)
+// The name of a v9 id as the file is to hold it: the whole one, unless 2.53's 35 characters of it were changed
+// since (by the dialogs that only know those). "": none, 2.53's own name for it is shown.
+std::string v9_name(int id)
 {
+    std::map<int, std::string>::const_iterator it = zq255.sfx_names.find(id);
+    const std::string whole = it == zq255.sfx_names.end() ? std::string() : it->second;
+
     if(id >= WAV_COUNT)
-        return true;    // this engine keeps no names past 255
+        return whole;
 
-    // store_name: what's before the first NUL, 35 characters at most, the rest NULs
-    std::string want = c_string(e.name.c_str(), 35);
+    const std::string shown = c_string(sfx_string[id], 36), start = c_string(whole.c_str(), 35);
 
-    if(want.empty())
-        return default_sfx_name(id) == c_string(sfx_string[id], 36);
+    if(start.empty() ? shown == default_sfx_name(id) : shown == start)
+        return whole;
 
-    char buf[36];
-    memset(buf, 0, sizeof(buf));
-    memcpy(buf, want.data(), want.size());
-    return memcmp(buf, sfx_string[id], 36) == 0;
+    return shown;
 }
 
 int SfxWriter::body_v9(Out &o, Src &s)
@@ -1958,20 +1960,21 @@ int SfxWriter::body_v9(Out &o, Src &s)
         e.len = s.pos - e.at;
     }
 
-    // what each id holds now, and whether that is what the loader made of the file
+    // what each id holds now, and whether that is what the loader made of the file; ZQuest's sound list can
+    // have deleted some (zq255.sfx_count)
+    const int had = zq255.sfx_count >= 0 && zq255.sfx_count < Q30_MAX_SFX - 1 ? zq255.sfx_count : count;
     int needed = 0;
 
     for(int id = 1; id < Q30_MAX_SFX; ++id)
     {
         const SAMPLE *slot = v9_slot(id);
-        bool filled = v9_kind(id) != SAMPLE_NONE || !is_cleared_sample(*slot) ||
-                      (id < WAV_COUNT && (sfx_flag(customsfxflag, id) || default_sfx_name(id) != c_string(sfx_string[id], 36)));
+        bool filled = v9_kind(id) != SAMPLE_NONE || !is_cleared_sample(*slot) || !v9_name(id).empty();
 
         if(filled)
             needed = id;
     }
 
-    int total = needed > count ? needed : count;
+    int total = needed > had ? needed : had;
 
     if(total > 0xFFFF)
         return cant_hold(name(), "more sounds than the count can say", total);
@@ -1992,7 +1995,8 @@ int SfxWriter::body_v9(Out &o, Src &s)
         const SAMPLE &slot = *v9_slot(id);
         byte kind = v9_kind(id);
         const std::vector<byte> *ogg = v9_ogg(id);
-        bool name_same = have && v9_name_unchanged(entries[q], id);
+        const std::string nm = v9_name(id);
+        bool name_same = have && nm == entries[q].name;
 
         // the slot as the loader left it from this entry
         bool payload_same = false;
@@ -2032,19 +2036,11 @@ int SfxWriter::body_v9(Out &o, Src &s)
 
         o.putc(have && payload_same ? entries[q].type : kind);
 
-        if(have && ((name_same && !force) || id >= WAV_COUNT))
-            o.copy(s, entries[q].at + 1, entries[q].payload_at - entries[q].at - 1);
-        else
-        {
-            // no names past 255 here
-            std::string nm = id < WAV_COUNT ? c_string(sfx_string[id], 35) : std::string();
+        if(nm.size() > 255)
+            return cant_hold(name(), "a sound's name longer than 255 characters", id);
 
-            if(id < WAV_COUNT && nm == default_sfx_name(id))
-                nm.clear();     // the loader names it the same way
-
-            o.putc((int)nm.size());
-            o.put(nm.data(), nm.size());
-        }
+        o.putc((int)nm.size());
+        o.put(nm.data(), nm.size());
 
         if(have && payload_same)
         {
@@ -2089,11 +2085,15 @@ int SfxWriter::body_v9(Out &o, Src &s)
         }
         else if(kind == SAMPLE_OGG)
         {
-            // The loader keeps only the OGG file; its rate and length are the file's own.
-            bool was_ogg = have && entries[q].type == SAMPLE_OGG;
+            // The loader keeps only the OGG file; its rate and length come from the file again.
+            int rate = 0, frames = 0;
+
+            if(!ogg->empty())
+                zcmusic_port_ogg_length(&(*ogg)[0], (long)ogg->size(), &rate, &frames);
+
             o.iputl((dword)ogg->size());
-            o.iputl(was_ogg ? entries[q].freq : 0);
-            o.iputl(was_ogg ? entries[q].slen : 0);
+            o.iputl((dword)rate);
+            o.iputl((dword)frames);
 
             if(!ogg->empty())
                 o.put(&(*ogg)[0], ogg->size());
@@ -2343,6 +2343,14 @@ const zctune *v5_tune(int i)
     return NULL;
 }
 
+// Its title as the file is to hold it: the whole one, unless the 35 characters 2.53's dialog shows were changed.
+std::string v5_title(int i, const zctune &t)
+{
+    std::map<int, std::string>::const_iterator it = zq255.tune_titles.find(i);
+    const std::string shown = c_string(t.title, 36);
+    return it != zq255.tune_titles.end() && c_string(it->second.c_str(), 35) == shown ? it->second : shown;
+}
+
 int MidiWriter::body_v5(Out &o, Src &s)
 {
     // a bit string of which tunes are there, their count, then each one there: its title
@@ -2453,17 +2461,8 @@ int MidiWriter::body_v5(Out &o, Src &s)
             continue;
 
         bool have = i < count && at[i] >= 0;
-        bool title_same = false;
-
-        if(have)
-        {
-            // store_name: before the first NUL, 35 characters at most, the rest NULs
-            char want[36];
-            memset(want, 0, sizeof(want));
-            std::string c = c_string(titles[i].c_str(), 35);
-            memcpy(want, c.data(), c.size());
-            title_same = memcmp(want, t->title, 36) == 0;
-        }
+        const std::string title = v5_title(i, *t);
+        const bool title_same = have && title == titles[i];
 
         if(have && !force && title_same)
         {
@@ -2487,9 +2486,8 @@ int MidiWriter::body_v5(Out &o, Src &s)
             o.copy(s, at[i], body_at[i] - at[i]);
         else
         {
-            size_t n = strnlen(t->title, 36);
-            o.iputw((long)n);
-            o.put(t->title, n);
+            o.iputw((long)title.size());
+            o.put(title.data(), title.size());
         }
 
         o.iputl((dword)t->start);
@@ -2638,6 +2636,8 @@ void trace_hashes()
         if(i < WAV_COUNT)
             sfx.add_str(sfx_string[i], 36);
 
+        const std::string nm = v9_name(i);
+        sfx.add(nm.data(), nm.size());
         const std::vector<byte> *ogg = v9_ogg(i);
 
         if(ogg && !ogg->empty())

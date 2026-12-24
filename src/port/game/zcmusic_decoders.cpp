@@ -705,6 +705,20 @@ bool decode_ogg_sample(const void *data, int32_t len, short **pcm, int *channels
     return true;
 }
 
+bool ogg_sample_length(const void *data, int32_t len, int *rate, int32_t *frames)
+{
+    int error = 0;
+    stb_vorbis *v = stb_vorbis_open_memory((const unsigned char *)data, (int)len, &error, NULL);
+
+    if(!v)
+        return false;
+
+    *rate = (int)stb_vorbis_get_info(v).sample_rate;
+    *frames = (int32_t)stb_vorbis_stream_length_in_samples(v);
+    stb_vorbis_close(v);
+    return true;
+}
+
 BlockDecoder *open_ogg(const void *data, int32_t len, bool last)
 {
     OggDecoder *d = new OggDecoder;

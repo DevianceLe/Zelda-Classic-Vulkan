@@ -876,6 +876,11 @@ void q30_sfx_store_ogg(int id, const byte *data, dword len)
         decode_ogg_sound(id, o);
 }
 
+void q30_sfx_named(int, const std::string &) {}
+void q30_sfx_counted(int) {}
+void q30_tunes_held(int) {}
+void q30_tune_titled(int, const std::string &) {}
+
 bool q30_sfx_is_ogg(int id)
 {
     return is_new_quest() && g_ogg_sounds.find(id) != g_ogg_sounds.end();

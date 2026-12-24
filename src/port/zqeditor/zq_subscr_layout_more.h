@@ -1537,10 +1537,10 @@ void trans_ui(const char *id, Trans &t)
 
     m_int("Sound", &t.sfx, 0, 65535, 110, pre);
 
-    if(t.sfx > 0 && t.sfx < WAV_COUNT && sfx_string[t.sfx])
+    if(t.sfx > 0)
     {
         ImGui::SameLine();
-        ImGui::TextDisabled("%s", sfx_string[t.sfx]);
+        ImGui::TextDisabled("%s", zq_sound_name(t.sfx).c_str());
     }
 
     bool keep = (t.flags & 1) != 0;

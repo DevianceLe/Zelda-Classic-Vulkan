@@ -31,6 +31,7 @@
 #include "zq_item_names.h"
 #include "zq_q255.h"
 #include "zq_q255_store.h"
+#include "zq_sounds.h"
 #include "zq_trigger_editor.h"
 #include "zq_trigger_text.h"
 
@@ -620,10 +621,8 @@ std::string sound_name(int n)
     if(n == 0)
         return "(None)";
 
-    if(n >= WAV_COUNT)
-        return n < Q30_MAX_SFX && zq255.high_sfx[n - WAV_COUNT].data ? "Sound" : "";
-
-    return zq_trigger_sound(n) == "?" ? "" : zq_trigger_sound(n);
+    const std::string s = zq_sound_name(n);
+    return s.empty() && !zq_sound_empty(n) ? "Sound" : s;
 }
 
 std::string script_name(int n) { return n == 0 ? "(None)" : zq_trigger_script(n) == "?" ? "" : zq_trigger_script(n); }

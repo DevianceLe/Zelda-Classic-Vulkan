@@ -26,6 +26,7 @@
 #include "zq_item_names.h"
 #include "zq_q255.h"
 #include "zq_q255_store.h"
+#include "zq_sounds.h"
 #include "zq_trigger_text.h"
 
 bool zq255_has_music_objects();
@@ -372,7 +373,8 @@ std::string zq_trigger_enemy(int enemy)
 
 std::string zq_trigger_sound(int sfx)
 {
-    return sfx > 0 && sfx < WAV_COUNT && sfx_string[sfx] ? sfx_string[sfx] : "?";
+    const std::string s = zq_sound_name(sfx);
+    return s.empty() ? "?" : s;
 }
 
 std::string zq_trigger_script(int slot)

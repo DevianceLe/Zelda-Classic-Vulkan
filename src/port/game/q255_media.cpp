@@ -767,6 +767,9 @@ static int read_sfx_v9(Q255Section &s)
         if(keep_this && id < WAV_COUNT && !name.empty())
             store_name(sfx_string[id], 36, name);
 
+        if(keep_this)
+            q30_sfx_named(id, name);
+
         if(type == SAMPLE_WAV)
         {
             byte depth = s.getc();
@@ -826,6 +829,7 @@ static int read_sfx_v9(Q255Section &s)
     if(s.keep)
     {
         sfxdat = 0;
+        q30_sfx_counted(count);
         q255_resolve_high_screen_sfx();
         al_trace("SFX v9: %d sounds, %d of them OGG (%lu KB compressed)\n", (int)count, ogg_sounds, (unsigned long)(ogg_bytes / 1024));
     }
@@ -1043,6 +1047,9 @@ int q255_read_midis(Q255Section &s)
 
     bool store = s.keep && s.tunes != NULL;
 
+    if(s.keep)
+        q30_tunes_held(MAX_TUNES_255);
+
     if(store)
     {
         memset(midi_flags, 0, sizeof(midi_flags));
@@ -1075,6 +1082,9 @@ int q255_read_midis(Q255Section &s)
 
         if(ret)
             return ret;
+
+        if(s.keep)
+            q30_tune_titled(i, title);
 
         if(keep_high)
             q30_store_tune(i, title.c_str(), start, loop_start, loop_end, loop, volume, flags, format, midi);

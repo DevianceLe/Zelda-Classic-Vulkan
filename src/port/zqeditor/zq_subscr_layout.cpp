@@ -53,6 +53,7 @@
 #include "gamedata.h"
 #include "zcport/ui.h"
 #include "zq_q255_store.h"
+#include "zq_sounds.h"
 #include "zq_tape.h"
 #include "zq_writers.h"
 
@@ -92,7 +93,6 @@ bool zq_edit_subscreen_widget(std::vector<byte> &bytes, int v, const char *title
 bool zq255_dmap_records_all(std::vector<std::vector<byte> > &recs, int *version);      // zqw_maps.cpp
 bool zq255_dmap_commit(int i, const std::vector<byte> &rec, std::string &why);
 int select_tile(int &tile, int &flip, int type, int &cs, bool edit_cs, int exnow, bool always_use_flip);   // zq_tiles.cpp
-extern char *sfx_string[WAV_COUNT];
 struct EXT_LIST;
 bool getname(const char *prompt, const char *ext, EXT_LIST *list, const char *def, bool usefilename);     // zquest.cpp
 extern char *temppath, *datapath;

@@ -608,6 +608,7 @@ fix LinkModifiedY()
 #include "port/zqeditor/zq_flags.h"          // flags and combo types by the open quest's numbers and names
 #include "port/zqeditor/zq_options.h"        // the options 2.55 and 3.0 have and 2.53 doesn't
 #include "port/zqeditor/zq_lists.h"          // their list windows (items, enemies, DMaps...)
+#include "port/zqeditor/zq_sounds.h"         // and their sounds and MIDIs
 bool zq255_screen_ffc_layer(int index, int ffc, int layer);     // port/zqeditor/zqw_maps.cpp
 bool zq_in_backups(const char *path);                           // zq_files.cpp
 #endif
@@ -2796,6 +2797,10 @@ int onDefault_SFX()
     if(jwin_alert("Confirm Reset","Reset all sound effects?", NULL, NULL, "Yes", "Cancel", 'y', 27,lfont) == 1)
     {
         saved=false;
+#ifdef ZC_ZQEDITOR
+        if(zq_sounds_default())     // (a quest that says how many sounds it has)
+            return D_O_K;
+#endif
         SAMPLE *temp_sample;
         
         for(int i=1; i<WAV_COUNT; i++)
@@ -15249,6 +15254,14 @@ static DIALOG editmidi_dlg[] =
 
 void edit_tune(int i)
 {
+#ifdef ZC_ZQEDITOR
+    if(zq_tune_window_shown())
+    {
+        zq_tune_edit(i+1);
+        return;
+    }
+#endif
+
     // TO DO : adapt for non-midi formats
     int ret,loop,volume;
     byte flags;
@@ -22393,6 +22406,14 @@ int onSelectSFX()
 
 int onEditSFX(int index)
 {
+#ifdef ZC_ZQEDITOR
+    if(zq_sound_window_shown())
+    {
+        zq_sound_edit(index);
+        return D_O_K;
+    }
+#endif
+
     kill_sfx();
     stop_midi();
     set_volume(255,-1);
@@ -25494,6 +25515,7 @@ int main(int argc,char **argv)
         
         // -qst-lists-test in.qst out.qst report.txt: what 3.0's list windows do with items, sprites, enemies,
         // DMaps, sounds and MIDIs (zq_lists.cpp), a save in the quest's own version, and what comes back
+        // (ZQ_TEST_SOUNDS=a.wav;b.ogg: sound files to load, too)
         int liststest_arg = used_switch(argc,argv,"-qst-lists-test");
 
         if(liststest_arg && argc>liststest_arg+3)

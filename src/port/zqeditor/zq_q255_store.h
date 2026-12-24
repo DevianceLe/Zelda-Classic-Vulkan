@@ -153,7 +153,12 @@ struct Zq255Store
     std::map<int, long> screen_music;
     std::map<int, std::vector<byte> > ogg_sfx;
     SAMPLE high_sfx[Q30_MAX_SFX - WAV_COUNT];
+    // The sounds' and tunes' whole names (3.0's can be longer than 2.53's 35 characters; those past 255 and 252
+    // have no other place), and how many sounds the quest has (-1: its format doesn't say). zq_sounds.cpp
+    std::map<int, std::string> sfx_names, tune_titles;
+    int sfx_count;
     std::vector<zctune> high_tunes;
+    int tune_limit;                     // how many MIDIs its format holds (252, or 512)
 
     std::vector<Subscreen> subscreens;
 

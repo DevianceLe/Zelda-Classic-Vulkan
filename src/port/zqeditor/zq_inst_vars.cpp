@@ -40,13 +40,13 @@
 #include "zq_inst_vars.h"
 #include "zq_sprites.h"
 #include "zq_lists.h"
+#include "zq_sounds.h"
 
 #include <imgui.h>
 
 extern int q255_header_version[3];         // q255_basic.cpp
 bool zq255_has_music_objects();             // zq_music_editor.cpp
 std::string zq_music_label(int n);
-int zq255_items_version(int *count);        // zqw_items.cpp
 std::vector<std::string> zq_save_menu_names();      // zq_save_menus.cpp
 
 namespace
@@ -153,11 +153,8 @@ const char *engine_word(int e)
     return e >= 0 && e <= EX_LEVEL_ITEM ? w[e] : "";
 }
 
-int zq255_items_now()
-{
-    int n = 0;
-    return zq255_items_version(&n) ? n : 0;
-}
+// (the store has every item past 2.53's; this is asked for each field shown, every frame)
+int last_item() { return zq255.high_items.empty() ? int(ITEMCNT) - 1 : (std::max)(zq255.high_items.rbegin()->first, int(ITEMCNT) - 1); }
 
 // The first and last number of its list.
 void engine_range(int e, int &lo, int &hi)
@@ -169,12 +166,12 @@ void engine_range(int e, int &lo, int &hi)
     case EX_TILE: hi = NEWMAXTILES - 1; return;
     case EX_COMBO: hi = MAXCOMBOS - 1; return;
     case EX_TILE_CSET: case EX_COMBO_CSET: hi = 15; return;
-    case EX_ITEM: lo = -1; hi = (std::max)(zq255_items_now(), int(ITEMCNT)) - 1; return;
+    case EX_ITEM: lo = -1; hi = last_item(); return;
     case EX_ENEMY: hi = eMAXGUYS - 1; return;
     case EX_COUNTER: lo = -1; hi = 255; return;
     case EX_SPRITE: lo = -1; hi = zq_sprite_count() - 1; return;
     case EX_SFX: hi = Q30_MAX_SFX - 1; return;
-    case EX_MIDI: hi = MAXCUSTOMMIDIS; return;
+    case EX_MIDI: hi = zq_tune_limit(); return;
     case EX_MUSIC: hi = zq255_has_music_objects() ? (int)zq255.music.size() : 0; return;
     case EX_SAVE_MENU: hi = 32; return;
     case EX_STRING: lo = -17; hi = msg_count - 1; return;
@@ -189,6 +186,7 @@ void engine_range(int e, int &lo, int &hi)
 std::string engine_name(int e, int n)
 {
     const char *s = NULL;
+    std::string whole;
 
     switch(e)
     {
@@ -197,16 +195,14 @@ std::string engine_name(int e, int n)
     case EX_COUNTER: s = q30_counter_name(n); break;
     case EX_SPRITE: return n < 0 ? std::string("(None)") : zq_sprite_name(n);
     case EX_SFX:
-        if(n >= WAV_COUNT)
-        {
-            // (one past 2.53's sounds has no name here: its number, if there is one)
-            const SAMPLE &h = zq255.high_sfx[n - WAV_COUNT];
-            return h.data && h.len ? "Sound " + std::to_string(n) : std::string();
-        }
+        whole = n == 0 ? std::string("(None)") : zq_sound_name(n);
 
-        s = n == 0 ? "(None)" : sfx_string[n];
+        if(whole.empty() && !zq_sound_empty(n))
+            whole = "Sound " + std::to_string(n);
+
+        s = whole.c_str();
         break;
-    case EX_MIDI: s = n == 0 ? "(None)" : customtunes[n - 1].title[0] ? customtunes[n - 1].title : NULL; break;
+    case EX_MIDI: whole = n == 0 ? std::string("(None)") : zq_tune_title(n); s = whole.c_str(); break;
     case EX_MUSIC: return n == 0 ? std::string("(None)") : zq_music_label(n);
     case EX_FONT: s = n < font_max ? msgfontlist(n, NULL) : NULL; break;
     case EX_COMBO_TYPE: s = n < q30_ctype_count(true) ? q30_ctype_name(n) : NULL; break;

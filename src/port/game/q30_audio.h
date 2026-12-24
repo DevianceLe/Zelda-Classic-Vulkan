@@ -9,6 +9,7 @@
 #ifndef ZC_Q30_AUDIO_H
 #define ZC_Q30_AUDIO_H
 
+#include <string>
 #include "q255.h"
 
 // Upstream's MAX_SFX. Sounds 1-255 live in customsfxdata, the rest in q30_audio.cpp.
@@ -43,6 +44,11 @@ void q30_sfx_clear();
 SAMPLE *q30_sfx_slot(int id);
 // Keeps an OGG sound's file bytes. Decoded when the sound is first played.
 void q30_sfx_store_ogg(int id, const byte *data, dword len);
+// The whole name of each sound the file has, and how many it has (ZQuest shows and writes them; the player has
+// no use for them).
+void q30_sfx_named(int id, const std::string &name);
+void q30_sfx_counted(int count);
+void q30_tunes_held(int most);          // how many MIDIs the file's format has room for, where that isn't 252
 // A free slot below 256 that plays sound 'high', 0 if none is free. For the byte-sized
 // fields of screens. q30_sfx_finish_aliases() once the fields are set.
 int q30_sfx_alias(int high);
@@ -55,6 +61,8 @@ void q30_tunes_clear();
 // index counts from the first custom tune; those from MAXCUSTOMTUNES up land here.
 void q30_store_tune(int index, const char *title, long start, long loop_start, long loop_end,
                     short loop, short volume, byte flags, byte format, void *midi);
+// A tune's whole title (as q30_sfx_named).
+void q30_tune_titled(int index, const std::string &title);
 
 // ---- hooks for zc_sys.cpp -------------------------------------------------------
 

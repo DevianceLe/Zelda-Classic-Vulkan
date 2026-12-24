@@ -110,6 +110,8 @@ void Zq255Store::clear()
     screen_music.clear();
     clear_sfx();
     high_tunes.clear();
+    tune_titles.clear();
+    tune_limit = MAXCUSTOMTUNES;
     generic_init.clear();
     screen_data_init.clear();
     subscreens.clear();
@@ -121,6 +123,8 @@ void Zq255Store::clear()
 void Zq255Store::clear_sfx()
 {
     ogg_sfx.clear();
+    sfx_names.clear();
+    sfx_count = -1;
 
     for(int i = 0; i < Q30_MAX_SFX - WAV_COUNT; ++i)
     {
@@ -707,6 +711,15 @@ void q30_sfx_store_ogg(int id, const byte *data, dword len)
     zq255.ogg_sfx[id].assign(data, data + len);
 }
 
+void q30_sfx_named(int id, const std::string &name)
+{
+    if(!name.empty())
+        zq255.sfx_names[id] = name;
+}
+
+void q30_sfx_counted(int count) { zq255.sfx_count = count; }
+void q30_tunes_held(int most) { zq255.tune_limit = most; }
+
 // The player borrows a free low slot so a byte-sized screen field can name a sound past
 // 255. ZQuest doesn't play these sounds, and borrowing would change the quest's sounds.
 int q30_sfx_alias(int high)
@@ -723,6 +736,13 @@ void q30_tunes_clear()
         zq255.high_tunes[i].reset();
 
     zq255.high_tunes.clear();
+    zq255.tune_titles.clear();
+}
+
+void q30_tune_titled(int index, const std::string &title)
+{
+    if(!title.empty())
+        zq255.tune_titles[index] = title;
 }
 
 void q30_store_tune(int index, const char *title, long start, long loop_start, long loop_end, short loop, short volume, byte flags, byte format, void *midi)
