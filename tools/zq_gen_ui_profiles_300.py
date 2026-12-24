@@ -139,6 +139,19 @@ MAP = {
     'onRoom': '@q30_room', 'onGuy': 'Screen/Guy', 'onString': 'Screen/Message String',
     'onRType': 'Screen/Room Type', 'onCatchall': 'Screen/Catch All',
     'onScreenNotes': '@screen_notes', 'lambda:edit_screen_notes': '@screen_notes', 'browse_screen_notes': '@browse_notes',
+    'onImport_Tilepack': '@import_tile_pack',
+    'onImport_Tilepack_To': '@import_tile_pack_to',
+    'onImport_Combopack': '@import_combo_pack',
+    'onImport_Combopack_To': '@import_combo_pack_to',
+    'onImport_Comboaliaspack': '@import_alias_pack',
+    'onImport_Comboaliaspack_To': '@import_alias_pack_to',
+    'onImport_Doorset': '@import_door_sets',
+    'onImport_StringsTSV': '@import_strings_tsv',
+    'onExport_Tilepack': '@export_tile_pack',
+    'onExport_Combopack': '@export_combo_pack',
+    'onExport_Comboaliaspack': '@export_alias_pack',
+    'onExport_Doorset': '@export_door_sets',
+    'onExport_StringsTSV': '@export_strings_tsv',
     # Etc
     'onHelp': 'Etc/Help', 'onOldHelp': 'Etc/Help', 'onAbout': 'Etc/About',
     'onZQVidMode': 'Etc/Video Settings...', 'onOptions': 'Etc/Options...', 'onFullScreen': 'Etc/Fullscreen',
@@ -160,14 +173,16 @@ ACTION_NEEDS = {
     '@q30_misc_sfx': 0x255, '@q30_script_rules': 0x255, '@q30_compiler_settings': 0x255,
     '@q30_save_menus': 0x300, '@q30_global_initd': 0x300,
     '@screen_notes': 0x255, '@browse_notes': 0x255,
+    '@import_combo_pack': 0x255,
+    '@import_combo_pack_to': 0x255,
+    '@import_strings_tsv': 0x255,
+    '@export_combo_pack': 0x255,
+    '@export_strings_tsv': 0x255,
     'Tools/Fix Tools/Effect Square Fix': 0x255, 'Tools/Fix Tools/Pit and Liquid Damage Fix': 0x255,
     'Tools/Fix Tools/Old Strings Fix': 0x255,
 }
 # known procedures with no editor here (so they aren't reported as unmapped)
-NONE = set('''onQMiscValues onSlotAssign onImportZASM onExportZASM
-onImport_Tilepack onImport_Tilepack_To onImport_Combopack onImport_Combopack_To onImport_Comboaliaspack
-onImport_Comboaliaspack_To onImport_Doorset onImport_StringsTSV onExport_Tilepack onExport_Combopack
-onExport_Comboaliaspack onExport_Doorset onExport_StringsTSV onExport_Package onZstringshelp
+NONE = set('''onQMiscValues onSlotAssign onImportZASM onExportZASM onExport_Package onZstringshelp
 do_zq_hotkey_dialog do_zq_list_hotkeys_dialog toggleConsole onMapscrSnapshot playZCForever
 std call_screen_triggers_dialog
 onToggleHighQualityScreenRendering'''.split())

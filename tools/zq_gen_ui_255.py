@@ -71,6 +71,19 @@ PROC_ACTIONS = {
     'onEffectFix': ('Tools/Fix Tools/Effect Square Fix', 0x255),
     'onPitFix': ('Tools/Fix Tools/Pit and Liquid Damage Fix', 0x255),
     'browse_screen_notes': ('@browse_notes', 0x255),
+    'onImport_Tilepack': ('@import_tile_pack', 0),
+    'onImport_Tilepack_To': ('@import_tile_pack_to', 0),
+    'onImport_Combopack': ('@import_combo_pack', 0x255),
+    'onImport_Combopack_To': ('@import_combo_pack_to', 0x255),
+    'onImport_Comboaliaspack': ('@import_alias_pack', 0),
+    'onImport_Comboaliaspack_To': ('@import_alias_pack_to', 0),
+    'onImport_Doorset': ('@import_door_sets', 0),
+    'onImport_StringsTSV': ('@import_strings_tsv', 0x255),
+    'onExport_Tilepack': ('@export_tile_pack', 0),
+    'onExport_Combopack': ('@export_combo_pack', 0x255),
+    'onExport_Comboaliaspack': ('@export_alias_pack', 0),
+    'onExport_Doorset': ('@export_door_sets', 0),
+    'onExport_StringsTSV': ('@export_strings_tsv', 0x255),
     # 2.55.12 on: the alias, pool and autocombo pages (lambdas calling call_*_pages)
     'lambda:call_alias_pages': ('Quest/Graphics/Combo Aliases', 0),
     'lambda:call_cpool_pages': ('Quest/Graphics/Combo Pools...', 0x255),
@@ -80,10 +93,7 @@ PROC_ACTIONS = {
 # 2.55 procedures with no function in this ZQuest: shown disabled (listed so that a new one is
 # noticed: the generator prints procedures that are in neither list).
 NO_FUNCTION = set('''
-onTileset onImport_StringsTSV onExport_StringsTSV onImport_Tilepack onImport_Tilepack_To
-onImport_Combopack onImport_Combopack_To onImport_Comboaliaspack onImport_Comboaliaspack_To
-onImport_Doorset onExport_Package onExport_Tilepack onExport_Combopack onExport_Comboaliaspack
-onExport_Doorset onQMiscValues onImportZASM onZstringshelp do_zq_hotkey_dialog
+onTileset onExport_Package onQMiscValues onImportZASM onZstringshelp do_zq_hotkey_dialog
 do_zq_list_hotkeys_dialog toggleConsole onMapscrSnapshot
 '''.split())
 

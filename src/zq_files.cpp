@@ -732,7 +732,7 @@ static void zq_long_alert(const char *title, const std::string &text)
 
 // What an export or import of a newer quest's file came to: done (note: anything the user
 // should know) or not (why).
-static void zq_newer_file_done(bool saving, const char *path, bool ok, const std::string &why, const std::string &note)
+void zq_newer_file_done(bool saving, const char *path, bool ok, const std::string &why, const std::string &note)
 {
     char name[256];
     extract_name((char *)path, name, FILENAMEALL, sizeof(name));

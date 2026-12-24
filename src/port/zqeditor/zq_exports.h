@@ -26,6 +26,17 @@ bool zqx_export_combos(const char *path, std::string &why);
 // Tiles (.ztileset: upstream's writetilefile). A 3.0 quest: pages first_page.. (pages of them);
 // a 2.55 quest: every tile, as 2.55.17 writes them (the pages are ignored).
 bool zqx_export_tiles(const char *path, int first_page, int pages, std::string &why);
+// Tiles and combos first.. (count of them), as File > Export > Tile Pack (.ztile) and Combo Pack
+// (.zcombo) write them.
+bool zqx_export_tile_pack(const char *path, int first, int count, std::string &why);
+bool zqx_export_combo_pack(const char *path, int first, int count, std::string &why);
+// Combo aliases first.. (.zalias, 2.55's Combo Alias Pack; 3.0 has none).
+bool zqx_export_aliases(const char *path, int first, int count, std::string &why);
+// Door sets first.. (.zdoors).
+bool zqx_export_doors(const char *path, int first, int count, std::string &why);
+// The strings as a table (.tsv): a line per string, a column per setting, as upstream's
+// writestrings_tsv writes the version's.
+bool zqx_export_strings_tsv(const char *path, std::string &why);
 // The enemies (.guy: the enemy section, upstream's save_guys).
 bool zqx_export_guys(const char *path, std::string &why);
 // The graphics pack (.zgp: upstream's save_zgp: tiles, combos, palettes, items, weapon
@@ -63,8 +74,20 @@ bool zqx_dmaps_fit_maps(int maps, std::string &why);
 bool zqx_import_strings(const char *path, std::string &why, std::string &note);
 // Combos (.zcombo) from combo dest on.
 bool zqx_import_combos(const char *path, int dest, std::string &why, std::string &note);
-// Tiles (.ztileset) from tile dest on.
+// Combos from combo dest on (-1: each to its own number), but not those numbered up to skip (0: all;
+// upstream's "Skip"), and with only_blank only where the quest's combo is a blank one ("Don't
+// Overwrite").
+bool zqx_import_combo_pack(const char *path, int dest, int skip, bool only_blank, std::string &why, std::string &note);
+// Tiles (.ztileset, .ztile) from tile dest on (-1: each to its own number).
 bool zqx_import_tiles(const char *path, int dest, std::string &why, std::string &note);
+// Combo aliases (.zalias) from alias dest on (-1: each to its own number).
+bool zqx_import_aliases(const char *path, int dest, std::string &why, std::string &note);
+// Door sets (.zdoors): count of the file's from its set number first on, to set dest and after (the
+// quest gets the sets it doesn't have yet).
+bool zqx_import_doors(const char *path, int first, int count, int dest, std::string &why, std::string &note);
+// A table of strings (.tsv): replaces every string, as upstream's import does. A column the file
+// lacks gives every string that setting's default.
+bool zqx_import_strings_tsv(const char *path, std::string &why, std::string &note);
 // The enemies (.guy): replaces every enemy, as upstream's import does (which reads the file as
 // a 2.50 quest's, so an enemy with no hit sound gets sound 11: here too).
 bool zqx_import_guys(const char *path, std::string &why, std::string &note);

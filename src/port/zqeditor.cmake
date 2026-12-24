@@ -87,6 +87,7 @@ set(ZQEDITOR_SOURCES
 	${ZCPORT_DIR}/zqeditor/zq_save_menus.cpp
 	${ZCPORT_DIR}/zqeditor/zq_ask.cpp
 	${ZCPORT_DIR}/zqeditor/zq_fix_tools.cpp
+	${ZCPORT_DIR}/zqeditor/zq_packs.cpp
 	${ZCPORT_DIR}/zqeditor/zq_screen_notes.cpp
 	${ZCPORT_DIR}/zqeditor/zq_test_quest.cpp
 	${ZCPORT_DIR}/zqeditor/zq_undo.cpp

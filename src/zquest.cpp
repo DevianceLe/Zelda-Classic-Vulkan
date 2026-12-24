@@ -24939,6 +24939,41 @@ int main(int argc,char **argv)
             exit(ret == 0 ? 0 : 3);
         }
 
+        // -qst-packs-test in.qst folder report.txt [out.qst]: File > Import and Export's packs (zq_packs.cpp)
+        // written, read back and written again in that folder, then a save in the quest's own version
+        int packstest_arg = used_switch(argc,argv,"-qst-packs-test");
+
+        if(packstest_arg && argc>packstest_arg+3)
+        {
+            extern bool skip_quest_password;
+            extern bool zq_batch_load;
+            extern int zq_save_own_format_ex(const char *filename, bool encode, bool all_parts, std::string &why);
+            extern bool zq_packs_test(FILE *r, const std::string &dir);
+            skip_quest_password = true;
+            zq_batch_load = true;
+            int ret = load_quest(argv[packstest_arg+1],true,true);
+            std::string why;
+            FILE *out = fopen(argv[packstest_arg+3], "w");
+
+            if(ret == qe_OK && !out)
+                ret = 9;
+
+            if(ret == qe_OK && !zq_packs_test(out, argv[packstest_arg+2]))
+                ret = 8;
+
+            if(ret == qe_OK && argc>packstest_arg+4)
+                ret = zq_save_own_format_ex(argv[packstest_arg+4], true, false, why);
+
+            if(out)
+            {
+                fprintf(out, "result %d %s\n", ret, why.c_str());
+                fclose(out);
+            }
+
+            al_trace("-qst-packs-test result: %d %s\n", ret, why.c_str());
+            exit(ret == 0 ? 0 : 3);
+        }
+
         // -qst-undo-test in.qst report.txt: undo and redo in steps, and the init data for tests
         int undotest_arg = used_switch(argc,argv,"-qst-undo-test");
 

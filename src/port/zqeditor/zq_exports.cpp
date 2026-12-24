@@ -57,6 +57,8 @@
 #include "zqn_255.h"
 #include "q30_screen_gravity.h"
 
+extern combo_alias combo_aliases[MAXCOMBOALIASES];      // zquest.cpp
+
 extern zquestheader header;
 extern word msg_count;
 extern MsgStr *MsgStrings;
@@ -94,6 +96,10 @@ bool zq255_guys_take(const std::vector<byte> &sec, std::string &why);
 int zq255_items_version(int *count);
 bool zq255_items_take(const std::vector<byte> &sec, std::string &why);
 void zq255_strings_rebased();
+bool zq255_q30_same(const Q30Combo &a, const Q30Combo &b);
+std::string zqn_ascii_text(const std::string &legacy);      // zqn_strings.cpp
+bool q255_editor_message_text(char *out, const char *raw, size_t n, bool ascii, bool *dropped);    // q255_basic.cpp
+int q255_editor_command_args(int code, bool *runs_here);
 void zq255_strings_reader_rules();
 bool zq255_item_record(int i, std::vector<byte> &rec, int *version);
 bool zq255_item_commit(int i, const std::vector<byte> &rec, std::string &why);
@@ -102,6 +108,8 @@ bool zq255_guy_commit(int i, const std::vector<byte> &rec, std::string &why);
 
 namespace
 {
+
+bool strings_take(word v, word cv, std::vector<byte> &data, std::string &why, std::string &note);
 
 // An import put a whole section in as the quest's part (zq_part_rebase): the quest's file
 // doesn't hold it yet although nothing counts as changed, so a timed save is due. Cleared after
@@ -1054,9 +1062,11 @@ struct ComboKeep
     int first;
     std::vector<newcombo> old;
     std::vector<Q30Combo *> old_x;
+    std::vector<char> back;         // put back already
     bool done;
 
-    ComboKeep(int from, int n) : first(from), old(combobuf + from, combobuf + from + n), old_x((size_t)n, (Q30Combo *)NULL), done(false)
+    ComboKeep(int from, int n) : first(from), old(combobuf + from, combobuf + from + n), old_x((size_t)n, (Q30Combo *)NULL),
+                                 back((size_t)n, (char)0), done(false)
     {
         for(int k = 0; k < n; ++k)
             if(zq255.combos[from + k])
@@ -1074,14 +1084,33 @@ struct ComboKeep
         reset_combo_animations2();
 
         for(size_t k = 0; k < old.size(); ++k)
-        {
-            combobuf[first + (int)k] = old[k];
-            q30_combo_store(first + (int)k, old_x[k]);
-            old_x[k] = NULL;
-        }
+            if(!back[k])
+                put_back(k);
 
         setup_combo_animations();
         setup_combo_animations2();
+    }
+
+    // one of them as it was
+    void put_back(size_t k)
+    {
+        combobuf[first + (int)k] = old[k];
+        q30_combo_store(first + (int)k, old_x[k]);
+        old_x[k] = NULL;
+        back[k] = 1;
+    }
+
+    // whether combo first+k was a blank one before the import (upstream's newcombo::is_blank)
+    bool was_blank(size_t k) const
+    {
+        const newcombo &c = old[k];
+        static const Q30Combo none;
+
+        if(c.tile || c.flip || c.walk || c.type || c.csets || c.frames || c.speed || c.nextcombo || c.nextcset || c.flag ||
+           c.skipanim || c.nexttimer || c.skipanimy || c.animflags)
+            return false;
+
+        return !old_x[k] || zq255_q30_same(*old_x[k], none);
     }
 
     ~ComboKeep()
@@ -1325,10 +1354,17 @@ bool zqx_export_strings(const char *path, std::string &why)
 
 bool zqx_export_combos(const char *path, std::string &why)
 {
+    return zqx_export_combo_pack(path, 0, MAXCOMBOS, why);
+}
+
+bool zqx_export_combo_pack(const char *path, int first, int count, std::string &why)
+{
+    first = vbound(first, 0, MAXCOMBOS - 1);
+    count = vbound(count, 1, MAXCOMBOS - first);
     std::vector<byte> recs;
     word v = 0;
 
-    if(!zq255_combo_export(0, MAXCOMBOS, recs, &v, why))
+    if(!zq255_combo_export(first, count, recs, &v, why))
         return false;
 
     // the cversion upstream writes: 3.0 the version again, 2.55.17 its CV_COMBOS (1)
@@ -1346,25 +1382,36 @@ bool zqx_export_combos(const char *path, std::string &why)
     o.p32(UP_BUILD);
     o.p16(v);
     o.p16(cv);
-    o.p32(0);
-    o.p32(MAXCOMBOS);
+    o.p32((dword)first);
+    o.p32((dword)count);
     o.pn(recs);
     return write_file(path, o.b, why);
 }
 
 bool zqx_export_tiles(const char *path, int first_page, int pages, std::string &why)
 {
+    // 2.55.17 writes every tile
+    if(!zqx_is_30())
+        return zqx_export_tile_pack(path, 0, NEWMAXTILES, why);
+
+    // 3.0: the pages asked for
+    const int all_pages = NEWMAXTILES / TILES_PER_PAGE;
+    first_page = vbound(first_page, 0, all_pages - 1);
+    pages = vbound(pages, 1, all_pages - first_page);
+    return zqx_export_tile_pack(path, first_page * TILES_PER_PAGE, pages * TILES_PER_PAGE, why);
+}
+
+bool zqx_export_tile_pack(const char *path, int first, int count, std::string &why)
+{
+    first = vbound(first, 0, NEWMAXTILES - 1);
+    count = vbound(count, 1, NEWMAXTILES - first);
     Out o;
     o.p32(UP_VERSION);
     o.p32(UP_BUILD);
 
     if(zqx_is_30())
     {
-        // 3.0: the pages asked for, version 4 (V_TILES; the cversion is the version again)
-        const int all_pages = NEWMAXTILES / TILES_PER_PAGE;
-        first_page = vbound(first_page, 0, all_pages - 1);
-        pages = vbound(pages, 1, all_pages - first_page);
-        const int first = first_page * TILES_PER_PAGE, count = pages * TILES_PER_PAGE;
+        // 3.0: version 4 (V_TILES; the cversion is the version again)
         o.p16(4);
         o.p16(4);
         o.p32((dword)first);
@@ -1375,13 +1422,13 @@ bool zqx_export_tiles(const char *path, int first_page, int pages, std::string &
     }
     else
     {
-        // 2.55.17: every tile, version 3, cversion 1 (V_TILES, CV_TILES)
+        // 2.55.17: version 3, cversion 1 (V_TILES, CV_TILES)
         o.p16(3);
         o.p16(1);
-        o.p32(0);
-        o.p32(NEWMAXTILES);
+        o.p32((dword)first);
+        o.p32((dword)count);
 
-        for(int i = 0; i < NEWMAXTILES; ++i)
+        for(int i = first; i < first + count; ++i)
             put_tile_255(o, i);
     }
 
@@ -1673,6 +1720,15 @@ bool zqx_import_strings(const char *path, std::string &why, std::string &note)
         return false;
     }
 
+    return strings_take(v, cv, data, why, note);
+}
+
+namespace
+{
+
+// A strings section's data (version v, cversion cv) as this quest's string table.
+bool strings_take(word v, word cv, std::vector<byte> &data, std::string &why, std::string &note)
+{
     std::vector<byte> own;
 
     if(!own_section(ID_STRINGS, own, why))
@@ -1747,7 +1803,14 @@ bool zqx_import_strings(const char *path, std::string &why, std::string &note)
     return true;
 }
 
+} // namespace
+
 bool zqx_import_combos(const char *path, int dest, std::string &why, std::string &note)
+{
+    return zqx_import_combo_pack(path, vbound(dest, 0, MAXCOMBOS - 1), 0, false, why, note);
+}
+
+bool zqx_import_combo_pack(const char *path, int dest, int skip, bool only_blank, std::string &why, std::string &note)
 {
     note.clear();
     std::vector<byte> b;
@@ -1760,7 +1823,7 @@ bool zqx_import_combos(const char *path, int dest, std::string &why, std::string
     in.l();     // build
     const word v = in.w();
     in.w();     // cversion
-    in.l();     // the first combo it was written from
+    const int from = (int)in.l();   // the first combo it was written from
     const int count = (int)in.l();
 
     if(in.bad || count < 0)
@@ -1784,7 +1847,15 @@ bool zqx_import_combos(const char *path, int dest, std::string &why, std::string
         return false;
     }
 
-    dest = vbound(dest, 0, MAXCOMBOS - 1);
+    if(dest < 0)
+        dest = from;
+
+    if(dest < 0 || dest >= MAXCOMBOS)
+    {
+        why = "it holds combos this quest has no place for";
+        return false;
+    }
+
     const int n = count < MAXCOMBOS - dest ? count : MAXCOMBOS - dest;
 
     // the combos it replaces are put back if the result can't be saved (a newer file's fields
@@ -1795,6 +1866,23 @@ bool zqx_import_combos(const char *path, int dest, std::string &why, std::string
 
     if(!zq255_combo_import(recs, v, count, dest, false, &placed, why))
         return false;
+
+    // those that stay as they were (upstream's readcombofile: skip leaves the combos up to its number)
+    if(skip > 0 || only_blank)
+    {
+        reset_combo_animations();
+        reset_combo_animations2();
+
+        for(int k = 0; k < n; ++k)
+            if((skip > 0 && dest + k - 1 < skip) || (only_blank && !keep.was_blank((size_t)k)))
+            {
+                keep.put_back((size_t)k);
+                --placed;
+            }
+
+        setup_combo_animations();
+        setup_combo_animations2();
+    }
 
     if(!section_still_saves(ID_COMBOS, why))
     {
@@ -1821,7 +1909,7 @@ bool zqx_import_tiles(const char *path, int dest, std::string &why, std::string 
     in.l();     // build
     const word v = in.w();
     in.w();     // cversion
-    in.l();     // the first tile it was written from
+    const int from = (int)in.l();   // the first tile it was written from
     const int count = (int)in.l();
 
     if(in.bad || count < 0)
@@ -1841,6 +1929,15 @@ bool zqx_import_tiles(const char *path, int dest, std::string &why, std::string 
     const bool v4 = v >= 4;
     const int limit = zq_tile_limit();
     int placed = 0;
+
+    if(dest < 0)
+        dest = from;
+
+    if(dest < 0 || dest >= limit)
+    {
+        why = "it holds tiles this quest has no place for";
+        return false;
+    }
 
     // read through once first: a file that doesn't read changes nothing
     {
@@ -1886,6 +1983,1028 @@ bool zqx_import_tiles(const char *path, int dest, std::string &why, std::string 
     char buf[64];
     snprintf(buf, sizeof(buf), "%d tiles, from tile %d", placed, dest);
     note = buf;
+    return true;
+}
+
+namespace
+{
+
+// ---- combo alias packs, door set packs -------------------------------------------------------------
+//
+// Both files: the program's version and build, the section's version and cversion, then where the
+// records are from and how many.
+
+bool pack_head(In &in, int newest, const char *what, int *first, int *count, bool doors, std::string &why)
+{
+    const dword zversion = in.l();
+    in.l();     // build
+    const word v = in.w();
+    in.w();     // cversion
+
+    if(doors)
+        in.l(); // how many sets the quest had
+
+    *first = (int)in.l();
+    *count = (int)in.l();
+
+    if(in.bad || *first < 0 || *count < 0)
+    {
+        why = std::string("it isn't a file of ") + what;
+        return false;
+    }
+
+    if(zversion > UP_VERSION || v > newest)
+    {
+        why = "it was made by a newer version of ZC than ZQuest reads";
+        return false;
+    }
+
+    return true;
+}
+
+const int V_UP_ALIASES = 5, V_UP_DOORS = 1;     // V_COMBOALIASES, V_DOORS
+
+int alias_size(const combo_alias &a)
+{
+    return (a.width + 1) * (a.height + 1) * (comboa_lmasktotal(a.layermask) + 1);
+}
+
+// A door set as the door section holds it (upstream's write_door_entry): DOOR_BYTES.
+const size_t DOOR_BYTES = 605;
+
+template<class IO> void door_fields(IO &io, DoorComboSet &d)
+{
+    io.name(d.name, sizeof(d.name));
+
+    for(int j = 0; j < 9; ++j) io.words(d.doorcombo_u[j], 4);
+    for(int j = 0; j < 9; ++j) io.chars(d.doorcset_u[j], 4);
+    for(int j = 0; j < 9; ++j) io.words(d.doorcombo_d[j], 4);
+    for(int j = 0; j < 9; ++j) io.chars(d.doorcset_d[j], 4);
+    for(int j = 0; j < 9; ++j) io.words(d.doorcombo_l[j], 6);
+    for(int j = 0; j < 9; ++j) io.chars(d.doorcset_l[j], 6);
+    for(int j = 0; j < 9; ++j) io.words(d.doorcombo_r[j], 6);
+    for(int j = 0; j < 9; ++j) io.chars(d.doorcset_r[j], 6);
+
+    io.words(d.bombdoorcombo_u, 2);
+    io.chars(d.bombdoorcset_u, 2);
+    io.words(d.bombdoorcombo_d, 2);
+    io.chars(d.bombdoorcset_d, 2);
+    io.words(d.bombdoorcombo_l, 3);
+    io.chars(d.bombdoorcset_l, 3);
+    io.words(d.bombdoorcombo_r, 3);
+    io.chars(d.bombdoorcset_r, 3);
+    io.words(d.walkthroughcombo, 4);
+    io.chars(d.walkthroughcset, 4);
+    io.chars(d.flags, 2);
+}
+
+struct DoorOut
+{
+    Out &o;
+    explicit DoorOut(Out &out) : o(out) {}
+    void name(char *s, size_t n)
+    {
+        size_t len = 0;
+
+        while(len < n - 1 && s[len])
+            ++len;
+
+        for(size_t k = 0; k < n; ++k)
+            o.p8(k < len ? (byte)s[k] : (byte)0);
+    }
+    void words(word *p, int n) { for(int k = 0; k < n; ++k) o.p16(p[k]); }
+    void chars(byte *p, int n) { for(int k = 0; k < n; ++k) o.p8(p[k]); }
+};
+
+struct DoorIn
+{
+    In &in;
+    explicit DoorIn(In &i) : in(i) {}
+    void name(char *s, size_t n)
+    {
+        for(size_t k = 0; k < n; ++k)
+            s[k] = (char)in.get(1);
+
+        s[n - 1] = 0;
+    }
+    void words(word *p, int n) { for(int k = 0; k < n; ++k) p[k] = in.w(); }
+    void chars(byte *p, int n) { for(int k = 0; k < n; ++k) p[k] = (byte)in.get(1); }
+};
+
+// ---- the strings as a table (.tsv) -----------------------------------------------------------------
+//
+// Upstream's writestrings_tsv and parse_strings_tsv: a line of column names, a line of filler, then a
+// line per string from string 1 on. The texts are written as the string editor shows them.
+
+struct TsvColumn
+{
+    const char *name;       // upstream's
+    const char *key;        // the string field's (zq_tape_strings.cpp); NULL: the text, the margins
+    int width;              // bytes, negative: signed
+    bool only_30;           // 3.0's files have it
+    int dflt;               // what a string without it has (upstream's MsgStr::clear)
+};
+
+// in 3.0's order, which without 3.0's own columns is 2.55's
+const TsvColumn g_tsv[] =
+{
+    { "message", NULL, 0, false, 0 },
+    { "next", "next", 2, false, 0 },
+    { "tile", "tile", -4, false, 0 },
+    { "cset", "cset", 1, false, 0 },
+    { "trans", "trans", 1, false, 0 },
+    { "font", "font", 1, false, 0 },
+    { "x", "x", -2, false, 0 },
+    { "y", "y", -2, false, 0 },
+    { "w", "w", 2, false, 0 },
+    { "h", "h", 2, false, 0 },
+    { "sfx", "sfx", 2, false, 0 },
+    { "adv_sfx", "sfx_advance", 2, true, 0 },
+    { "menu_move_sfx", "sfx_menu_move", 2, true, 0 },
+    { "menu_close_sfx", "sfx_menu_close", 2, true, 0 },
+    { "pos", "listpos", 2, false, 0 },
+    { "vspace", "vspace", 1, false, 0 },
+    { "hspace", "hspace", 1, false, 0 },
+    { "flags", "flags", 1, false, 0 },
+    { "margin", NULL, 0, false, 0 },
+    { "portrait_tile", "portrait_tile", -4, false, 0 },
+    { "portrait_cset", "portrait_cset", 1, false, 0 },
+    { "portrait_x", "portrait_x", 1, false, 0 },
+    { "portrait_y", "portrait_y", 1, false, 0 },
+    { "portrait_tw", "portrait_tw", 1, false, 1 },
+    { "portrait_th", "portrait_th", 1, false, 1 },
+    { "shadow_type", "shadow_type", 1, false, 0 },
+    { "shadow_color", "shadow_color", 1, false, 0 },
+    { "drawlayer", "layer", 1, false, 6 },
+    { "i_more_sprite", "icon_more_sprite", -2, true, -1 },
+    { "i_more_anchor", "icon_more_anchor", 1, true, 7 },
+    { "i_more_x", "icon_more_x", -2, true, 0 },
+    { "i_more_y", "icon_more_y", -2, true, 0 },
+    { "i_scroll_up_sprite", "icon_up_sprite", -2, true, -1 },
+    { "i_scroll_up_anchor", "icon_up_anchor", 1, true, 7 },
+    { "i_scroll_up_x", "icon_up_x", -2, true, 0 },
+    { "i_scroll_up_y", "icon_up_y", -2, true, 0 },
+    { "i_scroll_down_sprite", "icon_down_sprite", -2, true, -1 },
+    { "i_scroll_down_anchor", "icon_down_anchor", 1, true, 7 },
+    { "i_scroll_down_x", "icon_down_x", -2, true, 0 },
+    { "i_scroll_down_y", "icon_down_y", -2, true, 0 },
+    { "active_scroll_speed", "scroll_active", 1, true, 1 },
+    { "passive_scroll_speed", "scroll_passive", 1, true, 1 },
+};
+const int TSV_COLUMNS = (int)(sizeof(g_tsv) / sizeof(g_tsv[0]));
+const int TSV_MARGIN = 18, TSV_ANCHORS = 11;    // message_anchor::max_anchor
+const char *const TSV_FRAME = "|IT'S DANGEROUS TO GO  || ALONE! TAKE THIS.    ||LOREM IPSUM LOREM IPSU|";
+
+// The margins in the table's order (top, right, bottom, left): the fields' names, and what a string of
+// a format without them is read with.
+const char *const g_tsv_margins[4] = { "margin_top", "margin_right", "margin_bottom", "margin_left" };
+const int g_old_margins[4] = { 8, 8, 0, 8 };
+
+// 2.55's text (a command is a byte and its arguments' bytes) as its string editor shows it
+// (encode_msg_str): \code\argument\argument.
+std::string tsv_text_255(const std::string &s)
+{
+    std::string out;
+    char b[16];
+    bool after = false;     // a command just before: a digit then is written as a code too
+
+    for(size_t i = 0; i < s.size() && s[i]; )
+    {
+        const byte c = (byte)s[i];
+        const int args = q255_editor_command_args((int)c - 1, NULL);
+
+        if(c >= 32 && c <= 126)
+        {
+            if(after && c >= '0' && c <= '9')
+            {
+                sprintf(b, "\\%d", (int)c - 1);
+                out += b;
+            }
+            else
+            {
+                out += (char)c;
+                after = false;
+            }
+
+            ++i;
+            continue;
+        }
+
+        sprintf(b, "\\%d", (int)(byte)(c - 1));
+        std::string cmd = b;
+        ++i;
+
+        for(int a = 0; a < args; ++a)
+        {
+            if(i >= s.size())
+                return out;
+
+            int v = (byte)((byte)s[i++] - 1);
+
+            if(i + 2 <= s.size() && (byte)s[i] == 255)
+            {
+                v = (v + 254 * (byte)s[i + 1]) & 0xFFFF;
+                i += 2;
+            }
+
+            sprintf(b, "\\%d", v == 65023 ? -1 : v);
+            cmd += b;
+        }
+
+        out += cmd;
+        after = true;
+    }
+
+    return out;
+}
+
+// The other way (parse_msg_str).
+std::string tsv_parse_255(const std::string &s)
+{
+    std::string out;
+
+    for(size_t i = 0; i < s.size() && out.size() < 8192; ++i)
+    {
+        if(s[i] != '\\')
+        {
+            out += (s[i] >= 32 && s[i] <= 126) ? s[i] : ' ';
+            continue;
+        }
+
+        bool neg = false;
+        int v = 0, digits = 0;
+
+        if(i + 1 < s.size() && s[i + 1] == '-')
+        {
+            neg = true;
+            ++i;
+        }
+
+        while(i + 1 < s.size() && s[i + 1] >= '0' && s[i + 1] <= '9' && ++digits <= 5)
+            v = v * 10 + (s[++i] - '0');
+
+        if(neg)
+            v = 65023;      // MAX_SCC_ARG
+
+        out += (char)((v % 254) + 1);
+
+        if(v / 254 > 0)
+        {
+            out += (char)0xFF;
+            out += (char)(byte)(v / 254);
+        }
+    }
+
+    return out;
+}
+
+// How a table's text has its commands: 3.0's way (\Name\1\2\ or \2\5\ , closed by a backslash and a
+// space or the text's end) or 2.55's (\2\5 with nothing after it), or neither.
+enum { TSV_PLAIN, TSV_OLD, TSV_NEW };
+
+int tsv_text_kind(const std::string &s)
+{
+    int kind = TSV_PLAIN;
+
+    for(size_t i = 0; i < s.size(); )
+    {
+        if(s[i] != '\\')
+        {
+            ++i;
+            continue;
+        }
+
+        if(i + 1 < s.size() && (s[i + 1] == '\\' || s[i + 1] == '{' || s[i + 1] == '}' ||
+                                (s[i + 1] >= 'A' && s[i + 1] <= 'Z') || (s[i + 1] >= 'a' && s[i + 1] <= 'z')))
+            return TSV_NEW;
+
+        size_t k = i;
+
+        while(k + 1 < s.size() && s[k] == '\\' && (s[k + 1] == '-' || (s[k + 1] >= '0' && s[k + 1] <= '9')))
+            for(k += 2; k < s.size() && ((s[k] >= '0' && s[k] <= '9') || s[k] == '.'); )
+                ++k;
+
+        if(k > i && k < s.size() && s[k] == '\\' && (k + 1 == s.size() || s[k + 1] == ' '))
+            return TSV_NEW;
+
+        kind = TSV_OLD;
+        i = k > i ? k : i + 1;
+    }
+
+    return kind;
+}
+
+std::vector<std::string> split(const std::string &s, char at)
+{
+    std::vector<std::string> v;
+    size_t from = 0;
+
+    while(true)
+    {
+        const size_t to = s.find(at, from);
+        v.push_back(s.substr(from, to == std::string::npos ? std::string::npos : to - from));
+
+        if(to == std::string::npos)
+            return v;
+
+        from = to + 1;
+    }
+}
+
+// std::stoi: spaces, a sign, digits; what follows them is ignored.
+bool tsv_number(const std::string &s, int *v)
+{
+    char *end = NULL;
+    errno = 0;
+    const int64_t n = strtoll(s.c_str(), &end, 10);
+
+    if(end == s.c_str() || errno || n < -2147483647 - 1 || n > 2147483647)
+        return false;
+
+    *v = (int)n;
+    return true;
+}
+
+// The bytes of an unsigned (or signed) number of that width: what upstream's field keeps of it.
+void put_width(Out &o, int width, int v)
+{
+    for(int k = 0; k < abs(width); ++k)
+        o.p8((byte)((unsigned)v >> (8 * k)));
+}
+
+// One string of the table: its text and its columns' numbers (in g_tsv's order), margins apart.
+struct TsvString
+{
+    std::string text;
+    int v[TSV_COLUMNS];
+    int margins[4];
+};
+
+// A string's record in string format v, as the string section holds it (zq_tape_strings.cpp).
+bool tsv_record(Out &o, const TsvString &s, int v, std::string &why)
+{
+    struct Get
+    {
+        const TsvString &s;
+        int operator()(const char *key) const
+        {
+            for(int k = 0; k < TSV_COLUMNS; ++k)
+                if(g_tsv[k].key && !strcmp(g_tsv[k].key, key))
+                    return s.v[k];
+
+            return 0;
+        }
+    } get = { s };
+
+    if(v >= 9)
+    {
+        if(s.text.size() > 8192)
+        {
+            why = "its text is too long";
+            return false;
+        }
+
+        o.p32((dword)s.text.size());
+
+        for(size_t k = 0; k < s.text.size(); ++k)
+            o.p8((byte)s.text[k]);
+    }
+    else
+    {
+        if(s.text.size() > MSGSIZE)
+        {
+            why = "its text is longer than this quest's version holds";
+            return false;
+        }
+
+        for(size_t k = 0; k < MSGSIZE + 1; ++k)
+            o.p8(k < s.text.size() ? (byte)s.text[k] : (byte)0);
+    }
+
+    o.p16((word)get("next"));
+
+    if(v < 6 && (get("tile") < 0 || get("tile") > 65535))
+    {
+        why = "its frame tile is past the tiles of this quest's version";
+        return false;
+    }
+
+    put_width(o, v >= 6 ? 4 : 2, get("tile"));
+    o.p8((byte)get("cset"));
+    o.p8(get("trans") ? 1 : 0);
+    o.p8((byte)get("font"));
+    o.p16((word)get("x"));
+    o.p16((word)get("y"));
+    o.p16((word)get("w"));
+    o.p16((word)get("h"));
+    o.p8((byte)get("hspace"));
+    o.p8((byte)get("vspace"));
+    o.p8((byte)get("flags"));
+
+    if(v >= 7)
+    {
+        o.p8((byte)s.margins[0]);       // top, bottom, left, right
+        o.p8((byte)s.margins[2]);
+        o.p8((byte)s.margins[3]);
+        o.p8((byte)s.margins[1]);
+        put_width(o, 4, get("portrait_tile"));
+        o.p8((byte)get("portrait_cset"));
+        o.p8((byte)get("portrait_x"));
+        o.p8((byte)get("portrait_y"));
+        o.p8((byte)get("portrait_tw"));
+        o.p8((byte)get("portrait_th"));
+    }
+
+    if(v >= 8)
+    {
+        o.p8((byte)get("shadow_type"));
+        o.p8((byte)get("shadow_color"));
+    }
+
+    if(v >= 10)
+        o.p8((byte)get("layer"));
+
+    if(v < 12 && (get("sfx") < 0 || get("sfx") > 255))
+    {
+        why = "its sound is past the sounds of this quest's version";
+        return false;
+    }
+
+    put_width(o, v >= 12 ? 2 : 1, get("sfx"));
+    o.p16((word)get("listpos"));
+
+    if(v >= 13)
+    {
+        static const char *const icons[3] = { "more", "up", "down" };
+
+        for(int q = 0; q < 3; ++q)
+        {
+            const std::string pre = std::string("icon_") + icons[q] + "_";
+            o.p16((word)get((pre + "sprite").c_str()));
+            o.p8((byte)get((pre + "anchor").c_str()));
+            o.p16((word)get((pre + "x").c_str()));
+            o.p16((word)get((pre + "y").c_str()));
+        }
+
+        o.p8((byte)get("scroll_active"));
+        o.p8((byte)get("scroll_passive"));
+        o.p16((word)get("sfx_advance"));
+        o.p16((word)get("sfx_menu_move"));
+        o.p16((word)get("sfx_menu_close"));
+    }
+
+    return true;
+}
+
+// The string format a column is from.
+int tsv_column_format(int c)
+{
+    if(g_tsv[c].only_30)
+        return 13;
+
+    if(c == TSV_MARGIN || !strncmp(g_tsv[c].name, "portrait", 8))
+        return 7;
+
+    if(!strncmp(g_tsv[c].name, "shadow", 6))
+        return 8;
+
+    return !strcmp(g_tsv[c].name, "drawlayer") ? 10 : 0;
+}
+
+} // namespace
+
+bool zqx_export_aliases(const char *path, int first, int count, std::string &why)
+{
+    first = vbound(first, 0, MAXCOMBOALIASES - 1);
+    count = vbound(count, 1, MAXCOMBOALIASES - first);
+    Out o;
+    o.p32(UP_VERSION);
+    o.p32(UP_BUILD);
+    o.p16(V_UP_ALIASES);
+    o.p16(zqx_is_30() ? V_UP_ALIASES : 1);
+    o.p32((dword)first);
+    o.p32((dword)count);
+
+    for(int i = first; i < first + count; ++i)
+    {
+        const combo_alias &a = combo_aliases[i];
+        const int n = alias_size(a);
+        o.p16(a.combo);
+        o.p8(a.cset);
+        o.p32((dword)n);
+        o.p8(a.width);
+        o.p8(a.height);
+        o.p8(a.layermask);
+
+        for(int k = 0; k < n; ++k)
+            o.p16(a.combos[k]);
+
+        for(int k = 0; k < n; ++k)
+            o.p8(a.csets[k]);
+    }
+
+    return write_file(path, o.b, why);
+}
+
+bool zqx_import_aliases(const char *path, int dest, std::string &why, std::string &note)
+{
+    note.clear();
+    std::vector<byte> b;
+
+    if(!read_file(path, b, why))
+        return false;
+
+    In in(b);
+    int first = 0, count = 0;
+
+    if(!pack_head(in, V_UP_ALIASES, "combo aliases", &first, &count, false, why))
+        return false;
+
+    if(dest < 0)
+        dest = first;
+
+    if(dest >= MAXCOMBOALIASES)
+    {
+        why = "it holds combo aliases this quest has no place for";
+        return false;
+    }
+
+    struct Alias
+    {
+        word combo;
+        byte cset, width, height, mask;
+        std::vector<word> combos;
+        std::vector<byte> csets;
+    };
+
+    std::vector<Alias> all;
+
+    for(int i = 0; i < count; ++i)
+    {
+        Alias a;
+        a.combo = in.w();
+        a.cset = (byte)in.get(1);
+        const int n = (int)in.l();
+        a.width = (byte)in.get(1);
+        a.height = (byte)in.get(1);
+        a.mask = (byte)in.get(1);
+        const int want = (a.width + 1) * (a.height + 1) * (comboa_lmasktotal(a.mask) + 1);
+
+        if(in.bad || a.width > 15 || a.height > 10 || n != want || !in.has((size_t)n * 3))
+        {
+            why = "its combo aliases don't read as their format says";
+            return false;
+        }
+
+        for(int k = 0; k < n; ++k)
+            a.combos.push_back(in.w());
+
+        for(int k = 0; k < n; ++k)
+            a.csets.push_back((byte)in.get(1));
+
+        if(dest + i < MAXCOMBOALIASES)
+            all.push_back(a);
+    }
+
+    for(size_t i = 0; i < all.size(); ++i)
+    {
+        combo_alias &to = combo_aliases[dest + (int)i];
+        const Alias &a = all[i];
+        delete[] to.combos;
+        delete[] to.csets;
+        to.combo = a.combo;
+        to.cset = a.cset;
+        to.width = a.width;
+        to.height = a.height;
+        to.layermask = a.mask;
+        to.combos = new word[a.combos.size()];
+        to.csets = new byte[a.csets.size()];
+        std::copy(a.combos.begin(), a.combos.end(), to.combos);
+        std::copy(a.csets.begin(), a.csets.end(), to.csets);
+    }
+
+    char buf[80];
+    snprintf(buf, sizeof(buf), "%d combo aliases, from alias %d", (int)all.size(), dest);
+    note = buf;
+    return true;
+}
+
+bool zqx_export_doors(const char *path, int first, int count, std::string &why)
+{
+    if(!door_combo_set_count)
+    {
+        why = "this quest has no door sets";
+        return false;
+    }
+
+    first = vbound(first, 0, door_combo_set_count - 1);
+    count = vbound(count, 1, door_combo_set_count - first);
+    Out o;
+    o.p32(UP_VERSION);
+    o.p32(UP_BUILD);
+    o.p16(V_UP_DOORS);
+    o.p16(V_UP_DOORS);
+    o.p32((dword)door_combo_set_count);
+    o.p32((dword)first);
+    o.p32((dword)count);
+    DoorOut io(o);
+
+    for(int i = first; i < first + count; ++i)
+        door_fields(io, DoorComboSets[i]);
+
+    return write_file(path, o.b, why);
+}
+
+bool zqx_import_doors(const char *path, int first, int count, int dest, std::string &why, std::string &note)
+{
+    note.clear();
+    std::vector<byte> b;
+
+    if(!read_file(path, b, why))
+        return false;
+
+    In in(b);
+    int from = 0, there = 0;
+
+    if(!pack_head(in, V_UP_DOORS, "door sets", &from, &there, true, why))
+        return false;
+
+    // how many sets there are is what the file has room for: upstream's own files give a count of the
+    // sets asked for, or every set's when that was out of range
+    const int held = (int)((b.size() - in.pos) / DOOR_BYTES);
+
+    if(!held || (b.size() - in.pos) % DOOR_BYTES)
+    {
+        why = "its door sets don't read as their format says";
+        return false;
+    }
+
+    if(first < from)
+        first = from;
+
+    if(first >= from + held || dest < 0 || dest >= MAXDOORCOMBOSETS)
+    {
+        char buf[96];
+        snprintf(buf, sizeof(buf), "it holds door sets %d to %d", from, from + held - 1);
+        why = buf;
+        return false;
+    }
+
+    count = vbound(count, 1, from + held - first);
+    count = vbound(count, 1, MAXDOORCOMBOSETS - dest);
+    in.pos += (size_t)(first - from) * DOOR_BYTES;
+    DoorIn io(in);
+
+    for(int i = 0; i < count; ++i)
+    {
+        DoorComboSet d;
+        memset(&d, 0, sizeof(d));
+        door_fields(io, d);
+        DoorComboSets[dest + i] = d;
+    }
+
+    // sets between the quest's last one and the first that came in are empty ones
+    for(int i = door_combo_set_count; i < dest; ++i)
+        memset(&DoorComboSets[i], 0, sizeof(DoorComboSet));
+
+    if(dest + count > door_combo_set_count)
+        door_combo_set_count = (word)(dest + count);
+
+    char buf[80];
+    snprintf(buf, sizeof(buf), "%d door sets, from set %d", count, dest);
+    note = buf;
+    return true;
+}
+
+bool zqx_export_strings_tsv(const char *path, std::string &why)
+{
+    std::vector<byte> sec;
+
+    if(!own_section(ID_STRINGS, sec, why))
+        return false;
+
+    const int v = sec[0] | (sec[1] << 8);
+    Tape t;
+    TapeParser p(sec.size() > 8 ? &sec[8] : NULL, sec.size() - 8, 0, &t);
+
+    if(v < 5 || v > 13 || !zq_tape_strings(p, v))
+    {
+        why = "this quest's strings can't be read as a table";
+        return false;
+    }
+
+    const TapeIndex ix(t);
+    const int count = (int)t.get("count");
+    const bool is30 = zqx_is_30();
+    std::string out;
+    bool head = true;
+
+    for(int c = 0; c < TSV_COLUMNS; ++c)
+        if(is30 || !g_tsv[c].only_30)
+        {
+            out += head ? "" : "\t";
+            out += g_tsv[c].name;
+            head = false;
+        }
+
+    out += '\n';
+    out += TSV_FRAME;
+    out += '\n';
+    char b[80];
+
+    for(int i = 1; i < count; ++i)
+    {
+        char pre[24];
+        snprintf(pre, sizeof(pre), "msg%d.", i);
+
+        for(int c = 0; c < TSV_COLUMNS; ++c)
+        {
+            if(!is30 && g_tsv[c].only_30)
+                continue;
+
+            if(c == 0)
+            {
+                const TapeField *f = ix.find(std::string(pre) + "text");
+                std::string s(f ? std::string(f->bytes.begin(), f->bytes.end()) : std::string());
+
+                if(v < 9)
+                    s = s.substr(0, s.find('\0'));
+
+                if(v < 11)
+                    s = is30 ? zqn_ascii_text(s) : tsv_text_255(s);
+                else
+                {
+                    // a line break is a command as well as a character, but would end the table's row
+                    std::string one;
+
+                    for(size_t k = 0; k < s.size(); ++k)
+                        if(s[k] == '\n')
+                            one += k + 1 == s.size() ? "\\Newline\\" : "\\Newline\\ ";
+                        else
+                            one += (s[k] == '\t' || s[k] == '\r') ? ' ' : s[k];
+
+                    s.swap(one);
+                }
+
+                out += s;
+                continue;
+            }
+
+            out += '\t';
+
+            if(c == TSV_MARGIN)
+            {
+                for(int k = 0; k < 4; ++k)
+                {
+                    snprintf(b, sizeof(b), "%s%d", k ? " " : "", (int)ix.get(std::string(pre) + g_tsv_margins[k], g_old_margins[k]));
+                    out += b;
+                }
+
+                continue;
+            }
+
+            int dflt = g_tsv[c].dflt;
+
+            // what upstream's loader gives strings of a format without the setting
+            if(v < 13 && !strcmp(g_tsv[c].name, "menu_move_sfx"))
+                dflt = (int)ix.get(std::string(pre) + "sfx", 0);
+
+            snprintf(b, sizeof(b), "%d", (int)ix.get(std::string(pre) + g_tsv[c].key, dflt));
+            out += b;
+        }
+
+        out += '\n';
+    }
+
+    return write_file(path, std::vector<byte>(out.begin(), out.end()), why);
+}
+
+bool zqx_import_strings_tsv(const char *path, std::string &why, std::string &note)
+{
+    note.clear();
+    std::vector<byte> b, own;
+
+    if(!read_file(path, b, why) || !own_section(ID_STRINGS, own, why))
+        return false;
+
+    const word v = (word)(own[0] | (own[1] << 8)), cv = (word)(own[2] | (own[3] << 8));
+
+    if(v < 5 || v > 13)
+    {
+        why = "this quest's strings can't be replaced this way";
+        return false;
+    }
+
+    std::string text(b.begin(), b.end());
+
+    if(text.compare(0, 3, "\xEF\xBB\xBF") == 0)
+        text.erase(0, 3);           // a spreadsheet's mark
+
+    std::vector<std::string> rows = split(text, '\n');
+
+    for(size_t k = 0; k < rows.size(); ++k)
+        while(!rows[k].empty() && rows[k][rows[k].size() - 1] == '\r')
+            rows[k].erase(rows[k].size() - 1);
+
+    if(!rows.empty() && rows.back().find_first_not_of(" \t") == std::string::npos)
+        rows.pop_back();
+
+    if(rows.size() <= 1)
+    {
+        why = "it has no line of column names, or no strings";
+        return false;
+    }
+
+    const std::vector<std::string> names = split(rows[0], '\t');
+    std::vector<int> cols;
+    std::string left_out;
+
+    for(size_t k = 0; k < names.size(); ++k)
+    {
+        int c = 0;
+
+        while(c < TSV_COLUMNS && names[k] != g_tsv[c].name)
+            ++c;
+
+        if(c == TSV_COLUMNS)
+        {
+            why = "ZC has no string setting '" + names[k] + "'";
+            return false;
+        }
+
+        cols.push_back(c);
+
+        if(tsv_column_format(c) > v)
+            left_out += (left_out.empty() ? "" : ", ") + names[k];
+    }
+
+    size_t row = 1;
+
+    if(rows[1].find("||LOREM IPSUM") != std::string::npos)
+        ++row;
+
+    if(rows.size() - row > MAXMSGS - 1)
+    {
+        why = "it has more strings than a quest holds";
+        return false;
+    }
+
+    std::vector<TsvString> all;
+    char buf[120];
+    bool old_way = false, new_way = false;
+
+    for(; row < rows.size(); ++row)
+    {
+        const std::vector<std::string> cell = split(rows[row], '\t');
+
+        if(cell.size() != cols.size())
+        {
+            snprintf(buf, sizeof(buf), "line %d has %d columns, not %d", (int)row + 1, (int)cell.size(), (int)cols.size());
+            why = buf;
+            return false;
+        }
+
+        TsvString s;
+        memset(s.v, 0, sizeof(s.v));
+        memset(s.margins, 0, sizeof(s.margins));
+
+        for(int c = 0; c < TSV_COLUMNS; ++c)
+            s.v[c] = g_tsv[c].dflt;
+
+        if(!zqx_is_30())            // 2.55's strings without a portrait size have none
+            for(int c = 0; c < TSV_COLUMNS; ++c)
+                if(!strncmp(g_tsv[c].name, "portrait_t", 10) && g_tsv[c].name[10] != 'i')
+                    s.v[c] = 0;
+
+        for(size_t k = 0; k < cols.size(); ++k)
+        {
+            const int c = cols[k];
+            bool ok = true;
+
+            if(c == 0)
+            {
+                s.text = cell[k];
+                const int kind = tsv_text_kind(s.text);
+                old_way = old_way || kind == TSV_OLD;
+                new_way = new_way || kind == TSV_NEW;
+            }
+            else if(c == TSV_MARGIN)
+            {
+                const std::vector<std::string> m = split(cell[k], ' ');
+                ok = m.size() == 4;
+
+                for(int q = 0; ok && q < 4; ++q)
+                    ok = tsv_number(m[q], &s.margins[q]);
+            }
+            else
+            {
+                ok = tsv_number(cell[k], &s.v[c]);
+
+                if(ok && strstr(g_tsv[c].name, "_anchor") && (s.v[c] < 0 || s.v[c] >= TSV_ANCHORS))
+                    ok = false;
+            }
+
+            if(!ok)
+            {
+                snprintf(buf, sizeof(buf), "line %d: '%s' isn't a value for %s", (int)row + 1, cell[k].substr(0, 40).c_str(), g_tsv[c].name);
+                why = buf;
+                return false;
+            }
+        }
+
+        all.push_back(s);
+    }
+
+    // The texts in this quest's own way. Upstream takes them as its own version's; a table from the
+    // other version is converted here.
+    const bool from_30 = new_way || !old_way;
+
+    for(size_t k = 0; k < all.size(); ++k)
+    {
+        std::string &s = all[k].text;
+
+        if(v >= 11)
+        {
+            if(!from_30)
+                s = zqn_ascii_text(tsv_parse_255(s));
+        }
+        else if(new_way)
+        {
+            char legacy[MSGSIZE + 1];
+            bool dropped = false;
+
+            if(!q255_editor_message_text(legacy, s.c_str(), s.size(), true, &dropped) || dropped)
+            {
+                snprintf(buf, sizeof(buf), "string %d's text has commands this quest's version doesn't have, or is too long", (int)k + 1);
+                why = buf;
+                return false;
+            }
+
+            s = std::string(legacy, strnlen(legacy, MSGSIZE + 1));
+        }
+        else
+            s = tsv_parse_255(s);
+    }
+
+    // list positions one after another, in the table's order of them
+    std::vector<int> order;
+    int pos_col = 0;
+
+    while(strcmp(g_tsv[pos_col].name, "pos"))
+        ++pos_col;
+
+    for(size_t k = 0; k < all.size(); ++k)
+        order.push_back((int)k);
+
+    std::stable_sort(order.begin(), order.end(), [&](int x, int y) { return (word)all[x].v[pos_col] < (word)all[y].v[pos_col]; });
+
+    for(size_t k = 0; k < order.size(); ++k)
+        all[order[k]].v[pos_col] = (int)k + 1;
+
+    // the section: string 0 as the quest has it, then the table's
+    Tape t;
+    TapeParser p(own.size() > 8 ? &own[8] : NULL, own.size() - 8, 0, &t);
+    Out o;
+    o.p16((word)(all.size() + 1));
+
+    if(!zq_tape_strings(p, v) || !t.get("count"))
+    {
+        why = "this quest's strings can't be replaced this way";
+        return false;
+    }
+
+    {
+        // (its record: what the quest's first string takes when read alone)
+        std::vector<byte> one(own.begin() + 8, own.end());
+        one[0] = 1;
+        one[1] = 0;
+        Tape t0;
+        TapeParser p0(&one[0], one.size(), 0, &t0);
+        zq_tape_strings(p0, v);
+        o.b.insert(o.b.end(), one.begin() + 2, one.begin() + p0.pos);
+    }
+
+    for(size_t k = 0; k < all.size(); ++k)
+    {
+        std::string w;
+
+        if(!tsv_record(o, all[k], v, w))
+        {
+            snprintf(buf, sizeof(buf), "string %d: ", (int)k + 1);
+            why = buf + w;
+            return false;
+        }
+    }
+
+    if(!strings_take(v, cv, o.b, why, note))
+        return false;
+
+    snprintf(buf, sizeof(buf), "%d strings", (int)all.size());
+    note = buf;
+
+    if(!left_out.empty())
+        note += "; this quest's version has no " + left_out;
+
     return true;
 }
 
