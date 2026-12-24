@@ -14,6 +14,8 @@
 
 #include <string.h>
 
+void custom_vsync();        // zquest.cpp
+
 using namespace zcui_dlg;
 
 extern int scheme[];
@@ -344,6 +346,9 @@ int jwin_do_menu(MENU *menu, int x, int y)
     dlg[0].dp = menu;
 
     popup_chosen = NULL;
+    // What was just drawn below it, such as a new selection, shows beside the menu; and the click that asks for it
+    // is over for Dear ImGui, which closes every menu on a right click.
+    custom_vsync();
     do_dialog(dlg, -1);
 
     if(popup_chosen)

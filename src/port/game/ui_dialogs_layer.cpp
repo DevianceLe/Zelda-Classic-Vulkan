@@ -1584,7 +1584,9 @@ void draw_menu_bar(HostDialog &hd, bool top, bool input, bool frozen)
 void draw_popup(HostDialog &hd, bool input)
 {
     DialogView &v = hd.view;
-    if(hd.frames == 0)
+    // (Dear ImGui closes every popup on a right click: one that opens in the frame it first sees the click that
+    // asked for it is gone at once, and opens again)
+    if(hd.frames == 0 || (hd.frames < 4 && !hd.popup_closed && !ImGui::IsPopupOpen("##zcmenu")))
     {
         ImGui::SetNextWindowPos(ImGui::GetMousePos());
         ImGui::OpenPopup("##zcmenu");

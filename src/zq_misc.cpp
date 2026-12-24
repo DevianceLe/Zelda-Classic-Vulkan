@@ -1265,9 +1265,9 @@ int onClearQuestFilepath()
 	
 }
 
-int onSnapshot()
+// A name no picture has yet (buf: 200 characters).
+void zq_snapshot_name(char *buf)
 {
-    char buf[200];
     int num=0;
     
     do
@@ -1279,6 +1279,12 @@ int onSnapshot()
 #endif
     }
     while(num<99999 && exists(buf));
+}
+
+int onSnapshot()
+{
+    char buf[200];
+    zq_snapshot_name(buf);
     
     blit(screen,screen2,0,0,0,0,zq_screen_w,zq_screen_h);
     PALETTE RAMpal2;

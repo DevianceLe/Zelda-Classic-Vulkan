@@ -54,6 +54,7 @@ void reset_combo_animations2();
 void setup_combo_animations();
 void setup_combo_animations2();
 bool zq255_q30_same(const Q30Combo &a, const Q30Combo &b);   // zqw_combos.cpp
+extern bool zq_pick_turns;                  // zq_page_keys.h
 
 int zq255_weapon_data_version();            // zqw_combos.cpp
 
@@ -1035,7 +1036,7 @@ void editor_layer(void *)
 
             int flip = e.c.flip;
 
-            if(in_int("Flip (0-3)", flip, 0, 3))
+            if(in_int("Flip (0-7)", flip, 0, 7))     // (4 and up: turned)
                 e.c.flip = (byte)flip;
 
             in_int("Preview CSet", e.cs, 0, 15);
@@ -1245,7 +1246,11 @@ bool zq_edit_combo_triggers(int id, int cs, int trigger)
 
             int t = (int)c.tile, f = c.flip, tcs = pcs;
 
-            if(select_tile(t, f, 1, tcs, true, 0, false))
+            zq_pick_turns = true;
+            const bool picked = select_tile(t, f, 1, tcs, true, 0, false) != 0;
+            zq_pick_turns = false;
+
+            if(picked)
             {
                 zcui::Lock lock;
                 g_ed.c.tile = (tile_id)t;
@@ -1317,6 +1322,31 @@ bool zq_edit_combo_triggers(int id, int cs, int trigger)
     }
 
     return accepted;
+}
+
+// A combo gets another newer part (zq_page_tools.cpp): what of it 2.53's structure holds too goes there, and there is
+// an entry only when something past that is set.
+void zq255_combo_put(int i, const Q30Combo &x)
+{
+    newcombo &c = combobuf[i];
+    c.type = x.type < cMAX ? x.type : (byte)cNONE;
+    c.flag = q30_loaded_flag(x.flag);
+    c.walk = x.walk & 0x0F;
+
+    if(!zq255.combos[i])
+    {
+        Q30Combo plain = Q30Combo();
+        plain.type = c.type;
+        plain.flag = q30_loaded_flag(c.flag);
+        plain.walk = (byte)(0xF0 | c.walk);
+
+        if(zq255_q30_same(plain, x))
+            return;
+    }
+
+    zcui::Lock lock;
+    delete zq255.combos[i];
+    zq255.combos[i] = new Q30Combo(x);
 }
 
 bool zq_edit_combo_newer(int id, int cs)

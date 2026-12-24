@@ -63,6 +63,11 @@ ImVec4 rgb(unsigned c, float a = 1.0f)
     return ImVec4(((c >> 16) & 0xFF) / 255.0f, ((c >> 8) & 0xFF) / 255.0f, (c & 0xFF) / 255.0f, a);
 }
 
+ImVec4 mix(const ImVec4 &a, const ImVec4 &b, float t)
+{
+    return ImVec4(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, a.w + (b.w - a.w) * t);
+}
+
 // The look set_look() asked for (an editor's interface profile): 0 the flat dark one below,
 // 1 classic: square, framed, in the 13 jwin colours.
 std::mutex g_look_mutex;
@@ -88,7 +93,8 @@ void apply_classic(ImGuiStyle &s, const unsigned *j)
     enum { BOX, LIGHT, MEDLT, MEDDARK, DARK, BOXFG, TITLEL, TITLER, TITLEFG, TEXTBG, TEXTFG, SELBG, SELFG };
     ImVec4 *c = s.Colors;
     c[ImGuiCol_Text]                 = rgb(j[BOXFG]);
-    c[ImGuiCol_TextDisabled]         = rgb(j[MEDDARK]);
+    // (the jwin role for it, meddark, is hardly to be seen on the dark themes' boxes)
+    c[ImGuiCol_TextDisabled]         = mix(rgb(j[BOXFG]), rgb(j[BOX]), 0.38f);
     c[ImGuiCol_WindowBg]             = rgb(j[BOX]);
     c[ImGuiCol_ChildBg]              = rgb(j[BOX], 0.0f);
     c[ImGuiCol_PopupBg]              = rgb(j[BOX]);

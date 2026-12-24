@@ -25,6 +25,7 @@
 #include "port/zqeditor/zq_q255.h"  // zq_tile_limit(): 252 pages for 2.53 and older quests
 #include "port/zqeditor/zq_options.h"
 #include "port/zqeditor/zq_moved.h"     // what uses the tiles and combos that are moved or written over
+#include "port/zqeditor/zq_page_tools.h"
 
 void zq_tooltip_frame(BITMAP *dest);    // zquest.cpp
 
@@ -67,6 +68,7 @@ static bool massRecolorSetup(int cset);
 static void massRecolorApply(int tile);
 
 int ex=0;
+int zq_reference_tile=0;                // shown in the tile editor of 2.55's and 3.0's interface (0: none)
 int nextcombo_fake_click=0;
 int invcol=0;
 
@@ -1266,6 +1268,18 @@ void draw_edit_scr(int tile,int flip,int cs,byte *oldtile, bool create_tbar)
 //  overtile16(screen2,tile,preview_tiles_x+24,preview_tiles_y+24,cs,flip);
     overtile16(preview_bmp,tile,0,0,cs,flip);
     masked_stretch_blit(preview_bmp, screen2, 0, 0, 16, 16, preview_tiles_x+(16*preview_tiles_scale)+8, preview_tiles_y+(16*preview_tiles_scale)+8, 16*preview_tiles_scale, 16*preview_tiles_scale);
+    
+    // 2.55 and 3.0: the tile set as reference on the tile page
+    if(zq_reference_tile>0 && zq_reference_tile<zq_tile_limit() && is_large && zq_opt_on())
+    {
+        const int size=16*preview_tiles_scale, ref_y=preview_tiles_y+2*(size+8);
+        clear_to_color(preview_bmp, 0);
+        jwin_draw_win(screen2, preview_tiles_x-2, ref_y-2, size+4, size+4, FR_DEEP);
+        overtile16(preview_bmp,zq_reference_tile,0,0,cs,0);
+        masked_stretch_blit(preview_bmp, screen2, 0, 0, 16, 16, preview_tiles_x, ref_y, size, size);
+        textprintf_ex(screen2,font,preview_tiles_x+size+8,ref_y,jwin_pal[jcBOXFG],jwin_pal[jcBOX],"reference");
+        textprintf_ex(screen2,font,preview_tiles_x+size+8,ref_y+8,jwin_pal[jcBOXFG],jwin_pal[jcBOX],"tile: %d",zq_reference_tile);
+    }
     
     jwin_draw_win(screen2, zoom_tile_x-3, zoom_tile_y-3, (16*zoom_tile_scale)+5, (16*zoom_tile_scale)+5, FR_DEEP);
 //  zoomtile16(screen2,tile,79,31,cs,flip,zoom_scale);
@@ -4882,7 +4896,7 @@ void grab_tile(int tile,int &cs)
     register_blank_tiles();
 }
 
-int show_only_unused_tiles=4; //1 bit: hide used, 2 bit: hide unused, 4 bit: hide blank
+int show_only_unused_tiles=4; //1 bit: hide used, 2 bit: hide unused, 4 bit: hide blank (2.55 and 3.0: 8 bit: no marks on 8-bit tiles)
 bool tile_is_used(int tile)
 {
     return used_tile_table[tile];
@@ -4947,7 +4961,7 @@ void draw_tiles(int first,int cs, int f)
             stretch_blit(buf,screen2,0,0,16,16,x,y,w,h);
         }
         
-        if((f%32)<=16 && is_large && newtilebuf[first+i].format==tf8Bit)
+        if((f%32)<=16 && is_large && newtilebuf[first+i].format==tf8Bit && !(zq_opt_on() && (show_only_unused_tiles&8)))
         {
             textprintf_ex(screen2,z3smallfont,(x)+l-3,(y)+l-3,vc(int((f%32)/6)+10),-1,"8");
         }
@@ -8093,6 +8107,8 @@ static DIALOG create_relational_tiles_dlg[] =
     { NULL,                  0,    0,     0,      0,   0,                  0,                0,       0,          0,             0,       NULL, NULL,  NULL }
 };
 
+#include "port/zqeditor/zq_page_keys.h"         // the keys and menus of 2.55's and 3.0's pages
+
 void draw_tile_list_window()
 {
     int w = 320;
@@ -8112,8 +8128,9 @@ void draw_tile_list_window()
     
     FONT *oldfont = font;
     font = lfont;
-    jwin_draw_titlebar(screen, window_xofs+3, window_yofs+3, w+6, 18, "Select Tile", true);
+    jwin_draw_titlebar(screen, window_xofs+3, window_yofs+3, w+6, 18, tile_page_title(), true);
     font=oldfont;
+    page_help_button();
     unscare_mouse();
     return;
 }
@@ -8127,12 +8144,12 @@ void show_blank_tile(int t)
     jwin_alert("Blank Tile Information",tbuf,tbuf2,tbuf3,"&OK",NULL,13,27,lfont);
 }
 
-void do_convert_tile(int tile, int tile2, int cs, bool rect_sel, bool fourbit, bool shift, bool alt)
+void do_convert_tile(int tile, int tile2, int cs, bool rect_sel, bool fourbit, bool shift, bool alt, bool ask)
 {
     char buf[80];
     sprintf(buf, "Do you want to convert the selected %s to %d-bit color?", tile==tile2?"tile":"tiles",fourbit?4:8);
     
-    if(jwin_alert("Convert Tile?",buf,NULL,NULL,"&Yes","&No",'y','n',lfont)==1)
+    if(!ask || jwin_alert("Convert Tile?",buf,NULL,NULL,"&Yes","&No",'y','n',lfont)==1)
     {
         go_tiles();
         saved=false;
@@ -8229,6 +8246,7 @@ int select_tile(int &tile,int &flip,int type,int &cs,bool edit_cs,int exnow, boo
     }
     
     bool bdown=false;
+    TilePage mine={tile,tile2,copy,copycnt,rect_sel,flip,cs,first,type,edit_cs};
     
     #define FOREACH_START(_t) \
     { \
@@ -8287,7 +8305,11 @@ int select_tile(int &tile,int &flip,int type,int &cs,bool edit_cs,int exnow, boo
             //tile_row=(tile/TILES_PER_ROW);
             //tile_col=(tile%TILES_PER_ROW);
             //tile_page_row=(tile_row/TILE_ROWS_PER_PAGE);
-            switch(readkey()>>8)
+            const int pressed=readkey()>>8;
+            
+            if(newer_tile_key(pressed,mine))
+                redraw=true;
+            else switch(pressed)
             {
             case KEY_ENTER_PAD:
             case KEY_ENTER:
@@ -9076,6 +9098,9 @@ int select_tile(int &tile,int &flip,int type,int &cs,bool edit_cs,int exnow, boo
             clear_keybuf();
         }
         
+        if(!key[KEY_Z] && !key[KEY_F12])
+            page_pictured=false;
+        
         if(gui_mouse_b()&1)
         {
             if(is_large)
@@ -9087,6 +9112,9 @@ int select_tile(int &tile,int &flip,int type,int &cs,bool edit_cs,int exnow, boo
                         done=1;
                     }
                 }
+                
+                if(!bdown && page_help_clicked())
+                    page_help(mine);
             }
             
             int x=gui_mouse_x()-screen_xofs;
@@ -9337,6 +9365,14 @@ REDRAW:
         
         ++f;
         
+        if(r_click && zq_opt_on())
+        {
+            newer_tile_menu(mine);
+            redraw=true;
+            r_click=false;
+            goto REDRAW;
+        }
+        
         if(r_click)
         {
             select_tile_rc_menu[1].flags = (copy==-1) ? D_DISABLED : 0;
@@ -9468,7 +9504,7 @@ void draw_combos(int page,int cs,bool cols)
                 //y*=2;
             }
             
-            draw_combo(buf,0,0,i+(page<<8),cs);
+            draw_page_combo(buf,i+(page<<8),cs);
             stretch_blit(buf,screen2,0,0,16,16,x,y,w,h);
         }
     }
@@ -9480,7 +9516,7 @@ void draw_combos(int page,int cs,bool cols)
         {
             int x = (i%COMBOS_PER_ROW)<<(4+is_large);
             int y = (i/COMBOS_PER_ROW)<<(4+is_large);
-            draw_combo(buf,0,0,c+(page<<8),cs);
+            draw_page_combo(buf,c+(page<<8),cs);
             stretch_blit(buf,screen2,0,0,16,16,x,y,w,h);
             ++c;
             
@@ -9622,6 +9658,8 @@ void combo_info(int tile,int tile2,int cs,int copy,int copycnt,int page,int butt
     }
     
     
+    draw_animate_box(screen2,yofs);
+    
     FONT *tf = font;
     font = tfont;
     
@@ -9735,6 +9773,7 @@ void draw_combo_list_window()
     font = lfont;
     jwin_draw_titlebar(screen, window_xofs+3, window_yofs+3, w+6, 18, "Select Combo", true);
     font=oldfont;
+    page_help_button();
     unscare_mouse();
 }
 
@@ -9754,6 +9793,8 @@ int select_combo_2(int &tile,int &cs)
     // int cs = CSet;
     int copy=-1;
     int copycnt=0;
+    ComboPage mine={tile,tile2,copy,copycnt,cs,done,true};
+    combopage_animate=get_config_int("zquest","combopage_animate",1);
     
     position_mouse_z(0);
     
@@ -9828,7 +9869,11 @@ int select_combo_2(int &tile,int &cs)
         
         if(keypressed())
         {
-            switch(readkey()>>8)
+            const int pressed=readkey()>>8;
+            
+            if(newer_combo_key(pressed,mine))
+                redraw=true;
+            else switch(pressed)
             {
             case KEY_DEL:
                 tile=0;
@@ -9932,6 +9977,9 @@ int select_combo_2(int &tile,int &cs)
                         done=1;
                     }
                 }
+                
+                if(!bdown && page_help_clicked())
+                    page_help(mine);
             }
             
             int x=gui_mouse_x()-screen_xofs;
@@ -10004,6 +10052,9 @@ int select_combo_2(int &tile,int &cs)
                 bdown=true;
             }
             
+            if(!bdown && click_animate_box(x,y,panel_yofs))
+                redraw=true;
+                
             if(!bdown && isinRect(x,y,(247*mul),(213*mul),((247+44)*mul),((213+21)*mul)))
             {
                 FONT *tf = font;
@@ -10024,8 +10075,8 @@ int select_combo_2(int &tile,int &cs)
         
         if(gui_mouse_b()&2 && !bdown)
         {
-            int x=gui_mouse_x()+screen_xofs;
-            int y=gui_mouse_y()+screen_yofs;
+            int x=gui_mouse_x()-screen_xofs;
+            int y=gui_mouse_y()-screen_yofs;
             
             if(y>=0 && y<208*mul)
             {
@@ -10051,7 +10102,7 @@ int select_combo_2(int &tile,int &cs)
         if(gui_mouse_b()==0)
             bdown=false;
             
-        if(redraw)
+        if(redraw || combos_move())
             draw_combos(page,cs,combo_cols);
             
         combo_info(tile,tile2,cs,copy,copycnt,page,4);
@@ -10216,6 +10267,8 @@ int combo_screen(int pg, int tl)
     
     int tile_clicked=-1;
     int t2;
+    ComboPage mine={tile,tile2,copy,copycnt,cs,done,false};
+    combopage_animate=get_config_int("zquest","combopage_animate",1);
     
     bool masscopy;
     
@@ -10293,7 +10346,11 @@ int combo_screen(int pg, int tl)
         
         if(keypressed())
         {
-            switch(readkey()>>8)
+            const int pressed=readkey()>>8;
+            
+            if(newer_combo_key(pressed,mine))
+                redraw=true;
+            else switch(pressed)
             {
             case KEY_ENTER_PAD:
             case KEY_ENTER:
@@ -10461,25 +10518,8 @@ int combo_screen(int pg, int tl)
                 break;
                 
             case KEY_S:
-                tile=tile2=zc_min(tile,tile2);
-                
-                if(copy>=0 && tile!=copy)
-                {
-                    go_combos();
-                    
-                    for(int i=0; i<copycnt; i++)
-                    {
-                        zc_swap(combobuf[copy+i],combobuf[tile+i]);
-                        zq255_combo_swap(copy+i, tile+i);
-                    }
-                    
-                    saved=false;
-                    setup_combo_animations();
-                    setup_combo_animations2();
-                }
-                
+                swap_combos(tile,tile2,copy,copycnt);
                 redraw=true;
-                copy=-1;
                 break;
                 
             case KEY_V:
@@ -10525,88 +10565,16 @@ int combo_screen(int pg, int tl)
                 break;
                 
             case KEY_I:
-            {
-                // rev.1509; Can now insert/remove all selected combos
-                int z=tile;
-                int numSelected = abs(tile-tile2) + 1;
-                tile=zc_min(tile,tile2);
-                tile2=MAXCOMBOS;
-                copy = tile + numSelected; // copy=tile+1;
-                copycnt = MAXCOMBOS-tile-numSelected; // copycnt=MAXCOMBOS-tile;
-                
-                if(key[KEY_LSHIFT]||key[KEY_RSHIFT])
-                {
-                    char buf[64];
-                    
-                    if(numSelected>1)
-                        sprintf(buf,"Remove combos %d - %d?",tile, copy-1);
-                    else
-                        sprintf(buf,"Remove combo %d?",tile);
-                        
-                    if(jwin_alert("Confirm Remove",buf,"This will offset all of the combos that follow!",NULL,"&Yes","&No",'y','n',lfont)==1)
-                    {
-                        move_combos(tile,tile2,copy, copycnt);
-                        redraw=true;
-                        saved=false;
-                    }
-                }
-                else
-                {
-                    char buf[64];
-                    
-                    if(numSelected>1)
-                        sprintf(buf,"Insert %d blank combos?",numSelected);
-                    else
-                        sprintf(buf,"Insert a blank combo?");
-                        
-                    if(jwin_alert("Confirm Insert",buf,"This will offset all of the combos that follow!",NULL,"&Yes","&No",'y','n',lfont)==1)
-                    {
-                        move_combos(copy,tile2,tile, copycnt);
-                        redraw=true;
-                        saved=false;
-                    }
-                }
-                
-                copy=-1;
-                tile2=tile=z;
-                
-                //thse next 2 lines are handled by the move_combos function now
-                //setup_combo_animations();
-                //setup_combo_animations2();
-            }
-            break;
-            
-            case KEY_DEL:
-            {
-                char buf[40];
-                
-                if(tile==tile2)
-                {
-                    sprintf(buf,"Delete combo %d?",tile);
-                }
-                else
-                {
-                    sprintf(buf,"Delete combos %d-%d?",zc_min(tile,tile2),zc_max(tile,tile2));
-                }
-                
-                if(jwin_alert("Confirm Delete",buf,NULL,NULL,"&Yes","&No",'y','n',lfont)==1)
-                {
-                    go_combos();
-                    
-                    for(int i=zc_min(tile,tile2); i<=zc_max(tile,tile2); i++)
-                    {
-                        clear_combo(i);
-                        zq255_combo_clear(i);
-                    }
-                    
-                    tile=tile2=zc_min(tile,tile2);
+                if(insert_combos(tile,tile2,copy,copycnt,key[KEY_LSHIFT]||key[KEY_RSHIFT]))
                     redraw=true;
-                    saved=false;
-                    setup_combo_animations();
-                    setup_combo_animations2();
-                }
-            }
-            break;
+                    
+                break;
+                
+            case KEY_DEL:
+                if(delete_combos(tile,tile2))
+                    redraw=true;
+                    
+                break;
             }
             
             clear_keybuf();
@@ -10623,6 +10591,9 @@ int combo_screen(int pg, int tl)
                         done=1;
                     }
                 }
+                
+                if(!bdown && page_help_clicked())
+                    page_help(mine);
             }
             
             int x=gui_mouse_x()-screen_xofs;
@@ -10667,11 +10638,11 @@ int combo_screen(int pg, int tl)
                     
                     if(!combo_cols)
                     {
-                        t2 = (y>>4)*COMBOS_PER_ROW + (x>>4);
+                        t2 = (y>>(4+is_large))*COMBOS_PER_ROW + (x>>(4+is_large));
                     }
                     else
                     {
-                        t2 = ((x>>6)*52) + ((x>>4)&3) + ((y>>4)<<2);
+                        t2 = ((x>>(6+is_large))*52) + ((x>>(4+is_large))&3) + ((y>>(4+is_large))<<2);
                     }
                     
                     bound(t2,0,255);
@@ -10710,6 +10681,9 @@ int combo_screen(int pg, int tl)
                 bdown=true;
             }
             
+            if(!bdown && click_animate_box(x,y,panel_yofs))
+                redraw=true;
+                
             if(!bdown && isinRect(x,y,(202*mul),(213*mul)+panel_yofs,(202+44)*mul,(213+21)*mul))
             {
                 FONT *tf = font;
@@ -10781,7 +10755,7 @@ REDRAW:
             bdown=false;
         }
         
-        if(redraw)
+        if(redraw || combos_move())
         {
             draw_combos(page,cs,combo_cols);
         }
@@ -10819,6 +10793,14 @@ REDRAW:
         }
         
         ++f;
+        
+        if(r_click && zq_opt_on())
+        {
+            newer_combo_menu(mine);
+            redraw=true;
+            r_click=false;
+            goto REDRAW;
+        }
         
         //Seriously? There is duplicate code for the r-click menu? -Gleeok
         if(r_click)
@@ -11017,7 +10999,11 @@ int d_ctile_proc(int msg,DIALOG *d,int c)
         int t=curr_combo.tile;
         int f=curr_combo.flip;
         
-        if(select_tile(t,f,1,edit_combo_cset,true,0,true))
+        zq_pick_turns=true;
+        const bool picked=select_tile(t,f,1,edit_combo_cset,true,0,true)!=0;
+        zq_pick_turns=false;
+        
+        if(picked)
         {
             curr_combo.tile=t;
             curr_combo.flip=f;

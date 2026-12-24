@@ -2627,6 +2627,12 @@ ZqWriterRegistration g_reg_aliases(ID_COMBOALIASES, write_aliases, "combo aliase
 
 } // namespace
 
+// A combo's newer part as a save would write it (zq_page_tools.cpp).
+void zq255_combo_whole(int i, Q30Combo &x)
+{
+    effective_q30(i, combobuf[i], x);
+}
+
 // The combo editor (zq_combo_editor.cpp): whether two newer parts hold the same.
 bool zq255_q30_same(const Q30Combo &a, const Q30Combo &b)
 {

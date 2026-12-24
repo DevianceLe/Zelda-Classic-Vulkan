@@ -25513,6 +25513,18 @@ int main(int argc,char **argv)
             exit(ret == 0 ? 0 : 3);
         }
         
+        // -qst-page-test in.qst out.qst report.txt: what the keys of 2.55's and 3.0's tile and combo pages do
+        // (zq_page_tools.cpp), a save in the quest's own version, and what comes back
+        int pagetest_arg = used_switch(argc,argv,"-qst-page-test");
+
+        if(pagetest_arg && argc>pagetest_arg+3)
+        {
+            extern int zq_page_test(const char *in, const char *out, const char *report);
+            int ret = zq_page_test(argv[pagetest_arg+1],argv[pagetest_arg+2],argv[pagetest_arg+3]);
+            al_trace("-qst-page-test result: %d\n", ret);
+            exit(ret == 0 ? 0 : 3);
+        }
+
         // -qst-lists-test in.qst out.qst report.txt: what 3.0's list windows do with items, sprites, enemies,
         // DMaps, sounds and MIDIs (zq_lists.cpp), a save in the quest's own version, and what comes back
         // (ZQ_TEST_SOUNDS=a.wav;b.ogg: sound files to load, too)
