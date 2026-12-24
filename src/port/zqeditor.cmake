@@ -100,6 +100,7 @@ set(ZQEDITOR_SOURCES
 	${ZCPORT_DIR}/zqeditor/zq_favorites.cpp
 	${ZCPORT_DIR}/zqeditor/zq_flags.cpp
 	${ZCPORT_DIR}/zqeditor/zq_options.cpp
+	${ZCPORT_DIR}/zqeditor/zq_moved.cpp
 	${ZCPORT_DIR}/zqeditor/zq_string_codes.cpp
 	${ZCPORT_DIR}/zqeditor/zq_trigger_text.cpp
 	${ZCPORT_DIR}/zqeditor/zq_trigger_graph.cpp

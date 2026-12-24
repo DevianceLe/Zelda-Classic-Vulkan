@@ -25411,6 +25411,18 @@ int main(int argc,char **argv)
             exit(ret == 0 ? 0 : 3);
         }
 
+        // -qst-move-test in.qst out.qst report.txt steps: combos and tiles moved, copied and undone, with
+        // what each step changed (zq_moved.cpp). Then a save in the quest's own version
+        int movetest_arg = used_switch(argc,argv,"-qst-move-test");
+        
+        if(movetest_arg && argc>movetest_arg+4)
+        {
+            extern int zq_move_test(const char *in, const char *out, const char *report, const char *steps);
+            int ret = zq_move_test(argv[movetest_arg+1],argv[movetest_arg+2],argv[movetest_arg+3],argv[movetest_arg+4]);
+            al_trace("-qst-move-test result: %d\n", ret);
+            exit(ret == 0 ? 0 : 3);
+        }
+        
         // -qst-favs-test in.qst out.qst report.txt: the favorites, the lists' places and the map tabs as
         // the quest has them, some changed, a save in the quest's own version, and what comes back
         int favstest_arg = used_switch(argc,argv,"-qst-favs-test");

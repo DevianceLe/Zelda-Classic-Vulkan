@@ -129,9 +129,12 @@ void Zq255Store::clear_sfx()
     }
 }
 
+void zq_moves_forget();     // zq_moved.cpp
+
 void zq255_store_clear()
 {
     zq255.clear();
+    zq_moves_forget();
     q30_script_tables_reset();
     zasm30_reset();
     zasm30_ffscript_version = 0;

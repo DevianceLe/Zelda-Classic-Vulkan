@@ -3180,11 +3180,12 @@ ZqStoreHashRegistration g_hash_dmaps(ID_DMAPS, hash_dmap_records);
 ZqStoreHashRegistration g_hash_screens(ID_MAPS, hash_screen_fields);
 
 // The open quest's DMap part and each record's place in its body (and the body's end).
-bool dmap_layout(std::vector<byte> &orig, std::vector<byte> &body, word &v, std::vector<size_t> &rec_at)
+bool dmap_layout(std::vector<byte> &orig, std::vector<byte> &body, word &v, std::vector<size_t> &rec_at, bool now = false)
 {
     const ZqQuestPart *part = find_part(ID_DMAPS);
 
-    if(!part || header.zelda_version != 0x255 || !part_bytes(*part, orig) || orig.size() < 10)
+    // (now: as a save would write it now, not as it was loaded)
+    if(!part || header.zelda_version != 0x255 || !(now ? zq_own_part_bytes(*part, orig) : part_bytes(*part, orig)) || orig.size() < 10)
         return false;
 
     v = (word)(orig[0] | (orig[1] << 8));
@@ -3315,6 +3316,25 @@ bool zq255_dmap_records_all(std::vector<std::vector<byte> > &recs, int *version)
         recs.push_back(it != zq255.dmap_records.end() ? it->second :
                        std::vector<byte>(body.begin() + rec_at[i], body.begin() + rec_at[i + 1]));
     }
+
+    return true;
+}
+
+// Every record as a save would write it now, with what only ZQuest's own (2.53's) DMaps hold.
+bool zq255_dmap_records_now(std::vector<std::vector<byte> > &recs, int *version)
+{
+    std::vector<byte> orig, body;
+    std::vector<size_t> rec_at;
+    word v = 0;
+    recs.clear();
+
+    if(!dmap_layout(orig, body, v, rec_at, true))
+        return false;
+
+    *version = v;
+
+    for(int i = 0; i < MAXDMAPS && i + 1 < (int)rec_at.size(); ++i)
+        recs.push_back(std::vector<byte>(body.begin() + rec_at[i], body.begin() + rec_at[i + 1]));
 
     return true;
 }

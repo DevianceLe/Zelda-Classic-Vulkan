@@ -57,6 +57,7 @@ const Key kKeys[] =
     { "zquest", "smart_ffc_placement", &ZqOptions::smart_ffcs, 0, 0, 1 },
     { "zquest", "ttip_highlight", &ZqOptions::tip_frame, 1, 0, 1 },
     { "zquest", "no_preview", &ZqOptions::no_edges, 0, 0, 1 },
+    { "zquest", "combo_protection", &ZqOptions::combo_protection, 1, 0, 1 },
     { "zquest", "save_drag_resize", &ZqOptions::save_window_size, 1, 0, 1 },
     { "zquest", "save_window_position", &ZqOptions::save_window_pos, 0, 0, 1 },
     { "zquest", "cursorblink_style", &ZqOptions::minimap_cursor, 1, 0, 2 },
@@ -120,7 +121,8 @@ const Toggle kLeft[] =
     { "Reload Last Quest", &Values::reload, 0x255, NULL },
     { "Animate Combos", &Values::animate, 0x255, NULL },
     { "Overwrite Protection", &Values::overwrite, 0x255, "Saving never writes over a quest file: only Save As with a new name saves." },
-    { "Tile Protection", &Values::tiles_protected, 0x255, "Moving, copying or deleting tiles that are used asks first." },
+    { "Tile Protection", &Values::tiles_protected, 0x255, "Moving tiles, or copying over tiles that are used, asks first." },
+    { "Combo Protection", &Values::combo_protection, 0x255, "Moving combos, or copying over combos that are used, asks first." },
     { "Show Ruleset Dialog on New Quest", &Values::ruleset, 0x255, NULL },
     { "Enable Tooltips", &Values::tips, 0x255, NULL },
     { "Tooltips Highlight Target", &Values::tip_frame, 0x255, NULL },
@@ -515,6 +517,8 @@ void zq_options_load()
     for(size_t i = 0; i < sizeof(kKeys) / sizeof(*kKeys); ++i)
         zq_opt.*kKeys[i].v = vbound(get_config_int(kKeys[i].section, kKeys[i].name, kKeys[i].def), kKeys[i].lo, kKeys[i].hi);
 
+    // (as upstream: Tile Protection's, until it has been set on its own)
+    zq_opt.combo_protection = get_config_int("zquest", "combo_protection", get_config_int("zquest", "tile_protection", 1)) ? 1 : 0;
     zq_opt.cursor_scale = vbound(int(get_config_float("zquest", "cursor_scale_large", 1.5f) * 100 + 0.5f), 100, 500);
     g_read = zq_opt;
     g_nodark[1] = zq_opt.dark_corner ? 0 : cNODARK;

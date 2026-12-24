@@ -983,12 +983,13 @@ void hash_guy_records(uint64_t *h)
 
 ZqStoreHashRegistration g_hash_guys(ID_GUYS, hash_guy_records);
 
-// The open quest's enemy part, walked; false if it has none the 2.55 reader takes.
-bool guy_layout(std::vector<byte> &orig, std::vector<byte> &body, int &v, std::vector<size_t> &rec_at)
+// The open quest's enemy part, walked; false if it has none the 2.55 reader takes. now: as a save would
+// write it now, not as it was loaded.
+bool guy_layout(std::vector<byte> &orig, std::vector<byte> &body, int &v, std::vector<size_t> &rec_at, bool now = false)
 {
     const ZqQuestPart *part = zq_find_part(ID_GUYS);
 
-    if(!part || header.zelda_version != 0x255 || !read_part(*part, orig) || orig.size() < 8)
+    if(!part || header.zelda_version != 0x255 || !(now ? zq_own_part_bytes(*part, orig) : read_part(*part, orig)) || orig.size() < 8)
         return false;
 
     v = (int)get_le(orig, 0, 2);
@@ -1028,6 +1029,22 @@ bool zq255_guy_records_all(std::vector<std::vector<byte> > &recs, int *version)
         recs.push_back(it != zq255.guy_records.end() ? it->second :
                        std::vector<byte>(body.begin() + rec_at[i], body.begin() + rec_at[i + 1]));
     }
+
+    return true;
+}
+
+// Every record as a save would write it now, with what only ZQuest's own (2.53's) enemies hold.
+bool zq255_guy_records_now(std::vector<std::vector<byte> > &recs, int *version)
+{
+    std::vector<byte> orig, body;
+    std::vector<size_t> rec_at;
+    recs.clear();
+
+    if(!guy_layout(orig, body, *version, rec_at, true))
+        return false;
+
+    for(int i = 0; i < MAXGUYS && i < FILE_GUYS && i + 1 < (int)rec_at.size(); ++i)
+        recs.push_back(std::vector<byte>(body.begin() + rec_at[i], body.begin() + rec_at[i + 1]));
 
     return true;
 }

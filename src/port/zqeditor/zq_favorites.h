@@ -20,7 +20,6 @@ bool zq_fav_holds(int kind);            // sections before version 4 hold combos
 bool zq_fav_put(int slot, int id, int kind);    // id -1: clears it. false: it can't be held
 void zq_favs_clear();
 // 2.53's combo move: combos [from, from + count) went to `to` on.
-void zq_favs_combos_moved(int from, int to, int count);
 
 // What else the section keeps (zquest.cpp): which 0, 1 and 2 are the first combo, alias and pool of
 // combo pane i (0 to 2), 3 and 4 map tab i's map and screen (0 to 8). NULL: there is no such one.

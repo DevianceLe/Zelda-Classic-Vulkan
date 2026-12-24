@@ -25,6 +25,7 @@ struct ZqOptions
     int smart_ffcs;                         // 3.0
     int tip_frame;                          // a frame around what a tooltip is about
     int no_edges;                           // no neighbors around the map's screen
+    int combo_protection;                   // moving or writing over combos that are used asks first
     int save_window_size, save_window_pos;
 
     int minimap_cursor;                     // 0 white, 1 black and white, 2 red and blue

@@ -24,6 +24,7 @@
 #ifdef ZC_ZQEDITOR
 #include "port/zqeditor/zq_q255.h"  // zq_tile_limit(): 252 pages for 2.53 and older quests
 #include "port/zqeditor/zq_options.h"
+#include "port/zqeditor/zq_moved.h"     // what uses the tiles and combos that are moved or written over
 
 void zq_tooltip_frame(BITMAP *dest);    // zquest.cpp
 
@@ -409,6 +410,8 @@ void go_tiles()
         copy_tile_slot(newundotilebuf, i, newtilebuf, "undo tile");
     }
     
+    zq_tiles_move_forget();
+    
     /*
       int *si = (int*)tilebuf;
       int *di = (int*)undotilebuf;
@@ -457,6 +460,7 @@ void comeback_tiles()
       for(int i=0; i<NEWTILE_SIZE2/4; i++)
       *(di++) = *(si++);
       */
+    zq_tiles_move_back();
     register_blank_tiles();
     register_used_tiles();
 }
@@ -470,6 +474,7 @@ void go_combos()
         *(di++) = *(si++);
 
     zq255_combos_undo_note();
+    zq_combos_move_forget();
 }
 
 void comeback_combos()
@@ -481,6 +486,15 @@ void comeback_combos()
         *(di++) = *(si++);
 
     zq255_combos_undo_restore();
+    zq_combos_move_back();
+
+    // the animations start from these combos' tiles again: 2.53 kept the undone ones' and put their
+    // tiles in at the next reset (a save); its own quests keep that
+    if(zq255_quest_is_newer())
+    {
+        setup_combo_animations();
+        setup_combo_animations2();
+    }
 }
 
 void little_x(BITMAP *dest, int x, int y, int c, int s)
@@ -5443,6 +5457,29 @@ static DIALOG tile_move_list_dlg[] =
     { NULL,                 0,    0,    0,    0,   0,       0,       0,       0,          0,             0,       NULL,                           NULL,  NULL }
 };
 
+// The same window for the lists of zq_moved.cpp.
+bool zq_move_list_window(const char *title, const char *line1, const char *line2, const char *line3, const std::string &list)
+{
+    std::vector<char> text(list.begin(), list.end());
+    text.push_back(0);
+    
+    tile_move_list_dlg[0].dp=(void *)title;
+    tile_move_list_dlg[0].dp2=lfont;
+    tile_move_list_dlg[1].dp=(void *)line1;
+    tile_move_list_dlg[2].dp=(void *)line2;
+    tile_move_list_dlg[3].dp=(void *)line3;
+    tile_move_list_dlg[4].dp=&text[0];
+    tile_move_list_dlg[4].d2=0;
+    
+    if(is_large)
+        large_dialog(tile_move_list_dlg);
+        
+    const int ret=zc_popup_dialog(tile_move_list_dlg,2);
+    position_mouse_z(0);
+    tile_move_list_dlg[4].dp=NULL;
+    return ret==5;
+}
+
 
 typedef struct move_tiles_item
 {
@@ -5955,6 +5992,8 @@ void register_used_tiles()
             }
         }
     }
+    
+    zq_mark_used_tiles(used_tile_table);
 }
 
 bool copy_tiles_united(int &tile,int &tile2,int &copy,int &copycnt, bool rect, bool move)
@@ -6158,6 +6197,17 @@ bool copy_tiles_united(int &tile,int &tile2,int &copy,int &copycnt, bool rect, b
         //}
     }
     
+    // a 2.55 or 3.0 quest: zq_moved.cpp knows everything that uses tiles there, the lists below don't
+    const bool newer=zq_tiles_looked_up_here();
+    
+    if(newer)
+    {
+        const ZqTileBlock to={ rect, dest_first, dest_last }, from={ rect, src_first, src_last };
+        
+        if(!zq_tiles_may_go(to, move?&from:NULL))
+            return false;
+    }
+    
     char *tile_move_list_text = new char[65535];
     char temptext[80];
     
@@ -6183,7 +6233,7 @@ bool copy_tiles_united(int &tile,int &tile2,int &copy,int &copycnt, bool rect, b
     int selection_first=0, selection_last=0, selection_left=0, selection_top=0, selection_width=0, selection_height=0;
     bool done = false;
     
-    for(int q=0; q<2 && !done; ++q)
+    for(int q=newer?2:0; q<2 && !done; ++q)
     {
     
         switch(q)
@@ -7425,13 +7475,19 @@ bool copy_tiles_united(int &tile,int &tile2,int &copy,int &copycnt, bool rect, b
             }
         }
         
-        if(move)
+        if(move && newer)
         {
+            zq_tiles_went();
+        }
+        else if(move)
+        {
+            // (each one noted, so an undo of the move takes it back too)
             for(int u=0; u<MAXCOMBOS; u++)
             {
                 if(move_combo_list[u])
                 {
                     combobuf[u].tile+=diff;
+                    zq_tile_use_goes(ZQ_TU_COMBO, u, 0, diff);
                 }
             }
             
@@ -7440,6 +7496,7 @@ bool copy_tiles_united(int &tile,int &tile2,int &copy,int &copycnt, bool rect, b
                 if(move_items_list[u])
                 {
                     itemsbuf[bii[u].i].tile+=diff;
+                    zq_tile_use_goes(ZQ_TU_ITEM, bii[u].i, 0, diff);
                 }
             }
             
@@ -7448,6 +7505,7 @@ bool copy_tiles_united(int &tile,int &tile2,int &copy,int &copycnt, bool rect, b
                 if(move_weapons_list[u])
                 {
                     wpnsbuf[biw[u].i].tile+=diff;
+                    zq_tile_use_goes(ZQ_TU_SPRITE, biw[u].i, 0, diff);
                 }
             }
             
@@ -7534,6 +7592,8 @@ bool copy_tiles_united(int &tile,int &tile2,int &copy,int &copycnt, bool rect, b
                         chargespr[u-37][spr_tile]+=diff;
                         break;
                     }
+                    
+                    zq_tile_use_goes(ZQ_TU_HERO, u, 0, diff);
                 }
             }
             
@@ -7567,6 +7627,8 @@ bool copy_tiles_united(int &tile,int &tile2,int &copy,int &copycnt, bool rect, b
                         misc.colors.dungeon_map_tile+=diff;
                         break;
                     }
+                    
+                    zq_tile_use_goes(ZQ_TU_STYLE, 0, u, diff);
                 }
             }
             
@@ -7575,6 +7637,7 @@ bool copy_tiles_united(int &tile,int &tile2,int &copy,int &copycnt, bool rect, b
                 if(move_game_icons_list[u])
                 {
                     misc.icons[u]+=diff;
+                    zq_tile_use_goes(ZQ_TU_ICON, u, 0, diff);
                 }
             }
             
@@ -7582,8 +7645,6 @@ bool copy_tiles_united(int &tile,int &tile2,int &copy,int &copycnt, bool rect, b
             {
                 for(int u=0; u<4; u++)
                 {
-                    move_dmap_maps_list[t][u]=false;
-                    
                     if(move_dmap_maps_list[t][u])
                     {
                         switch(u)
@@ -7604,6 +7665,8 @@ bool copy_tiles_united(int &tile,int &tile2,int &copy,int &copycnt, bool rect, b
                             DMaps[t].largemap_2_tile+=diff;
                             break;
                         }
+                        
+                        zq_tile_use_goes(ZQ_TU_DMAP, t, u, diff);
                     }
                 }
             }
@@ -7649,14 +7712,17 @@ bool copy_tiles(int &tile,int &tile2,int &copy,int &copycnt, bool rect_sel, bool
 
 void copy_combos(int &tile,int &tile2,int &copy,int &copycnt, bool masscopy)
 {
-    //these 2 shouldn't be needed, but just to be safe...
-    reset_combo_animations();
-    reset_combo_animations2();
-    
     if(tile2<tile)
     {
         zc_swap(tile,tile2);
     }
+    
+    if((masscopy || tile!=copy) && !zq_combos_may_go(tile, masscopy?tile2-tile+1:copycnt, -1))
+        return;
+        
+    //these 2 shouldn't be needed, but just to be safe...
+    reset_combo_animations();
+    reset_combo_animations2();
     
     if(!masscopy)
     {
@@ -7709,10 +7775,6 @@ void copy_combos(int &tile,int &tile2,int &copy,int &copycnt, bool masscopy)
     return;
 }
 
-// port/zqeditor/zq_cpool.cpp: a 2.55/3.0 quest's combo pools and autocombos follow the move
-// (nothing for older quests, which have none)
-void zq_cpool_combos_moved(int copy, int tile, int count);
-
 void move_combos(int &tile,int &tile2,int &copy,int &copycnt)
 {
     if(tile2<tile)
@@ -7727,10 +7789,18 @@ void move_combos(int &tile,int &tile2,int &copy,int &copycnt)
         return;
     }
     
+    //the menu's Remove counts one combo past the last
+    copycnt=zc_min(copycnt,int(MAXCOMBOS)-copy);
+    
+    if(!zq_combos_may_go(tile,copycnt,copy))
+        return;
+        
     //these 2 shouldn't be needed, but just to be safe...
     reset_combo_animations();
     reset_combo_animations2();
     go_combos();
+    //everything that names one of the combos names it where it will be (an undo takes that back too)
+    zq_combos_went();
     
     for(int t=(tile<copy)?0:(copycnt-1); (tile<copy)?(t<copycnt):(t>=0); (tile<copy)?(t++):(t--))
     {
@@ -7742,140 +7812,6 @@ void move_combos(int &tile,int &tile2,int &copy,int &copycnt)
             zq255_combo_clear(copy+t);
         }
     }
-    
-    for(int i=0; i<map_count && i<MAXMAPS2; i++)
-    {
-        for(int j=0; j<MAPSCRS; j++)
-        {
-            for(int k=0; k<176; k++)
-            {
-                if((TheMaps[i*MAPSCRS+j].data[k]>=copy)&&(TheMaps[i*MAPSCRS+j].data[k]<copy+copycnt))
-                {
-                    TheMaps[i*MAPSCRS+j].data[k]=TheMaps[i*MAPSCRS+j].data[k]-copy+tile;
-                }
-            }
-            
-            for(int k=0; k<128; k++)
-            {
-                if((TheMaps[i*MAPSCRS+j].secretcombo[k]>=copy)&& (TheMaps[i*MAPSCRS+j].secretcombo[k]<copy+copycnt))
-                {
-                    TheMaps[i*MAPSCRS+j].secretcombo[k]=TheMaps[i*MAPSCRS+j].secretcombo[k]-copy+tile;
-                }
-            }
-            
-            if((TheMaps[i*MAPSCRS+j].undercombo>=copy)&&(TheMaps[i*MAPSCRS+j].undercombo<copy+copycnt))
-            {
-                TheMaps[i*MAPSCRS+j].undercombo=TheMaps[i*MAPSCRS+j].undercombo-copy+tile;
-            }
-            
-            for(int k=0; k<TheMaps[i*MAPSCRS+j].ffc_count(); k++)
-            {
-                if((TheMaps[i*MAPSCRS+j].ffdata[k] >= copy) && (TheMaps[i*MAPSCRS+j].ffdata[k] < copy+copycnt) && (TheMaps[i*MAPSCRS+j].ffdata[k] != 0))
-                {
-                    TheMaps[i*MAPSCRS+j].ffdata[k] = TheMaps[i*MAPSCRS+j].ffdata[k]-copy+tile;
-                }
-            }
-        }
-    }
-    
-    for(int i=0; i<MAXDOORCOMBOSETS; i++)
-    {
-        for(int j=0; j<9; j++)
-        {
-            if(j<4)
-            {
-                if((DoorComboSets[i].walkthroughcombo[j]>=copy)&&(DoorComboSets[i].walkthroughcombo[j]<copy+copycnt))
-                {
-                    DoorComboSets[i].walkthroughcombo[j]=DoorComboSets[i].walkthroughcombo[j]-copy+tile;
-                }
-                
-                if(j<3)
-                {
-                    if(j<2)
-                    {
-                        if((DoorComboSets[i].bombdoorcombo_u[j]>=copy)&&(DoorComboSets[i].bombdoorcombo_u[j]<copy+copycnt))
-                        {
-                            DoorComboSets[i].bombdoorcombo_u[j]=DoorComboSets[i].bombdoorcombo_u[j]-copy+tile;
-                        }
-                        
-                        if((DoorComboSets[i].bombdoorcombo_d[j]>=copy)&&(DoorComboSets[i].bombdoorcombo_d[j]<copy+copycnt))
-                        {
-                            DoorComboSets[i].bombdoorcombo_d[j]=DoorComboSets[i].bombdoorcombo_d[j]-copy+tile;
-                        }
-                    }
-                    
-                    if((DoorComboSets[i].bombdoorcombo_l[j]>=copy)&&(DoorComboSets[i].bombdoorcombo_l[j]<copy+copycnt))
-                    {
-                        DoorComboSets[i].bombdoorcombo_l[j]=DoorComboSets[i].bombdoorcombo_l[j]-copy+tile;
-                    }
-                    
-                    if((DoorComboSets[i].bombdoorcombo_r[j]>=copy)&&(DoorComboSets[i].bombdoorcombo_r[j]<copy+copycnt))
-                    {
-                        DoorComboSets[i].bombdoorcombo_r[j]=DoorComboSets[i].bombdoorcombo_r[j]-copy+tile;
-                    }
-                }
-            }
-            
-            for(int k=0; k<6; k++)
-            {
-                if(k<4)
-                {
-                    if((DoorComboSets[i].doorcombo_u[j][k]>=copy)&&(DoorComboSets[i].doorcombo_u[j][k]<copy+copycnt))
-                    {
-                        DoorComboSets[i].doorcombo_u[j][k]=DoorComboSets[i].doorcombo_u[j][k]-copy+tile;
-                    }
-                    
-                    if((DoorComboSets[i].doorcombo_d[j][k]>=copy)&&(DoorComboSets[i].doorcombo_d[j][k]<copy+copycnt))
-                    {
-                        DoorComboSets[i].doorcombo_d[j][k]=DoorComboSets[i].doorcombo_d[j][k]-copy+tile;
-                    }
-                }
-                
-                if((DoorComboSets[i].doorcombo_l[j][k]>=copy)&&(DoorComboSets[i].doorcombo_l[j][k]<copy+copycnt))
-                {
-                    DoorComboSets[i].doorcombo_l[j][k]=DoorComboSets[i].doorcombo_l[j][k]-copy+tile;
-                }
-                
-                if((DoorComboSets[i].doorcombo_r[j][k]>=copy)&&(DoorComboSets[i].doorcombo_r[j][k]<copy+copycnt))
-                {
-                    DoorComboSets[i].doorcombo_r[j][k]=DoorComboSets[i].doorcombo_r[j][k]-copy+tile;
-                }
-            }
-        }
-    }
-    
-    for(int i=0; i<MAXCOMBOS; i++)
-    {
-        if((combobuf[i].nextcombo>=copy)&&(combobuf[i].nextcombo<copy+copycnt))
-        {
-            //since next combo 0 represents "no next combo," do not move it away from 0 -DD
-            if(combobuf[i].nextcombo != 0)
-                combobuf[i].nextcombo=combobuf[i].nextcombo-copy+tile;
-        }
-    }
-    
-    for(int i=0; i<MAXCOMBOALIASES; i++)
-    {
-        //dimensions are 1 less than you would expect -DD
-        int count=(comboa_lmasktotal(combo_aliases[i].layermask)+1)*(combo_aliases[i].width+1)*(combo_aliases[i].height+1);
-        
-        for(int j=0; j<count; j++)
-        {
-        
-            if((combo_aliases[i].combos[j]>=copy)&&(combo_aliases[i].combos[j]<copy+copycnt)&&(combo_aliases[i].combos[j]!=0))
-            {
-                combo_aliases[i].combos[j]=combo_aliases[i].combos[j]-copy+tile;
-            }
-        }
-    }
-    
-    for(int i=0; i<MAXFAVORITECOMBOS; i++)
-    {
-        if(favorite_combos[i]>=copy && favorite_combos[i]<copy+copycnt)
-            favorite_combos[i]+=(-copy+tile);
-    }
-    
-    zq_cpool_combos_moved(copy, tile, copycnt);
     
     copy=-1;
     tile2=tile;
@@ -9006,7 +8942,7 @@ int select_tile(int &tile,int &flip,int type,int &cs,bool edit_cs,int exnow, boo
                 else
                 {
                     go_tiles();
-                    saved=!copy_tiles(tile,tile2,copy,copycnt,rect_sel,false);
+                    copy_tiles(tile,tile2,copy,copycnt,rect_sel,false);     // (sets saved; a cancelled one leaves it)
                 }
                 
                 redraw=true;
@@ -9038,7 +8974,7 @@ int select_tile(int &tile,int &flip,int type,int &cs,bool edit_cs,int exnow, boo
                     if((copy!=-1)&&(copy!=zc_min(tile,tile2)))
                     {
                         go_tiles();
-                        saved=!copy_tiles(tile,tile2,copy,copycnt,rect_sel,true);
+                        copy_tiles(tile,tile2,copy,copycnt,rect_sel,true);
                     }
                     else if(copy==-1)
                     {
@@ -9420,7 +9356,7 @@ REDRAW:
                 
             case 2:
             case 1:
-                saved=!copy_tiles(tile,tile2,copy,copycnt,rect_sel,(m==2));
+                copy_tiles(tile,tile2,copy,copycnt,rect_sel,(m==2));
                 break;
                 
             case 3:
@@ -10610,8 +10546,6 @@ int combo_screen(int pg, int tl)
                     if(jwin_alert("Confirm Remove",buf,"This will offset all of the combos that follow!",NULL,"&Yes","&No",'y','n',lfont)==1)
                     {
                         move_combos(tile,tile2,copy, copycnt);
-                        //don't allow the user to undo; quest combo references are incorrect -DD
-                        go_combos();
                         redraw=true;
                         saved=false;
                     }
@@ -10628,7 +10562,6 @@ int combo_screen(int pg, int tl)
                     if(jwin_alert("Confirm Insert",buf,"This will offset all of the combos that follow!",NULL,"&Yes","&No",'y','n',lfont)==1)
                     {
                         move_combos(copy,tile2,tile, copycnt);
-                        go_combos();
                         redraw=true;
                         saved=false;
                     }
@@ -11025,10 +10958,6 @@ REDRAW:
                 
                 copy=-1;
                 tile2=tile=z;
-                
-                //don't allow the user to undo; quest combo references are incorrect -DD
-                go_combos();
-                
                 redraw=true;
                 saved=false;
             }

@@ -1080,51 +1080,6 @@ bool zq_cpool_pick(int pool, int &cid, int &cs)
     return true;
 }
 
-// 2.53's combo move (zq_tiles.cpp move_combos, which Insert and Remove also use): combos
-// [copy, copy + count) went to tile on. The pools' entries and the autocombos' entries, erase
-// combos and display combos in that range follow them, as in upstream's combo move (its "Combo
-// Pools" and "Auto Combos" lists: a reference inside the moved range gets the move's offset;
-// combo 0 never moves). The lists are empty for a 2.53 quest, so nothing changes there.
-void zq_favs_combos_moved(int from, int to, int count);     // the favorites follow too (zq_favorites.cpp)
-
-void zq_cpool_combos_moved(int copy, int tile, int count)
-{
-    if(!zq255_quest_is_newer() || count <= 0 || copy == tile)
-        return;
-
-    zq_favs_combos_moved(copy, tile, count);
-
-    const int32_t diff = tile - copy;
-
-    struct Move
-    {
-        static void one(int32_t &cid, int copy, int count, int32_t diff)
-        {
-            if(cid != 0 && cid >= copy && cid < copy + count)
-                cid += diff;
-        }
-    };
-
-    for(int i = 0; i < MAXCOMBOPOOLS; ++i)
-    {
-        combo_pool &p = combo_pools[i];
-
-        for(size_t k = 0; k < p.combos.size(); ++k)
-            Move::one(p.combos[k].cid, copy, count, diff);
-    }
-
-    for(int i = 0; i < MAXAUTOCOMBOS; ++i)
-    {
-        combo_auto &a = combo_autos[i];
-
-        for(size_t k = 0; k < a.combos.size(); ++k)
-            Move::one(a.combos[k].cid, copy, count, diff);
-
-        Move::one(a.cid_erase, copy, count, diff);
-        Move::one(a.cid_display, copy, count, diff);
-    }
-}
-
 // -qst-dump-cpools in.qst report.txt (zquest.cpp): the open quest's combo pools, autocombos and
 // every map's region ids as ZQuest holds them, and the CMBA tail as the writer would write it,
 // to compare a save with upstream's re-save of it.

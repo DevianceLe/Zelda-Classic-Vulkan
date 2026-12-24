@@ -39,6 +39,10 @@ struct UndoScr
     int index;                              // of TheMaps
     mapscr scr;
     std::shared_ptr<ZqScreenRecord> record; // what 2.53's structure doesn't hold of it
+    int move;                               // the last combo move this screen was here for (zq_undo_combos_moved)
+    std::vector<short> moved;               // and what of it that move changed
+
+    UndoScr() : index(0), move(0) {}
 };
 
 struct Step
@@ -176,6 +180,100 @@ int zq_undo_test_on = 0;
 bool zq_undo_in_steps()
 {
     return zq_undo_test_on || zq_ui_profile_gen() >= 0x255;
+}
+
+// The combo page has moved combos: the screens kept here name them where they are now, too, or an undo
+// would bring back numbers of other combos. (Upstream's keep the old ones.)
+namespace
+{
+
+int g_combo_moves = 0;
+
+enum { SCR_SECRET = 176, SCR_UNDER = SCR_SECRET + 128, SCR_FFC };
+
+// what names a combo in a screen: its squares, secret combos, under combo and FFCs; put: from now on
+int combo_of(mapscr &m, int k, const int *put)
+{
+    int now = 0;
+
+    if(k < SCR_SECRET)
+    {
+        now = m.data[k];
+
+        if(put)
+            m.data[k] = (word)*put;
+    }
+    else if(k < SCR_UNDER)
+    {
+        now = m.secretcombo[k-SCR_SECRET];
+
+        if(put)
+            m.secretcombo[k-SCR_SECRET] = (word)*put;
+    }
+    else if(k == SCR_UNDER)
+    {
+        now = m.undercombo;
+
+        if(put)
+            m.undercombo = (word)*put;
+    }
+    else if(k-SCR_FFC < m.ffc_count())
+    {
+        now = m.ffdata[k-SCR_FFC];
+
+        if(put)
+            m.ffdata[k-SCR_FFC] = (word)*put;
+    }
+
+    return now;
+}
+
+void combos_moved(std::deque<Step> &steps, int from, int to, int count, bool back)
+{
+    for(size_t i = 0; i < steps.size(); ++i)
+        for(size_t j = 0; j < steps[i].screens.size(); ++j)
+        {
+            UndoScr &x = steps[i].screens[j];
+            const bool known = back && x.move == g_combo_moves;     // (else it was made after the move)
+            const int places = SCR_FFC + x.scr.ffc_count();
+            std::vector<short> moved;
+
+            for(int k = 0; k < (known ? (int)x.moved.size() : places); ++k)
+            {
+                const int place = known ? x.moved[k] : k, now = combo_of(x.scr, place, NULL);
+
+                if(now < from || now >= from+count || now-from+to >= int(MAXCOMBOS))
+                    continue;
+
+                if(!now && (place >= SCR_FFC || zq255_quest_is_newer()))
+                    continue;       // none (2.53's squares have combo 0)
+
+                const int then = now-from+to;
+                combo_of(x.scr, place, &then);
+                moved.push_back((short)place);
+            }
+
+            if(!back)
+            {
+                x.move = g_combo_moves;
+                x.moved.swap(moved);
+            }
+        }
+}
+
+} // namespace
+
+void zq_undo_combos_moved(int from, int to, int count)
+{
+    ++g_combo_moves;
+    combos_moved(g_undo, from, to, count, false);
+    combos_moved(g_redo, from, to, count, false);
+}
+
+void zq_undo_combos_back(int from, int to, int count)
+{
+    combos_moved(g_undo, to, from, count, true);
+    combos_moved(g_redo, to, from, count, true);
 }
 
 void zmap::UndoForget()

@@ -21,6 +21,7 @@
 #include "zsys.h"
 #include "qst.h"
 #include "zq_favorites.h"
+#include "zq_moved.h"
 #include "zq_q255_store.h"
 #include "zq_sections.h"
 #include "zq_writers.h"
@@ -314,16 +315,6 @@ void zq_favs_clear()
     zq255.fav_kinds.assign(ZQ_FAV_COUNT, 0);
 }
 
-void zq_favs_combos_moved(int from, int to, int count)
-{
-    if(!zq_favs_newer())
-        return;
-
-    for(int i = 0; i < ZQ_FAV_COUNT; ++i)
-        if(zq_fav_kind(i) == ZQ_FAV_COMBO && zq255.fav_ids[i] >= from && zq255.fav_ids[i] < from + count)
-            zq255.fav_ids[i] += to - from;
-}
-
 // ---- -qst-favs-test in.qst out.qst report.txt -----------------------------------------------------------
 
 namespace
@@ -360,7 +351,6 @@ void report_favs(FILE *f, const char *title)
 
 int load_quest(const char *filename, bool compressed, bool encrypted);      // zq_class.cpp
 extern bool skip_quest_password;
-void zq_cpool_combos_moved(int copy, int tile, int count);                  // zq_cpool.cpp
 
 int zq_favs_test(const char *in, const char *out, const char *report)
 {
@@ -388,7 +378,8 @@ int zq_favs_test(const char *in, const char *out, const char *report)
             const bool autoc = zq_fav_put(ZQ_FAV_COUNT - 1, 1, ZQ_FAV_AUTO);
             fprintf(f, "held: alias %d, pool %d, autocombo %d; past the end %d\n", (int)alias, (int)pool, (int)autoc,
                     (int)zq_fav_put(ZQ_FAV_COUNT, 1, ZQ_FAV_COMBO));
-            zq_favs_combos_moved(1005, 2005, 10);      // the second goes to 2010
+            zq_combos_may_go(2005, 10, 1005);           // the second goes to 2010
+            zq_combos_went();
         }
         else
             favorite_combos[0] = favorite_combos[0] == 5 ? 6 : 5;

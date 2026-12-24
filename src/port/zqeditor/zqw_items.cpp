@@ -1065,12 +1065,13 @@ void hash_item_records(uint64_t *h)
 
 ZqStoreHashRegistration g_hash_items(ID_ITEMS, hash_item_records);
 
-// The open quest's item part, walked; false if it has none the 2.55 reader takes.
-bool item_layout(std::vector<byte> &orig, std::vector<byte> &body, Layout255 &L)
+// The open quest's item part, walked; false if it has none the 2.55 reader takes. now: as a save would
+// write it now, not as it was loaded.
+bool item_layout(std::vector<byte> &orig, std::vector<byte> &body, Layout255 &L, bool now = false)
 {
     const ZqQuestPart *part = zq_find_part(ID_ITEMS);
 
-    if(!part || header.zelda_version != 0x255 || !read_part(*part, orig) || orig.size() < 8)
+    if(!part || header.zelda_version != 0x255 || !(now ? zq_own_part_bytes(*part, orig) : read_part(*part, orig)) || orig.size() < 8)
         return false;
 
     L.version = (word)get_le(orig, 0, 2);
@@ -1137,6 +1138,24 @@ bool zq255_item_records_all(std::vector<std::vector<byte> > &recs, int *version)
         else
             recs[i].assign(body.begin() + L.rec_at[i], body.begin() + L.rec_at[i + 1]);
     }
+
+    return true;
+}
+
+// Every record as a save would write it now, with what only ZQuest's own (2.53's) items hold.
+bool zq255_item_records_now(std::vector<std::vector<byte> > &recs, int *version)
+{
+    std::vector<byte> orig, body;
+    Layout255 L;
+    recs.clear();
+
+    if(!item_layout(orig, body, L, true))
+        return false;
+
+    *version = L.version;
+
+    for(int i = 0; i < L.count; ++i)
+        recs.push_back(std::vector<byte>(body.begin() + L.rec_at[i], body.begin() + L.rec_at[i + 1]));
 
     return true;
 }
