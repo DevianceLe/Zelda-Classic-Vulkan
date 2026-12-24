@@ -27,6 +27,7 @@
 
 #include "zdefs.h"
 #include "zsys.h"
+#include "zq_favorites.h"
 #include "zq_sections.h"
 #include "zq_writers.h"
 #include "zq_zinfo.h"
@@ -728,7 +729,13 @@ int zqn_dropsets(PACKFILE *f, const ZqNewerContext &ctx)
 // 2.53 keeps 100 favorite combos, 13 to a row; upstream rows are 20 long, and its reader moves
 // each of 100 old favorites to the same row and column (readfavorites, "port old favorite
 // combos"). The editor's scroll positions and map page buttons aren't in an old favorites
-// section; upstream sets them to zero.
+// section; upstream sets them to zero on load and saves them as its editor has them then.
+void favs_kept(Out &o, int which, int i)
+{
+    const int *now = zq_favs_keep_view() ? zq_kept_position(which, i) : NULL;
+    o.l(now ? (dword)*now : 0);
+}
+
 int zqn_favorites(PACKFILE *f, const ZqNewerContext &ctx)
 {
     if(!target_ok(ctx))
@@ -768,9 +775,17 @@ int zqn_favorites(PACKFILE *f, const ZqNewerContext &ctx)
     }
 
     o.w(4);             // MAX_COMBO_COLS: first combo, alias and pool list positions
-    o.zeros(4 * 12);
+
+    for(int i = 0; i < 4; ++i)
+        for(int k = 0; k < 3; ++k)
+            favs_kept(o, k, i);
+
     o.w(9);             // MAX_MAPPAGE_BTNS: map and screen
-    o.zeros(9 * 8);
+
+    for(int i = 0; i < 9; ++i)
+        for(int k = 3; k < 5; ++k)
+            favs_kept(o, k, i);
+
     return emit(f, ID_FAVORITES, 4, ctx.target == ZQ_NEWER_30 ? 4 : 1, NULL, o);
 }
 

@@ -24,6 +24,7 @@
 #include <ctype.h>
 #include <assert.h>
 #include <time.h>
+#include <chrono>
 #include <vector>
 
 #ifdef ZC_PORT
@@ -289,6 +290,7 @@ bool showxypos_icon=false;
 int showxypos_cursor_x;
 int showxypos_cursor_y;
 bool showxypos_cursor_icon=false;
+static bool showxypos_dummy=false;                          // a square that only measures (2.55's, 3.0's interface)
 
 bool close_button_quit=false;
 bool canfill=true;                                          //to prevent double-filling (which stops undos)
@@ -437,6 +439,48 @@ static int combo_alistpos[3]= {0,0,0}; //first displayed combo alias
 int combo_pool_pos=0, combo_auto_pos=0;
 static int combo_pool_listpos[3]= {0,0,0};
 static int combo_auto_listpos[3]= {0,0,0};
+
+// What a 2.55 or 3.0 quest keeps with its favorites (port/zqeditor/zq_favorites.h): the first combo,
+// alias and pool each combo pane shows, and the map tabs' maps and screens.
+int *zq_kept_position(int which, int i)
+{
+    if(i<0 || i>=(which<3 ? 3 : 9))
+        return NULL;
+        
+    switch(which)
+    {
+    case 0: return &First[i];
+    case 1: return &combo_alistpos[i];
+    case 2: return &combo_pool_listpos[i];
+    case 3: return &map_page[i].map;
+    case 4: return &map_page[i].screen;
+    }
+    
+    return NULL;
+}
+
+// The map tab such a quest opens with: the one with the map and screen it was saved at, or else one
+// that was never used.
+void zq_pick_map_tab(int map, int screen)
+{
+    bool found=false;
+    current_mappage=0;
+    
+    for(int i=0; i<9; ++i)
+    {
+        if(map_page[i].map==map && map_page[i].screen==screen)
+        {
+            current_mappage=i;
+            return;
+        }
+        
+        if(!found && (map_page[i].map<1 || (map_page[i].map==1 && map_page[i].screen<=0)))
+        {
+            current_mappage=i;
+            found=true;
+        }
+    }
+}
 int alias_origin=0;
 int alias_cset_mod=0;
 
@@ -561,6 +605,10 @@ fix LinkModifiedY()
 #ifdef ZC_ZQEDITOR
 #include "port/zqeditor/zq_ui_profile.h"     // the interface per build
 #include "port/zqeditor/zq_hotkeys.h"        // 2.55's and 3.0's hotkeys and favourite commands
+#include "port/zqeditor/zq_flags.h"          // flags and combo types by the open quest's numbers and names
+#include "port/zqeditor/zq_options.h"        // the options 2.55 and 3.0 have and 2.53 doesn't
+bool zq255_screen_ffc_layer(int index, int ffc, int layer);     // port/zqeditor/zqw_maps.cpp
+bool zq_in_backups(const char *path);                           // zq_files.cpp
 #endif
 
 static MENU import_menu[] =
@@ -2030,6 +2078,34 @@ static DIALOG options_dlg[] =
 int onOptions()
 {
     int OldAutoSaveInterval=AutoSaveInterval;
+#ifdef ZC_PORT
+    // 2.55's and 3.0's own window (port/zqeditor/zq_options.cpp)
+    if(zq_opt_on())
+    {
+        const int old_small = UseSmall;
+        reset_combo_animations();
+        reset_combo_animations2();
+        const bool shown = zq_options_window();
+        setup_combo_animations();
+        setup_combo_animations2();
+        
+        if(shown)
+        {
+            set_keyboard_rate(KeyboardRepeatDelay,KeyboardRepeatRate);
+            
+            if(AutoSaveInterval!=OldAutoSaveInterval)
+                time(&auto_save_time_start);
+                
+            save_config_file();
+            refresh(rALL);
+            
+            if(UseSmall!=old_small)
+                zq_switch_layout(UseSmall==0);
+                
+            return D_O_K;
+        }
+    }
+#endif
     char kbdelay[80], kbrate[80];
     sprintf(kbdelay, "%d", KeyboardRepeatDelay);
     sprintf(kbrate, "%d", KeyboardRepeatRate);
@@ -2056,9 +2132,9 @@ int onOptions()
 #endif
     options_dlg[18].flags = RulesetDialog ? D_SELECTED : 0;
     options_dlg[19].flags = EnableTooltips ? D_SELECTED : 0;
-    options_dlg[32].d1 = AutoBackupRetention;
+    options_dlg[32].d1 = vbound(AutoBackupRetention,0,10);
     options_dlg[34].d1 = AutoSaveInterval;
-    options_dlg[36].d1 = AutoSaveRetention;
+    options_dlg[36].d1 = vbound(AutoSaveRetention,0,9);
     options_dlg[37].flags = UncompressedAutoSaves ? D_SELECTED : 0;
     options_dlg[39].d1 = GridColor;
     options_dlg[41].d1 = SnapshotFormat;
@@ -2082,13 +2158,18 @@ int onOptions()
         AnimationOn                = options_dlg[13].flags & D_SELECTED ? 1 : 0;
         OverwriteProtection        = options_dlg[14].flags & D_SELECTED ? 1 : 0;
         TileProtection             = options_dlg[15].flags & D_SELECTED ? 1 : 0;
-        InvalidStatic              = options_dlg[16].flags & D_SELECTED ? 1 : 0;
+        InvalidStatic              = options_dlg[16].flags & D_SELECTED ? (InvalidStatic==2 ? 2 : 1) : 0;   // (2: the newer window's checkerboard)
         UseSmall                   = options_dlg[17].flags & D_SELECTED ? 1 : 0;
         RulesetDialog              = options_dlg[18].flags & D_SELECTED ? 1 : 0;
         EnableTooltips             = options_dlg[19].flags & D_SELECTED ? 1 : 0;
-        AutoBackupRetention        = options_dlg[32].d1;
+        if(options_dlg[32].d1!=vbound(AutoBackupRetention,0,10))
+            AutoBackupRetention    = options_dlg[32].d1;
+            
         AutoSaveInterval           = options_dlg[34].d1;
-        AutoSaveRetention          = options_dlg[36].d1;
+        
+        if(options_dlg[36].d1!=vbound(AutoSaveRetention,0,9))
+            AutoSaveRetention      = options_dlg[36].d1;
+            
         UncompressedAutoSaves      = options_dlg[37].flags & D_SELECTED ? 1 : 0;
         GridColor                  = options_dlg[39].d1;
         SnapshotFormat             = options_dlg[41].d1;
@@ -2234,6 +2315,13 @@ void fix_drawing_mode_menu()
 void zq_fix_drawing_modes()
 {
     fix_drawing_mode_menu();
+    
+    // (a flag picked in a newer quest, which this one hasn't)
+    if(!zq255_quest_is_newer() && Flag>=mfMAX)
+    {
+        Flag=1;
+        setFlagColor();
+    }
 }
 
 int onDrawingMode()
@@ -2738,8 +2826,22 @@ int onDefault_MapStyles()
 }
 
 
+// The keys that change the screen's level palette, off in 2.55 and 3.0 until Etc > Options turns them on.
+static bool lpal_keys_off()
+{
+    if(!zq_opt_on() || !zq_opt.lpal_keys_off)
+        return false;
+        
+    restore_mouse();
+    jwin_alert("Level Palette Shortcuts","You currently have level palette shortcuts disabled.","These can be re-enabled in 'Etc->Options', on the","toggle 'Disable Level Palette Shortcuts'.","O&K",NULL,'k',0,lfont);
+    return true;
+}
+
 int on0()
 {
+    if(lpal_keys_off())
+        return D_O_K;
+        
     saved=false;
     Map.setcolor(0);
     refresh(rSCRMAP);
@@ -2747,6 +2849,9 @@ int on0()
 }
 int on1()
 {
+    if(lpal_keys_off())
+        return D_O_K;
+        
     saved=false;
     Map.setcolor(1);
     refresh(rSCRMAP);
@@ -2754,6 +2859,9 @@ int on1()
 }
 int on2()
 {
+    if(lpal_keys_off())
+        return D_O_K;
+        
     saved=false;
     Map.setcolor(2);
     refresh(rSCRMAP);
@@ -2761,6 +2869,9 @@ int on2()
 }
 int on3()
 {
+    if(lpal_keys_off())
+        return D_O_K;
+        
     saved=false;
     Map.setcolor(3);
     refresh(rSCRMAP);
@@ -2768,6 +2879,9 @@ int on3()
 }
 int on4()
 {
+    if(lpal_keys_off())
+        return D_O_K;
+        
     saved=false;
     Map.setcolor(4);
     refresh(rSCRMAP);
@@ -2775,6 +2889,9 @@ int on4()
 }
 int on5()
 {
+    if(lpal_keys_off())
+        return D_O_K;
+        
     saved=false;
     Map.setcolor(5);
     refresh(rSCRMAP);
@@ -2783,6 +2900,9 @@ int on5()
 
 int on6()
 {
+    if(lpal_keys_off())
+        return D_O_K;
+        
     saved=false;
     Map.setcolor(6);
     refresh(rSCRMAP);
@@ -2790,6 +2910,9 @@ int on6()
 }
 int on7()
 {
+    if(lpal_keys_off())
+        return D_O_K;
+        
     saved=false;
     Map.setcolor(7);
     refresh(rSCRMAP);
@@ -2797,6 +2920,9 @@ int on7()
 }
 int on8()
 {
+    if(lpal_keys_off())
+        return D_O_K;
+        
     saved=false;
     Map.setcolor(8);
     refresh(rSCRMAP);
@@ -2804,6 +2930,9 @@ int on8()
 }
 int on9()
 {
+    if(lpal_keys_off())
+        return D_O_K;
+        
     saved=false;
     Map.setcolor(9);
     refresh(rSCRMAP);
@@ -2811,6 +2940,9 @@ int on9()
 }
 int on10()
 {
+    if(lpal_keys_off())
+        return D_O_K;
+        
     saved=false;
     Map.setcolor(10);
     refresh(rSCRMAP);
@@ -2818,6 +2950,9 @@ int on10()
 }
 int on11()
 {
+    if(lpal_keys_off())
+        return D_O_K;
+        
     saved=false;
     Map.setcolor(11);
     refresh(rSCRMAP);
@@ -2825,6 +2960,9 @@ int on11()
 }
 int on12()
 {
+    if(lpal_keys_off())
+        return D_O_K;
+        
     saved=false;
     Map.setcolor(12);
     refresh(rSCRMAP);
@@ -2832,6 +2970,9 @@ int on12()
 }
 int on13()
 {
+    if(lpal_keys_off())
+        return D_O_K;
+        
     saved=false;
     Map.setcolor(13);
     refresh(rSCRMAP);
@@ -2839,6 +2980,9 @@ int on13()
 }
 int on14()
 {
+    if(lpal_keys_off())
+        return D_O_K;
+        
     saved=false;
     Map.setcolor(14);
     refresh(rSCRMAP);
@@ -2847,6 +2991,9 @@ int on14()
 
 int on15()
 {
+    if(lpal_keys_off())
+        return D_O_K;
+        
     saved=false;
     Map.setcolor(15);
     refresh(rSCRMAP);
@@ -4177,7 +4324,7 @@ void drawpanel(int pnl)
             textprintf_centre_ex(menu1,font,panel[8].x+24+0*32,panel[8].y+34,jwin_pal[jcBOXFG],-1,"%d",scr->itemx);
             textprintf_centre_ex(menu1,font,panel[8].x+24+1*32,panel[8].y+34,jwin_pal[jcBOXFG],-1,"%d",scr->stairx);
             textprintf_centre_ex(menu1,font,panel[8].x+24+2*32,panel[8].y+34,jwin_pal[jcBOXFG],-1,"%d",scr->warparrivalx);
-            textprintf_centre_ex(menu1,font,panel[8].x+24+3*32,panel[8].y+34,jwin_pal[jcBOXFG],-1,"%d",Flag);
+            textprintf_centre_ex(menu1,font,panel[8].x+24+3*32,panel[8].y+34,jwin_pal[jcBOXFG],-1,"%d",zq_flag_number(Flag));
             
             textprintf_centre_ex(menu1,font,panel[8].x+24+0*32,panel[8].y+42,jwin_pal[jcBOXFG],-1,"%d",scr->itemy);
             textprintf_centre_ex(menu1,font,panel[8].x+24+1*32,panel[8].y+42,jwin_pal[jcBOXFG],-1,"%d",scr->stairy);
@@ -4238,7 +4385,7 @@ void drawpanel(int pnl)
             textprintf_ex(menu1,pfont,panel[0].x+1+text_length(pfont, "Combo: "),panel[0].y+24,jwin_pal[jcTEXTFG],-1,"%d",Combo);
             textprintf_disabled(menu1,pfont,panel[0].x+1,panel[0].y+34,jwin_pal[jcLIGHT],jwin_pal[jcMEDDARK],"Type:");
 //        textprintf_ex(menu1,pfont,panel[0].x+1+text_length(pfont, "Type: "),panel[0].y+34,jwin_pal[jcTEXTFG],-1,"%s",combotype_string[combobuf[Combo].type]);
-            textprintf_ex(menu1,pfont,panel[0].x+1+text_length(pfont, "Type: "),panel[0].y+34,jwin_pal[jcTEXTFG],-1,"%s",combo_class_buf[combobuf[Combo].type].name);
+            textprintf_ex(menu1,pfont,panel[0].x+1+text_length(pfont, "Type: "),panel[0].y+34,jwin_pal[jcTEXTFG],-1,"%s",zq_combo_type_name(Combo));
             textprintf_centre_disabled(menu1,spfont,panel[0].x+panel[0].w-76,panel[0].y+3,jwin_pal[jcLIGHT],jwin_pal[jcMEDDARK],"Combo");
             jwin_draw_frame(menu1,panel[0].x+panel[0].w-86,panel[0].y+9,20, 20, FR_DEEP);
             put_combo(menu1,panel[0].x+panel[0].w-84,panel[0].y+11,Combo,CSet,0,0);
@@ -4257,7 +4404,10 @@ void drawpanel(int pnl)
             }
             else
             {
-                if(InvalidStatic)
+                if(zq_checkers(menu1,panel[0].x+panel[0].w-36,panel[0].y+11,16,16,16))
+                {
+                }
+                else if(InvalidStatic)
                 {
                     for(int dy=0; dy<16; dy++)
                     {
@@ -4304,7 +4454,7 @@ void drawpanel(int pnl)
             textprintf_centre_ex(menu1,font,panel[1].x+24+1*32,panel[1].y+26,jwin_pal[jcBOXFG],-1,"%d",scr->stairx);
             //textprintf_centre_ex(menu1,font,panel[1].x+24+2*32,panel[1].y+26,jwin_pal[jcBOXFG],-1,"%d",scr->warpreturnx);
             textprintf_centre_ex(menu1,font,panel[1].x+24+2*32,panel[1].y+26,jwin_pal[jcBOXFG],-1,"%d",scr->warparrivalx);
-            textprintf_centre_ex(menu1,font,panel[1].x+24+3*32,panel[1].y+26,jwin_pal[jcBOXFG],-1,"%d",Flag);
+            textprintf_centre_ex(menu1,font,panel[1].x+24+3*32,panel[1].y+26,jwin_pal[jcBOXFG],-1,"%d",zq_flag_number(Flag));
             
             textprintf_centre_ex(menu1,font,panel[1].x+24+0*32,panel[1].y+34,jwin_pal[jcBOXFG],-1,"%d",scr->itemy);
             textprintf_centre_ex(menu1,font,panel[1].x+24+1*32,panel[1].y+34,jwin_pal[jcBOXFG],-1,"%d",scr->stairy);
@@ -4587,6 +4737,10 @@ bool zq_autocombo_draw(int index, int screen, int pos, bool rclick, bool pressfr
 void zq_autocombo_command(int index, int screen, int pos, int cmd, int arg);
 
 #include "port/zqeditor/zq_view_many.h"     // 3.0's view of several screens
+#include "port/zqeditor/zq_flag_mode.h"     // placing flags in 2.55's and 3.0's interfaces
+
+static bool favorites_newer_panel();        // port/zqeditor/zq_favorites_panel.h
+static void draw_favorites();
 
 // Favourite command number cmd's name and state (D_DISABLED, D_SELECTED): one of the hotkeys' commands
 // under a 2.55 or 3.0 interface once one was chosen, else 2.53's.
@@ -4611,6 +4765,36 @@ static bool favorite_is_hotkey(int cmd, bool changing)
     const char *name;
     int flags;
     return zq_hotkeys_on() && (changing || favorite_commands[cmd]==0 || zq_favorite_look(cmd,&name,&flags));
+}
+
+// The frame around the picked combo of a column: 2.53's, or 2.55's and 3.0's with a color of its own
+// (Etc > Options), two dots wide.
+static void column_selection(BITMAP *dest, int x, int y)
+{
+    if(!zq_opt_on())
+        safe_rect(dest,x,y,x+15,y+15,255);
+    else
+    {
+        safe_rect(dest,x,y,x+15,y+15,vc(zq_opt.combo_cursor));
+        safe_rect(dest,x+1,y+1,x+14,y+14,vc(zq_opt.combo_cursor));
+    }
+}
+
+static int info_bg()
+{
+    return zq_opt_on() && zq_opt.info_bg ? vc(0) : -1;
+}
+
+static int clock_ms()
+{
+    return int(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()&0x3FFFFFFF);
+}
+
+// Around what the tooltip shown is about (Etc > Options, "Tooltips Highlight Target").
+void zq_tooltip_frame(BITMAP *dest)
+{
+    if(zq_opt_on() && zq_opt.tip_frame && tooltip_trigger.x>=0 && tooltip_trigger.w>1 && tooltip_trigger.h>1)
+        safe_rect(dest,tooltip_trigger.x,tooltip_trigger.y,tooltip_trigger.x+tooltip_trigger.w-1,tooltip_trigger.y+tooltip_trigger.h-1,vc(zq_opt.tip_color));
 }
 
 void refresh(int flags)
@@ -4638,10 +4822,12 @@ void refresh(int flags)
         
         if(showedges)
         {
+            const bool edges = !(zq_opt_on() && zq_opt.no_edges);
+            
             if(Map.getCurrScr()<128)
             {
                 //not the first row of screens
-                if(Map.getCurrScr()>15)
+                if(edges && (Map.getCurrScr()>15))
                 {
                     Map.drawrow(mapscreenbmp, 16, 0, Flags, 160, -1, Map.getCurrScr()-16);
                 }
@@ -4651,7 +4837,7 @@ void refresh(int flags)
                 }
                 
                 //not the last row of screens
-                if(Map.getCurrScr()<112)
+                if(edges && (Map.getCurrScr()<112))
                 {
                     Map.drawrow(mapscreenbmp, 16, 192, Flags, 0, -1, Map.getCurrScr()+16);
                 }
@@ -4661,7 +4847,7 @@ void refresh(int flags)
                 }
                 
                 //not the first column of screens
-                if(Map.getCurrScr()&0x0F)
+                if(edges && (Map.getCurrScr()&0x0F))
                 {
                     Map.drawcolumn(mapscreenbmp, 0, 16, Flags, 15, -1, Map.getCurrScr()-1);
                 }
@@ -4671,7 +4857,7 @@ void refresh(int flags)
                 }
                 
                 //not the last column of screens
-                if((Map.getCurrScr()&0x0F)<15)
+                if(edges && (Map.getCurrScr()&0x0F)<15)
                 {
                     Map.drawcolumn(mapscreenbmp, 272, 16, Flags, 0, -1, Map.getCurrScr()+1);
                 }
@@ -4681,7 +4867,7 @@ void refresh(int flags)
                 }
                 
                 //not the first row or first column of screens
-                if((Map.getCurrScr()>15)&&(Map.getCurrScr()&0x0F))
+                if(edges && (Map.getCurrScr()>15)&&(Map.getCurrScr()&0x0F))
                 {
                     Map.drawblock(mapscreenbmp, 0, 0, Flags, 175, -1, Map.getCurrScr()-17);
                 }
@@ -4691,7 +4877,7 @@ void refresh(int flags)
                 }
                 
                 //not the first row or last column of screens
-                if((Map.getCurrScr()>15)&&((Map.getCurrScr()&0x0F)<15))
+                if(edges && (Map.getCurrScr()>15)&&((Map.getCurrScr()&0x0F)<15))
                 {
                     Map.drawblock(mapscreenbmp, 272, 0, Flags, 160, -1, Map.getCurrScr()-15);
                 }
@@ -4701,7 +4887,7 @@ void refresh(int flags)
                 }
                 
                 //not the last row or first column of screens
-                if((Map.getCurrScr()<112)&&(Map.getCurrScr()&0x0F))
+                if(edges && (Map.getCurrScr()<112)&&(Map.getCurrScr()&0x0F))
                 {
                     Map.drawblock(mapscreenbmp, 0, 192, Flags, 15, -1, Map.getCurrScr()+15);
                 }
@@ -4711,7 +4897,7 @@ void refresh(int flags)
                 }
                 
                 //not the last row or last column of screens
-                if((Map.getCurrScr()<112)&&((Map.getCurrScr()&0x0F)<15))
+                if(edges && (Map.getCurrScr()<112)&&((Map.getCurrScr()&0x0F)<15))
                 {
                     Map.drawblock(mapscreenbmp, 272, 192, Flags, 0, -1, Map.getCurrScr()+17);
                 }
@@ -4723,6 +4909,16 @@ void refresh(int flags)
         }
         
         zq_view_highlight = -1;
+        
+        if(zq_opt_on() && zq_opt.bottom8==1 && !(Flags&cDEBUG))
+        {
+            const int e = showedges ? 16 : 0;
+            
+            for(int j=168; j<176; j++)
+                for(int i=0; i<256; i++)
+                    if(((i^j)&1)==0)
+                        putpixel(mapscreenbmp,e+i,e+j,vc(blackout_color));
+        }
         
         if(showxypos_icon)
         {
@@ -4857,7 +5053,7 @@ void refresh(int flags)
             }
         }
         
-        if(!(Flags&cDEBUG))
+        if(!(Flags&cDEBUG) && (!zq_opt_on() || zq_opt.bottom8==2))
         {
             for(int j=int(168*mapscreensize); j<int(176*mapscreensize); j++)
             {
@@ -4898,7 +5094,7 @@ void refresh(int flags)
         {
             arrowcursor = false;
             int mgridscale=16*mapscreensize;
-            set_mouse_sprite(mouse_bmp[MOUSE_BMP_BLANK][0]);
+            set_mouse_sprite(mouse_bmp[zq_opt_on() && !zq_opt.hide_mouse ? MOUSE_BMP_NORMAL : MOUSE_BMP_BLANK][0]);
             int mx=(gui_mouse_x()-(showedges?mgridscale:0))/mgridscale*mgridscale;
             int my=(gui_mouse_y()-16-(showedges?mgridscale:0))/mgridscale*mgridscale;
             clear_bitmap(brushscreen);
@@ -5125,7 +5321,10 @@ void refresh(int flags)
                 }
                 else
                 {
-                    if(InvalidStatic)
+                    if(zq_checkers(menu1,(i&15)*3*BMM+minimap.x+3,(i/16)*3*BMM+minimap.y+12,3*BMM,3*BMM,3*BMM))
+                    {
+                    }
+                    else if(InvalidStatic)
                     {
                         for(int dy=0; dy<3*BMM; dy++)
                         {
@@ -5143,16 +5342,23 @@ void refresh(int flags)
                 }
             }
             
+            const bool second_color=(clock_ms()/333)&1;      // (20 frames each)
+            const int marker=!zq_opt_on() || zq_opt.minimap_cursor==0 ? vc(15) : zq_opt.minimap_cursor==1 ? vc(second_color ? 0 : 15) : vc(second_color ? 12 : 9);
+            
             // (3.0: the screens shown, when they are several)
             if(zq_view_many())
             {
                 view_follow();
-                safe_rect(menu1,(ViewScr&15)*3*BMM+minimap.x+3,(ViewScr/16)*3*BMM+minimap.y+12,((ViewScr&15)+view_cols()/16-1)*3*BMM+(is_large?8:2)+minimap.x+3,(ViewScr/16+view_rows()/11-1)*3*BMM+minimap.y+12+(is_large?8:2),vc(15));
+                safe_rect(menu1,(ViewScr&15)*3*BMM+minimap.x+3,(ViewScr/16)*3*BMM+minimap.y+12,((ViewScr&15)+view_cols()/16-1)*3*BMM+(is_large?8:2)+minimap.x+3,(ViewScr/16+view_rows()/11-1)*3*BMM+minimap.y+12+(is_large?8:2),marker);
             }
             
             int s=Map.getCurrScr();
             // The white marker rect
-	    if(((Map.Scr(s)->color)&15)>0)
+	    if(zq_opt_on())
+	    {
+		safe_rect(menu1,(s&15)*3*BMM+minimap.x+3,(s/16)*3*BMM+minimap.y+12,(s&15)*3*BMM+(is_large?8:2)+minimap.x+3,(s/16)*3*BMM+minimap.y+12+(is_large?8:2),marker);
+	    }
+	    else if(((Map.Scr(s)->color)&15)>0)
 	    {
 		safe_rect(menu1,(s&15)*3*BMM+minimap.x+3,(s/16)*3*BMM+minimap.y+12,(s&15)*3*BMM+(is_large?8:2)+minimap.x+3,(s/16)*3*BMM+minimap.y+12+(is_large?8:2),vc(15));
             }
@@ -5255,6 +5461,9 @@ void refresh(int flags)
             {
                 if(combo_list_shown(j))
                 {
+                    // (a 2.55 or 3.0 quest brings its places in the lists, maybe from larger ones)
+                    First[j]=vbound(First[j],0,zc_max(int(MAXCOMBOS)-combolist[j].w*combolist[j].h,0));
+                    
                     for(int i=0; i<(combolist[j].w*combolist[j].h); i++)
                     {
                         put_combo(menu1,(i%combolist[j].w)*16+combolist[j].x,(i/combolist[j].w)*16+combolist[j].y,i+First[j],CSet,Flags&(cFLAGS|cWALK),0);
@@ -5265,7 +5474,7 @@ void refresh(int flags)
             int rect_pos=Combo-First[current_combolist];
             
             if((rect_pos>=0)&&(rect_pos<(First[current_combolist]+(combolist[current_combolist].w*combolist[current_combolist].h))))
-                safe_rect(menu1, (rect_pos&(combolist[current_combolist].w-1))*16+combolist[current_combolist].x, (rect_pos/combolist[current_combolist].w)*16+combolist[current_combolist].y, ((rect_pos&(combolist[current_combolist].w-1))*16+combolist[current_combolist].x)+15, ((rect_pos/combolist[current_combolist].w)*16+combolist[current_combolist].y)+15, 255);
+                column_selection(menu1, (rect_pos&(combolist[current_combolist].w-1))*16+combolist[current_combolist].x, (rect_pos/combolist[current_combolist].w)*16+combolist[current_combolist].y);
         }
         else
         {
@@ -5307,6 +5516,8 @@ void refresh(int flags)
             {
                 if(combo_list_shown(j))
                 {
+                    alias_listpos()[j]=vbound(alias_listpos()[j],0,zc_max(alias_list_max()-comboaliaslist[j].w*comboaliaslist[j].h,0));
+                    
                     for(int i=0; i<(comboaliaslist[j].w*comboaliaslist[j].h); i++)
                     {
                         if(draw_mode==dm_alias)
@@ -5343,11 +5554,11 @@ void refresh(int flags)
                     {
                         const int lx=comboaliaslist[current_comboalist].x+(rect_pos%lw)*16;
                         const int ly=comboaliaslist[current_comboalist].y+(rect_pos/lw)*16;
-                        safe_rect(menu1,lx,ly,lx+15,ly+15,255);
+                        column_selection(menu1,lx,ly);
                     }
                 }
                 else if((rect_pos>=0)&&(rect_pos<(alias_listpos()[current_comboalist]+(comboaliaslist[current_comboalist].w*comboaliaslist[current_comboalist].h))))
-                    safe_rect(menu1,(rect_pos&(combolist[current_comboalist].w-1))*16+combolist[current_comboalist].x,(rect_pos/combolist[current_comboalist].w)*16+combolist[current_comboalist].y,((rect_pos&(combolist[current_comboalist].w-1))*16+combolist[current_comboalist].x)+15,((rect_pos/combolist[current_comboalist].w)*16+combolist[current_comboalist].y)+15,255);
+                    column_selection(menu1,(rect_pos&(combolist[current_comboalist].w-1))*16+combolist[current_comboalist].x,(rect_pos/combolist[current_comboalist].w)*16+combolist[current_comboalist].y);
             }
             
             destroy_bitmap(prv);
@@ -5387,9 +5598,9 @@ void refresh(int flags)
                 sprintf(buf,"CSet: %d",CSet);
                 int offs = 8;
                 textprintf_ex(menu1,pfont,combo_preview.x-text_length(pfont,buf)-8,combo_preview.y+11,jwin_pal[jcBOXFG],jwin_pal[jcBOX],"%s",buf);
-                strncpy(buf,combo_class_buf[combobuf[Combo].type].name,16);
+                strncpy(buf,zq_combo_type_name(Combo),16);
                 
-                if(strlen(combo_class_buf[combobuf[Combo].type].name) > 16)
+                if(strlen(zq_combo_type_name(Combo)) > 16)
                 {
                     buf[15]='.';
                     buf[14]='.';
@@ -5418,7 +5629,10 @@ void refresh(int flags)
             }
             else
             {
-                if(InvalidStatic)
+                if(zq_checkers(menu1,combo_preview.x+int(combo_preview.w*1.5),combo_preview.y,combo_preview.w,combo_preview.h,16))
+                {
+                }
+                else if(InvalidStatic)
                 {
                     for(int dy=0; dy<32; dy++)
                     {
@@ -5444,9 +5658,9 @@ void refresh(int flags)
                 textprintf_ex(menu1,pfont,combo_preview.x+int(combo_preview.w*2.5)+6,combo_preview.y+11,jwin_pal[jcBOXFG],jwin_pal[jcBOX],"CSet: %d",NextCSet);
                 char buf[17];
                 int offs = 8;
-                strncpy(buf,combo_class_buf[combobuf[NextCombo].type].name,16);
+                strncpy(buf,zq_combo_type_name(NextCombo),16);
                 
-                if(strlen(combo_class_buf[combobuf[NextCombo].type].name) > 15)
+                if(strlen(zq_combo_type_name(NextCombo)) > 15)
                 {
                     buf[15]='.';
                     buf[14]='.';
@@ -5472,7 +5686,9 @@ void refresh(int flags)
     
     if(flags&rFAVORITES)
     {
-        if(is_large)
+        if(is_large && favorites_newer_panel())
+            draw_favorites();
+        else if(is_large)
         {
             jwin_draw_frame(menu1,favorites_window.x,favorites_window.y,favorites_window.w,favorites_window.h, FR_WIN);
             rectfill(menu1,favorites_window.x+2,favorites_window.y+2,favorites_window.x+favorites_window.w-3,favorites_window.y+favorites_window.h-3,jwin_pal[jcBOX]);
@@ -5650,16 +5866,16 @@ void refresh(int flags)
     
     if(ShowFPS)
     {
-        textprintf_shadowed_ex(menu1,is_large?lfont:sfont,0,prv_mode?32:16,vc(15),vc(0),-1,"FPS:%-3d",lastfps);
+        textprintf_shadowed_ex(menu1,is_large?lfont:sfont,0,prv_mode?32:16,vc(15),vc(0),info_bg(),"FPS:%-3d",lastfps);
     }
     
     if(prv_mode)
     {
-        textout_shadowed_ex(menu1,sfont,"Preview Mode",0,16,vc(15),vc(0),-1);
+        textout_shadowed_ex(menu1,sfont,"Preview Mode",0,16,vc(15),vc(0),info_bg());
         
         if(prv_twon)
         {
-            textprintf_shadowed_ex(menu1,sfont,0,24,vc(15),vc(0),-1,"T Warp=%d tics", Map.get_prvtime());
+            textprintf_shadowed_ex(menu1,sfont,0,24,vc(15),vc(0),info_bg(),"T Warp=%d tics", Map.get_prvtime());
         }
         
         do_previewtext();
@@ -5673,7 +5889,7 @@ void refresh(int flags)
         for(int i=0; i< Map.CurrScr()->ffc_count(); i++)
             if(Map.CurrScr()->ffscript[i] && Map.CurrScr()->ffdata[i])
             {
-                textout_shadowed_ex(menu1,is_large ? lfont_l : font, ffcmap[Map.CurrScr()->ffscript[i]-1].second.c_str(),2,ypos,vc(showxypos_ffc==i ? 14 : 15),vc(0),-1);
+                textout_shadowed_ex(menu1,is_large ? lfont_l : font, ffcmap[Map.CurrScr()->ffscript[i]-1].second.c_str(),2,ypos,vc(showxypos_ffc==i ? 14 : 15),vc(0),info_bg());
                 ypos+=16;
             }
     }
@@ -6088,6 +6304,7 @@ void refresh(int flags)
     
     if((tooltip_timer>=tooltip_maxtimer)&&(tooltip_box.x>=0&&tooltip_box.y>=0))
     {
+        zq_tooltip_frame(menu1);
         masked_blit(tooltipbmp, menu1, 0, 0, tooltip_box.x, tooltip_box.y, tooltip_box.w, tooltip_box.h);
     }
     
@@ -7177,6 +7394,34 @@ void fill2(mapscr* fillscr, int targetcombo, int targetcset, int sx, int sy, int
 /*****     Mouse      *****/
 /**************************/
 
+// Where a square dragged to x,y goes. 2.53: by the mask. 2.55's and 3.0's interface: every 8 dots, freeform
+// combos as well, and anywhere with Shift (not the stairs); 3.0 keeps it on the screen, and takes the
+// nearest place when squares hang by their center (Etc > Options).
+static void snap_square(int &x, int &y, int mask)
+{
+    const int gen=zq_ui_profile_gen();
+    
+    if(gen>=0x255)
+    {
+        if(mask==0xFF)
+            mask=0xF8;
+            
+        if(mask==0xF8 && (key[KEY_LSHIFT] || key[KEY_RSHIFT]))
+            mask=0xFF;
+    }
+    
+    if(gen<0x300)
+    {
+        x&=mask;
+        y&=mask;
+        return;
+    }
+    
+    const int r=0x100-mask, up=zq_opt.drag_from_center ? r/2 : 0;
+    x=vbound((x+up)&~(r-1),0,256-r);
+    y=vbound((y+up)&~(r-1),0,176-r);
+}
+
 void doxypos(byte &px2,byte &py2,int color,int mask)
 {
     doxypos(px2,py2,color,mask,false,0,0,16,16);
@@ -7200,9 +7445,15 @@ void doxypos(byte &px2,byte &py2,int color,int mask, bool immediately, int curso
     showxypos_w=iconw;
     showxypos_h=iconh;
     showxypos_color=vc(color);
-    showxypos_icon=true;
+    showxypos_icon=!showxypos_dummy;
     bool canedit=false;
     bool done=false;
+    
+    if(zq_ui_profile_gen()>=0x300)      // (a freeform combo hangs at the pointer by its corner, or everything by its center)
+    {
+        cursoroffx=zq_opt.drag_from_center ? iconw/2 : 0;
+        cursoroffy=zq_opt.drag_from_center ? iconh/2 : 0;
+    }
     
     while(!done && (!(gui_mouse_b()&2) || immediately))
     {
@@ -7224,8 +7475,9 @@ void doxypos(byte &px2,byte &py2,int color,int mask, bool immediately, int curso
                 x=(zq_view_many() ? int((gui_mouse_x()-view_left())/view_scale()) : int((gui_mouse_x()-(showedges?int(16*mapscreensize):0))/mapscreensize))-cursoroffx;
                 y=(zq_view_many() ? int((gui_mouse_y()-view_top())/view_scale()) : int((gui_mouse_y()-16-(showedges?int(16*mapscreensize):0))/mapscreensize))-cursoroffy;
                 showxypos_cursor_icon=true;
-                showxypos_cursor_x=x&mask;
-                showxypos_cursor_y=y&mask;
+                showxypos_cursor_x=x;
+                showxypos_cursor_y=y;
+                snap_square(showxypos_cursor_x,showxypos_cursor_y,mask);
                 do_animations();
                 refresh(rALL | rNOCURSOR);
                 int xpos, ypos;
@@ -7241,14 +7493,33 @@ void doxypos(byte &px2,byte &py2,int color,int mask, bool immediately, int curso
                     ypos = 500;
                 }
                 
+                if(zq_opt_on())
+                {
+                    char was[32], now[64];
+                    sprintf(was,"%d %d",oldpx,oldpy);
+                    sprintf(now,"%d %d (%d %d)",x,y,showxypos_cursor_x,showxypos_cursor_y);
+                    const char *const top=showxypos_dummy ? "DUMMY MEASURING" : was;
+                    rectfill(screen,xpos-4,ypos-2,xpos+zc_max(text_length(font,top),text_length(font,now)),ypos+12+text_height(font),vc(0));
+                    textprintf_ex(screen,font,xpos,ypos,vc(15),vc(0),"%s",top);
+                    textprintf_ex(screen,font,xpos,ypos+10,vc(15),vc(0),"%s",now);
+                    continue;
+                }
+                
                 textprintf_ex(screen,font,xpos,ypos,vc(15),vc(0),"%d %d %d %d",startxint,startyint,int(startxint+(256*view_scale())-1),int(startyint+(176*view_scale())-1));
                 textprintf_ex(screen,font,xpos,ypos+10,vc(15),vc(0),"%d %d %d %d %d %d",x,y,gui_mouse_x(),gui_mouse_y(),showxypos_cursor_x,showxypos_cursor_y);
             }
             
             if(gui_mouse_b()==0)
             {
-                px2=byte(x&mask);
-                py2=byte(y&mask);
+                if(zq_opt_on())
+                {
+                    x=vbound(x,0,255);
+                    y=vbound(y,0,175);
+                }
+                
+                snap_square(x,y,mask);
+                px2=byte(x);
+                py2=byte(y);
             }
             
             zq_set_mouse_range(0,0,zq_screen_w-1,zq_screen_h-1);
@@ -7296,7 +7567,7 @@ finished:
     showxypos_cursor_y=-1000;
     showxypos_cursor_icon=false;
     
-    if(px2!=oldpx||py2!=oldpy)
+    if((px2!=oldpx||py2!=oldpy) && !showxypos_dummy)
     {
         saved=false;
     }
@@ -7304,8 +7575,57 @@ finished:
     ComboBrush=tempcb;
 }
 
+// One of the squares of the panel (item, stairs, arrival, flags, returns, enemies) at x,y?
+static bool on_square(int x, int y)
+{
+    if(is_large)
+    {
+        for(int row=0; row<2; ++row)
+            for(int i=0; i<4; ++i)
+            {
+                const int sx=panel[8].x+16+32*i, sy=panel[8].y+(row ? 56 : 14);
+                
+                if(isinRect(x,y,sx,sy,sx+15,sy+15))
+                    return true;
+            }
+            
+        const int ex=2+panel[8].x+14+4*32, ey=2+panel[8].y+12;
+        return isinRect(x,y,ex,ey,ex+16*4,ey+16*3);
+    }
+    
+    if(menutype!=m_coords && menutype!=m_coords2)
+        return false;
+        
+    const int p=menutype==m_coords ? 0 : 7;
+    
+    for(int i=0; i<4; ++i)
+        if(isinRect(x,y,panel[p].x+16+32*i,panel[p].y+6,panel[p].x+16+32*i+15,panel[p].y+6+15))
+            return true;
+            
+    return false;
+}
+
+// Shift+click on one of them in 2.55's and 3.0's interface: a square of no use, to measure with.
+static bool measure_square(int x, int y)
+{
+    if(!zq_opt_on() || !(key[KEY_LSHIFT] || key[KEY_RSHIFT]) || !on_square(x,y))
+        return false;
+        
+    byte at[2]={0,0};
+    showxypos_dummy=true;
+    doxypos(at[0],at[1],13,0xF8);
+    showxypos_dummy=false;
+    return true;
+}
+
 void doflags()
 {
+    if(zq_opt_on())
+    {
+        place_flags();
+        return;
+    }
+    
     set_mouse_sprite(mouse_bmp[MOUSE_BMP_FLAG][0]);
     int of=Flags;
     Flags=cFLAGS;
@@ -7352,7 +7672,8 @@ void doflags()
                     jwin_alert("Notice",buf,"This combo flag only functions when placed on layer 0.",NULL,"O&K",NULL,'k',0,lfont);
                 }
                 
-                TheMaps[(Map.CurrScr()->layermap[CurrentLayer-1]-1)*MAPSCRS+(Map.CurrScr()->layerscreen[CurrentLayer-1])].sflag[c]=Flag;
+                if(Map.CurrScr()->layermap[CurrentLayer-1]>0)
+                    TheMaps[(Map.CurrScr()->layermap[CurrentLayer-1]-1)*MAPSCRS+(Map.CurrScr()->layerscreen[CurrentLayer-1])].sflag[c]=Flag;
                 //      Map.CurrScr()->sflag[c]=Flag;
             }
             
@@ -8317,10 +8638,46 @@ int onCommand(int cmd)
 
 int onEditFFCombo(int);
 
+// "Place + Edit" and "Paste" of a freeform combo at a place on the map, as 2.55 and 3.0 do them: every 8
+// dots, and nothing placed when the dialog is left with Cancel. In 3.0 a new one can take the layer
+// drawn on and be solid where its combo is (Etc > Options, "Smart FFC Placement").
+static bool ffcombo_done=false;     // (onEditFFCombo ended with OK)
+
+static void place_ffc(int slot, int x, int y, bool paste)
+{
+    mapscr before(*Map.CurrScr());
+    Map.RoomForFFC(slot);
+    mapscr *const m=Map.CurrScr();
+    m->ffx[slot]=x*10000;
+    m->ffy[slot]=y*10000;
+    
+    if(paste)
+    {
+        Map.PasteOneFFC(slot);
+        return;
+    }
+    
+    const bool smart=zq_ui_profile_gen()>=0x300 && zq_opt.smart_ffcs && zqx_is_30();
+    m->ffdata[slot]=Combo;
+    m->ffcset[slot]=CSet;
+    
+    if(smart)
+        m->ffflags[slot]=m->ffflags[slot]|0x8000;       // (3.0's ffc_cmb_solid)
+        
+    ffcombo_done=false;
+    onEditFFCombo(slot);
+    
+    if(!ffcombo_done)
+        *Map.CurrScr()=before;
+    else if(smart)
+        zq255_screen_ffc_layer(Map.getCurrMap()*MAPSCRS+Map.getCurrScr(),slot,CurrentLayer);
+}
+
 static char paste_ffc_menu_text[21];
 static char paste_ffc_menu_text2[21];
 static char follow_warp_menu_text[21];
 static char follow_warp_menu_text2[21];
+void zq_draw_with_combo(int combo, int cset);
 
 // The combo and CSet to draw with, the combo in view in the current list (zq_screen_triggers.cpp).
 void zq_draw_with_combo(int combo, int cset)
@@ -8329,6 +8686,8 @@ void zq_draw_with_combo(int combo, int cset)
     CSet = cset;
     First[current_combolist]=vbound((Combo/combolist[0].w*combolist[0].w)-(combolist[0].w*combolist[0].h/2),0,MAXCOMBOS-(combolist[0].w*combolist[0].h));
 }
+
+#include "port/zqeditor/zq_favorites_panel.h"    // the favorites of 2.55's and 3.0's interfaces and quests
 
 void domouse()
 {
@@ -8437,6 +8796,8 @@ void domouse()
 //-------------
     if(isinRect(x,y,startxint,startyint,int(startx+(256*view_scale())-1),int(starty+(176*view_scale())-1)))
     {
+        bool did_ffc_tip=false;
+        
         for(int i=Map.Scr(at)->ffc_count()-1; i>=0; i--)
             if(Map.Scr(at)->ffdata[i]!=0 && (CurrentLayer<2 || (Map.Scr(at)->ffflags[i]&ffOVERLAY)))
             {
@@ -8454,16 +8815,33 @@ void domouse()
                     }
                     
                     tooltip_current_ffc = i;
-                    char msg[288];
-                    sprintf(msg,"FFC: %d Combo: %d\nCSet: %d Type: %s\nScript: %s",
+                    
+                    if(zq_opt_on())     // 3.0's: the freeform combo's instead of the square's
+                    {
+                        std::string tip=zq_tip_ffc(*Map.Scr(at),i);
+                        update_tooltip(x, y, startxint+int(ffx*view_scale()), startyint+int(ffy*view_scale()),
+                                       int((1+(Map.Scr(at)->ffwidth[i]>>6))*16*view_scale()),
+                                       int((1+(Map.Scr(at)->ffheight[i]>>6))*16*view_scale()), &tip[0]);
+                        did_ffc_tip=true;
+                        break;
+                    }
+                    
+                    char msg[700];
+                    sprintf(msg,"FFC: %d Combo: %d\nCSet: %d Type: %s\nScript: %.400s",
                             i+1, Map.Scr(at)->ffdata[i],Map.Scr(at)->ffcset[i],
-                            combo_class_buf[combobuf[Map.Scr(at)->ffdata[i]].type].name,
+                            zq_combo_type_name(Map.Scr(at)->ffdata[i]),
                             Map.Scr(at)->ffscript[i]<=0 ? "(None)" : ffcmap[Map.Scr(at)->ffscript[i]-1].second.c_str());
                     update_tooltip(x, y, startxint, startyint, int(256*view_scale()),int(176*view_scale()), msg);
                     break;
                 }
             }
             
+        if(zq_opt_on() && !did_ffc_tip && tooltip_current_ffc>=0)    // off the freeform combo, maybe on the same square
+        {
+            clear_tooltip();
+            tooltip_current_ffc=-1;
+        }
+        
         int drawmap;
         int drawscr;
         
@@ -8484,21 +8862,40 @@ void domouse()
             }
         }
         
-        if(tooltip_current_combo != c)
+        if(tooltip_current_combo != c && !did_ffc_tip)
         {
             clear_tooltip();
         }
         
         tooltip_current_combo = c;
-        char msg[288];
-        memset(msg, 0, 256);
-        sprintf(msg,"Pos: %d Combo: %d\nCSet: %d Flags: %d, %d\nCombo type: %s",
-                c, Map.AbsoluteScr(drawmap, drawscr)->data[c],
-                Map.AbsoluteScr(drawmap, drawscr)->cset[c], Map.Scr(at)->sflag[c],combobuf[Map.Scr(at)->data[c]].flag,
-                combo_class_buf[combobuf[(Map.AbsoluteScr(drawmap, drawscr)->data[c])].type].name);
-        update_tooltip(x, y, startxint, startyint, int(256*view_scale()),int(176*view_scale()), msg);
+        
+        if(zq_opt_on())                 // 3.0's: none on a layer without a screen, all of it that layer's
+        {
+            const mapscr *shown=CurrentLayer==0 || Map.Scr(at)->layermap[CurrentLayer-1]>0 ? Map.AbsoluteScr(drawmap, drawscr) : NULL;
+            std::string tip;
+            
+            if(!did_ffc_tip && shown && c>=0 && c<176)
+                tip=zq_tip_square(*shown,c);
+                
+            if(!tip.empty())
+                update_tooltip(x, y, startxint+int((c%16)*16*view_scale()), startyint+int((c/16)*16*view_scale()),
+                               int(16*view_scale()), int(16*view_scale()), &tip[0]);
+        }
+        else
+        {
+            char msg[400];
+            sprintf(msg,"Pos: %d Combo: %d\nCSet: %d Flags: %d, %d\nCombo type: %s",
+                    c, Map.AbsoluteScr(drawmap, drawscr)->data[c],
+                    Map.AbsoluteScr(drawmap, drawscr)->cset[c], zq_flag_number(Map.Scr(at)->sflag[c]),
+                    zq_flag_number(combobuf[Map.Scr(at)->data[c]].flag),
+                    zq_combo_type_name(Map.AbsoluteScr(drawmap, drawscr)->data[c]));
+            update_tooltip(x, y, startxint, startyint, int(256*view_scale()),int(176*view_scale()), msg);
+        }
     }
     
+    if(is_large && favorites_newer_panel())
+        favorites_tooltip(x,y);
+        
     if(is_large)
     {
         for(int j=0; j<4; j++)
@@ -8555,14 +8952,24 @@ void domouse()
                     int cc=((x-combolist[j].x)>>4);
                     int cr=((y-combolist[j].y)>>4);
                     int c2=(cr*combolist[j].w)+cc+First[j];
-                    char msg[160];
+                    std::string tip;
                     
-                    if(combobuf[c2].flag != 0)
-                        sprintf(msg, "Combo %d: %s\nInherent flag:%s", c2, combo_class_buf[combobuf[c2].type].name, flag_string[combobuf[c2].flag]);
+                    if(zq_flags_listed())
+                        tip=zq_tip_combo(c2);
                     else
-                        sprintf(msg, "Combo %d: %s", c2, combo_class_buf[combobuf[c2].type].name);
+                    {
+                        char msg[160];
                         
-                    update_tooltip(x,y,combolist[j].x+(cc<<4),combolist[j].y+(cr<<4),16,16, msg);
+                        if(combobuf[c2].flag != 0)
+                            sprintf(msg, "Combo %d: %s\nInherent flag:%s", c2, zq_combo_type_name(c2), zq_flag_name(combobuf[c2].flag));
+                        else
+                            sprintf(msg, "Combo %d: %s", c2, zq_combo_type_name(c2));
+                            
+                        tip=msg;
+                    }
+                    
+                    if(c2<MAXCOMBOS && !tip.empty())
+                        update_tooltip(x,y,combolist[j].x+(cc<<4),combolist[j].y+(cr<<4),16,16, &tip[0]);
                 }
             }
         }
@@ -8755,7 +9162,9 @@ void domouse()
             select_scr();
         }
         
-        if(is_large)
+        if(measure_square(x,y))
+            ;
+        else if(is_large)
         {
             if(isinRect(x,y,panel[8].x+16,panel[8].y+14,panel[8].x+16+15,panel[0].y+14+15))
             {
@@ -9025,7 +9434,9 @@ void domouse()
         }
         
         //on the favorites list
-        if(isinRect(x,y,favorites_list.x,favorites_list.y,favorites_list.x+(favorites_list.w*16)-1,favorites_list.y+(favorites_list.h*16)-1))
+        if(is_large && favorites_newer_panel())
+            favorites_click(x,y,false);
+        else if(isinRect(x,y,favorites_list.x,favorites_list.y,favorites_list.x+(favorites_list.w*16)-1,favorites_list.y+(favorites_list.h*16)-1))
         {
             int row=vbound(((y-favorites_list.y)>>4),0,favorites_list.h-1);
             int col=vbound(((x-favorites_list.x)>>4),0,favorites_list.w-1);
@@ -9470,6 +9881,12 @@ void domouse()
                 
                 case 13:
                 {
+                    if(zq_opt_on())
+                    {
+                        place_ffc(earliestfreeffc,int((x-startxint)/view_scale())&~7,int((y-startyint)/view_scale())&~7,false);
+                        break;
+                    }
+                    
                     Map.RoomForFFC(earliestfreeffc);
                     Map.CurrScr()->ffx[earliestfreeffc] = (zq_view_many() ? int((x-startxint)/view_scale())&(~0x000F) : ((x-startxint)&(~0x000F))/mapscreensize)*10000;
                     Map.CurrScr()->ffy[earliestfreeffc] = (zq_view_many() ? int((y-startyint)/view_scale())&(~0x000F) : ((y-startyint)&(~0x000F))/mapscreensize)*10000;
@@ -9481,6 +9898,12 @@ void domouse()
                 
                 case 14:
                 {
+                    if(zq_opt_on())
+                    {
+                        place_ffc(earliestfreeffc,int((x-startxint)/view_scale())&~7,int((y-startyint)/view_scale())&~7,true);
+                        break;
+                    }
+                    
                     Map.RoomForFFC(earliestfreeffc);
                     Map.CurrScr()->ffx[earliestfreeffc] = (zq_view_many() ? int((x-startxint)/view_scale())&(~0x000F) : ((x-startxint)&(~0x000F))/mapscreensize)*10000;
                     Map.CurrScr()->ffy[earliestfreeffc] = (zq_view_many() ? int((y-startyint)/view_scale())&(~0x000F) : ((y-startyint)&(~0x000F))/mapscreensize)*10000;
@@ -9653,7 +10076,9 @@ void domouse()
             }
         }
         
-        if(isinRect(x,y,favorites_list.x,favorites_list.y,favorites_list.x+(favorites_list.w*16)-1,favorites_list.y+(favorites_list.h*16)-1))
+        if(is_large && favorites_newer_panel())
+            favorites_click(x,y,true);
+        else if(isinRect(x,y,favorites_list.x,favorites_list.y,favorites_list.x+(favorites_list.w*16)-1,favorites_list.y+(favorites_list.h*16)-1))
         {
             bool valid=select_favorite();
             
@@ -10266,10 +10691,18 @@ void cflag_help(int id)
 
 int select_cflag(const char *prompt,int index)
 {
+    const bool newer=zq_flags_listed();         // the names and numbers of 2.55 and 3.0
+    
+    if(newer)
+    {
+        zq_flags_make_list();
+        index=zq_flags_index(index);
+    }
+    
     cflag_dlg[0].dp=(void *)prompt;
     cflag_dlg[0].dp2=lfont;
     cflag_dlg[2].d1=index;
-    ListData select_cflag_list(flaglist, &font);
+    ListData select_cflag_list(newer ? zq_flags_list : flaglist, &font);
     cflag_dlg[2].dp=(void *) &select_cflag_list;
     
     if(is_large)
@@ -10284,7 +10717,11 @@ int select_cflag(const char *prompt,int index)
         if(ret==5)
         {
             int id = cflag_dlg[2].d1;
-            cflag_help(id);
+            
+            if(newer)
+                zq_flag_help(zq_flags_at(id));
+            else
+                cflag_help(id);
         }
     }
     while(ret==5);
@@ -10295,7 +10732,7 @@ int select_cflag(const char *prompt,int index)
         return -1;
     }
     
-    return cflag_dlg[2].d1;
+    return newer ? zq_flags_at(cflag_dlg[2].d1) : cflag_dlg[2].d1;
 }
 
 int select_flag(int &f)
@@ -12511,7 +12948,9 @@ int onFlags()
         Flag=ret;
         setFlagColor();
         refresh(rMENU);
-        doflags();
+        
+        if(!placing_flags)
+            doflags();
     }
     
     return D_O_K;
@@ -12891,6 +13330,10 @@ int onScreenPalette()
 int onDecScrPal()
 {
     restore_mouse();
+    
+    if(lpal_keys_off())
+        return D_O_K;
+        
     int c=Map.getcolor();
     c+=511;
     c=c%512;
@@ -12902,6 +13345,10 @@ int onDecScrPal()
 int onIncScrPal()
 {
     restore_mouse();
+    
+    if(lpal_keys_off())
+        return D_O_K;
+        
     int c=Map.getcolor();
     c+=1;
     c=c%512;
@@ -12923,6 +13370,10 @@ int PalWrap(int kX, int const kLowerBound, int const kUpperBound)
 int onDecScrPal16()
 {
     restore_mouse(); 
+    
+    if(lpal_keys_off())
+        return D_O_K;
+        
     int c=Map.getcolor();
     al_trace("Wrapping Pal\n");    
     c = PalWrap( ( c-0x10 ), 0, 511 );
@@ -12935,6 +13386,10 @@ int onDecScrPal16()
 int onIncScrPal16()
 {
     restore_mouse();
+    
+    if(lpal_keys_off())
+        return D_O_K;
+        
     int c=Map.getcolor();
     al_trace("Wrapping pal\n");   	    
     c = PalWrap( ( c+0x10 ), 0, 511 );
@@ -21522,6 +21977,7 @@ int onEditFFCombo(int ffcombo)
     if(ret==2)
     {
         saved=false;
+        ffcombo_done=true;
         Map.CurrScr()->ffdata[ffcombo] = ffcombo_dlg[6].d1;
         Map.CurrScr()->ffcset[ffcombo] = ffcombo_dlg[6].fg;
         
@@ -23890,6 +24346,8 @@ int main(int argc,char **argv)
     NoHighlightLayer0              = get_config_int("zquest","no_highlight_layer0",0)!=0;
     zq_view_dither                 = vbound(get_config_int("zquest","layer_dither_sz",3),0,16);
     ShowInfo                       = get_config_int("zquest","showinfo",1);
+    InvalidStatic                  = vbound(get_config_int("zquest","invalid_bg",InvalidStatic ? 1 : 0),0,2);
+    zq_options_load();
     
     OpenLastQuest                  = get_config_int("zquest","open_last_quest",0);
     ShowMisalignments              = get_config_int("zquest","show_misalignments",0);
@@ -24953,6 +25411,18 @@ int main(int argc,char **argv)
             exit(ret == 0 ? 0 : 3);
         }
 
+        // -qst-favs-test in.qst out.qst report.txt: the favorites, the lists' places and the map tabs as
+        // the quest has them, some changed, a save in the quest's own version, and what comes back
+        int favstest_arg = used_switch(argc,argv,"-qst-favs-test");
+
+        if(favstest_arg && argc>favstest_arg+3)
+        {
+            extern int zq_favs_test(const char *in, const char *out, const char *report);
+            int ret = zq_favs_test(argv[favstest_arg+1],argv[favstest_arg+2],argv[favstest_arg+3]);
+            al_trace("-qst-favs-test result: %d\n", ret);
+            exit(ret == 0 ? 0 : 3);
+        }
+
         // -qst-init-edit-test in.qst out.qst report.txt [edit]: the generic, global and Hero scripts'
         // starting values, the level states and the save menus as the quest has them, each written
         // again; with edit some of each set. Then a save in the quest's own version
@@ -25872,6 +26342,10 @@ int main(int argc,char **argv)
         zq_history_poll();      // 3.0's Go Back and Go Forward
         zq_hotkeys_poll();      // 2.55's and 3.0's hotkeys on mouse buttons
         zq_view_poll();         // the quest's number of screens shown
+        
+        if(placing_flags && !prv_mode)
+            doflags();          // the preview interrupted it
+            
         zq_log_poll();          // the Debug Console, open since last time or closed by its X
 #endif
         
@@ -26985,7 +27459,9 @@ int save_config_file()
     set_config_string("zquest",last_quest_name,filepath);
     set_config_string("zquest","last_timed_save",last_timed_save);
     set_config_int("zquest","mouse_scroll",MouseScroll);
-    set_config_int("zquest","invalid_static",InvalidStatic);
+    set_config_int("zquest","invalid_static",InvalidStatic ? 1 : 0);
+    set_config_int("zquest","invalid_bg",InvalidStatic);
+    zq_options_save();
     set_config_int("zquest","tile_protection",TileProtection);
     set_config_int("zquest","showinfo",ShowInfo);
     set_config_int("zquest","show_grid",ShowGrid);
@@ -27139,7 +27615,7 @@ void check_autosave()
             // changed since it was last saved or timed-saved. 2.53's .qt0 files are for 2.53.
             if(zq255_quest_is_newer())
             {
-                if(first_save && !disable_saving && zqx_timed_save_due())
+                if(first_save && !disable_saving && !zq_in_backups(filepath) && zqx_timed_save_due())
                 {
                     set_mouse_sprite(mouse_bmp[MOUSE_BMP_NORMAL][0]);
                     go();
@@ -27526,6 +28002,13 @@ void update_tooltip(int x, int y, int trigger_x, int trigger_y, int trigger_w, i
         tooltip_box.w=get_longest_line_length(font, tipmsg)+8+1;
         tooltip_box.h=(lines*text_height(font))+8+1;
         
+        if(zc_max(tooltip_box.w,tooltip_box.h)>zc_min(tooltipbmp->w,tooltipbmp->h))
+        {
+            destroy_bitmap(tooltipbmp);
+            tooltipbmp=create_bitmap_ex(8,zc_max(tooltip_box.w,tooltip_box.h),zc_max(tooltip_box.w,tooltip_box.h));
+            clear_bitmap(tooltipbmp);
+        }
+        
         if(tooltip_box.x+tooltip_box.w>=zq_screen_w)
         {
             tooltip_box.x=(zq_screen_w - tooltip_box.w);
@@ -27534,6 +28017,12 @@ void update_tooltip(int x, int y, int trigger_x, int trigger_y, int trigger_w, i
         if(tooltip_box.y+tooltip_box.h>=zq_screen_h)
         {
             tooltip_box.y=(zq_screen_h - tooltip_box.h);
+        }
+        
+        if(zq_opt_on())
+        {
+            tooltip_box.x=zc_max(tooltip_box.x,0);
+            tooltip_box.y=zc_max(tooltip_box.y,0);
         }
         
         rectfill(tooltipbmp, 1, 1, tooltip_box.w-3, tooltip_box.h-3, jwin_pal[jcTEXTBG]);

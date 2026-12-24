@@ -79,6 +79,9 @@ void Zq255Store::clear()
     string_frames_fixed = false;
     sub_fields.clear();
     subs_base.clear();
+    favs_version = 0;
+    fav_ids.clear();
+    fav_kinds.clear();
     screen_fields.clear();
     screen_records.clear();
     bottle_types.clear();
@@ -91,7 +94,6 @@ void Zq255Store::clear()
     memset(item_box, 0, sizeof(item_box));
     light_init_set = false;
     memset(light_init, 0, sizeof(light_init));
-    placed_flags.clear();
     rooms.clear();
     msg_wrap_extra.clear();
     for(int i = 0; i < q30_dmap_kinds; ++i)
@@ -404,17 +406,13 @@ void q30_set_light_init(int dith_type, int dith_arg, int dith_perc, int light_ra
     zq255.light_init[5] = dark_color;
 }
 
-void q30_clear_placed_flags() { zq255.placed_flags.clear(); }
+void q30_clear_placed_flags() {}
 
-// (what 2.53's flag lists can show; the true numbers are kept beside them)
+// (as in the player: the two numbers change places, so this is its own inverse, and the writers put
+// flags back into upstream's numbers with it)
 byte q30_loaded_flag(byte flag)
 {
-    return flag == 104 ? (byte)mfPUSHED : flag < mfMAX ? flag : (byte)mfNONE;
-}
-
-void q30_note_placed_flag(int screen_index, int pos, byte flag)
-{
-    zq255.placed_flags[screen_index * 176 + pos] = flag;
+    return flag == 104 || flag == mfPUSHED ? (byte)(104 + mfPUSHED - flag) : flag;
 }
 
 void q30_note_room(int screen_index, int room) { zq255.rooms[screen_index] = room; }

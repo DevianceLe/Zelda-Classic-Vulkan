@@ -135,4 +135,23 @@ bool zqx_timed_save_due();
 // where); otherwise why says.
 int zqx_timed_save(const char *quest_path, int retention, bool uncompressed, std::string &path, std::string &why);
 
+// ---- backups --------------------------------------------------------------------------------
+
+// The quest's file as it is before a save over it. newer: as 2.55 and 3.0 keep it, in the folder of
+// the timed saves, as <the file's own time>--backup--v<version>--<file name>; otherwise as 2.53
+// does, <quest>.qb0 with the ones before it moved to .qb1, .qb2 and so on.
+struct ZqxBackup
+{
+    std::string path;       // the copy ("": there was no file)
+    std::string folder;     // newer: where the backups are
+    bool made;              // made for this save (not there already)
+
+    ZqxBackup() : made(false) {}
+};
+
+// Before the save: the copy. False when it couldn't be made (why says).
+bool zqx_backup_start(const char *quest_path, bool newer, ZqxBackup &b, std::string &why);
+// After it: past retention (a count; below 0: no limit) the oldest one goes. Not saved: the copy goes.
+void zqx_backup_end(const char *quest_path, ZqxBackup &b, bool saved, int retention);
+
 #endif

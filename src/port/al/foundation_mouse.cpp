@@ -281,13 +281,46 @@ extern "C" int mouse_on_screen(void)
 // pointer
 // ---------------------------------------------------------------------------
 
+static int g_scale = 100;     // percent (zcport_mouse_set_scale)
+
+static int scaled(int v)
+{
+   return v * g_scale / 100;
+}
+
+// The pointer's sprite in the size set: a copy of it, drawn anew each time (its picture can change).
+static BITMAP *scaled_sprite(BITMAP *spr)
+{
+   static BITMAP *big = NULL;
+   const int w = scaled(spr->w), h = scaled(spr->h);
+   if (g_scale == 100 || w <= 0 || h <= 0)
+      return spr;
+   if (!big || big->w != w || big->h != h || bitmap_color_depth(big) != bitmap_color_depth(spr)) {
+      if (big)
+         destroy_bitmap(big);
+      big = create_bitmap_ex(bitmap_color_depth(spr), w, h);
+      if (!big)
+         return spr;
+   }
+   stretch_blit(spr, big, 0, 0, spr->w, spr->h, 0, 0, w, h);
+   return big;
+}
+
+extern "C" void zcport_mouse_set_scale(int percent)
+{
+   std::lock_guard<std::recursive_mutex> guard(input_lock());
+   g_scale = percent < 25 ? 25 : percent > 1000 ? 1000 : percent;
+   g_drawn_x = mouse_x - scaled(mouse_x_focus);
+   g_drawn_y = mouse_y - scaled(mouse_y_focus);
+}
+
 // Shows the pointer on 'bmp' (NULL hides it). scare/unscare use this
 // directly: the reference keeps GFX_HW_CURSOR through them.
 static void set_mouse_screen(BITMAP *bmp)
 {
    _mouse_screen = bmp;
-   g_drawn_x = mouse_x - mouse_x_focus;
-   g_drawn_y = mouse_y - mouse_y_focus;
+   g_drawn_x = mouse_x - scaled(mouse_x_focus);
+   g_drawn_y = mouse_y - scaled(mouse_y_focus);
 }
 
 extern "C" void show_mouse(BITMAP *bmp)
@@ -326,10 +359,10 @@ extern "C" void scare_mouse_area(int x, int y, int w, int h)
 
    if (_mouse_screen && is_same_bitmap(screen, _mouse_screen)) {
       BITMAP *spr = current_sprite();
-      int px = mouse_x - mouse_x_focus;
-      int py = mouse_y - mouse_y_focus;
-      int pw = spr ? spr->w : 0;
-      int ph = spr ? spr->h : 0;
+      int px = mouse_x - scaled(mouse_x_focus);
+      int py = mouse_y - scaled(mouse_y_focus);
+      int pw = spr ? scaled(spr->w) : 0;
+      int ph = spr ? scaled(spr->h) : 0;
       bool overlap = (px < x + w) && (px + pw > x) && (py < y + h) && (py + ph > y);
       if (overlap) {
          hide = _mouse_screen;
@@ -475,11 +508,11 @@ extern "C" int zcport_mouse_get_pointer(BITMAP *display, BITMAP **sprite, int *x
       return 0;
 
    if (!freeze_mouse_flag) {
-      g_drawn_x = mouse_x - mouse_x_focus;
-      g_drawn_y = mouse_y - mouse_y_focus;
+      g_drawn_x = mouse_x - scaled(mouse_x_focus);
+      g_drawn_y = mouse_y - scaled(mouse_y_focus);
    }
    if (sprite)
-      *sprite = spr;
+      *sprite = scaled_sprite(spr);
    if (x)
       *x = g_drawn_x + (_mouse_screen->x_ofs - display->x_ofs);
    if (y)

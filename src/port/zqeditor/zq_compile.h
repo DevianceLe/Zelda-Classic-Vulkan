@@ -238,4 +238,9 @@ bool zq_compile_pending();
 // The compile dialog (Quest > Compile ZScript for 2.55/3.0 quests).
 void zq_compile_dialog();
 
+// The buffer compiled and its scripts put in the slots that have them, as the Quick Compile hotkey
+// (Etc > Options, "Compile ZScript on Save"). False when that failed; true for a quest without a
+// buffer or without a compiler here.
+bool zq_compile_quick();
+
 #endif

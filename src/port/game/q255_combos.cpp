@@ -15,8 +15,8 @@
 //   type: 2.53 numbers its types as upstream does up to cSCRIPT5. Upstream's later types
 //       become cNONE in combobuf, keeping only their solidity; the true number stays in
 //       the table and q30_triggers.cpp gives them their behaviour
-//   flag: numbered as 2.53 up to mfRAFT_BOUNCE (103); upstream's mfPUSHED is 104. Any
-//       other flag above 103 becomes mfNONE in combobuf; the table keeps the true number
+//   flag: numbered as 2.53 up to mfRAFT_BOUNCE (103); upstream's mfPUSHED is 104, and 105 in
+//       combobuf, where 104 holds upstream's 105 (q30_loaded_flag); the table keeps upstream's
 //   animflags: kept whole, 2.53 tests only AF_FRESH and AF_CYCLE
 //   nexttimer: stored for v<=32, not in the file from v33, so it stays 0
 //

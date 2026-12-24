@@ -32,6 +32,7 @@
 #include "zcport/ui.h"
 #include "zq_q255_store.h"
 #include "zq_combo_names.h"
+#include "zq_flags.h"
 #include "zq_imgui_fit.h"
 #include "zq_item_names.h"
 #include "zq_inst_vars.h"
@@ -205,13 +206,12 @@ bool check_t(const char *label, T &flags, unsigned bit)
 // ---- tabs ---------------------------------------------------------------------------------
 
 byte narrow_type(byte t) { return t < cMAX ? t : (byte)cNONE; }
-byte narrow_flag(byte f) { return f == 104 ? (byte)mfPUSHED : (f >= mfMAX ? (byte)mfNONE : f); }
 
 // newcombo's copies of the type, flag and walk follow the table's
 void sync_narrowed()
 {
     g_ed.c.type = narrow_type(g_ed.x.type);
-    g_ed.c.flag = narrow_flag(g_ed.x.flag);
+    g_ed.c.flag = q30_loaded_flag(g_ed.x.flag);
     g_ed.c.walk = (byte)(g_ed.x.walk & 0x0F);
 }
 
@@ -286,7 +286,10 @@ void tab_basic()
     type_combo();
     help(q30_ctype_help(x.type));
     flag_combo();
-    help(q30_mflag_help(x.flag));      // the quest's own help for it (ZInfo), if any
+    {
+        const std::string own = q30_mflag_help(x.flag);     // the quest's own help for it (ZInfo), if any
+        help((!own.empty() || !x.flag ? own : zq_flag_text(x.flag)).c_str());
+    }
 
     {
         Gate g(flat() ? at(12) : true);
@@ -1174,7 +1177,7 @@ bool zq_edit_combo_triggers(int id, int cs, int trigger)
         {
             // a combo with no entry holds 2.53's numbers and upstream's defaults otherwise
             g_ed.x.type = g_ed.c.type;
-            g_ed.x.flag = g_ed.c.flag == mfPUSHED ? (byte)104 : g_ed.c.flag;
+            g_ed.x.flag = q30_loaded_flag(g_ed.c.flag);
             g_ed.x.walk = (byte)(0xF0 | (g_ed.c.walk & 0x0F));
         }
     }
@@ -1268,7 +1271,7 @@ bool zq_edit_combo_triggers(int id, int cs, int trigger)
             // what a combo with no entry reads as: newcombo's numbers and upstream's defaults
             Q30Combo plain = Q30Combo();
             plain.type = g_ed.c.type;
-            plain.flag = g_ed.c.flag == mfPUSHED ? (byte)104 : g_ed.c.flag;
+            plain.flag = q30_loaded_flag(g_ed.c.flag);
             plain.walk = (byte)(0xF0 | (g_ed.c.walk & 0x0F));
 
             if(memcmp(&combobuf[id], &g_ed.c, sizeof(newcombo)) != 0)

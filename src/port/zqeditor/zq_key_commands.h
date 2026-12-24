@@ -203,6 +203,14 @@ int key_screen_snapshot()
     Map.draw(shot, 0, 0, marks ? Flags : 0, -1, -1);
     PALETTE pal;
     get_palette(pal);
+    const int scale=zq_opt_on() ? zq_opt.snapshot_scale : 1;
+
+    if(BITMAP *big=scale>1 ? create_bitmap_ex(8,256*scale,176*scale) : NULL)
+    {
+        stretch_blit(shot,big,0,0,256,176,0,0,256*scale,176*scale);
+        destroy_bitmap(shot);
+        shot=big;
+    }
 
     if(save_bitmap(name,shot,pal))
         zq_tell("Take Screen Snapshot", std::string("Could not write ")+name+".");

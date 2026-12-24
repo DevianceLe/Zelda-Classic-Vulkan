@@ -20,6 +20,7 @@
 #include "zcport/ui.h"
 #include "zq_builds.h"
 #include "zq_hotkeys.h"
+#include "zq_options.h"
 #include "zq_q255.h"
 #include "zq_ui_profile.h"
 
@@ -1041,6 +1042,7 @@ void show(const Known *k)
     if(!same)
         apply_look(p->look);
 
+    zq_options_apply();
     al_trace("zq_ui: showing %s's interface\n", p->build);
     zq_ui_redraw();
 }

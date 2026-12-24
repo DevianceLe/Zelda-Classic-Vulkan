@@ -92,6 +92,8 @@ struct Settings
     float touch_size;        // its size (1.0 = 100 %)
     float touch_opacity;     // its opacity (0.1 .. 1.0)
     int renderer;            // Renderer; takes effect at the next start
+    bool placed;             // the window opens at window_x, window_y (when
+    int window_x, window_y;  // that is on a monitor), else centred
 };
 
 /* What a new installation gets. */
@@ -137,6 +139,10 @@ void set(const Settings &s);
 
 /* Windowed <-> the chosen fullscreen kind (Alt+Enter, the game's toggle). */
 void toggle_fullscreen();
+
+/* Where the window's picture is on the desktop. false: not known (no
+ * window, fullscreen, or a desktop that doesn't tell: Wayland). */
+bool window_position(int *x, int *y);
 
 /* The window is (being made) fullscreen. */
 bool is_fullscreen();

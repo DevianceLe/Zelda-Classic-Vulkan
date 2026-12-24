@@ -594,10 +594,10 @@ FlatLayout flat_layout(word v)
     return l;
 }
 
-// Upstream's flag numbers: its mfPUSHED is 104, 2.53's comes after its mfMAX.
+// Upstream's number of a flag as ZQuest holds it (its own inverse).
 byte flag_255(byte flag)
 {
-    return flag == mfPUSHED ? (byte)104 : flag;
+    return q30_loaded_flag(flag);
 }
 
 void set_flat_tile(std::vector<byte> &rec, word v, tile_id tile)
@@ -1768,7 +1768,6 @@ bool full_encode()
 }
 
 byte narrow_type(byte t) { return t < cMAX ? t : (byte)cNONE; }
-byte narrow_flag(byte f) { return f == 104 ? (byte)mfPUSHED : (f >= mfMAX ? (byte)mfNONE : f); }
 
 // The combo as a whole: the table's newer part, with what ZQuest's 2.53 editing changed in
 // newcombo (type, flag, the walk's low nibble) taking over where they no longer agree.
@@ -1779,8 +1778,7 @@ void effective_q30(int i, const newcombo &c, Q30Combo &x)
     if(narrow_type(x.type) != c.type)
         x.type = c.type;
 
-    if(narrow_flag(x.flag) != c.flag)
-        x.flag = flag_255(c.flag);
+    x.flag = flag_255(c.flag);
 
     x.walk = (byte)((x.walk & 0xF0) | (c.walk & 0x0F));
 }

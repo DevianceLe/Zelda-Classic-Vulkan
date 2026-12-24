@@ -24,10 +24,16 @@ bool zq_view_many()
     return ViewScreens>1 && !prv_mode && zq_ui_profile_gen()>=0x300;
 }
 
+// Screens across and down as shown now (the preview and the older interfaces show one).
+static int view_size()
+{
+    return zq_view_many() ? ViewScreens : 1;
+}
+
 // MapCursor::adjustViewScr: moves the view just enough to show the current screen.
 static void view_follow()
 {
-    const int cx=Map.getCurrScr()%16, cy=Map.getCurrScr()/16, size=ViewScreens;
+    const int cx=Map.getCurrScr()%16, cy=Map.getCurrScr()/16, size=view_size();
     int vx=ViewScr%16, vy=ViewScr/16;
     
     if(cx<vx) vx=cx;
@@ -85,12 +91,12 @@ static int view_combo(int v)
 // Combo columns and rows shown.
 static int view_cols()
 {
-    return 16*zc_min(ViewScreens,16-ViewScr%16);
+    return 16*zc_min(view_size(),16-ViewScr%16);
 }
 
 static int view_rows()
 {
-    return 11*zc_min(ViewScreens,(ViewScr%16<=7 ? 9 : 8)-ViewScr/16);
+    return 11*zc_min(view_size(),(ViewScr%16<=7 ? 9 : 8)-ViewScr/16);
 }
 
 // The mouse's combo in the view, from its top left; false: it isn't over a screen.
@@ -645,7 +651,7 @@ static void view_refresh(int flags)
     const int px2=mapscreen_x+(showedges?288:256)*mapscreensize-1, py2=mapscreen_y+(showedges?208:176)*mapscreensize-1;
     const int in_x1=int(left), in_y1=int(top), in_x2=in_x1+256*mapscreensize-1, in_y2=in_y1+176*mapscreensize-1;
     // around two by two screens the neighbors show, as around one
-    const int around=showedges && ViewScreens==2 ? 1 : 0;
+    const int around=showedges && ViewScreens==2 && !zq_opt.no_edges ? 1 : 0;
     rectfill(menu1,mapscreen_x,mapscreen_y,px2,py2,vc(0));
     set_clip_rect(menu1,mapscreen_x,mapscreen_y,px2,py2);
     
@@ -690,7 +696,7 @@ static void view_refresh(int flags)
     if(!(flags&rNOCURSOR) && ((ComboBrush && !ComboBrushPause)||draw_mode==dm_alias) && view_mouse(gx,gy))
     {
         arrowcursor=false;
-        set_mouse_sprite(mouse_bmp[MOUSE_BMP_BLANK][0]);
+        set_mouse_sprite(mouse_bmp[zq_opt.hide_mouse ? MOUSE_BMP_BLANK : MOUSE_BMP_NORMAL][0]);
         view_draw_brush();
     }
     else if(!arrowcursor)

@@ -1467,10 +1467,10 @@ ZqWriterRegistration g_reg_maps(ID_MAPS, write_maps, "maps, readmapscreen versio
 word get16(const byte *p) { return (word)(p[0] | (p[1] << 8)); }
 dword get32(const byte *p) { return (dword)get16(p) | ((dword)get16(p + 2) << 16); }
 
-// Upstream's flag numbers: its mfPUSHED is 104, 2.53's comes after its mfMAX.
+// Upstream's number of a flag as ZQuest holds it (its own inverse).
 byte flag_255(byte flag)
 {
-    return flag == mfPUSHED ? (byte)104 : flag;
+    return q30_loaded_flag(flag);
 }
 
 // One screen as the 2.55 reader reads it from bytes[at...]; how many bytes it took, 0 when
@@ -3692,6 +3692,33 @@ int zq255_screen_maze_wipe(int index, int wipe)
     }
 
     return loaded;
+}
+
+// A new freeform combo's draw layer in a 3.0 quest (zquest.cpp's place_ffc), as the screen editor's
+// field. False when the quest's maps have none (before version 33).
+bool zq255_screen_ffc_layer(int index, int ffc, int layer)
+{
+    std::vector<byte> rec;
+    word v = 0;
+
+    if(index < 0 || (size_t)index >= TheMaps.size() || !screen_raw((size_t)index, rec, v) || v < 33)
+        return false;
+
+    // (the slot was empty: the loaded record doesn't have the field)
+    char k[24], g[16];
+    snprintf(k, sizeof(k), "ffc%d.layer", ffc);
+    snprintf(g, sizeof(g), "FFC %d", ffc + 1);
+    TapeField f;
+    f.key = k;
+    f.group = g;
+    f.label = "Layer (-7 to 7)";
+    f.width = 1;
+    f.sign = true;
+    f.kind = TK_INT;
+    f.extra = true;
+    f.value = layer;
+    zq255.screen_fields[index][k] = f;
+    return true;
 }
 
 // Test runs (-qst-lens-edit-test): the 2.55/3.0 screen data editor's edit of a screen's Lens

@@ -76,6 +76,9 @@ void zcport_mouse_set_on_screen(int on_screen);
  * draw_sprite(): pixels equal to its mask color are transparent. */
 int zcport_mouse_get_pointer(struct BITMAP *display, struct BITMAP **sprite, int *x, int *y);
 
+/* The pointer's size in percent (100: as the program's sprite is). */
+void zcport_mouse_set_scale(int percent);
+
 /* ---- window --------------------------------------------------------------- */
 
 /* The window's close button was pressed. Calls the function given to

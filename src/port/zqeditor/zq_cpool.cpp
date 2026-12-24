@@ -1085,10 +1085,14 @@ bool zq_cpool_pick(int pool, int &cid, int &cs)
 // combos and display combos in that range follow them, as in upstream's combo move (its "Combo
 // Pools" and "Auto Combos" lists: a reference inside the moved range gets the move's offset;
 // combo 0 never moves). The lists are empty for a 2.53 quest, so nothing changes there.
+void zq_favs_combos_moved(int from, int to, int count);     // the favorites follow too (zq_favorites.cpp)
+
 void zq_cpool_combos_moved(int copy, int tile, int count)
 {
     if(!zq255_quest_is_newer() || count <= 0 || copy == tile)
         return;
+
+    zq_favs_combos_moved(copy, tile, count);
 
     const int32_t diff = tile - copy;
 

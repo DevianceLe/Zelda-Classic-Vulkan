@@ -11856,8 +11856,6 @@ void q30_clear_placed_flags()
     bottle_rooms_clear();
 }
 
-void q30_note_placed_flag(int, int, byte) {}     // (sflag holds them all: q30_loaded_flag)
-
 int q30_flag_number(int flag)
 {
     return q30_active() && (flag == 104 || flag == mfPUSHED) ? 104 + mfPUSHED - flag : flag;

@@ -28,6 +28,7 @@
 #include "zq_compile.h"
 #include "zq_ask.h"
 #include "zq_compile_proc.h"
+#include "zq_options.h"
 #include "zq_q255_store.h"
 #include "zq_rule_names.h"
 #include "zq_ui_profile.h"
@@ -1374,6 +1375,9 @@ bool run(int at_once = 0)
                 g_cd.page = PAGE_RESULT;
                 g_cd.error.clear();
 
+                if(!g_cd.cancel)
+                    zq_compile_sound(g_cd.result.code == 0 ? zq_opt.sfx_ok : zq_opt.sfx_failed);
+
                 if(g_cd.at_once && g_cd.result.code == 0 && !g_cd.cancel)
                 {
                     g_cd.assign_mode = g_cd.at_once;
@@ -1467,6 +1471,7 @@ bool run(int at_once = 0)
             {
                 g_cd.page = PAGE_DONE;
                 g_cd.error.clear();
+                zq_compile_sound(zq_opt.sfx_slots);
             }
             else
                 g_cd.error = "The scripts couldn't be assigned: " + why + ". Nothing was changed.";
@@ -1484,6 +1489,10 @@ bool run(int at_once = 0)
             g_cd.assign_ms = (int)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
             g_cd.page = ok ? PAGE_DONE : (g_cd.assign_mode ? PAGE_RESULT : PAGE_ASSIGN);
             g_cd.error = ok ? std::string() : "The scripts couldn't be assigned: " + why + ". Nothing was changed.";
+
+            if(ok)
+                zq_compile_sound(zq_opt.sfx_slots);
+
             break;
         }
 
@@ -1532,6 +1541,11 @@ bool run(int at_once = 0)
 void zq_compile_dialog()
 {
     run();
+}
+
+bool zq_compile_quick()
+{
+    return !zq_compile_available() || zScript.empty() || run(1);
 }
 
 namespace

@@ -1,5 +1,5 @@
 // Section writers for init data (INIT), Link sprites (LINK), subscreens (SUBS), cheats (CHT),
-// item drop sets (DROP) and editor favorites (FAVS), for quests made before 2.53 (1.92's
+// item drop sets (DROP) and 2.53's editor favorites (FAVS v1), for quests made before 2.53 (1.92's
 // sectioned builds to 2.50.x) and for 2.55 and 3.0 Nightly quests. See zqw_init.h for how
 // they keep what nobody changed, and zq_writers.h for what a writer writes.
 //
@@ -18,7 +18,8 @@
 //   SUBS from v8: objects added, removed or turned into another type, and any object that
 //     isn't one of a widget's own (see the subscreen part below).
 //   CHT: codes in a quest whose header says it has none.
-//   FAVS 2.55 v3/v4: any change; their layout of favorites differs from 2.53's.
+//
+// The favorites of 2.55 and 3.0 quests (FAVS v2 to v4) have a writer of their own (zq_favorites.cpp).
 
 #include "precompiled.h" //always first
 
@@ -546,7 +547,7 @@ ZqWriterRegistration g_reg_dropsets(ID_ITEMDROPSETS, write_dropsets, "item drop 
 // ---- FAVS -------------------------------------------------------------------------------
 
 // The player's 2.55 loader skips this editor-only part, so ZQuest fills its favorites from
-// a v1 part itself, as the 2.53 reader would. Later versions lay them out differently.
+// a v1 part itself, as the 2.53 reader would. Later versions have more (zq_favorites.cpp).
 void load_255_favorites()
 {
     const ZqQuestPart *part = find_part(ID_FAVORITES);
@@ -607,7 +608,7 @@ int write_favorites(PACKFILE *f, const ZqPartContext &ctx)
     if(header_is_253(ctx) && ctx.version == V_FAVORITES && ctx.cversion == CV_FAVORITES)
         return ZQW_UNSUPPORTED;
 
-    if(ctx.zelda_version <= 0x192 || (ctx.version != 1 && (ctx.zelda_version < 0x255 || ctx.version > 4)))
+    if(ctx.zelda_version <= 0x192 || ctx.version != 1)
         return ZQW_UNSUPPORTED;
 
     Src s;
@@ -619,24 +620,12 @@ int write_favorites(PACKFILE *f, const ZqPartContext &ctx)
     Buf body;
     Patch p(s, body);
 
-    if(h.version == 1)
-    {
-        fav_list(p, s, body, favorite_combos, g_snap.fav_combos, MAXFAVORITECOMBOS);
-        fav_list(p, s, body, favorite_comboaliases, g_snap.fav_aliases, MAXFAVORITECOMBOALIASES);
-    }
-    else
-    {
-        if(memcmp(favorite_combos, g_snap.fav_combos, sizeof(g_snap.fav_combos)) ||
-           memcmp(favorite_comboaliases, g_snap.fav_aliases, sizeof(g_snap.fav_aliases)))
-            p.fail("changed favorites (it lays them out differently from 2.53)");
-
-        p.copy(s.left());
-    }
-
+    fav_list(p, s, body, favorite_combos, g_snap.fav_combos, MAXFAVORITECOMBOS);
+    fav_list(p, s, body, favorite_comboaliases, g_snap.fav_aliases, MAXFAVORITECOMBOALIASES);
     return finish(f, ctx, s, h, p, body);
 }
 
-ZqWriterRegistration g_reg_favorites(ID_FAVORITES, write_favorites, "favorites v1, v3, v4, 2.50 to 3.0");
+ZqWriterRegistration g_reg_favorites(ID_FAVORITES, write_favorites, "favorites v1, 2.50 to 2.55");
 
 // ---- LINK -------------------------------------------------------------------------------
 

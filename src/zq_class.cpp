@@ -44,6 +44,8 @@
 #include "zq_subscr.h"
 #include "mem_debug.h"
 #ifdef ZC_ZQEDITOR
+#include "port/zqeditor/zq_flags.h"
+#include "port/zqeditor/zq_options.h"
 #include "port/zqeditor/zq_q255.h"
 #include "port/zqeditor/zq_sections.h"
 #include "port/zqeditor/zq_tile_refs.h"
@@ -1240,14 +1242,16 @@ void put_flags(BITMAP *dest,int x,int y,word cmbdat,int cset,int flags,int sflag
         //    textprintf_ex(dest,sfont,x+1,y+1,(sflag)==0x7800?vc(0):vc(15),-1,"%d",sflag);
         if(sflag)
         {
-            rectfill(dest,x,y,x+15,y+15,vc(sflag&15));
-            textprintf_ex(dest,z3smallfont,x+1,y+1,vc(15-(sflag&15)),-1,"%d",sflag);
+            const int number=zq_flag_number(sflag);
+            rectfill(dest,x,y,x+15,y+15,vc(number&15));
+            textprintf_ex(dest,z3smallfont,x+1,y+1,vc(15-(number&15)),-1,"%d",number);
         }
         
         if(combobuf[cmbdat].flag)
         {
-            rectfill(dest,x,y+(sflag?8:0),x+15,y+15,vc((combobuf[cmbdat].flag)&15));
-            textprintf_ex(dest,z3smallfont,x+1,y+9,vc(15-((combobuf[cmbdat].flag)&15)),-1,"%d",combobuf[cmbdat].flag);
+            const int number=zq_flag_number(combobuf[cmbdat].flag);
+            rectfill(dest,x,y+(sflag?8:0),x+15,y+15,vc(number&15));
+            textprintf_ex(dest,z3smallfont,x+1,y+9,vc(15-(number&15)),-1,"%d",number);
         }
     }
     
@@ -1261,7 +1265,7 @@ void put_flags(BITMAP *dest,int x,int y,word cmbdat,int cset,int flags,int sflag
     {
         bool inv = (((cmbdat&0x7800)==0x7800)&&(flags&cFLAGS));
         //    text_mode(inv?vc(15):vc(0));
-        textprintf_ex(dest,z3smallfont,x+1,y+9,inv?vc(0):vc(15),inv?vc(15):vc(0),"%d",c.type);
+        textprintf_ex(dest,z3smallfont,x+1,y+9,inv?vc(0):vc(15),inv?vc(15):vc(0),"%d",zq_combo_type(cmbdat));
     }
 }
 
@@ -1297,14 +1301,16 @@ void put_combo(BITMAP *dest,int x,int y,word cmbdat,int cset,int flags,int sflag
         //    textprintf_ex(dest,sfont,x+1,y+1,(sflag)==0x7800?vc(0):vc(15),-1,"%d",sflag);
         if(sflag)
         {
-            rectfill(dest,x,y,x+15,y+15,vc(sflag&15));
-            textprintf_ex(dest,z3smallfont,x+1,y+1,vc(15-(sflag&15)),-1,"%d",sflag);
+            const int number=zq_flag_number(sflag);
+            rectfill(dest,x,y,x+15,y+15,vc(number&15));
+            textprintf_ex(dest,z3smallfont,x+1,y+1,vc(15-(number&15)),-1,"%d",number);
         }
         
         if(combobuf[cmbdat].flag)
         {
-            rectfill(dest,x,y+(sflag?8:0),x+15,y+15,vc((combobuf[cmbdat].flag)&15));
-            textprintf_ex(dest,z3smallfont,x+1,y+1,vc(15-((combobuf[cmbdat].flag)&15)),-1,"%d",combobuf[cmbdat].flag);
+            const int number=zq_flag_number(combobuf[cmbdat].flag);
+            rectfill(dest,x,y+(sflag?8:0),x+15,y+15,vc(number&15));
+            textprintf_ex(dest,z3smallfont,x+1,y+1,vc(15-(number&15)),-1,"%d",number);
         }
     }
     
@@ -1323,7 +1329,7 @@ void put_combo(BITMAP *dest,int x,int y,word cmbdat,int cset,int flags,int sflag
     {
         bool inv = (((cmbdat&0x7800)==0x7800)&&(flags&cFLAGS));
         //    text_mode(inv?vc(15):vc(0));
-        textprintf_ex(dest,z3smallfont,x+1,y+9,inv?vc(0):vc(15),inv?vc(15):vc(0),"%d",c.type);
+        textprintf_ex(dest,z3smallfont,x+1,y+9,inv?vc(0):vc(15),inv?vc(15):vc(0),"%d",zq_combo_type(cmbdat));
     }
 }
 
@@ -2223,6 +2229,12 @@ int zq_view_highlight=-1;       // the layer that isn't dithered, while the map 
 int zq_view_dither=3;           // the pattern's squares (upstream's layer_dither_sz; 0: the others don't show)
 static bool view_dithered=false;
 
+// What shows where the lowest layer has nothing (Etc > Options, "Layer Dither BG").
+static int view_bg()
+{
+    return zq_opt_on() && zq_opt.dither_bg>-1 && !prv_mode ? vc(zq_opt.dither_bg) : 0;
+}
+
 static void view_layer_is(int layer)
 {
     view_dithered = zq_view_highlight>-1 && !prv_mode && zq_view_highlight!=layer;
@@ -2274,7 +2286,7 @@ static void view_put_combo(BITMAP *dest, int x, int y, int cmbdat, int cset, int
 {
     if(view_dithered)
     {
-        rectfill(dest,x,y,x+15,y+15,0);
+        rectfill(dest,x,y,x+15,y+15,view_bg());
         view_put_dithered(dest,x,y,cmbdat,cset,255);
     }
     else
@@ -2407,7 +2419,7 @@ void zmap::draw(BITMAP* dest,int x,int y,int flags,int map,int scr)
     }
     else
     {
-        rectfill(dest,x,y,x+255,y+175,0);
+        rectfill(dest,x,y,x+255,y+175,view_bg());
     }
     
     // int cs=2;
@@ -3679,6 +3691,9 @@ void zmap::drawblock(BITMAP* dest,int x,int y,int flags,int c,int map,int scr)
 
 void zmap::drawstaticblock(BITMAP* dest,int x,int y)
 {
+    if(zq_checkers(dest,x,y,16,16,16))
+        return;
+        
     if(InvalidStatic)
     {
         for(int dy=0; dy<16; dy++)
@@ -3700,6 +3715,9 @@ void zmap::drawstaticblock(BITMAP* dest,int x,int y)
 
 void zmap::drawstaticcolumn(BITMAP* dest,int x,int y)
 {
+    if(zq_checkers(dest,x,y,16,176,16))
+        return;
+        
     if(InvalidStatic)
     {
         for(int dy=0; dy<176; dy++)
@@ -3721,6 +3739,9 @@ void zmap::drawstaticcolumn(BITMAP* dest,int x,int y)
 
 void zmap::drawstaticrow(BITMAP* dest,int x,int y)
 {
+    if(zq_checkers(dest,x,y,256,16,16))
+        return;
+        
     if(InvalidStatic)
     {
         for(int dy=0; dy<16; dy++)
@@ -11595,6 +11616,40 @@ int save_unencoded_quest(const char *filename, bool compressed)
 // editor's next redraw covers it, but the port's box stays until it is closed.
 static int save_quest_body(const char *filename, bool timed_save);
 
+// The kept files of a quest (<quest>.qb0, .qb1, ...; .qt0 ... for timed saves) each moved to the next
+// number, the one past retention gone (below 0, which 2.55's and 3.0's options have: no limit).
+void zq_shift_backups(const char *quest_path, const char *marker, int retention)
+{
+    char from[2048], to[2048], ext[16];
+    
+    if(retention<0)
+        for(retention=1; retention<10000; ++retention)
+        {
+            sprintf(ext, "%s%d", marker, retention-1);
+            replace_extension(from, quest_path, ext, 2047);
+            
+            if(!exists(from))
+                break;
+        }
+        
+    for(int i=retention-1; i>0; --i)
+    {
+        sprintf(ext, "%s%d", marker, i-1);
+        replace_extension(from, quest_path, ext, 2047);
+        
+        if(exists(from))
+        {
+            sprintf(ext, "%s%d", marker, i);
+            replace_extension(to, quest_path, ext, 2047);
+            
+            if(exists(to))
+                remove(to);
+                
+            rename(from, to);
+        }
+    }
+}
+
 int save_quest(const char *filename, bool timed_save)
 {
     int ret = save_quest_body(filename, timed_save);
@@ -11621,48 +11676,20 @@ int save_quest(const char *filename, bool timed_save)
 #endif
     int retention=timed_save?AutoSaveRetention:AutoBackupRetention;
     bool compress=!(timed_save&&UncompressedAutoSaves);
-    char ext1[5];
-    ext1[0]=0;
-    
-    if(timed_save)
-    {
-        sprintf(ext1, "qt");
-    }
-    else
-    {
-        sprintf(ext1, "qb");
-    }
     
     if(retention)
     {
-        char backupname[2048];
-        char backupname2[2048];
-        char ext[5];
-        
-        for(int i=retention-1; i>0; --i)
-        {
-            sprintf(ext, "%s%d", ext1, i-1);
-            replace_extension(backupname, filepath, ext, 2047);
-            
-            if(exists(backupname))
-            {
-                sprintf(ext, "%s%d", ext1, i);
-                replace_extension(backupname2, filepath, ext, 2047);
-                
-                if(exists(backupname2))
-                {
-                    remove(backupname2);
-                }
-                
-                rename(backupname, backupname2);
-            }
-        }
+        zq_shift_backups(filepath, timed_save ? "qt" : "qb", retention);
         
         //don't do this if we're not saving to the same name -DD
         if(!timed_save && !strcmp(filepath, filename))
         {
-            sprintf(ext, "%s%d", ext1, 0);
-            replace_extension(backupname, filepath, ext, 2047);
+            char backupname[2048];
+            replace_extension(backupname, filepath, "qb0", 2047);
+            
+            if(exists(backupname))
+                remove(backupname);
+                
             rename(filepath, backupname);
         }
     }

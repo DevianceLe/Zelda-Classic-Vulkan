@@ -306,6 +306,16 @@ void configure_window(Settings &s, bool opening, int lw, int lh)
          target = td;
    }
    const float den = pixel_density(win);
+   // where the settings remember the window, as long as a monitor is there
+   const SDL_Point place = { s.window_x, s.window_y };
+   bool placed = s.placed && opening && !shown_once && !zcport_sdl::test_run();
+   if (placed) {
+      const SDL_DisplayID pd = SDL_GetDisplayForPoint(&place);
+      SDL_Rect pr;
+      placed = pd && SDL_GetDisplayBounds(pd, &pr) && SDL_PointInRect(&place, &pr);
+      if (placed)
+         target = pd;
+   }
 
    if (s.mode == zcdisplay::MODE_WINDOWED) {
       if (fullscreen_now) {
@@ -334,11 +344,19 @@ void configure_window(Settings &s, bool opening, int lw, int lh)
       SDL_SyncWindow(win);
       // Placed before it shows (a new window would flash where Windows
       // puts it), and again once shown in case the frame changed.
-      center_on(win, target, NULL, NULL);
+      if (placed)
+         SDL_SetWindowPosition(win, place.x, place.y);
+      else
+         center_on(win, target, NULL, NULL);
       SDL_ShowWindow(win);
       SDL_SyncWindow(win);
       remember_borders(win);
-      center_on(win, target, NULL, NULL);
+      if (placed) {
+         SDL_SetWindowPosition(win, place.x, place.y);
+         SDL_SyncWindow(win);
+      }
+      else
+         center_on(win, target, NULL, NULL);
       int apw = 0, aph = 0;
       SDL_GetWindowSizeInPixels(win, &apw, &aph);
       if (apw > 0 && aph > 0) {
@@ -672,7 +690,29 @@ Settings defaults()
    s.touch_size = 1.0f;
    s.touch_opacity = 0.6f;
    s.renderer = RENDERER_AUTO;
+   s.placed = false;
+   s.window_x = s.window_y = 0;
    return s;
+}
+
+bool window_position(int *x, int *y)
+{
+   bool ok = false;
+   int wx = 0, wy = 0;
+   if (!zcport_sdl::running())
+      return false;
+   zcport_sdl::run([&] {
+      SDL_Window *win = zcport_sdl::window();
+      const char *driver = SDL_GetCurrentVideoDriver();
+      if (win && !(SDL_GetWindowFlags(win) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED | SDL_WINDOW_MINIMIZED)) &&
+          driver && strcmp(driver, "wayland"))
+         ok = SDL_GetWindowPosition(win, &wx, &wy);
+   });
+   if (ok) {
+      *x = wx;
+      *y = wy;
+   }
+   return ok;
 }
 
 std::vector<Monitor> monitors()

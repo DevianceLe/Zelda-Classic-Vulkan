@@ -36,6 +36,7 @@ extern bool close_button_quit;   // src/zelda.cpp
 extern int fullscreen;
 
 #ifdef ZC_ZQEDITOR
+#include "port/zqeditor/zq_options.h"
 extern bool is_large;    // the layout in use
 void zq_switch_layout(bool large);
 #endif
@@ -112,6 +113,12 @@ void load_settings(Settings *s)
     s->exclusive_h = get_config_int(kSection, "fullscreen_height", 0);
     s->exclusive_hz = get_config_float(kSection, "fullscreen_refresh", 0.0f);
     s->display = get_config_int(kGameSection, "window_display", 0);
+#ifdef ZC_ZQEDITOR
+    // (Etc > Options, "Autosave Window Position")
+    s->placed = get_config_int(kGameSection, "save_window_position", 0) != 0 && get_config_int(kGameSection, "window_x", -100000) != -100000;
+    s->window_x = get_config_int(kGameSection, "window_x", 0);
+    s->window_y = get_config_int(kGameSection, "window_y", 0);
+#endif
     const char *sc = get_config_string(kSection, "scaling", "fit");
     s->scaling = zcdisplay::SCALING_FIT;
     for (int i = 0; i < 4; i++)
@@ -1113,8 +1120,19 @@ void zplayer_video_save_config()
     char hz[32];
     snprintf(hz, sizeof(hz), "%.2f", s.exclusive_hz);
     set_config_string(kSection, "fullscreen_mode", s.fullscreen_mode == zcdisplay::MODE_EXCLUSIVE ? "exclusive" : "borderless");
-    set_config_int(kSection, "window_width", ww);
-    set_config_int(kSection, "window_height", wh);
+#ifdef ZC_ZQEDITOR
+    int wx = 0, wy = 0;
+    if (zq_opt.save_window_pos && zcdisplay::window_position(&wx, &wy))
+    {
+        set_config_int(kGameSection, "window_x", wx);
+        set_config_int(kGameSection, "window_y", wy);
+    }
+    if (zq_opt.save_window_size)
+#endif
+    {
+        set_config_int(kSection, "window_width", ww);
+        set_config_int(kSection, "window_height", wh);
+    }
     set_config_int(kSection, "fullscreen_width", s.exclusive_w);
     set_config_int(kSection, "fullscreen_height", s.exclusive_h);
     set_config_string(kSection, "fullscreen_refresh", hz);

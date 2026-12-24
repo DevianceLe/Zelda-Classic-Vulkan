@@ -137,7 +137,6 @@ struct Zq255Store
     std::map<int, ScreenData> screen_data_init;
 
     // maps, strings, DMaps
-    std::map<int, byte> placed_flags;   // screen index * 176 + combo position
     std::map<int, int> rooms;           // room types 2.53 has no number for
     std::map<int, int> msg_wrap_extra;
     std::map<int, Q30ScriptRef> dmap_scripts[q30_dmap_kinds];
@@ -154,6 +153,12 @@ struct Zq255Store
     std::vector<zctune> high_tunes;
 
     std::vector<Subscreen> subscreens;
+
+    // The favorites of a quest that has them in 2.55's layout (zq_favorites.h): its section's version
+    // (0: 2.53's layout, or none), and each one's number (-1: empty) and kind
+    int favs_version;
+    std::vector<int> fav_ids;
+    std::vector<byte> fav_kinds;
 
     // The hero editor's edit of the LINK section (zq_hero_editor.cpp): the section's data, after
     // its size, as the quest's own LINK version holds it (empty: not edited). zqw_init.cpp's

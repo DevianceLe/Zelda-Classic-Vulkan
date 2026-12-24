@@ -41,6 +41,8 @@
 #include "port/zqeditor/zq_zinfo.h"
 #include "port/zqeditor/zq_builds.h"
 #include "port/zqeditor/zq_ui_profile.h"
+#include "port/zqeditor/zq_options.h"
+#include "port/zqeditor/zq_compile.h"
 #endif
 
 #ifdef _MSC_VER
@@ -1094,11 +1096,49 @@ static bool zq_fits_253(const char *what)
     return false;
 }
 
+// The file at path as it is before a save over it, kept as its version of ZQuest keeps it: 2.55 and
+// 3.0 (newer) whatever quest is there, 2.53 the open quest's own file. always: even with backups
+// off (the quest becomes one of a newer build, as 3.0 does then).
+static void zq_backup_before(const char *path, bool newer, bool always, ZqxBackup &b)
+{
+    std::string why;
+
+    if((AutoBackupRetention == 0 && !always) || (!newer && strcmp(path, filepath)) || !exists(path) ||
+       zqx_backup_start(path, newer, b, why))
+        return;
+
+    jwin_alert("Quest Backup", "Failed to save backup:", why.c_str(), "The quest is saved without one.", "O&K", NULL, 'k', 0, lfont);
+}
+
+// 2.55 and 3.0 keep a quest's backups and timed saves in a folder beside it, and save nothing there.
+bool zq_in_backups(const char *path)
+{
+    const std::string p(path);
+    const size_t end = p.find_last_of("/\\");
+
+    if(!zq_opt_on() || end == std::string::npos || end == 0)
+        return false;
+
+    const size_t slash = p.find_last_of("/\\", end - 1), start = slash == std::string::npos ? 0 : slash + 1;
+    const std::string dir = p.substr(start, end - start);
+    return dir.size() > 8 && (dir.compare(0, 8, "backups.") == 0 || dir.compare(dir.size() - 8, 8, ".backups") == 0);
+}
+
+// Etc > Options, "Compile ZScript on Save"
+static void zq_compile_before_save()
+{
+    if(zq_opt_on() && zq_opt.compile_on_save && !zq_compile_quick())
+        jwin_alert("ZQuest", "Failed compile on save! Saving quest anyway...", NULL, NULL, "O&K", NULL, 'k', 0, lfont);
+}
+
 // 0: saved. 1: not saved, and the user was told why. 2: the user chose 2.53.1 instead.
 static int zq_save_own(const char *path)
 {
     std::string why;
+    ZqxBackup backup;
+    zq_backup_before(path, zq255_quest_is_newer(), false, backup);
     int r = zq_save_own_format(path, true, why);
+    zqx_backup_end(path, backup, r == 0, AutoBackupRetention);
 
     if(r == 0)
         return 0;
@@ -1759,6 +1799,15 @@ int onSave()
 
     if(!first_save)
         return onSaveAs();
+#ifdef ZC_ZQEDITOR
+    else if(zq_in_backups(filepath))
+    {
+        if(jwin_alert("Saving not allowed","This qst is in a backup folder, so it is read-only.","Would you like to Save As instead?",NULL,"&Yes","&No",'y','n',lfont)==1)
+            return onSaveAs();
+            
+        return D_O_K;
+    }
+#endif
     else if(OverwriteProtection)
     {
         jwin_alert("ZQuest","Overwriting quests is disabled.","Change this in the options dialog.",NULL,"O&K",NULL,'k',0,lfont);
@@ -1766,6 +1815,8 @@ int onSave()
     }
     
 #ifdef ZC_ZQEDITOR
+    zq_compile_before_save();
+
     // A quest is saved in the version it was made in; 2.55 and 3.0 Nightly quests never older.
     if(zq_saves_own_format())
     {
@@ -1832,6 +1883,14 @@ int onSaveAs()
     if(!getname("Save Quest As (.qst)","qst",NULL,filepath,true))
         return D_O_K;
         
+#ifdef ZC_ZQEDITOR
+    if(zq_in_backups(temppath))
+    {
+        jwin_alert("ZQuest","Cannot save in a backups folder.",NULL,NULL,"O&K",NULL,'k',0,lfont);
+        return D_O_K;
+    }
+    
+#endif
     if(exists(temppath))
     {
         if(OverwriteProtection)
@@ -1855,14 +1914,20 @@ int onSaveAs()
         if(v < 0)
             return D_O_K;
 
+        zq_compile_before_save();
+
         if(v > 0)
         {
             const zq_build &b = newer[v - 1];
             char p[2048];
             strncpy(p, temppath, sizeof(p) - 1);
             p[sizeof(p) - 1] = 0;
+            ZqxBackup backup;
+            zq_backup_before(p, b.gen >= 0x255 || zq255_quest_is_newer(), true, backup);
+            const bool done = b.save_as(b, p);
+            zqx_backup_end(p, backup, done, AutoBackupRetention);
 
-            if(!b.save_as(b, p))
+            if(!done)
                 return D_O_K;
 
             // from now on the quest is that file, in that version

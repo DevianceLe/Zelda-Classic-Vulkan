@@ -4162,15 +4162,166 @@ void list_marked(const std::string &dir, const char *marker, std::vector<BackupF
 
 } // namespace
 
+namespace
+{
+
+// The folder upstream keeps a quest's backups and timed saves in.
+std::string backup_folder(const std::string &q)
+{
+#ifdef _WIN32
+    return dir_of(q) + "backups." + name_of(q);
+#else
+    return q + ".backups";
+#endif
+}
+
+// perform_backup_retention: past the limit, the oldest of them goes (one at a time)
+void trim_marked(const std::string &folder, const char *marker, int retention)
+{
+    if(retention <= 0)
+        return;
+
+    std::vector<BackupFile> files;
+    list_marked(folder, marker, files);
+
+    if((int)files.size() <= retention)
+        return;
+
+    size_t oldest = 0;
+
+    for(size_t k = 1; k < files.size(); ++k)
+        if(files[k].when < files[oldest].when)
+            oldest = k;
+
+    remove(files[oldest].path.c_str());
+}
+
+bool copy_whole(const std::string &from, const std::string &to)
+{
+    FILE *in = fopen(from.c_str(), "rb");
+
+    if(!in)
+        return false;
+
+    FILE *out = fopen(to.c_str(), "wb");
+
+    if(!out)
+    {
+        fclose(in);
+        return false;
+    }
+
+    std::vector<char> buf(65536);
+    bool ok = true;
+
+    for(size_t n; ok && (n = fread(&buf[0], 1, buf.size(), in)) > 0;)
+        ok = fwrite(&buf[0], 1, n, out) == n;
+
+    ok = ok && !ferror(in);
+    fclose(in);
+    ok = fclose(out) == 0 && ok;
+
+    if(!ok)
+        remove(to.c_str());
+
+    return ok;
+}
+
+bool file_time(const std::string &path, time_t &when)
+{
+#ifdef _WIN32
+    struct __stat64 st;
+
+    if(_stat64(path.c_str(), &st) != 0)
+        return false;
+#else
+    struct stat st;
+
+    if(stat(path.c_str(), &st) != 0)
+        return false;
+#endif
+    when = (time_t)st.st_mtime;
+    return true;
+}
+
+} // namespace
+
+void zq_shift_backups(const char *quest_path, const char *marker, int retention);      // zq_class.cpp
+
+bool zqx_backup_start(const char *quest_path, bool newer, ZqxBackup &b, std::string &why)
+{
+    b = ZqxBackup();
+    const std::string q = quest_path;
+    time_t when = 0;
+
+    if(!file_time(q, when))
+        return true;        // nothing there to keep
+
+    if(!newer)
+        b.path = q + ".qb~";        // (.qb0 when the save has gone through)
+    else
+    {
+        char stamp[32];
+        strftime(stamp, sizeof(stamp), "%Y_%m_%d %H%M%S", localtime(&when));
+        const std::string ver = zq255_quest_is_newer() ? upstream_version_name() : std::string("");
+        const std::string file = std::string(stamp) + "--backup--" + (ver.empty() ? std::string("") : "v" + ver + "--") + name_of(q);
+        b.folder = backup_folder(q);
+
+        if(!make_dir(b.folder))
+        {
+            why = "the folder " + b.folder + " couldn't be made";
+            b = ZqxBackup();
+            return false;
+        }
+
+#ifdef _WIN32
+        b.path = b.folder + "\\" + file;
+#else
+        b.path = b.folder + "/" + file;
+#endif
+
+        if(file_time(b.path, when))
+            return true;    // this file is kept already
+    }
+
+    if(!copy_whole(q, b.path))
+    {
+        why = "the copy " + b.path + " couldn't be written";
+        b = ZqxBackup();
+        return false;
+    }
+
+    b.made = true;
+    return true;
+}
+
+void zqx_backup_end(const char *quest_path, ZqxBackup &b, bool saved, int retention)
+{
+    if(!b.made)
+        return;
+
+    if(!saved)
+        remove(b.path.c_str());
+    else if(!b.folder.empty())
+        trim_marked(b.folder, "--backup--", retention);
+    else
+    {
+        char first[2048];
+        zq_shift_backups(quest_path, "qb", retention);
+        replace_extension(first, quest_path, "qb0", 2047);
+        remove(first);
+        rename(b.path.c_str(), first);
+        b.path = first;
+    }
+
+    b.made = false;
+}
+
 int zqx_timed_save(const char *quest_path, int retention, bool uncompressed, std::string &path, std::string &why)
 {
     const std::string q = quest_path;
     const std::string name = name_of(q);
-#ifdef _WIN32
-    const std::string folder = dir_of(q) + "backups." + name;
-#else
-    const std::string folder = q + ".backups";
-#endif
+    const std::string folder = backup_folder(q);
     time_t now = time(NULL);
     struct tm *tm = localtime(&now);
     char stamp[32];
@@ -4206,24 +4357,7 @@ int zqx_timed_save(const char *quest_path, int retention, bool uncompressed, std
     if(r)
         return r;
 
-    // perform_backup_retention: past the limit, the oldest timed save goes (one at a time)
-    if(retention > 0)
-    {
-        std::vector<BackupFile> files;
-        list_marked(folder, "--autosave--", files);
-
-        if((int)files.size() > retention)
-        {
-            size_t oldest = 0;
-
-            for(size_t k = 1; k < files.size(); ++k)
-                if(files[k].when < files[oldest].when)
-                    oldest = k;
-
-            remove(files[oldest].path.c_str());
-        }
-    }
-
+    trim_marked(folder, "--autosave--", retention);
     return 0;
 }
 
@@ -4239,6 +4373,8 @@ int zqx_timed_save(const char *quest_path, int retention, bool uncompressed, std
 //       or enemy to replace; map: the map, from 0, then the import bias 0-2; then saved in the
 //       quest's own version)
 //   -qst-timed-save in.qst retention uncompressed
+//   -qst-timed-save in.qst backup retention
+//       (saved over its own file, with a backup of that as File > Save makes it; 2.53's kinds too)
 // The result goes to allegro.log; the exit code is 0 when it worked.
 
 int load_quest(const char *filename, bool compressed, bool encrypted);
@@ -4265,6 +4401,13 @@ int zqx_test_switches(int argc, char **argv)
 
     if(ret != qe_OK)
         why = "the quest didn't load";
+    else if(sw == "-qst-timed-save" && !strcmp(argv[at + 2], "backup"))
+    {
+        ZqxBackup b;
+        ok = zqx_backup_start(argv[at + 1], zq255_quest_is_newer(), b, why) && zq_save_own_format(argv[at + 1], true, why) == 0;
+        zqx_backup_end(argv[at + 1], b, ok, argc > at + 3 ? atoi(argv[at + 3]) : 0);
+        note = b.path;
+    }
     else if(!zq255_quest_is_newer())
         why = "not a 2.55 / 3.0 quest";
     else if(sw == "-qst-timed-save" && !strcmp(argv[at + 2], "due"))

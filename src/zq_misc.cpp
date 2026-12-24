@@ -21,6 +21,7 @@
 #include "qst.h"
 #include "zsys.h"
 #include "zq_class.h"
+#include "port/zqeditor/zq_flags.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -1579,19 +1580,13 @@ int onJ()
 
 void setFlagColor()
 {
-    RAMpal[dvc(0)]=RAMpal[vc(Flag%16)];
+    RAMpal[dvc(0)]=RAMpal[vc(zq_flag_number(Flag)%16)];
     set_palette_range(RAMpal,dvc(0),dvc(0),false);
 }
 
 int onIncreaseFlag()
 {
-    Flag=(Flag+1);
-    
-    if(Flag==mfMAX)
-    {
-        Flag=0;
-    }
-    
+    Flag=zq_flag_step(Flag,1);
     setFlagColor();
     refresh(rMENU);
     return D_O_K;
@@ -1599,12 +1594,7 @@ int onIncreaseFlag()
 
 int onDecreaseFlag()
 {
-    if(Flag==0)
-    {
-        Flag=mfMAX;
-    }
-    
-    Flag=(Flag-1);
+    Flag=zq_flag_step(Flag,-1);
     setFlagColor();
     refresh(rMENU);
     return D_O_K;

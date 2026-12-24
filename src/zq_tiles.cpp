@@ -23,6 +23,20 @@
 #include "zq_tiles.h"
 #ifdef ZC_ZQEDITOR
 #include "port/zqeditor/zq_q255.h"  // zq_tile_limit(): 252 pages for 2.53 and older quests
+#include "port/zqeditor/zq_options.h"
+
+void zq_tooltip_frame(BITMAP *dest);    // zquest.cpp
+
+// The frame around a picked tile or combo: 2.53's is white, 2.55's and 3.0's has a color of its own
+// (Etc > Options) and is two dots wide.
+static void page_selection(BITMAP *dest, int x, int y, int size, int color)
+{
+    const bool own = zq_opt_on();
+    rect(dest, x, y, x+size-1, y+size-1, vc(own ? color : 15));
+    
+    if(own)
+        rect(dest, x+1, y+1, x+size-2, y+size-2, vc(color));
+}
 #else
 static int zq_tile_limit() { return NEWMAXTILES; }
 #endif
@@ -2544,6 +2558,7 @@ void edit_tile(int tile,int flip,int &cs)
             
             if((tooltip_timer>=tooltip_maxtimer)&&(tooltip_box.x>=0&&tooltip_box.y>=0))
             {
+                zq_tooltip_frame(screen);
                 masked_blit(tooltipbmp, screen, 0, 0, tooltip_box.x, tooltip_box.y, tooltip_box.w, tooltip_box.h);
             }
         }
@@ -4892,7 +4907,10 @@ void draw_tiles(int first,int cs, int f)
                 || ((show_only_unused_tiles&2)&&!tile_is_used(first+i)&&!blank_tile_table[first+i]) // 2 bit: hide unused
                 || ((show_only_unused_tiles&4)&&blank_tile_table[first+i]))	// 4 bit: hide blank
         {
-            if(InvalidStatic)
+            if(zq_checkers(screen2,x,y,l+2,l+2,l+2))
+            {
+            }
+            else if(InvalidStatic)
             {
                 for(int dy=0; dy<=l+1; dy++)
                 {
@@ -4965,7 +4983,10 @@ void tile_info_0(int tile,int tile2,int cs,int copy,int copycnt,int page,bool re
     }
     else // No tiles copied
     {
-        if(InvalidStatic)
+        if(zq_checkers(screen2,36*mul,216*mul+yofs,16*mul,16*mul,16*mul))
+        {
+        }
+        else if(InvalidStatic)
         {
             for(int dy=0; dy<16*mul; dy++)
             {
@@ -5081,7 +5102,10 @@ void tile_info_1(int oldtile,int oldflip,int oldcs,int tile,int flip,int cs,int 
     }
     else
     {
-        if(InvalidStatic)
+        if(zq_checkers(screen2,124*mul,216*mul+yofs,16*mul,16*mul,16*mul))
+        {
+        }
+        else if(InvalidStatic)
         {
             for(int dy=0; dy<16*mul; dy++)
             {
@@ -9324,7 +9348,7 @@ int select_tile(int &tile,int &flip,int type,int &cs,bool edit_cs,int exnow, boo
         
 REDRAW:
 
-        if((f%16)==0 || InvalidStatic)
+        if((f%16)==0 || (InvalidStatic && (InvalidStatic==1 || !zq_opt_on())))
             redraw=true;
             
         if(redraw)
@@ -9345,7 +9369,7 @@ REDRAW:
                     {
                         int x=(i%TILES_PER_ROW)<<(4+is_large);
                         int y=((i-first)/TILES_PER_ROW)<<(4+is_large);
-                        rect(screen2,x,y,x+(16*mul)-1,y+(16*mul)-1,vc(15));
+                        page_selection(screen2,x,y,16*mul,zq_opt.tile_page_cursor);
                     }
                 }
             }
@@ -9357,7 +9381,7 @@ REDRAW:
                     {
                         int x=tile_col(i)<<(4+is_large);
                         int y=tile_row(i-first)<<(4+is_large);
-                        rect(screen2,x,y,x+(16*mul)-1,y+(16*mul)-1,vc(15));
+                        page_selection(screen2,x,y,16*mul,zq_opt.tile_page_cursor);
                     }
                 }
             }
@@ -9580,7 +9604,10 @@ void combo_info(int tile,int tile2,int cs,int copy,int copycnt,int page,int butt
     }
     else
     {
-        if(InvalidStatic)
+        if(zq_checkers(screen2,31*mul,216*mul+yofs,16*mul,16*mul,16*mul))
+        {
+        }
+        else if(InvalidStatic)
         {
             for(int dy=0; dy<16*mul; dy++)
             {
@@ -9632,7 +9659,10 @@ void combo_info(int tile,int tile2,int cs,int copy,int copycnt,int page,int butt
         }
         else
         {
-            if(InvalidStatic)
+            if(zq_checkers(screen2,136*mul,216*mul+yofs,16*mul,16*mul,16*mul))
+            {
+            }
+            else if(InvalidStatic)
             {
                 for(int dy=0; dy<16*mul; dy++)
                 {
@@ -10112,7 +10142,7 @@ int select_combo_2(int &tile,int &cs)
                         y=((t%52)>>2) << (4+is_large);
                     }
                     
-                    rect(screen,x+screen_xofs,y+screen_yofs,x+screen_xofs+(16*mul)-1,y+screen_yofs+(16*mul)-1,vc(15));
+                    page_selection(screen,x+screen_xofs,y+screen_yofs,16*mul,zq_opt.combo_page_cursor);
                 }
             }
             
@@ -10847,7 +10877,7 @@ REDRAW:
                         y=((t%52)>>2) << (4+is_large);
                     }
                     
-                    rect(screen,x+screen_xofs,y+screen_yofs,x+screen_xofs+(16*mul)-1,y+screen_yofs+(16*mul)-1,vc(15));
+                    page_selection(screen,x+screen_xofs,y+screen_yofs,16*mul,zq_opt.combo_page_cursor);
                 }
             }
             

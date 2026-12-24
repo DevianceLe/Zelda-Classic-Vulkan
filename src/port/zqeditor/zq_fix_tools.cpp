@@ -66,7 +66,7 @@ Q30Combo &data_of(int i)
     {
         Q30Combo *x = new Q30Combo();
         x->type = combobuf[i].type;
-        x->flag = combobuf[i].flag == mfPUSHED ? (byte)104 : combobuf[i].flag;
+        x->flag = q30_loaded_flag(combobuf[i].flag);
         x->walk = (byte)(0xF0 | (combobuf[i].walk & 0x0F));
         q30_combo_store(i, x);
     }

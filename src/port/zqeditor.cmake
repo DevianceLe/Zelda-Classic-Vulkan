@@ -97,6 +97,9 @@ set(ZQEDITOR_SOURCES
 	${ZCPORT_DIR}/zqeditor/zq_test_quest.cpp
 	${ZCPORT_DIR}/zqeditor/zq_undo.cpp
 	${ZCPORT_DIR}/zqeditor/zq_hotkeys.cpp
+	${ZCPORT_DIR}/zqeditor/zq_favorites.cpp
+	${ZCPORT_DIR}/zqeditor/zq_flags.cpp
+	${ZCPORT_DIR}/zqeditor/zq_options.cpp
 	${ZCPORT_DIR}/zqeditor/zq_string_codes.cpp
 	${ZCPORT_DIR}/zqeditor/zq_trigger_text.cpp
 	${ZCPORT_DIR}/zqeditor/zq_trigger_graph.cpp
