@@ -137,6 +137,10 @@ void zq_ui_add_action(const char *name, int (*proc)(), int needs, bool (*on)() =
 // An action's procedure (NULL: nothing here), and how its entry shows now: D_DISABLED (needs: as a menu
 // row's), D_SELECTED.
 int (*zq_ui_action(const char *action, int needs, int *flags))();
+// Whether the shown interface's menus have an entry with this action.
+bool zq_ui_shows(const char *action);
+// The same for the interface zq_ui_follow_quest would show now.
+bool zq_ui_will_show(const char *action);
 
 // The last CSet the keys and the mouse step to: 11 in 2.53's ZQuest, 13 from 2.55.0 on.
 int zq_last_cset();

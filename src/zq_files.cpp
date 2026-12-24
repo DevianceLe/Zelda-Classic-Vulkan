@@ -41,6 +41,7 @@
 #include "port/zqeditor/zq_zinfo.h"
 #include "port/zqeditor/zq_builds.h"
 #include "port/zqeditor/zq_ui_profile.h"
+#include "port/zqeditor/zq_quest_browser.h"
 #include "port/zqeditor/zq_options.h"
 #include "port/zqeditor/zq_lists.h"
 #include "port/zqeditor/zq_sprites.h"
@@ -644,6 +645,19 @@ int PickRuleset()
 #ifdef ZC_ZQEDITOR
 // File > New asks which version of ZC the new quest is for (below, with the saving code).
 static int zq_pick_new_build(std::vector<zq_build> &builds);
+
+bool zq_new_quest()
+{
+    // every build the catalog starts a new quest in (port/zqeditor/zq_builds.h)
+    std::vector<zq_build> builds;
+    int b = zq_pick_new_build(builds);
+
+    if(b >= 0)
+        builds[b].make_new(builds[b]);
+
+    zq_ui_follow_quest();       // the new quest's build's interface (port/zqeditor/zq_ui_profile.cpp)
+    return b >= 0;
+}
 #endif
 
 int onNew()
@@ -652,17 +666,8 @@ int onNew()
         return D_O_K;
 
 #ifdef ZC_ZQEDITOR
-    // every build the catalog starts a new quest in (port/zqeditor/zq_builds.h)
-    {
-        std::vector<zq_build> builds;
-        int b = zq_pick_new_build(builds);
-
-        if(b >= 0)
-            builds[b].make_new(builds[b]);
-
-        zq_ui_follow_quest();       // the new quest's build's interface (port/zqeditor/zq_ui_profile.cpp)
-        return D_O_K;
-    }
+    zq_new_quest();
+    return D_O_K;
 #endif
     /*
       int ret=ListQTs(false);
@@ -1953,6 +1958,7 @@ int onSaveAs()
 
             // from now on the quest is that file, in that version
             zq_reopen(p);
+            zq_recent_note(p);
             zq_saved_message(p, b.name.c_str());
             return D_O_K;
         }
@@ -1964,6 +1970,7 @@ int onSaveAs()
             if(r == 0)
             {
                 strcpy(filepath,temppath);
+                zq_recent_note(filepath);
                 zq_set_quest_title(filepath);
                 zq_saved_message(filepath, zq_made_in().c_str());
                 saved=true;
@@ -1990,6 +1997,7 @@ int onSaveAs()
         strcpy(filepath,temppath);
 #ifdef ZC_ZQEDITOR
         zq_sections_forget();           // the file is a 2.53.1 quest now
+        zq_recent_note(filepath);
         zq_set_quest_title(filepath);
 #else
         sprintf(buf,ZQ_WINDOW_NAME " - [%s]", get_filename(filepath));
@@ -2012,15 +2020,19 @@ int onSaveAs()
     return D_O_K;
 }
 
+#ifdef ZC_ZQEDITOR
+bool zq_pick_quest_file()
+#else
 int onOpen()
+#endif
 {
-    bool compressed=true;
-    bool encrypted=true;
+#ifndef ZC_ZQEDITOR
     restore_mouse();
     
     if(checksave()==0)
         return D_O_K;
         
+#endif
     static EXT_LIST list[] =
     {
         { (char *)"Quest Files (*.qst)", (char *)"qst"                                     },
@@ -2032,9 +2044,51 @@ int onOpen()
         { NULL,                                                  NULL                                              }
     };
     
+#ifdef ZC_ZQEDITOR
+    return getname("Load File",NULL,list,filepath,true);
+}
+
+// File > Open: 3.0's quest browser where the interface has it (port/zqeditor/zq_quest_browser.cpp).
+int onOpen()
+{
+    restore_mouse();
+    
+    if(checksave()==0)
+        return D_O_K;
+        
+    if(zq_has_quest_browser())
+        zq_quest_browser();
+    else if(zq_pick_quest_file())
+        zq_open_quest(temppath);
+        
+    return D_O_K;
+}
+
+int onOpenFile()
+{
+    restore_mouse();
+    
+    if(checksave()!=0 && zq_pick_quest_file())
+        zq_open_quest(temppath);
+        
+    return D_O_K;
+}
+
+int zq_open_quest(const char *path)
+{
+    if(path!=temppath)
+    {
+        strncpy(temppath,path,2047);
+        temppath[2047]=0;
+    }
+    
+#else
     if(!getname("Load File",NULL,list,filepath,true))
         return D_O_K;
         
+#endif
+    bool compressed=true;
+    bool encrypted=true;
     char ext[2048];
     char ext2[5];
     strcpy(ext,get_extension(temppath));
@@ -2066,6 +2120,9 @@ int onOpen()
         saved = true;
         strcpy(filepath, temppath);
         first_save=true;
+#ifdef ZC_ZQEDITOR
+        zq_recent_note(filepath);
+#endif
     }
     else if(ret == qe_cancel)
     {
@@ -2094,8 +2151,10 @@ int onOpen()
     last_timed_save[0]=0;
 #ifdef ZC_ZQEDITOR
     zq_ui_follow_quest();       // the opened quest's build's interface
-#endif
+    return ret;
+#else
     return D_O_K;
+#endif
 }
 
 int onRevert()

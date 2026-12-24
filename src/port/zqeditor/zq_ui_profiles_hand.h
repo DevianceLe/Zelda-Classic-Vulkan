@@ -175,7 +175,7 @@ const zq_ui_menu_row menu_30_239[] =
     { 0, "&File", NULL },
     { 1, "&New", "File/New" },
     { 1, "&Open", "File/Open" },
-    { 1, "Open &File...", "File/Open" },
+    { 1, "Open &File...", "@open_file" },
     { 1, "Recent", "" },
     { 1, "", NULL },
     { 1, "&Save", "File/Save" },

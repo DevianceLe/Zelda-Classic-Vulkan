@@ -23,6 +23,7 @@
 #include "zq_options.h"
 #include "zq_q255.h"
 #include "zq_ui_profile.h"
+#include "zq_quest_browser.h"
 
 extern PALETTE RAMpal;
 extern int jwin_pal[jcMAX];
@@ -43,6 +44,7 @@ int zq_files_pick_row(const char *title, const char *question, const std::vector
 void zq_ui_redraw();                                    // zquest.cpp
 int onEnemyFlags();
 int onDrawingModePool();
+int onOpenFile();                        // zq_files.cpp
 int onDrawingModeAuto();
 int onCatchall();
 
@@ -213,6 +215,7 @@ void prepare()
     });
 
     extras()["@interface"] = Extra{ onInterfaceOptions, 0, NULL, NULL };
+    extras()["@open_file"] = Extra{ onOpenFile, 0, NULL, NULL };
     extras()["@enemy_flags"] = Extra{ onEnemyFlags, 0, NULL, NULL };
     extras()["@pool"] = Extra{ onDrawingModePool, 0x255, NULL, NULL };
     extras()["@auto"] = Extra{ onDrawingModeAuto, 0x255, NULL, NULL };
@@ -372,7 +375,9 @@ MENU *build_level(const zq_ui_profile *p, size_t &i, int depth, Bar &bar, bool t
         ++i;
         Item it = { NULL, NULL, r.needs, false, NULL, NULL };
 
-        if(!r.action)
+        if(r.text && !strcmp(r.text, "Recent"))
+            m.child = zq_recent_menu;           // (3.0's tables have its ten rows, empty)
+        else if(!r.action)
         {
             if(r.text && r.text[0] && i < (size_t)p->menu_rows && p->menu[i].depth > depth)
                 m.child = build_level(p, i, depth + 1, bar, false);
@@ -1283,6 +1288,29 @@ void zq_ui_capture_user_look()
         g_user_jc[i] = jwin_pal[i];
 
     g_user_captured = true;
+}
+
+static bool has_entry(const Known *k, const char *action)
+{
+    for(int i = 0; k && k->p->menu && i < k->p->menu_rows; ++i)
+    {
+        const char *a = k->p->menu[i].action;
+
+        if(a && !strcmp(a, action))
+            return true;
+    }
+
+    return false;
+}
+
+bool zq_ui_shows(const char *action)
+{
+    return has_entry(g_shown, action);
+}
+
+bool zq_ui_will_show(const char *action)
+{
+    return has_entry(wanted(), action);
 }
 
 // the generation of the interface shown (zq_ui_profile::gen)

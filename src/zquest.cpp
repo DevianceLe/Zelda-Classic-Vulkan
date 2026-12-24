@@ -605,6 +605,7 @@ fix LinkModifiedY()
 
 #ifdef ZC_ZQEDITOR
 #include "port/zqeditor/zq_ui_profile.h"     // the interface per build
+#include "port/zqeditor/zq_quest_browser.h"
 #include "port/zqeditor/zq_hotkeys.h"        // 2.55's and 3.0's hotkeys and favourite commands
 #include "port/zqeditor/zq_flags.h"          // flags and combo types by the open quest's numbers and names
 #include "port/zqeditor/zq_options.h"        // the options 2.55 and 3.0 have and 2.53 doesn't
@@ -26657,7 +26658,12 @@ int main(int argc,char **argv)
         {
             init_quest(NULL);
             
+#ifdef ZC_ZQEDITOR
+            // (not before the quest browser, which 3.0's interface starts with: below)
+            if(RulesetDialog && (used_switch(argc,argv,"-new") || !zq_ui_will_show("@open_file")))
+#else
             if(RulesetDialog)
+#endif
                 PickRuleset();
                 
             //otherwise the blank quest gets the name of the last loaded quest... not good! -DD
@@ -26716,7 +26722,12 @@ int main(int argc,char **argv)
     
     fix_drawing_mode_menu();
 #ifdef ZC_ZQEDITOR
+    zq_recent_load();
     zq_ui_follow_quest();       // the interface of the open quest's build (or the one picked)
+
+    // Started without a quest: 3.0's interface asks for one. (Closed, ZQuest stays, with an empty quest.)
+    if(!quit && !get_filename(filepath)[0] && !used_switch(argc,argv,"-new") && zq_has_quest_browser())
+        zq_quest_browser();
 #endif
     
     

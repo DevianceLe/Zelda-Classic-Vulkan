@@ -1071,6 +1071,7 @@ static int box_r=312;
 static int box_t=32;
 static int box_b=208;
 static bool box_log=true;
+bool box_quiet=false;         // the box's functions show and log nothing (zqeditor/zq_quest_peek.cpp reads another quest)
 static char box_log_msg[480];
 static int box_msg_pos=0;
 static int box_store_pos=0;
@@ -1185,6 +1186,9 @@ void box_start(int style, const char *title, FONT *title_font, FONT *message_fon
 /* outputs text to the progress message */
 void box_out(const char *msg)
 {
+    if(box_quiet)
+        return;
+
     string remainder = "";
     string temp(msg);
     
@@ -1287,6 +1291,9 @@ void box_load_x()
 /* outputs text to the progress message */
 void box_eol()
 {
+    if(box_quiet)
+        return;
+
     if(box_active)
     {
         box_x = 0;
