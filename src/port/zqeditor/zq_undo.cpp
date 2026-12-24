@@ -29,6 +29,7 @@
 
 int zq_ui_profile_gen();                                    // zq_ui_profile.cpp
 uint64_t zq255_screen_hash(const mapscr &m);                // zqw_maps.cpp
+void zq_view_screens(std::vector<int> &out);                // zq_view_many.h
 
 namespace
 {
@@ -60,6 +61,7 @@ struct Open
     int map, screen;
     int places[MAPSCRS+6];
     std::vector<std::shared_ptr<ZqScreenRecord> > records;
+    std::vector<UndoScr> more;                  // the layers of the other screens shown (3.0's zoom)
     std::shared_ptr<ZqScreenArrays> arrays;
 };
 
@@ -212,6 +214,35 @@ void zmap::UndoOpen()
             g_open.records[x] = zq255_screen_record_take(g_open.places[x]);
 
     g_open.arrays = zq255_screen_arrays_take();
+    g_open.more.clear();
+    std::vector<int> shown;
+    zq_view_screens(shown);
+
+    for(size_t i = 0; i < shown.size(); ++i)
+        for(int k = 0; k < 6 && shown[i] != currscr; ++k)
+        {
+            const mapscr &m = screens[shown[i]];
+            const int layermap = m.layermap[k]-1, at = layermap*MAPSCRS + m.layerscreen[k];
+
+            if(layermap < 0 || layermap >= map_count || layermap == currmap || (size_t)at >= TheMaps.size())
+                continue;
+
+            bool twice = false;
+
+            for(int x = MAPSCRS; x < MAPSCRS+6; ++x)
+                twice = twice || g_open.places[x] == at;
+
+            for(size_t x = 0; x < g_open.more.size(); ++x)
+                twice = twice || g_open.more[x].index == at;
+
+            if(twice)
+                continue;
+
+            g_open.more.push_back(UndoScr());
+            g_open.more.back().index = at;
+            g_open.more.back().scr = TheMaps[at];
+            g_open.more.back().record = zq255_screen_record_take(at);
+        }
 }
 
 // The change is over: what it changed becomes a step.
@@ -249,6 +280,14 @@ void zmap::UndoClose()
         s.screens.back().scr = undomap[x];
         s.screens.back().record = g_open.records[x];
     }
+
+    for(size_t i = 0; i < g_open.more.size(); ++i)
+        if((size_t)g_open.more[i].index < TheMaps.size() &&
+           (zq255_screen_hash(g_open.more[i].scr) != zq255_screen_hash(TheMaps[g_open.more[i].index]) ||
+            !zq255_screen_record_same(g_open.more[i].index, *g_open.more[i].record)))
+            s.screens.push_back(g_open.more[i]);
+
+    g_open.more.clear();
 
     if(zq255_screen_arrays_pasted() && !zq255_screen_arrays_same(*g_open.arrays))
         s.arrays = g_open.arrays;

@@ -153,6 +153,8 @@ SDL_Scancode scancode_of(const std::string &name)
     if(name == "0") return SDL_SCANCODE_0;
     if(name == "LBRACKET") return SDL_SCANCODE_LEFTBRACKET;     // [ and ], ZQuest's flag keys
     if(name == "RBRACKET") return SDL_SCANCODE_RIGHTBRACKET;
+    if(name == "MINUS") return SDL_SCANCODE_MINUS;               // the zoom keys, with Ctrl
+    if(name == "EQUALS") return SDL_SCANCODE_EQUALS;
     if(name.size() == 2 && name[0] == 'F' && name[1] >= '1' && name[1] <= '9')
         return (SDL_Scancode)(SDL_SCANCODE_F1 + (name[1] - '1'));
     return SDL_SCANCODE_UNKNOWN;

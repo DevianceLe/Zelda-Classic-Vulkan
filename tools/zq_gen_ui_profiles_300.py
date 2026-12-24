@@ -106,6 +106,8 @@ MAP = {
     'onShowDarkness': '@q30_darkness',
     'onToggleShowFFCs': '@show_ffcs', 'onLayer2BG': '@layer2_bg', 'onLayer3BG': '@layer3_bg',
     'onToggleHighlightLayer': '@highlight_layer',
+    'onToggleScreenGrid': '@screen_grid', 'onToggleRegionGrid': '@region_grid',
+    'onToggleCurrentScreenOutline': '@screen_outline',
     # Tools
     'onFlags': 'Tools/Combo Flags', 'onCSetFix': 'Tools/Color Set Fix',
     'onTemplate': 'Tools/NES Dungeon Template', 'onReTemplate': 'Tools/Apply Template to All',
@@ -161,7 +163,7 @@ onExport_Comboaliaspack onExport_Doorset onExport_StringsTSV onExport_Package on
 do_zq_hotkey_dialog do_zq_list_hotkeys_dialog toggleConsole onMapscrSnapshot playZCForever
 onBuggedNextComboLocationReport onDMapLevelsReport onWaterSolidity onEffectFix onPalFix onPitFix onStrFix
 onRemoveOldArrivalSquare std std::bind call_screen_triggers_dialog
-onToggleScreenGrid onToggleRegionGrid onToggleCurrentScreenOutline onToggleHighQualityScreenRendering'''.split())
+onToggleHighQualityScreenRendering'''.split())
 
 
 def paths_253():
@@ -225,9 +227,10 @@ def cstr(s):
 # key names as zq_ui_key wants them; keys it can't name ('~', '[', the keypad, the mouse) are left out
 KEY_NAMES = {'DEL': 'Del', 'PGUP': 'PgUp', 'PGDN': 'PgDn', 'UP': 'Up', 'DOWN': 'Down', 'LEFT': 'Left',
              'RIGHT': 'Right', 'SPACE': 'Space', 'ENTER': 'Enter', 'TAB': 'Tab', 'HOME': 'Home', 'END': 'End',
-             'INS': 'Ins', 'ESC': 'Esc', '-': 'Minus', '=': 'Equals', ',': 'Comma', '.': 'Period', '/': 'Slash'}
+             'INS': 'Ins', 'ESC': 'Esc', 'PLUS_PAD': 'PlusPad', 'MINUS_PAD': 'MinusPad', '-': 'Minus', '=': 'Equals', ',': 'Comma', '.': 'Period', '/': 'Slash'}
 # what hotkeys run that no menu entry does
-KEY_MAP = {'onShowDarkness': '@q30_darkness', 'onViewMapEx': 'View/View Map...', 'onCmdExit': 'File/Exit',
+KEY_MAP = {'onZoomIn': '@zoom_in', 'onZoomOut': '@zoom_out', 'call_testqst_dialog': 'Quest/Test...',
+           'onShowDarkness': '@q30_darkness', 'onViewMapEx': 'View/View Map...', 'onCmdExit': 'File/Exit',
            'onScreenScript': ('Screen/2.55/3.0 Screen Data...', 0x255)}
 # hotkeys that are only scrolling, palette and drawing helpers today's editor binds the same way: left
 # to today's binding (not named in the table)

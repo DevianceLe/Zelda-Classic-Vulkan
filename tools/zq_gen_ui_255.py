@@ -135,6 +135,7 @@ KEYS = [
     ('Ctrl+V', 'Edit/Adv. Paste/Paste To All', 0),          # ZQKEY_PASTETOALL
     ('Ctrl+Shift+V', 'Edit/Adv. Paste/Paste All To All', 0),    # ZQKEY_PASTEALLTOALL
     ('Ctrl+M', 'View/View Map...', 0),          # ZQKEY_VIEW_MAP
+    ('Ctrl+T', 'Quest/Test...', 0),             # ZQKEY_TESTMODE
 ]
 
 

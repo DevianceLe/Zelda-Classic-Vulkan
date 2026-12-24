@@ -640,6 +640,7 @@ bool parse_key(const char *name, int &scancode, int &mods)
         { "enter", KEY_ENTER }, { "space", KEY_SPACE }, { "tab", KEY_TAB }, { "up", KEY_UP },
         { "down", KEY_DOWN }, { "left", KEY_LEFT }, { "right", KEY_RIGHT }, { "minus", KEY_MINUS },
         { "equals", KEY_EQUALS }, { "comma", KEY_COMMA }, { "period", KEY_STOP }, { "slash", KEY_SLASH },
+        { "minuspad", KEY_MINUS_PAD }, { "pluspad", KEY_PLUS_PAD },
     };
     std::string low(n);
 

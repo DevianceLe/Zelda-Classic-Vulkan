@@ -1753,6 +1753,7 @@ const zq_ui_key keys_255[] =
     { "Ctrl+V", "Edit/Adv. Paste/Paste To All", 0 },
     { "Ctrl+Shift+V", "Edit/Adv. Paste/Paste All To All", 0 },
     { "Ctrl+M", "View/View Map...", 0 },
+    { "Ctrl+T", "Quest/Test...", 0 },
 };
 
 const zq_ui_profile p_2_55_0 = { "2.55.0", 0x255, menu_2_55_0, (int)(sizeof(menu_2_55_0) / sizeof(menu_2_55_0[0])), &layout_255, &look_255, NULL, 0, 0, keys_255, (int)(sizeof(keys_255) / sizeof(keys_255[0])) };

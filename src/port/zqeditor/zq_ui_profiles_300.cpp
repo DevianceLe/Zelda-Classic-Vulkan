@@ -47,6 +47,11 @@ int onToggleShowFFCs();
 int onLayer2BG();
 int onLayer3BG();
 int onToggleHighlightLayer();
+int onToggleScreenGrid();
+int onToggleRegionGrid();
+int onToggleCurrentScreenOutline();
+int onZoomIn();
+int onZoomOut();
 bool zq_view_state(int which);
 int onShowDarkness();
 long zq30_order_of_prerelease(int n);       // zq_builds_30.cpp: a 3.0 build's place in the catalog
@@ -391,6 +396,11 @@ void add()
     zq_ui_add_action("@layer2_bg", onLayer2BG, 0, view_on<1>);
     zq_ui_add_action("@layer3_bg", onLayer3BG, 0, view_on<2>);
     zq_ui_add_action("@highlight_layer", onToggleHighlightLayer, 0, view_on<3>);
+    zq_ui_add_action("@screen_grid", onToggleScreenGrid, 0, view_on<4>);
+    zq_ui_add_action("@region_grid", onToggleRegionGrid, 0, view_on<5>);
+    zq_ui_add_action("@screen_outline", onToggleCurrentScreenOutline, 0, view_on<6>);
+    zq_ui_add_action("@zoom_in", onZoomIn, 0);
+    zq_ui_add_action("@zoom_out", onZoomOut, 0);
 }
 
 zq_ui_registrar reg(add);

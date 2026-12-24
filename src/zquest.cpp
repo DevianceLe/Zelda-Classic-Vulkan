@@ -1438,6 +1438,7 @@ int onToggleShowInfo()
 int ShowFFCs=0, ActiveLayerHighlight=0;
 bool NoHighlightLayer0=false;
 byte ViewLayer2BG=0, ViewLayer3BG=0;
+extern int ShowScreenGrid, ShowRegionGrid, ShowCurScreenOutline;     // port/zqeditor/zq_view_many.h
 extern int zq_view_highlight, zq_view_dither;   // zq_class.cpp
 int zq_ui_profile_gen();                        // port/zqeditor/zq_ui_profile.cpp
 
@@ -1488,6 +1489,9 @@ bool zq_view_state(int which)       // for the menus' marks
     case 1: return ViewLayer2BG!=0;
     case 2: return ViewLayer3BG!=0;
     case 3: return ActiveLayerHighlight!=0;
+    case 4: return ShowScreenGrid!=0;
+    case 5: return ShowRegionGrid!=0;
+    case 6: return ShowCurScreenOutline!=0;
     }
     
     return false;
@@ -4529,6 +4533,14 @@ void side_warp_notification(int which, int dir, char *buf)
 
 static bool arrowcursor = true; // Used by combo aliases and Combo Brush cursors. -L
 
+static bool autocombo_brush_dirty=false;
+void update_combobrush();
+int zq_autocombo_type(int index);
+bool zq_autocombo_draw(int index, int screen, int pos, bool rclick, bool pressframe, std::string &why);
+void zq_autocombo_command(int index, int screen, int pos, int cmd, int arg);
+
+#include "port/zqeditor/zq_view_many.h"     // 3.0's view of several screens
+
 void refresh(int flags)
 {
     // CPage = Map.CurrScr()->cpage;
@@ -4538,9 +4550,12 @@ void refresh(int flags)
         clear_to_color(menu1,vc(0));
         
     if(flags&rMAP)
-    {
         zq_view_highlight = ActiveLayerHighlight && zq_newer_view() && !(NoHighlightLayer0 && CurrentLayer==0) ? CurrentLayer : -1;
         
+    if((flags&rMAP) && zq_view_many())
+        view_refresh(flags);
+    else if(flags&rMAP)
+    {
         if(!layers_valid(Map.CurrScr()))
             fix_layers(Map.CurrScr(), true);
             
@@ -4960,6 +4975,10 @@ void refresh(int flags)
             }
         }
         
+    }
+    
+    if(flags&rMAP)
+    {
         // Map tabs
         if(is_large)
         {
@@ -5050,6 +5069,13 @@ void refresh(int flags)
                                  (i&15)*3*BMM+minimap.x+3+(1+BMM*BMM), (i/16)*3*BMM+minimap.y+12+(1+BMM*BMM), vc(0));
                     }
                 }
+            }
+            
+            // (3.0: the screens shown, when they are several)
+            if(zq_view_many())
+            {
+                view_follow();
+                safe_rect(menu1,(ViewScr&15)*3*BMM+minimap.x+3,(ViewScr/16)*3*BMM+minimap.y+12,((ViewScr&15)+view_cols()/16-1)*3*BMM+(is_large?8:2)+minimap.x+3,(ViewScr/16+view_rows()/11-1)*3*BMM+minimap.y+12+(is_large?8:2),vc(15));
             }
             
             int s=Map.getCurrScr();
@@ -6178,26 +6204,26 @@ int zq_autocombo_floating_cid(int index, int screen, int pos);      // zq_autoco
 // Elsewhere, the autocombo's own combo.
 static int autocombo_brush_key[6]={-1,-1,-1,-1,-1,-1};
 static int autocombo_brush_cid=-1;
-static bool autocombo_brush_dirty=false;
 
 static int autocombo_brush_combo()
 {
     int x=gui_mouse_x();
     int y=gui_mouse_y();
-    int startxint=mapscreen_x+(showedges?int(16*mapscreensize):0);
-    int startyint=mapscreen_y+(showedges?int(16*mapscreensize):0);
+    const int at=view_screen_at_mouse();
+    int startxint=int(view_left(at));
+    int startyint=int(view_top(at));
     int pos=-1;
 
-    if(isinRect(x,y,startxint,startyint,startxint+int(256*mapscreensize)-1,startyint+int(176*mapscreensize)-1))
-        pos=((y-startyint)/int(16*mapscreensize))*16+(x-startxint)/int(16*mapscreensize);
+    if(isinRect(x,y,startxint,startyint,startxint+int(256*view_scale())-1,startyint+int(176*view_scale())-1))
+        pos=(int((y-startyint)/(16*view_scale())))*16+int((x-startxint)/(16*view_scale()));
 
-    const int key[6]={pos,combo_auto_pos,zq_autocombo_height,CurrentLayer,Map.getCurrMap(),Map.getCurrScr()};
+    const int key[6]={pos,combo_auto_pos,zq_autocombo_height,CurrentLayer,Map.getCurrMap(),at};
 
     if(autocombo_brush_dirty || memcmp(key,autocombo_brush_key,sizeof(key)))
     {
         memcpy(autocombo_brush_key,key,sizeof(key));
         autocombo_brush_dirty=false;
-        autocombo_brush_cid=pos<0 ? -1 : zq_autocombo_floating_cid(combo_auto_pos,Map.getCurrScr(),pos);
+        autocombo_brush_cid=pos<0 ? -1 : zq_autocombo_floating_cid(combo_auto_pos,at,pos);
 
         if(getenv("ZQ_AUTOCOMBO_TRACE"))
             al_trace("autocombo brush: autocombo %d at %d: combo %d\n",combo_auto_pos,pos,autocombo_brush_cid);
@@ -6383,15 +6409,15 @@ static void draw_cpool_mode(bool justcset)
     {
         int x=gui_mouse_x();
         int y=gui_mouse_y();
-        double startx=mapscreen_x+(showedges?(16*mapscreensize):0);
-        double starty=mapscreen_y+(showedges?(16*mapscreensize):0);
-        int startxint=mapscreen_x+(showedges?int(16*mapscreensize):0);
-        int startyint=mapscreen_y+(showedges?int(16*mapscreensize):0);
+        double startx=view_left();
+        double starty=view_top();
+        int startxint=int(view_left());
+        int startyint=int(view_top());
 
-        if(isinRect(x,y,startxint,startyint,int(startx+(256*mapscreensize)-1),int(starty+(176*mapscreensize)-1)))
+        if(isinRect(x,y,startxint,startyint,int(startx+(256*view_scale())-1),int(starty+(176*view_scale())-1)))
         {
-            int cx=(x-startxint)/int(16*mapscreensize);
-            int cy=(y-startyint)/int(16*mapscreensize);
+            int cx=int((x-startxint)/(16*view_scale()));
+            int cy=int((y-startyint)/(16*view_scale()));
 
             if(!pressframe && cx==lastx && cy==lasty)
             {
@@ -6406,7 +6432,7 @@ static void draw_cpool_mode(bool justcset)
             // nearer first
             if(!pressframe && (type==3 || type==4) && abs(cx-lastx)==1 && abs(cy-lasty)==1)
             {
-                int ccx=lastx*int(16*mapscreensize)+8, ccy=lasty*int(16*mapscreensize)+8;
+                int ccx=lastx*int(16*view_scale())+8, ccy=lasty*int(16*view_scale())+8;
                 int nx=x-startxint, ny=y-startyint;
 
                 if(abs(nx-ccx)<abs(ny-ccy))
@@ -6482,6 +6508,9 @@ static void draw_cpool_mode(bool justcset)
 
 void draw(bool justcset)
 {
+    if(zq_view_many() && view_draw(justcset))
+        return;
+        
     if(draw_mode==dm_cpool || draw_mode==dm_auto)
     {
         draw_cpool_mode(justcset);
@@ -6521,15 +6550,15 @@ void draw(bool justcset)
     {
         int x=gui_mouse_x();
         int y=gui_mouse_y();
-        double startx=mapscreen_x+(showedges?(16*mapscreensize):0);
-        double starty=mapscreen_y+(showedges?(16*mapscreensize):0);
-        int startxint=mapscreen_x+(showedges?int(16*mapscreensize):0);
-        int startyint=mapscreen_y+(showedges?int(16*mapscreensize):0);
+        double startx=view_left();
+        double starty=view_top();
+        int startxint=int(view_left());
+        int startyint=int(view_top());
         
-        if(isinRect(x,y,startxint,startyint,int(startx+(256*mapscreensize)-1),int(starty+(176*mapscreensize)-1)))
+        if(isinRect(x,y,startxint,startyint,int(startx+(256*view_scale())-1),int(starty+(176*view_scale())-1)))
         {
-            int cxstart=(x-startxint)/int(16*mapscreensize);
-            int cystart=(y-startyint)/int(16*mapscreensize);
+            int cxstart=int((x-startxint)/(16*view_scale()));
+            int cystart=int((y-startyint)/(16*view_scale()));
             int cstart=(cystart*16)+cxstart;
             combo_alias *combo = &combo_aliases[combo_apos];
             
@@ -6874,6 +6903,12 @@ void draw(bool justcset)
 
 void replace(int c)
 {
+    if(zq_view_many())
+    {
+        view_replace(c);
+        return;
+    }
+    
     saved=false;
     Map.Ugo();
     int drawmap, drawscr;
@@ -6925,6 +6960,12 @@ void replace(int c)
 
 void draw_block(int start,int w,int h)
 {
+    if(zq_view_many())
+    {
+        view_draw_block(start,w,h);
+        return;
+    }
+    
     saved=false;
     Map.Ugo();
     int drawmap, drawscr;
@@ -7076,10 +7117,10 @@ void doxypos(byte &px2,byte &py2,int color,int mask, bool immediately, int curso
     unscare_mouse();
     
     int oldpx=px2, oldpy=py2;
-    double startx=mapscreen_x+(showedges?(16*mapscreensize):0);
-    double starty=mapscreen_y+(showedges?(16*mapscreensize):0);
-    int startxint=mapscreen_x+(showedges?int(16*mapscreensize):0);
-    int startyint=mapscreen_y+(showedges?int(16*mapscreensize):0);
+    double startx=view_left();
+    double starty=view_top();
+    int startxint=int(view_left());
+    int startyint=int(view_top());
     showxypos_x=px2;
     showxypos_y=py2;
     showxypos_w=iconw;
@@ -7099,15 +7140,15 @@ void doxypos(byte &px2,byte &py2,int color,int mask, bool immediately, int curso
             canedit=true;
         }
         
-        if(canedit && gui_mouse_b()==1 && isinRect(x,y,startxint,startyint,int(startx+(256*mapscreensize)-1),int(starty+(176*mapscreensize)-1)))
+        if(canedit && gui_mouse_b()==1 && isinRect(x,y,startxint,startyint,int(startx+(256*view_scale())-1),int(starty+(176*view_scale())-1)))
         {
             scare_mouse();
-            zq_set_mouse_range(startxint,startyint,int(startxint+(256*mapscreensize)-1),int(startyint+(176*mapscreensize)-1));
+            zq_set_mouse_range(startxint,startyint,int(startxint+(256*view_scale())-1),int(startyint+(176*view_scale())-1));
             
             while(gui_mouse_b()==1)
             {
-                x=int((gui_mouse_x()-(showedges?int(16*mapscreensize):0))/mapscreensize)-cursoroffx;
-                y=int((gui_mouse_y()-16-(showedges?int(16*mapscreensize):0))/mapscreensize)-cursoroffy;
+                x=(zq_view_many() ? int((gui_mouse_x()-view_left())/view_scale()) : int((gui_mouse_x()-(showedges?int(16*mapscreensize):0))/mapscreensize))-cursoroffx;
+                y=(zq_view_many() ? int((gui_mouse_y()-view_top())/view_scale()) : int((gui_mouse_y()-16-(showedges?int(16*mapscreensize):0))/mapscreensize))-cursoroffy;
                 showxypos_cursor_icon=true;
                 showxypos_cursor_x=x&mask;
                 showxypos_cursor_y=y&mask;
@@ -7126,7 +7167,7 @@ void doxypos(byte &px2,byte &py2,int color,int mask, bool immediately, int curso
                     ypos = 500;
                 }
                 
-                textprintf_ex(screen,font,xpos,ypos,vc(15),vc(0),"%d %d %d %d",startxint,startyint,int(startxint+(256*mapscreensize)-1),int(startyint+(176*mapscreensize)-1));
+                textprintf_ex(screen,font,xpos,ypos,vc(15),vc(0),"%d %d %d %d",startxint,startyint,int(startxint+(256*view_scale())-1),int(startyint+(176*view_scale())-1));
                 textprintf_ex(screen,font,xpos,ypos+10,vc(15),vc(0),"%d %d %d %d %d %d",x,y,gui_mouse_x(),gui_mouse_y(),showxypos_cursor_x,showxypos_cursor_y);
             }
             
@@ -7200,20 +7241,23 @@ void doflags()
     
     while(!(gui_mouse_b()&2))
     {
+        if(canedit && gui_mouse_b()==1)
+            view_click();
+            
         int x=gui_mouse_x();
         int y=gui_mouse_y();
-        double startx=mapscreen_x+(showedges?(16*mapscreensize):0);
-        double starty=mapscreen_y+(showedges?(16*mapscreensize):0);
-        int startxint=mapscreen_x+(showedges?int(16*mapscreensize):0);
-        int startyint=mapscreen_y+(showedges?int(16*mapscreensize):0);
-        int cx=(x-startxint)/int(16*mapscreensize);
-        int cy=(y-startyint)/int(16*mapscreensize);
+        double startx=view_left();
+        double starty=view_top();
+        int startxint=int(view_left());
+        int startyint=int(view_top());
+        int cx=int((x-startxint)/(16*view_scale()));
+        int cy=int((y-startyint)/(16*view_scale()));
         int c=(cy*16)+cx;
         
         if(!gui_mouse_b())
             canedit=true;
             
-        if(canedit && gui_mouse_b()==1 && isinRect(x,y,startxint,startyint,int(startx+(256*mapscreensize)-1),int(starty+(176*mapscreensize)-1)))
+        if(canedit && gui_mouse_b()==1 && isinRect(x,y,startxint,startyint,int(startx+(256*view_scale())-1),int(starty+(176*view_scale())-1)))
         {
             saved=false;
             
@@ -7606,10 +7650,10 @@ void fill_4()
         }
     }
     
-    int x=gui_mouse_x()-mapscreen_x-(showedges?(16*mapscreensize):0);
-    int y=gui_mouse_y()-mapscreen_y-(showedges?(16*mapscreensize):0);
-    int by= (y>>4)/(mapscreensize);
-    int bx= (x>>4)/(mapscreensize);
+    int x=int(gui_mouse_x()-view_left());
+    int y=int(gui_mouse_y()-view_top());
+    int by= view_combo(y);
+    int bx= view_combo(x);
     
     if(Map.AbsoluteScr(drawmap,drawscr)->cset[(by<<4)+bx]!=CSet ||
             (Map.AbsoluteScr(drawmap,drawscr)->data[(by<<4)+bx]!=Combo &&
@@ -7652,10 +7696,10 @@ void fill_8()
         }
     }
     
-    int x=gui_mouse_x()-mapscreen_x-(showedges?(16*mapscreensize):0);
-    int y=gui_mouse_y()-mapscreen_y-(showedges?(16*mapscreensize):0);
-    int by= (y>>4)/(mapscreensize);
-    int bx= (x>>4)/(mapscreensize);
+    int x=int(gui_mouse_x()-view_left());
+    int y=int(gui_mouse_y()-view_top());
+    int by= view_combo(y);
+    int bx= view_combo(x);
     
     if(Map.AbsoluteScr(drawmap,drawscr)->cset[(by<<4)+bx]!=CSet ||
             (Map.AbsoluteScr(drawmap,drawscr)->data[(by<<4)+bx]!=Combo &&
@@ -7699,10 +7743,10 @@ void fill2_4()
         }
     }
     
-    int x=gui_mouse_x()-mapscreen_x-(showedges?(16*mapscreensize):0);
-    int y=gui_mouse_y()-mapscreen_y-(showedges?(16*mapscreensize):0);;
-    int by= (((y&0xF0))>>4)/(mapscreensize);
-    int bx= (x>>4)/(mapscreensize);
+    int x=int(gui_mouse_x()-view_left());
+    int y=int(gui_mouse_y()-view_top());;
+    int by= view_combo(y);
+    int bx= view_combo(x);
     
     saved=false;
     Map.Ugo();
@@ -7738,10 +7782,10 @@ void fill2_8()
         }
     }
     
-    int x=gui_mouse_x()-mapscreen_x-(showedges?(16*mapscreensize):0);
-    int y=gui_mouse_y()-mapscreen_y-(showedges?(16*mapscreensize):0);;
-    int by= (((y&0xF0))>>4)/(mapscreensize);
-    int bx= (x>>4)/(mapscreensize);
+    int x=int(gui_mouse_x()-view_left());
+    int y=int(gui_mouse_y()-view_top());;
+    int by= view_combo(y);
+    int bx= view_combo(x);
     
     saved=false;
     Map.Ugo();
@@ -7804,10 +7848,10 @@ static void fill_cpool_mode(bool rclick)
         }
     }
     
-    int x=gui_mouse_x()-mapscreen_x-(showedges?(16*mapscreensize):0);
-    int y=gui_mouse_y()-mapscreen_y-(showedges?(16*mapscreensize):0);
-    int by= (y>>4)/(mapscreensize);
-    int bx= (x>>4)/(mapscreensize);
+    int x=int(gui_mouse_x()-view_left());
+    int y=int(gui_mouse_y()-view_top());
+    int by= view_combo(y);
+    int bx= view_combo(x);
     
     if(bx<0 || by<0 || bx>15 || by>10)
         return;
@@ -7859,10 +7903,10 @@ bool zq_autocombo_height_key(int change)
     if(type!=4 && type!=7)      // Pancake Mountain, Complex Mountain
         return false;
         
-    int x=gui_mouse_x()-mapscreen_x-(showedges?(16*mapscreensize):0);
-    int y=gui_mouse_y()-mapscreen_y-(showedges?(16*mapscreensize):0);
-    int by= (y>>4)/(mapscreensize);
-    int bx= (x>>4)/(mapscreensize);
+    int x=int(gui_mouse_x()-view_left());
+    int y=int(gui_mouse_y()-view_top());
+    int by= view_combo(y);
+    int bx= view_combo(x);
     
     if(type==4 && x>=0 && y>=0 && bx<16 && by<11)
     {
@@ -8205,12 +8249,13 @@ void domouse()
     static int scrolldelay = 0;
     int x=gui_mouse_x();
     int y=gui_mouse_y();
-    double startx=mapscreen_x+(showedges?(16*mapscreensize):0);
-    double starty=mapscreen_y+(showedges?(16*mapscreensize):0);
-    int startxint=mapscreen_x+(showedges?int(16*mapscreensize):0);
-    int startyint=mapscreen_y+(showedges?int(16*mapscreensize):0);
-    int cx=(x-startxint)/int(16*mapscreensize);
-    int cy=(y-startyint)/int(16*mapscreensize);
+    const int at=view_screen_at_mouse();        // (3.0's view of several screens: the one under the mouse)
+    double startx=view_left(at);
+    double starty=view_top(at);
+    int startxint=int(startx);
+    int startyint=int(starty);
+    int cx=int((x-startxint)/(16*view_scale()));
+    int cy=int((y-startyint)/(16*view_scale()));
     int c=(cy*16)+cx;
     mousecomboposition=c;
     
@@ -8225,7 +8270,7 @@ void domouse()
     }
     
     // For some reason, this causes an invisible cursor in a windowed ZQuest...
-    /*if(!isinRect(x,y,startxint,startyint,int(startx+(256*mapscreensize)-1),int(starty+(176*mapscreensize)-1)))
+    /*if(!isinRect(x,y,startxint,startyint,int(startx+(256*view_scale())-1),int(starty+(176*view_scale())-1)))
     {
       restore_mouse();
     }*/
@@ -8303,17 +8348,17 @@ void domouse()
 //-------------
 //tooltip stuff
 //-------------
-    if(isinRect(x,y,startxint,startyint,int(startx+(256*mapscreensize)-1),int(starty+(176*mapscreensize)-1)))
+    if(isinRect(x,y,startxint,startyint,int(startx+(256*view_scale())-1),int(starty+(176*view_scale())-1)))
     {
-        for(int i=Map.CurrScr()->ffc_count()-1; i>=0; i--)
-            if(Map.CurrScr()->ffdata[i]!=0 && (CurrentLayer<2 || (Map.CurrScr()->ffflags[i]&ffOVERLAY)))
+        for(int i=Map.Scr(at)->ffc_count()-1; i>=0; i--)
+            if(Map.Scr(at)->ffdata[i]!=0 && (CurrentLayer<2 || (Map.Scr(at)->ffflags[i]&ffOVERLAY)))
             {
-                int ffx = int(Map.CurrScr()->ffx[i]/10000.0);
-                int ffy = int(Map.CurrScr()->ffy[i]/10000.0);
-                int cx2 = (x-startxint)/mapscreensize;
-                int cy2 = (y-startyint)/mapscreensize;
+                int ffx = int(Map.Scr(at)->ffx[i]/10000.0);
+                int ffy = int(Map.Scr(at)->ffy[i]/10000.0);
+                int cx2 = (x-startxint)/view_scale();
+                int cy2 = (y-startyint)/view_scale();
                 
-                if(cx2 >= ffx && cx2 < ffx+((1+(Map.CurrScr()->ffwidth[i]>>6))*16) && cy2 >= ffy && cy2 < ffy+((1+(Map.CurrScr()->ffheight[i]>>6))*16))
+                if(cx2 >= ffx && cx2 < ffx+((1+(Map.Scr(at)->ffwidth[i]>>6))*16) && cy2 >= ffy && cy2 < ffy+((1+(Map.Scr(at)->ffheight[i]>>6))*16))
                 {
                     // FFC tooltip
                     if(tooltip_current_ffc != i)
@@ -8324,10 +8369,10 @@ void domouse()
                     tooltip_current_ffc = i;
                     char msg[288];
                     sprintf(msg,"FFC: %d Combo: %d\nCSet: %d Type: %s\nScript: %s",
-                            i+1, Map.CurrScr()->ffdata[i],Map.CurrScr()->ffcset[i],
-                            combo_class_buf[combobuf[Map.CurrScr()->ffdata[i]].type].name,
-                            Map.CurrScr()->ffscript[i]<=0 ? "(None)" : ffcmap[Map.CurrScr()->ffscript[i]-1].second.c_str());
-                    update_tooltip(x, y, startxint, startyint, int(256*mapscreensize),int(176*mapscreensize), msg);
+                            i+1, Map.Scr(at)->ffdata[i],Map.Scr(at)->ffcset[i],
+                            combo_class_buf[combobuf[Map.Scr(at)->ffdata[i]].type].name,
+                            Map.Scr(at)->ffscript[i]<=0 ? "(None)" : ffcmap[Map.Scr(at)->ffscript[i]-1].second.c_str());
+                    update_tooltip(x, y, startxint, startyint, int(256*view_scale()),int(176*view_scale()), msg);
                     break;
                 }
             }
@@ -8338,15 +8383,17 @@ void domouse()
         if(CurrentLayer==0)
         {
             drawmap=Map.getCurrMap();
-            drawscr=Map.getCurrScr();
+            drawscr=at;
         }
         else
         {
-            drawmap=Map.CurrScr()->layermap[CurrentLayer-1]-1;
-            drawscr=Map.CurrScr()->layerscreen[CurrentLayer-1];
+            drawmap=Map.Scr(at)->layermap[CurrentLayer-1]-1;
+            drawscr=Map.Scr(at)->layerscreen[CurrentLayer-1];
             
             if(drawmap<0)
             {
+                drawmap=Map.getCurrMap();
+                drawscr=at;
             }
         }
         
@@ -8360,9 +8407,9 @@ void domouse()
         memset(msg, 0, 256);
         sprintf(msg,"Pos: %d Combo: %d\nCSet: %d Flags: %d, %d\nCombo type: %s",
                 c, Map.AbsoluteScr(drawmap, drawscr)->data[c],
-                Map.AbsoluteScr(drawmap, drawscr)->cset[c], Map.CurrScr()->sflag[c],combobuf[Map.CurrScr()->data[c]].flag,
+                Map.AbsoluteScr(drawmap, drawscr)->cset[c], Map.Scr(at)->sflag[c],combobuf[Map.Scr(at)->data[c]].flag,
                 combo_class_buf[combobuf[(Map.AbsoluteScr(drawmap, drawscr)->data[c])].type].name);
-        update_tooltip(x, y, startxint, startyint, int(256*mapscreensize),int(176*mapscreensize), msg);
+        update_tooltip(x, y, startxint, startyint, int(256*view_scale()),int(176*view_scale()), msg);
     }
     
     if(is_large)
@@ -8469,11 +8516,13 @@ void domouse()
     }
     else if(gui_mouse_b()&1)
     {
+        view_click();
+        
         //on the map screen
-        if(isinRect(x,y,startxint,startyint,int(startx+(256*mapscreensize)-1),int(starty+(176*mapscreensize)-1)))
+        if(isinRect(x,y,startxint,startyint,int(startx+(256*view_scale())-1),int(starty+(176*view_scale())-1)))
         {
-            int cx2 = (x-startxint)/mapscreensize;
-            int cy2 = (y-startyint)/mapscreensize;
+            int cx2 = (x-startxint)/view_scale();
+            int cy2 = (y-startyint)/view_scale();
             
             // Move items
             if(Map.CurrScr()->hasitem)
@@ -8528,6 +8577,12 @@ void domouse()
             {
                 // the fills with a pool or an autocombo (Fence and Pancake Mountain: flip
                 // what's connected between facing in and out)
+                if(canfill && zq_view_many())
+                {
+                    view_fill(fill_type==0 ? 0 : fill_type<=2 ? 1 : 2, fill_type==2 || fill_type==4, false);
+                    canfill=false;
+                }
+                
                 if(canfill)
                 {
                     fill_cpool_mode(false);
@@ -8536,6 +8591,12 @@ void domouse()
             }
             else if(key[KEY_ZC_LCONTROL] || key[KEY_ZC_RCONTROL])
             {
+                if(canfill && zq_view_many())
+                {
+                    view_fill(fill_type==0 ? 0 : fill_type<=2 ? 1 : 2, fill_type==2 || fill_type==4, false);
+                    canfill=false;
+                }
+                
                 if(canfill)
                 {
                     switch(fill_type)
@@ -9049,11 +9110,19 @@ void domouse()
     }
     else if(gui_mouse_b()&2)
     {
-        if(draw_mode==dm_auto && isinRect(x,y,startxint,startyint, int(startx+(256*mapscreensize)-1), int(starty+(176*mapscreensize)-1)))
+        ViewVisit visit;        // (its menu is for the screen under the mouse)
+        
+        if(draw_mode==dm_auto && isinRect(x,y,startxint,startyint, int(startx+(256*view_scale())-1), int(starty+(176*view_scale())-1)))
         {
             // the Autocombo mode erases with the right button (Ctrl: the fill tool erases)
             if(key[KEY_ZC_LCONTROL] || key[KEY_ZC_RCONTROL])
             {
+                if(canfill && zq_view_many())
+                {
+                    view_fill(fill_type==0 ? 0 : fill_type<=2 ? 1 : 2, fill_type==2 || fill_type==4, true);
+                    canfill=false;
+                }
+                
                 if(canfill)
                 {
                     fill_cpool_mode(true);
@@ -9063,7 +9132,7 @@ void domouse()
             else
                 draw(false);
         }
-        else if(isinRect(x,y,startxint,startyint, int(startx+(256*mapscreensize)-1), int(starty+(176*mapscreensize)-1)))
+        else if(isinRect(x,y,startxint,startyint, int(startx+(256*view_scale())-1), int(starty+(176*view_scale())-1)))
         {
             ComboBrushPause=1;
             refresh(rMAP);
@@ -9088,8 +9157,8 @@ void domouse()
                 {
                     int ffx = int(Map.CurrScr()->ffx[i]/10000.0);
                     int ffy = int(Map.CurrScr()->ffy[i]/10000.0);
-                    int cx2 = (x-startxint)/mapscreensize;
-                    int cy2 = (y-startyint)/mapscreensize;
+                    int cx2 = (x-startxint)/view_scale();
+                    int cy2 = (y-startyint)/view_scale();
                     
                     if(cx2 >= ffx && cx2 < ffx+((1+(Map.CurrScr()->ffwidth[i]>>6))*16) && cy2 >= ffy && cy2 < ffy+((1+(Map.CurrScr()->ffheight[i]>>6))*16))
                     {
@@ -9305,8 +9374,8 @@ void domouse()
                 case 13:
                 {
                     Map.RoomForFFC(earliestfreeffc);
-                    Map.CurrScr()->ffx[earliestfreeffc] = (((x-startxint)&(~0x000F))/mapscreensize)*10000;
-                    Map.CurrScr()->ffy[earliestfreeffc] = (((y-startyint)&(~0x000F))/mapscreensize)*10000;
+                    Map.CurrScr()->ffx[earliestfreeffc] = (zq_view_many() ? int((x-startxint)/view_scale())&(~0x000F) : ((x-startxint)&(~0x000F))/mapscreensize)*10000;
+                    Map.CurrScr()->ffy[earliestfreeffc] = (zq_view_many() ? int((y-startyint)/view_scale())&(~0x000F) : ((y-startyint)&(~0x000F))/mapscreensize)*10000;
                     Map.CurrScr()->ffdata[earliestfreeffc] = Combo;
                     Map.CurrScr()->ffcset[earliestfreeffc] = CSet;
                     onEditFFCombo(earliestfreeffc);
@@ -9316,8 +9385,8 @@ void domouse()
                 case 14:
                 {
                     Map.RoomForFFC(earliestfreeffc);
-                    Map.CurrScr()->ffx[earliestfreeffc] = (((x-startxint)&(~0x000F))/mapscreensize)*10000;
-                    Map.CurrScr()->ffy[earliestfreeffc] = (((y-startyint)&(~0x000F))/mapscreensize)*10000;
+                    Map.CurrScr()->ffx[earliestfreeffc] = (zq_view_many() ? int((x-startxint)/view_scale())&(~0x000F) : ((x-startxint)&(~0x000F))/mapscreensize)*10000;
+                    Map.CurrScr()->ffy[earliestfreeffc] = (zq_view_many() ? int((y-startyint)/view_scale())&(~0x000F) : ((y-startyint)&(~0x000F))/mapscreensize)*10000;
                     Map.PasteOneFFC(earliestfreeffc);
                 }
                 break;
@@ -23700,6 +23769,9 @@ int main(int argc,char **argv)
     ShowFFScripts                  = get_config_int("zquest","showffscripts",1);
     ShowSquares                    = get_config_int("zquest","showsquares",1);
     ShowFFCs                       = get_config_int("zquest","showffcs",0);
+    ShowScreenGrid                 = get_config_int("zquest","show_screen_grid",0);
+    ShowRegionGrid                 = get_config_int("zquest","show_region_grid",1);
+    ShowCurScreenOutline           = get_config_int("zquest","show_current_screen_outline",1);
     ViewLayer2BG                   = get_config_int("zquest","layer2_bg",0)?1:0;
     ViewLayer3BG                   = get_config_int("zquest","layer3_bg",0)?1:0;
     ActiveLayerHighlight           = get_config_int("zquest","hl_active_lyr",0);
@@ -25469,6 +25541,7 @@ int main(int argc,char **argv)
 #ifdef ZC_ZQEDITOR
         zq_audit_poll();        // a test driver's menu entry, if one was asked for
         zq_history_poll();      // 3.0's Go Back and Go Forward
+        zq_view_poll();         // the quest's number of screens shown
 #endif
         
         
