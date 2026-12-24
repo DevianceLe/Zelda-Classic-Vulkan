@@ -18,6 +18,7 @@ void side_close() {}
 bool side_is_open() { return false; }
 bool side_close_asked() { return false; }
 bool side_rect(int *) { return false; }
+void side_takes_f_keys(bool) {}
 }
 
 namespace zcui_platform
@@ -56,7 +57,7 @@ struct Side
 };
 
 Side s;                             // (platform thread)
-std::atomic<bool> g_open(false), g_asked(false), g_front(false);
+std::atomic<bool> g_open(false), g_asked(false), g_front(false), g_f_keys(false);
 
 struct InContext
 {
@@ -234,15 +235,38 @@ bool side_rect(int *rect)
     return ok;
 }
 
+void side_takes_f_keys(bool on)
+{
+    g_f_keys = on;
+}
+
 } // namespace zcui
 
 namespace zcui_platform
 {
 
+// A key of the second window's pressed in the game's. Its release goes to both.
+static bool f_key(const SDL_Event &ev)
+{
+    if(!g_f_keys || (ev.type != SDL_EVENT_KEY_DOWN && ev.type != SDL_EVENT_KEY_UP) ||
+       (ev.key.key != SDLK_F5 && ev.key.key != SDLK_F6 && ev.key.key != SDLK_F10 && ev.key.key != SDLK_F11) ||
+       (ev.type == SDL_EVENT_KEY_DOWN && ((ev.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) ||
+                                          (SDL_GetWindowFlags(s.window) & SDL_WINDOW_MINIMIZED))))
+        return false;
+
+    SDL_Event its = ev;
+    its.key.windowID = SDL_GetWindowID(s.window);
+    InContext in;
+    ImGui_ImplSDL3_ProcessEvent(&its);
+    return ev.type == SDL_EVENT_KEY_DOWN;
+}
+
 bool side_event(const SDL_Event &ev)
 {
-    if(!s.window || SDL_GetWindowFromEvent(&ev) != s.window)
+    if(!s.window)
         return false;
+    if(SDL_GetWindowFromEvent(&ev) != s.window)
+        return f_key(ev);
 
     if(ev.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
         g_asked = true;

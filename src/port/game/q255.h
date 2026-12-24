@@ -33,13 +33,14 @@ struct Q255Section
 
     word version;           // the section's format version
     word cversion;
+    int meta;               // FFSC from version 18: the layout of its scripts' metadata, as the file says; -1: not known
     bool keep;              // false: only walk the bytes, change nothing
 
     zquestheader *header;   // the quest's header
     miscQdata *misc;
     zctune *tunes;
 
-    Q255Section() : data(NULL), size(0), pos(0), failed(false), version(0), cversion(0), keep(false),
+    Q255Section() : data(NULL), size(0), pos(0), failed(false), version(0), cversion(0), meta(-1), keep(false),
                     header(NULL), misc(NULL), tunes(NULL) {}
 
     // Written this way round so a huge length can't overflow past the check.

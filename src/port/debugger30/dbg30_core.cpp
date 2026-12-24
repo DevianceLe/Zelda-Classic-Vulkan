@@ -27,6 +27,7 @@ std::vector<byte> g_bytes;
 bool g_decoded = false;
 DebugData g_data;
 Host *g_host = nullptr;
+int paused_layer = 0;
 
 bool g_quiet = false;
 
@@ -1130,19 +1131,46 @@ void Core::evaluate_typed(const std::string &expr)
 void Core::tip(const std::string &key, const std::string &expr, int var_id)
 {
 	std::string text;
+	std::vector<unsigned> picture;
+	int sprite = 0, w = 0, h = 0;
 	{
 		Quiet quiet(host, true);
+		std::optional<DebugValue> value;
 
 		if (var_id)
 		{
 			if (Var *var = find_var(var_id); var && !var->bad)
-				text = tooltip(var->value);
+				value = var->value;
 		}
-		else if (auto value = evaluate(expr, true))
+		else if (auto result = evaluate(expr, true))
+			value = *result;
+
+		if (value)
+		{
+			DebugData &data = debug();
+			const DebugType *type = value->type->asNonConst(data);
 			text = tooltip(*value);
+
+			if (type->tag == TYPE_CLASS)
+			{
+				const DebugScope *scope = &data.scopes[type->extra];
+
+				while (scope->inheritance_index != -1)
+					scope = &data.scopes[scope->inheritance_index];
+
+				if (scope->name == "sprite")
+					sprite = value->raw_value;
+				else if (data.getTypeName(type) != "bitmap" || !host->picture(value->raw_value, w, h, picture))
+					w = h = 0;
+			}
+		}
 	}
 
 	Locked lock;
+	tip_sprite = sprite;
+	tip_w = w;
+	tip_h = h;
+	tip_picture.swap(picture);
 	tip_key = key;
 	tip_text = text;
 	tip_version = version;
@@ -1496,6 +1524,9 @@ void Core::set_state(State s)
 		if (!traced && s != PAUSED)
 			s = PLAYING;
 
+		if ((state == PAUSED) != (s == PAUSED))
+			zcui::request_redraw();     // (the note in the game's window)
+
 		state = s;
 		target = s;
 		last_script = nullptr;
@@ -1668,6 +1699,7 @@ void Core::command(pc_t pc)
 	{
 		if (host->leaving() || zcui::side_close_asked() || !zcui::side_is_open())
 		{
+			host->highlight(0);
 			set_state(PLAYING);
 			break;
 		}
@@ -1675,9 +1707,20 @@ void Core::command(pc_t pc)
 		serve();
 
 		if (target != state)
+		{
+			host->highlight(0);
 			set_state((State)target.load());
+		}
 		else
+		{
+			int sprite;
+			{
+				Locked lock;
+				sprite = highlight;
+			}
+			host->highlight(sprite);
 			host->rest();
+		}
 	}
 }
 
@@ -1931,8 +1974,11 @@ bool open(Host *host)
 	for (size_t i = 0; i < 4 && at.size() == 4; ++i)
 		rect[i] = std::atoi(at[i].c_str());
 
+	paused_layer = zcui::add_layer(draw_paused, nullptr, 890);
+
 	if (!zcui::side_open("ZScript Debugger", at.size() == 4 ? rect : nullptr, draw_window, nullptr))
 	{
+		zcui::remove_layer(paused_layer);
 		Locked lock;
 		g_core = nullptr;
 		delete core;
@@ -1949,6 +1995,8 @@ void close()
 
 	g_core->settings_save();
 	zcui::side_close();
+	zcui::remove_layer(paused_layer);
+	window_closed();
 	Locked lock;
 	delete g_core;
 	g_core = nullptr;
@@ -1962,6 +2010,11 @@ void before_command(unsigned pc)
 		g_core->start();
 
 	g_core->command(pc);
+}
+
+bool state_asked()
+{
+	return g_core && g_core->state_asked.exchange(false);
 }
 
 void script_starts()
@@ -1996,6 +2049,7 @@ void frame()
 	if (!g_core->started)
 		g_core->start();
 
+	zcui::side_takes_f_keys(has_data());
 	g_core->every_frame();
 }
 

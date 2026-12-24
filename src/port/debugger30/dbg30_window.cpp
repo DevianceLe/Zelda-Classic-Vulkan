@@ -6,8 +6,10 @@
 #include "dbg30_core.h"
 
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include <cmath>
+#include <cstring>
 
 #include "zcport/ui.h"
 
@@ -51,6 +53,7 @@ struct View
 	std::string word;                           // the expression under the pointer at a right click
 	int word_line = 0;
 	float left = 0, console = 0;
+	int sprite = 0;                             // the one the pointer is over in this frame
 	int serial = -1;
 	bool to_bottom = true;
 	int history = -1;
@@ -89,6 +92,42 @@ bool is_word(char ch) { return std::isalnum((unsigned char)ch) || ch == '_'; }
 // tooltips of values: asked of the game thread once for each value and version
 // ---------------------------------------------------------------------------
 
+// The picture of the bitmap a tooltip is about: always in the corner of one texture.
+const int TIP_SIDE = 1024;
+ImTextureData *tip_texture = nullptr;
+std::vector<unsigned> tip_shown;
+int tip_shown_w = 0;
+
+void draw_tip_picture(ImVec2 room)
+{
+	const int w = c->tip_w, h = c->tip_h;
+
+	if (w <= 0 || h <= 0 || w > TIP_SIDE || h > TIP_SIDE || c->tip_picture.size() != (size_t)w * h)
+		return;
+
+	if (!tip_texture)
+	{
+		tip_texture = IM_NEW(ImTextureData)();
+		tip_texture->Create(ImTextureFormat_RGBA32, TIP_SIDE, TIP_SIDE);
+		ImGui::RegisterUserTexture(tip_texture);
+	}
+
+	if (tip_shown_w != w || tip_shown != c->tip_picture)
+	{
+		tip_shown = c->tip_picture;
+		tip_shown_w = w;
+
+		for (int y = 0; y < h; ++y)
+			std::memcpy(tip_texture->GetPixelsAt(0, y), &tip_shown[(size_t)y * w], (size_t)w * 4);
+
+		if (tip_texture->Status == ImTextureStatus_OK || tip_texture->Status == ImTextureStatus_WantUpdates)
+			ImTextureDataQueueUpload(tip_texture, 0, 0, w, h);
+	}
+
+	const float fit = std::min(1.0f, std::min((room.x - 40) / w, room.y * 0.7f / h));
+	ImGui::Image(tip_texture->GetTexRef(), ImVec2(w * fit, h * fit), ImVec2(0, 0), ImVec2((float)w / TIP_SIDE, (float)h / TIP_SIDE));
+}
+
 void value_tip(const std::string &key, const std::string &expr, int var_id, bool text)
 {
 	if (v.tip_asked != key || v.tip_version != c->version)
@@ -101,9 +140,13 @@ void value_tip(const std::string &key, const std::string &expr, int var_id, bool
 	if (c->tip_key != key || c->tip_text.empty())
 		return;
 
+	if (c->tip_sprite)
+		v.sprite = c->tip_sprite;
+
 	const ImGuiViewport *view = ImGui::GetMainViewport();
 	ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(view->WorkSize.x - 20, view->WorkSize.y - 20));
 	ImGui::BeginTooltip();
+	draw_tip_picture(view->WorkSize);
 	ImGui::PushTextWrapPos(ImGui::GetFontSize() * 40);
 	ImGui::PushStyleColor(ImGuiCol_Text, color(text ? C_STRING : C_KEYWORD));
 	ImGui::TextUnformatted(c->tip_text.c_str());
@@ -595,6 +638,9 @@ void draw_scripts()
 		if (ImGui::Selectable(((s.id == c->stopped_in ? "*" : "") + s.name).c_str(), looked_at))
 			c->ask([i] { g_core->look_at_script((int)i); });
 
+		if (s.sprite && ImGui::IsItemHovered())
+			v.sprite = s.sprite;
+
 		ImGui::PopStyleColor();
 		ImGui::PopID();
 	}
@@ -629,6 +675,12 @@ void draw_calls()
 	}
 }
 
+void ask_state(State state)
+{
+	c->target = state;
+	c->state_asked = true;
+}
+
 void draw_controls()
 {
 	const bool playing = c->state != PAUSED;
@@ -639,14 +691,14 @@ void draw_controls()
 	if (playing)
 	{
 		if (ImGui::Button("Pause", ImVec2(w, 0)) || ImGui::Shortcut(ImGuiKey_F6, route))
-			c->target = PAUSED;
+			ask_state(PAUSED);
 
 		ImGui::SetItemTooltip("Pause (F6)");
 	}
 	else
 	{
 		if (ImGui::Button("Continue", ImVec2(w, 0)) || ImGui::Shortcut(ImGuiKey_F5, route))
-			c->target = PLAYING;
+			ask_state(PLAYING);
 
 		ImGui::SetItemTooltip("Continue (F5)");
 	}
@@ -655,19 +707,19 @@ void draw_controls()
 	ImGui::SameLine();
 
 	if (ImGui::Button("Over", ImVec2(w, 0)) || (!playing && ImGui::IsKeyPressed(ImGuiKey_F10)))
-		c->target = STEP_OVER;
+		ask_state(STEP_OVER);
 
 	ImGui::SetItemTooltip("Step Over (F10)");
 	ImGui::SameLine();
 
 	if (ImGui::Button("Into", ImVec2(w, 0)) || (!playing && !shift && ImGui::IsKeyPressed(ImGuiKey_F11)))
-		c->target = STEP_INTO;
+		ask_state(STEP_INTO);
 
 	ImGui::SetItemTooltip("Step Into (F11)");
 	ImGui::SameLine();
 
 	if (ImGui::Button("Out", ImVec2(w, 0)) || (!playing && shift && ImGui::IsKeyPressed(ImGuiKey_F11)))
-		c->target = STEP_OUT;
+		ask_state(STEP_OUT);
 
 	ImGui::SetItemTooltip("Step Out (Shift+F11)");
 	ImGui::EndDisabled();
@@ -1492,6 +1544,12 @@ void draw_window(void *)
 	if (!c)
 		return;
 
+	// (what the frame below finds goes to the game thread when it is done)
+	struct Mark
+	{
+		Mark() { v.sprite = 0; }
+		~Mark() { c->highlight = v.sprite; }
+	} mark;
 	Colors colors;
 	ImGui::Begin("debugger", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
 	             ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_MenuBar);
@@ -1550,6 +1608,34 @@ void draw_window(void *)
 	ImGui::EndChild();
 	draw_find_file();
 	ImGui::End();
+}
+
+void draw_paused(void *)
+{
+	if (!g_core || g_core->state != PAUSED)
+		return;
+
+	const ImGuiViewport *view = ImGui::GetMainViewport();
+	const float s = zcui::scale();
+	ImGui::SetNextWindowPos(ImVec2(view->WorkPos.x + view->WorkSize.x - 8 * s, view->WorkPos.y + view->WorkSize.y - 8 * s), ImGuiCond_Always, ImVec2(1, 1));
+	ImGui::SetNextWindowBgAlpha(0.55f);
+
+	if (ImGui::Begin("##debugger_paused", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
+	                 ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
+		ImGui::TextUnformatted("PAUSED (DEBUGGER)");
+
+	ImGui::End();
+}
+
+// (its context is gone, and its renderer with the texture's copy)
+void window_closed()
+{
+	if (tip_texture)
+		IM_DELETE(tip_texture);
+
+	tip_texture = nullptr;
+	tip_shown.clear();
+	tip_shown_w = 0;
 }
 
 } // namespace dbg30

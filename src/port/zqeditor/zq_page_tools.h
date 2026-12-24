@@ -21,7 +21,7 @@ bool zq_tiles_insert(int &tile, int &tile2, int &copy, int &copycnt, bool rect, 
 bool zq_tiles_fill(int &tile, int &tile2, int &copy, int copycnt, bool rect, bool keep);
 // The copied tiles over (under: beneath) as many from the selection on; each: the first copied one over each
 // selected one.
-bool zq_tiles_overlay(int tile, int tile2, int copy, int copycnt, bool rect, int cs, bool under, bool each);
+bool zq_tiles_overlay(int tile, int tile2, int copy, int copycnt, bool rect, int cs, bool under, bool each, bool right = false);
 // Alt + arrows: the selected rectangle's pixels, coming in again on the other side or (clear) not.
 bool zq_tiles_slide(int tile, int tile2, int dx, int dy, bool clear);
 bool zq_tiles_scale(int tile, int tile2, int cs);
@@ -48,7 +48,7 @@ void zq_page_keys(int page);
 
 bool zq_tiles_do_insert(int first, int count, bool remove);
 bool zq_tiles_do_fill(const ZqTileBlock &to, int from);
-bool zq_tiles_do_overlay(const ZqTileBlock &to, const ZqTileBlock &from, int cs, bool under, bool each);
+bool zq_tiles_do_overlay(const ZqTileBlock &to, const ZqTileBlock &from, int cs, bool under, bool each, bool right = false);
 bool zq_tiles_do_shape(const ZqTileBlock &what, int w, int h, double degrees, int cs, std::string &why);
 void zq_combos_do_paste(int first, int last, int from, unsigned parts);
 

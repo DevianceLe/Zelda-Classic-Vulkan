@@ -9703,6 +9703,7 @@ void System()
     
     clear_keybuf();
     show_mouse(screen);
+    q30_debugger_state_asked();     // (only what is asked for while the menu is open closes it)
     
     DIALOG_PLAYER *p;
     
@@ -9852,6 +9853,9 @@ void System()
             break;
             
         if(close_button_quit)       // the window's close button: the game's loop asks
+            break;
+            
+        if(q30_debugger_state_asked())      // the script debugger: scripts have to run for it
             break;
             
         // press menu to drop the menu

@@ -238,24 +238,27 @@ bool zq_tiles_fill(int &tile, int &tile2, int &copy, int copycnt, bool rect, boo
     return true;
 }
 
-bool zq_tiles_do_overlay(const ZqTileBlock &to, const ZqTileBlock &from, int cs, bool under, bool each)
+bool zq_tiles_do_overlay(const ZqTileBlock &to, const ZqTileBlock &from, int cs, bool under, bool each, bool right)
 {
     const Tiles d(to.first, to.last, to.rect), s(from.first, from.last, from.rect);
     const bool one = d.count() == 1;
     // as Paste: as much as is copied when one tile is selected, else what fits both
     const int rows = one ? s.rows : (std::min)(s.rows, d.rows), cols = one ? s.cols : (std::min)(s.cols, d.cols);
     const int n = each ? d.count() : d.rect ? rows * cols : one ? s.count() : (std::min)(s.count(), d.count());
+    // (right: the last columns or tiles of both meet, not the first)
+    const int d_first = !right ? d.first : d.first + (d.rect ? (one ? 1 : d.cols) - cols : d.count() - n);
+    const int s_first = !right ? s.first : s.first + (d.rect ? s.cols - cols : s.count() - n);
     std::vector<std::pair<int, int> > todo;
 
     for(int i = 0; i < n; ++i)
         todo.push_back(each ? std::make_pair(d.at(i), s.first) :
-                       d.rect ? std::make_pair(d.first + i / cols * TILES_PER_ROW + i % cols, s.first + i / cols * TILES_PER_ROW + i % cols) :
-                       std::make_pair(d.first + i, s.first + i));
+                       d.rect ? std::make_pair(d_first + i / cols * TILES_PER_ROW + i % cols, s_first + i / cols * TILES_PER_ROW + i % cols) :
+                       std::make_pair(d_first + i, s_first + i));
 
-    if(todo.empty() || todo.back().first >= zq_tile_limit())
+    if(todo.empty() || todo.front().first < 0 || todo.back().first >= zq_tile_limit())
         return false;
 
-    const ZqTileBlock over = { d.rect, d.first, todo.back().first };
+    const ZqTileBlock over = { d.rect, todo.front().first, todo.back().first };
 
     if(!zq_tiles_may_go(over, NULL))
         return false;
@@ -269,13 +272,13 @@ bool zq_tiles_do_overlay(const ZqTileBlock &to, const ZqTileBlock &from, int cs,
     return true;
 }
 
-bool zq_tiles_overlay(int tile, int tile2, int copy, int copycnt, bool rect, int cs, bool under, bool each)
+bool zq_tiles_overlay(int tile, int tile2, int copy, int copycnt, bool rect, int cs, bool under, bool each, bool right)
 {
     if(copy < 0)
         return false;
 
     const ZqTileBlock to = { rect, tile, tile2 }, from = { rect, copy, copy + (std::max)(copycnt, 1) - 1 };
-    return zq_tiles_do_overlay(to, from, cs, under, each);
+    return zq_tiles_do_overlay(to, from, cs, under, each, right && !each);
 }
 
 // ---- shifting, scaling and turning ----------------------------------------------------------------
@@ -968,6 +971,25 @@ void PageTest::tiles()
         }
 
         tell(under ? "four tiles laid beneath four" : "four tiles laid over four", ok);
+        comeback_tiles();
+    }
+
+    // Alt: onto one tile the block's right column lands, into one column its right one goes
+    for(int narrow = 0; narrow < 2; ++narrow)
+    {
+        const ZqTileBlock corner = { true, b + 1, narrow ? b + 1 + TILES_PER_ROW : b + 1 };
+        ok = zq_tiles_do_overlay(corner, four, 0, false, false, true);
+
+        for(int i = 0; i < 4; ++i)
+        {
+            const int at = i / 2 * TILES_PER_ROW + i % 2;
+            const Pixels now(b + at);
+
+            for(int k = 0; k < 256; ++k)
+                ok = ok && now.px[k] == (old[a + at].px[k] && (i % 2 || !narrow) ? old[a + at].px[k] : old[b + at].px[k]);
+        }
+
+        tell(narrow ? "the right column laid over one" : "four tiles laid over from the right", ok);
         comeback_tiles();
     }
 

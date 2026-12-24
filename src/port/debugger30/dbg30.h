@@ -67,6 +67,8 @@ struct Host
     // the rest
     virtual std::string quest() = 0;                                    // the quest's file name
     virtual std::string settings_file() = 0;
+    virtual bool picture(int bitmap, int &w, int &h, std::vector<unsigned> &rgba) = 0;  // a script's bitmap; false: there is none
+    virtual void highlight(int sprite) = 0;                             // stopped: shows where a sprite is; 0: none
     virtual void rest() = 0;                                            // stopped: let a little time pass
     virtual bool leaving() = 0;                                         // the game is being quit
 };
@@ -89,6 +91,7 @@ void script_starts();
 void script_error();                // one is about to be logged
 void print(const std::string &text, bool error);
 void frame();                       // once a frame, and in the menus
+bool state_asked();                 // since the last call, the user asked to go on, to stop or for a step
 
 } // namespace dbg30
 

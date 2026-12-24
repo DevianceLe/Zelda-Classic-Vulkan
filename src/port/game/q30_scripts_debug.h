@@ -533,6 +533,119 @@ struct ZdbgHost : public dbg30::Host
         return "script_debugger.cfg";
     }
 
+    bool picture(int bitmap, int &w, int &h, std::vector<unsigned> &rgba)
+    {
+        BITMAP *b = z30_bitmap_peek(bitmap);
+
+        if(!b || b->w <= 0 || b->h <= 0)
+            return false;
+
+        // (one larger than the window's texture is shown smaller)
+        const int part = zc_max(1, zc_max((b->w + 1023) / 1024, (b->h + 1023) / 1024));
+        w = b->w / part;
+        h = b->h / part;
+
+        if(w <= 0 || h <= 0)
+            return false;
+
+        rgba.resize((size_t)w * h);
+
+        for(int y = 0; y < h; ++y)
+        {
+            for(int x = 0; x < w; ++x)
+            {
+                const int c = getpixel(b, x * part, y * part) & 0xFF;
+                const RGB &p = RAMpal[c];
+                rgba[(size_t)y * w + x] = c ? 0xFF000000u | (unsigned)(p.b * 255 / 63) << 16 | (unsigned)(p.g * 255 / 63) << 8 | (unsigned)(p.r * 255 / 63) : 0;
+            }
+        }
+
+        return true;
+    }
+
+    // The game stands still, and what the screen shows is its last frame: the sprite's pixels are
+    // tinted there, and put back as they were afterwards.
+    void highlight(int uid)
+    {
+        static int shown = 0;
+        static BITMAP *kept = NULL;
+
+        if(uid == shown)
+            return;
+
+        shown = uid;
+
+        if(kept)
+        {
+            if(kept->w == screen->w && kept->h == screen->h)
+                blit(kept, screen, 0, 0, 0, 0, kept->w, kept->h);
+
+            destroy_bitmap(kept);
+            kept = NULL;
+        }
+
+        if(!uid || !Playing)
+            return;
+
+        sprite *s = uid == Link.getUID() ? &Link : guys.getByUID(uid);
+
+        if(!s) s = items.getByUID(uid);
+        if(!s) s = Lwpns.getByUID(uid);
+        if(!s) s = Ewpns.getByUID(uid);
+        if(!s) return;
+
+        BITMAP *mask = create_bitmap_ex(8, 256, zc_view_h);
+        kept = create_bitmap_ex(8, screen->w, screen->h);
+        blit(screen, kept, 0, 0, 0, 0, kept->w, kept->h);
+        clear_bitmap(mask);
+
+        const int s_x = q30_draw_cam_x, s_y = q30_draw_cam_y;
+        const bool s_show = show_sprites;
+        int cam_x = 0, cam_y = 0;
+
+        if(q30_region_camera_used())
+            q30_region_camera(0, 0, &cam_x, &cam_y);
+
+        q30_draw_cam_x = cam_x;
+        q30_draw_cam_y = cam_y;
+        show_sprites = true;
+        s->sprite::draw(mask);          // (its own tile: the kinds' ways of drawing can move it on)
+        show_sprites = s_show;
+        q30_draw_cam_x = s_x;
+        q30_draw_cam_y = s_y;
+
+        bool any = false;
+
+        for(int y = 0; y < mask->h && !any; ++y)
+            for(int x = 0; x < mask->w && !any; ++x)
+                any = getpixel(mask, x, y) != 0;
+
+        if(!any)                        // (nothing to see of it: where it is)
+        {
+            const int x = int(s->x + s->xofs) - cam_x, y = int(s->y + s->yofs) - int(s->z + s->zofs) - cam_y;
+            rectfill(mask, x, y, x + 15, y + 15, 1);
+        }
+
+        // where updatescr() puts the picture
+        const int up = (tmpscr->flags3 & fNOSUBSCR) && !(tmpscr->flags3 & fNOSUBSCROFFSET) ? playing_field_offset / 2 : 0;
+        const int left = scrx + 32 - (screen_scale - 1) * 128, top = scry + 8 - (screen_scale - 1) * (zc_view_h / 2);
+        const int tint = bestfit_color(RAMpal, 0, 25, 27);
+
+        for(int y = 0; y < mask->h * screen_scale; ++y)
+        {
+            for(int x = 0; x < mask->w * screen_scale; ++x)
+            {
+                if(getpixel(mask, x / screen_scale, y / screen_scale) > 0)
+                {
+                    const int at_x = left + x, at_y = top + y - up * screen_scale;
+                    putpixel(screen, at_x, at_y, trans_table.data[tint][getpixel(kept, at_x, at_y) & 0xFF]);
+                }
+            }
+        }
+
+        destroy_bitmap(mask);
+    }
+
     void rest()
     {
         if(zcmusic != NULL)
@@ -626,6 +739,12 @@ void q30_debugger_show(bool on)
     zdbg_refresh();
 }
 
+// The system menu: true when it is to close, so that what was asked for can happen.
+bool q30_debugger_state_asked()
+{
+    return dbg30::state_asked();
+}
+
 // Once a frame, and in the menu.
 void q30_debugger_frame()
 {
@@ -674,6 +793,7 @@ std::string q30_script_trace() { return ""; }
 void q30_script_printed(const std::string &, bool) {}
 bool q30_debugger_is_open() { return false; }
 void q30_debugger_show(bool) {}
+bool q30_debugger_state_asked() { return false; }
 void q30_debugger_frame() {}
 void q30_debugger_exit() {}
 

@@ -927,14 +927,18 @@ struct Ffsc255
     }
 };
 
-// From v18 the meta layout is the one that fits the section exactly, as the reader finds it.
+// From v18 the meta layout is the one the section names (the word before its size), else the one
+// that fits it exactly, as the reader finds it.
 int find_meta(const Src &orig, size_t body, int v)
 {
     if(v < 18)
         return 0;
 
-    for(int meta = 0; meta <= 7; ++meta)
+    const int stored = body >= 6 && orig.d.size() >= body ? orig.d[body - 6] | (orig.d[body - 5] << 8) : 8;
+
+    for(int i = stored <= 7 ? -1 : 0; i <= 7; ++i)
     {
+        const int meta = i < 0 ? stored : i;
         Src s;
         s.d = orig.d;
         s.pos = body;

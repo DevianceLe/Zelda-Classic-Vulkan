@@ -55,6 +55,7 @@ void q30_script_printed(const std::string &text, bool error);
 bool q30_debugger_is_open();
 void q30_debugger_show(bool on);
 void q30_debugger_frame();
+bool q30_debugger_state_asked();    // since the last call, the user asked it to go on, to stop or for a step
 void q30_debugger_exit();
 
 // Per-enemy, per-item script and weapon-script settings, filled by the readers.

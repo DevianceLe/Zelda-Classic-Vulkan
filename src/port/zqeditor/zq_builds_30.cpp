@@ -1227,6 +1227,7 @@ void walk_check(const Sec &s)
     q.pos = 0;
     q.version = s.v;
     q.cversion = s.cv;
+    q.meta = s.id == ID_FFSCRIPT && s.extra.size() == 2 ? s.extra[0] | (s.extra[1] << 8) : -1;
     q.keep = false;
     q.header = &header;
     const int ret = r(q);

@@ -286,7 +286,7 @@ static bool newer_tile_key(int k, TilePage &p)
         return true;
         
     case KEY_O:
-        zq_tiles_overlay(p.tile,p.tile2,p.copy,p.copycnt,p.rect_sel,p.cs,ctrl,shift);
+        zq_tiles_overlay(p.tile,p.tile2,p.copy,p.copycnt,p.rect_sel,p.cs,ctrl,shift,key[KEY_ALT] || key[KEY_ALTGR]);
         return true;
         
     case KEY_S:
@@ -427,7 +427,7 @@ static void newer_tile_menu(TilePage &p)
         break;
         
     case OVERLAY:
-        zq_tiles_overlay(p.tile,p.tile2,p.copy,p.copycnt,p.rect_sel,p.cs,false,false);
+        zq_tiles_overlay(p.tile,p.tile2,p.copy,p.copycnt,p.rect_sel,p.cs,false,false,key[KEY_ALT] || key[KEY_ALTGR]);
         break;
         
     case FLIP_H:

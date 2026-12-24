@@ -105,6 +105,7 @@ void side_close();
 bool side_is_open();
 bool side_close_asked();        /* its close button was pressed */
 bool side_rect(int *rect);
+void side_takes_f_keys(bool on);    /* F5, F6, F10 and F11 are its keys while the game's window is in front, too */
 
 } // namespace zcui
 

@@ -178,6 +178,11 @@ struct Core
 
 	std::string tip_key, tip_text;  // what the pointer is over: `key` as asked, `text` when known
 	int tip_version = -1;
+	int tip_sprite = 0;             // the value is a sprite: its number
+	int tip_w = 0, tip_h = 0;       // ... or a bitmap: its picture
+	std::vector<unsigned> tip_picture;
+	int highlight = 0;              // the sprite the pointer is over (set by the window)
+	std::atomic<bool> state_asked{false};
 
 	std::vector<std::vector<bool>> code_lines;      // by file: the lines a break can be on
 
@@ -245,6 +250,8 @@ DebugData &debug();                 // read from the quest's bytes as it is firs
 bool make_trace(Host &host, ScriptId id, Trace &trace);
 
 void draw_window(void *);           // dbg30_window.cpp
+void draw_paused(void *);           // ... a note in the game's window
+void window_closed();
 
 struct Locked
 {

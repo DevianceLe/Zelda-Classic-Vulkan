@@ -1159,6 +1159,7 @@ bool read_back(const std::vector<byte> &sec, bool keep)
     s.size = sec.size() - 14;
     s.version = (word)(sec[4] | (sec[5] << 8));
     s.cversion = (word)(sec[6] | (sec[7] << 8));
+    s.meta = s.version >= 18 ? sec[8] | (sec[9] << 8) : -1;
     s.keep = keep;
     s.header = &header;
     return q255_read_ffscript(s) == 0 && !s.failed && s.pos == s.size;

@@ -314,6 +314,7 @@ int read_sections(PACKFILE *f, zquestheader *header, miscQdata *misc, zctune *tu
             break;
 
         word version = 0, cversion = 0;
+        int meta = -1;
         dword size = 0;
 
         // ZQuest keeps each section's original bytes (see qst_section_hook in qst.cpp)
@@ -342,6 +343,8 @@ int read_sections(PACKFILE *f, zquestheader *header, miscQdata *misc, zctune *tu
             word extra;
             if(!p_igetw(&extra, f, true))
                 return qe_invalid;
+
+            meta = extra;
         }
 
         if(!p_igetl(&size, f, true))
@@ -432,6 +435,7 @@ int read_sections(PACKFILE *f, zquestheader *header, miscQdata *misc, zctune *tu
         s.size = size;
         s.version = version;
         s.cversion = cversion;
+        s.meta = meta;
         s.keep = keep;
         s.header = header;
         s.misc = misc;

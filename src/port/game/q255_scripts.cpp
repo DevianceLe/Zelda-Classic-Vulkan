@@ -969,18 +969,30 @@ static int read_section(Q255Section &s, word meta)
     return s.failed ? qe_invalid : 0;
 }
 
-// From v18 the meta layout has a version word of its own. It sits before the
-// section size, so readers aren't given it; the layout that fits the section
-// exactly is the right one, since the wrong ones run off the end almost at once.
+static bool meta_version_fits(const Q255Section &s, word meta)
+{
+    Q255Section trial = s;
+    trial.keep = false;
+    return read_section(trial, meta) == 0 && trial.pos == trial.size;
+}
+
+// From v18 the meta layout has a version word of its own, before the section's size (s.meta).
+// Where that isn't known or doesn't fit, the layout that fits the section exactly is taken: the
+// wrong ones run off the end almost at once with many scripts, but not always with a few.
 static int find_meta_version(const Q255Section &s)
 {
+    if(s.meta >= 0 && s.meta <= NEWEST_META && meta_version_fits(s, (word)s.meta))
+        return s.meta;
+
     for(word meta = 0; meta <= NEWEST_META; ++meta)
     {
-        Q255Section trial = s;
-        trial.keep = false;
+        if(meta_version_fits(s, meta))
+        {
+            if(s.keep && s.meta >= 0)
+                al_trace("2.55 scripts: metadata layout %d taken, not %d as the file says\n", (int)meta, s.meta);
 
-        if(read_section(trial, meta) == 0 && trial.pos == trial.size)
             return meta;
+        }
     }
 
     return -1;
