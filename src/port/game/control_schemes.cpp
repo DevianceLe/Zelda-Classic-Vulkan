@@ -568,18 +568,54 @@ void bind_button(Set &s, int place, int kind)
     ImGui::PopID();
 }
 
+// The headings stand above the list, and the list is one with the window for the keys and the gamepad (a table that
+// scrolls by itself is an area of its own, which they have to enter and leave).
+const ImGuiTableFlags LIST_FLAGS = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV;
+
+bool begin_list(const char *id, int columns, void (*setup)(), float h)
+{
+    const float top = ImGui::GetCursorPosY();
+    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+
+    if(ImGui::BeginTable("##head", columns, LIST_FLAGS, ImVec2(ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ScrollbarSize, 0)))
+    {
+        setup();
+        ImGui::TableHeadersRow();
+        ImGui::EndTable();
+    }
+
+    ImGui::PopItemFlag();
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y);
+    ImGui::BeginChild(id, ImVec2(0, h - (ImGui::GetCursorPosY() - top)), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_AlwaysVerticalScrollbar);
+
+    if(!ImGui::BeginTable("##list", columns, LIST_FLAGS))
+        return false;
+
+    setup();
+    return true;
+}
+
+void game_columns()
+{
+    ImGui::TableSetupColumn("In the game", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+    ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthStretch, 1.2f);
+    ImGui::TableSetupColumn("Gamepad", ImGuiTableColumnFlags_WidthStretch, 1.2f);
+}
+
+void cheat_columns()
+{
+    ImGui::TableSetupColumn("Cheat", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+    ImGui::TableSetupColumn("Level", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("Level").x);
+    ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+    ImGui::TableSetupColumn("Or", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+}
+
 void game_tab(Set &s, float h)
 {
     static const char *const ROWS[14] = { "Up", "Down", "Left", "Right", "A", "B", "Start", "L", "R", "Map", "Ex1", "Ex2", "Ex3", "Ex4" };
 
-    if(ImGui::BeginTable("##game", 3, ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV, ImVec2(0, h)))
+    if(begin_list("##game", 3, game_columns, h))
     {
-        ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableSetupColumn("In the game", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-        ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthStretch, 1.2f);
-        ImGui::TableSetupColumn("Gamepad", ImGuiTableColumnFlags_WidthStretch, 1.2f);
-        ImGui::TableHeadersRow();
-
         for(int i = 0; i <= 14; ++i)
         {
             ImGui::TableNextRow();
@@ -601,6 +637,8 @@ void game_tab(Set &s, float h)
 
         ImGui::EndTable();
     }
+
+    ImGui::EndChild();
 
     bool analog = s[AT_ANALOG] != 0;
 
@@ -627,22 +665,15 @@ void cheat_tab(Set &s, float h)
 
         ImGui::BeginGroup();
         ImGui::PushID(i);
-        ImGui::BeginChild("##m", ImVec2(84 * zcui::scale(), ImGui::GetFrameHeight()));
+        ImGui::BeginChild("##m", ImVec2(84 * zcui::scale(), ImGui::GetFrameHeight()), ImGuiChildFlags_NavFlattened);
         bind_button(s, AT_MODS + i, 2);
         ImGui::EndChild();
         ImGui::PopID();
         ImGui::EndGroup();
     }
 
-    if(ImGui::BeginTable("##cheats", 4, ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV, ImVec2(0, h)))
+    if(begin_list("##cheats", 4, cheat_columns, h))
     {
-        ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableSetupColumn("Cheat", ImGuiTableColumnFlags_WidthStretch, 2.0f);
-        ImGui::TableSetupColumn("Level", ImGuiTableColumnFlags_WidthFixed);
-        ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-        ImGui::TableSetupColumn("Or", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-        ImGui::TableHeadersRow();
-
         for(int i = 0; i < CK_COUNT; ++i)
         {
             ImGui::TableNextRow();
@@ -663,6 +694,8 @@ void cheat_tab(Set &s, float h)
 
         ImGui::EndTable();
     }
+
+    ImGui::EndChild();
 }
 
 void renamed(std::map<std::string, std::string> *m, const std::string &from, const std::string *to)
@@ -683,11 +716,15 @@ void name_popup()
     if(!ImGui::BeginPopupModal("Name of the scheme", NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
         return;
 
+    static bool typing = false;     // the field had the keyboard in the last frame: a gamepad's B leaves that first
+    const bool was_typing = typing;
+
     if(ImGui::IsWindowAppearing())
         ImGui::SetKeyboardFocusHere();
 
     ImGui::SetNextItemWidth(260 * zcui::scale());
     bool ok = ImGui::InputText("##name", g_w.name, sizeof(g_w.name), ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+    typing = ImGui::IsItemActive();
 
     if(g_w.name_for == 1)
         ImGui::TextDisabled("It starts as a copy of \"%s\".", shown(g_w.edit));
@@ -698,7 +735,8 @@ void name_popup()
     ok = ImGui::Button("OK", ImVec2(100 * zcui::scale(), 0)) || ok;
     ImGui::SameLine();
 
-    if(ImGui::Button("Cancel", ImVec2(100 * zcui::scale(), 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+    if(ImGui::Button("Cancel", ImVec2(100 * zcui::scale(), 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
+       (!was_typing && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))
         ImGui::CloseCurrentPopup();
 
     if(ok)
@@ -813,7 +851,16 @@ void layer(void *)
         if(ImGui::Button("New..."))
         {
             g_w.name_for = 1;
-            g_w.name[0] = 0;
+
+            // (a name is there already: a gamepad can't type one)
+            for(int n = (int)g_w.s.sets.size(); ; ++n)
+            {
+                snprintf(g_w.name, sizeof(g_w.name), "Scheme %d", n);
+
+                if(!known(g_w.s, g_w.name))
+                    break;
+            }
+
             g_w.problem.clear();
             ImGui::OpenPopup("Name of the scheme");
         }
@@ -970,6 +1017,9 @@ void zc_schemes_load()
     g_active.clear();
     read_file();
     g_loaded = true;
+#if !defined(__SWITCH__)
+    zcui_pad_cancel = true;     // (there B is Escape already: platform_switch.cpp)
+#endif
     refresh();
 }
 

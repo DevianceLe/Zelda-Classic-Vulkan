@@ -16,6 +16,7 @@
 #define NOMINMAX
 
 #include "ui_dialogs_internal.h"
+#include "ui_dialogs.h"
 #include "zcport/ui.h"
 
 #include <imgui.h>
@@ -43,6 +44,16 @@ bool g_popup_prev = false;          // a popup was open at the end of last frame
 int g_outside = 0;                  // mouse buttons pressed outside the UI
 bool g_dimmed = false;
 bool g_canvas_text = false;         // text input was switched on for a K_CUSTOM object
+bool g_pad_busy = false;            // at the end of last frame the gamepad's cancel button had something else to leave: a field, a list
+double g_pad_time = -10.0;          // when a gamepad's button was last down (ImGui time)
+
+bool pad_button_down()
+{
+    for(int k = ImGuiKey_GamepadStart; k <= ImGuiKey_GamepadR3; ++k)
+        if(k != ImGuiKey_GamepadL2 && k != ImGuiKey_GamepadR2 && ImGui::IsKeyDown((ImGuiKey)k))
+            return true;
+    return false;
+}
 
 ImU32 col(ImGuiCol c, float alpha_mul = 1.0f)
 {
@@ -359,6 +370,8 @@ void forward_keys(HostDialog &hd)
             key_event(hd, 0, KEY_F1 + i);
 
     if(ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !g_popup_prev)
+        key_event(hd, 27, KEY_ESC);
+    if(zcui_pad_cancel && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) && !g_popup_prev && !g_pad_busy)
         key_event(hd, 27, KEY_ESC);
     if(ImGui::IsKeyPressed(ImGuiKey_Enter, false) && !g_popup_prev)
         key_event(hd, 13, KEY_ENTER);
@@ -1587,7 +1600,12 @@ void draw_menu_items(HostDialog &hd, int first, int count, bool input)
                 push_event(hd, e);
             }
             if(last && g_focus_menu > 0 && ImGui::IsItemFocused())
+            {
                 g_focus_menu = 0;
+                // (opened with a gamepad: its next press picks this entry, so it shows which one that is)
+                if(ImGui::GetTime() - g_pad_time < 0.5)
+                    ImGui::SetNavCursorVisible(true);
+            }
         }
         if(!n.separator)
             mark_letter(dl, n, at.x, at.y);
@@ -1824,6 +1842,8 @@ void zcui_dlg::layer(void *)
             dialogs = true;
     track_mouse(dialogs);
     g_dimmed = false;
+    if(pad_button_down())
+        g_pad_time = ImGui::GetTime();
 
     if(sh.stack.size() <= sh.floor)
     {
@@ -1896,6 +1916,10 @@ void zcui_dlg::layer(void *)
         draw_prompt(sh);
 
     g_popup_prev = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup);
+    {
+        const ImGuiWindow *w = ImGui::GetCurrentContext()->NavWindow;
+        g_pad_busy = ImGui::IsAnyItemActive() || (w && w != w->RootWindow && !(w->Flags & ImGuiWindowFlags_Popup) && w->RootWindowForNav->ParentWindow);
+    }
 
     // Letters reach a dialog as typed text: its shortcuts ("&Yes", "&No") and
     // a self-drawn text editor (ZQuest's script editor) need the system's text
@@ -1939,6 +1963,8 @@ void zcui_dlg::canvas_release(HostDialog *hd)
         if(g_canvas_textures[i].owner == hd)
             g_canvas_textures[i].owner = NULL;
 }
+
+bool zcui_pad_cancel = false;
 
 void zcui_dialogs_list_typing(int how)
 {

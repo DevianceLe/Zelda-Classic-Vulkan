@@ -31,6 +31,9 @@ void zcui_dialogs_mark_overlay(DIALOG *dialog);
 // Pattern-Matching Search"). 1 and 2 work in opened drop-down lists too.
 void zcui_dialogs_list_typing(int how);
 
+// A gamepad's right face button (B on an Xbox pad) closes a menu or dialog, as Escape does. The player sets this.
+extern bool zcui_pad_cancel;
+
 // A full-screen software page (tile editor, combo pages, ...) runs between
 // these: the dialogs below it are hidden, and it draws to the real screen and
 // reads the real mouse and keyboard. Dialogs it opens are shown as usual.
