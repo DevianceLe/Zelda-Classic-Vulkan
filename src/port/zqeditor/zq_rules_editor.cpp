@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <string>
 #include <vector>
@@ -28,6 +29,7 @@
 #include "zdefs.h"
 #include "zcport/ui.h"
 #include "zq_q255_store.h"
+#include "zq_new_quest.h"
 #include "zq_rule_names.h"
 
 #include <imgui.h>
@@ -54,9 +56,12 @@ struct RulesEditor
     byte listed[RULE_BYTES];    // rules some list names
     char search[128];
     bool only_on;
+    int templates;              // the rule templates ticked in their popup (zqrt... bits)
     std::string error, note;
+    std::string report;         // what Compare found
 
-    RulesEditor() : open(false), close(false), want_ok(false), focus(false), is30(false), start_tab(-1), only_on(false)
+    RulesEditor() : open(false), close(false), want_ok(false), focus(false), is30(false), start_tab(-1), only_on(false),
+                    templates(0)
     {
         search[0] = 0;
     }
@@ -314,6 +319,244 @@ void compiler_tab(RulesEditor &e)
     }
 }
 
+// Takes these rules (all of them, as upstream would have them loaded) into the window. They are stored that
+// way with its latest compat rule version, as its own editor saves them.
+void take_rules(RulesEditor &e, const byte *r, const std::string &note)
+{
+    memcpy(e.cur.rules, r, e.cur.total);
+
+    if(e.cur.version > 16)
+        e.cur.compat = zq_rules_latest_compat(e.is30);
+
+    recompute(e);
+    e.error.clear();
+    e.note = note;
+}
+
+void apply_rules(RulesEditor &e, int ruleset, int templates, const std::string &what)
+{
+    byte r[RULE_BYTES];
+    memcpy(r, e.eff, RULE_BYTES);
+    const bool strings = zq_apply_rules(r, ruleset, templates);
+    take_rules(e, r, what + " applied." + (strings ? " The compat rules for old strings are still on: Tools > Fix Tools > Old "
+                                                     "Strings Fix brings the strings up to date." : ""));
+}
+
+// Upstream's rule string: the rules' bytes as hex digits between two ##, in backticks for a chat.
+std::string rule_string(const byte *r)
+{
+    std::string s = "`##";
+    char hex[3];
+
+    for(int i = 0; i < RULE_BYTES; ++i)
+    {
+        snprintf(hex, sizeof(hex), "%02X", r[i]);
+        s += hex;
+    }
+
+    return s + "##`";
+}
+
+// The rules of a rule string somewhere in this text; r keeps what a short one doesn't reach.
+bool read_rule_string(const char *text, byte *r)
+{
+    std::string s = text ? text : "";
+    const size_t from = s.find("##");
+
+    if(from != std::string::npos)
+    {
+        s.erase(0, from + 2);
+        const size_t to = s.find("##");
+
+        if(to != std::string::npos)
+            s.resize(to);
+    }
+
+    while(!s.empty() && strchr(" \t\r\n", s[s.size() - 1]))
+        s.resize(s.size() - 1);
+
+    if(s.size() < 2 || s.find_first_not_of("0123456789ABCDEFabcdef") != std::string::npos)
+        return false;
+
+    for(size_t i = 0; i < s.size() / 2 && i < (size_t)RULE_BYTES; ++i)
+        r[i] = (byte)strtoul(s.substr(i * 2, 2).c_str(), NULL, 16);
+
+    return true;
+}
+
+// The listed rules that are on here and off in r, then those the other way round.
+std::string compare_rules(const RulesEditor &e, const byte *r)
+{
+    std::string out;
+
+    for(int way = 0; way < 2; ++way)
+    {
+        std::vector<std::string> names;
+
+        for(int k = 0; k < zq_rule_count(e.is30); ++k)
+        {
+            const ZqRuleInfo &i = zq_rule_at(e.is30, k);
+
+            if(bit(e.eff, i.rule) == !way && bit(r, i.rule) == !!way)
+                names.push_back(i.name);
+        }
+
+        if(names.empty())
+            continue;
+
+        std::sort(names.begin(), names.end());
+        names.erase(std::unique(names.begin(), names.end()), names.end());
+        out += std::string(out.empty() ? "" : "\n") + (way ? "Off here, on in the other quest:\n" : "On here, off in the other quest:\n");
+
+        for(size_t k = 0; k < names.size(); ++k)
+            out += "  " + names[k] + "\n";
+    }
+
+    return out.empty() ? "All rules are the same." : out;
+}
+
+void wrapped_tip(const char *text)
+{
+    if(!ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort) || !ImGui::BeginTooltip())
+        return;
+
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30.0f);
+    ImGui::TextUnformatted(text);
+    ImGui::PopTextWrapPos();
+    ImGui::EndTooltip();
+}
+
+// Pick Ruleset, Pick Rule Templates and the rule string, as upstream's Quest Rules window has them.
+void rule_tools(RulesEditor &e, float sc)
+{
+    static const char *const no_string = "There is no rule string in the clipboard. Copy one from another quest first.";
+    bool show_report = false;
+
+    if(ImGui::Button("Pick Ruleset"))
+        ImGui::OpenPopup("rulesets");
+
+    ImGui::SameLine();
+
+    if(ImGui::Button("Pick Rule Templates"))
+    {
+        e.templates = 0;
+        ImGui::OpenPopup("templates");
+    }
+
+    ImGui::SameLine();
+
+    if(ImGui::Button("Rule String"))
+        ImGui::OpenPopup("rulestring");
+
+    if(ImGui::BeginPopup("rulesets"))
+    {
+        ImGui::TextDisabled("Sets every rule, but for the script compiler's");
+
+        for(int k = 0; k < 5; ++k)
+        {
+            if(ImGui::Selectable(zq_rulesets[k].name))
+                apply_rules(e, zq_rulesets[k].id, 0, zq_rulesets[k].name);
+
+            wrapped_tip(zq_rulesets[k].help);
+        }
+
+        ImGui::EndPopup();
+    }
+
+    if(ImGui::BeginPopup("templates"))
+    {
+        std::string names;
+
+        for(int k = 0; k < 4; ++k)
+        {
+            ImGui::CheckboxFlags(zq_rule_templates[k].name, &e.templates, zq_rule_templates[k].id);
+            wrapped_tip(zq_rule_templates[k].help);
+
+            if(e.templates & zq_rule_templates[k].id)
+                names += (names.empty() ? "" : ", ") + std::string(zq_rule_templates[k].name);
+        }
+
+        ImGui::BeginDisabled(!e.templates);
+
+        if(ImGui::Button("Apply", ImVec2(90 * sc, 0)))
+        {
+            apply_rules(e, 0, e.templates, names);
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::EndDisabled();
+        ImGui::EndPopup();
+    }
+
+    if(ImGui::BeginPopup("rulestring"))
+    {
+        ImGui::TextDisabled("All rules as one line of text, as 2.55 and 3.0 write it");
+
+        if(ImGui::Selectable("Copy"))
+        {
+            ImGui::SetClipboardText(rule_string(e.eff).c_str());
+            e.error.clear();
+            e.note = "The rule string is in the clipboard.";
+        }
+
+        wrapped_tip("This quest's rules, to paste into another quest or a message.");
+
+        if(ImGui::Selectable("Load"))
+        {
+            byte r[RULE_BYTES];
+            memcpy(r, e.eff, RULE_BYTES);
+
+            if(read_rule_string(ImGui::GetClipboardText(), r))
+                take_rules(e, r, "The rules are those of the clipboard's rule string now.");
+            else
+                e.error = no_string;
+        }
+
+        wrapped_tip("The rules of the rule string in the clipboard replace this quest's.");
+
+        if(ImGui::Selectable("Compare"))
+        {
+            byte r[RULE_BYTES];
+            memset(r, 0, sizeof(r));
+
+            if(read_rule_string(ImGui::GetClipboardText(), r))
+            {
+                e.error.clear();
+                e.report = compare_rules(e, r);
+                show_report = true;
+            }
+            else
+                e.error = no_string;
+        }
+
+        wrapped_tip("Which rules differ from those of the rule string in the clipboard.");
+        ImGui::EndPopup();
+    }
+
+    if(show_report)
+        ImGui::OpenPopup("Compared Rules");
+
+    ImGui::SetNextWindowSize(ImVec2(460 * sc, 380 * sc), ImGuiCond_Appearing);
+
+    if(ImGui::BeginPopupModal("Compared Rules", NULL, ImGuiWindowFlags_NoSavedSettings))
+    {
+        if(ImGui::BeginChild("report", ImVec2(0, -ImGui::GetFrameHeightWithSpacing())))
+            ImGui::TextUnformatted(e.report.c_str());
+
+        ImGui::EndChild();
+
+        if(ImGui::Button("OK", ImVec2(90 * sc, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+            ImGui::CloseCurrentPopup();
+
+        ImGui::SameLine();
+
+        if(ImGui::Button("Copy", ImVec2(90 * sc, 0)))
+            ImGui::SetClipboardText(e.report.c_str());
+
+        ImGui::EndPopup();
+    }
+}
+
 void editor_layer(void *)
 {
     RulesEditor &e = g_ru;
@@ -496,7 +739,15 @@ void editor_layer(void *)
         if(ImGui::Button("Cancel", ImVec2(90 * sc, 0)))
             e.close = true;
 
-        if(!ImGui::IsAnyItemActive() && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup) &&
+        const bool popup = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup);
+
+        if(e.cur.total == RULE_BYTES)
+        {
+            ImGui::SameLine(0, 24 * sc);
+            rule_tools(e, sc);
+        }
+
+        if(!ImGui::IsAnyItemActive() && !popup && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup) &&
            ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
             e.close = true;
     }

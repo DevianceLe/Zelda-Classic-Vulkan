@@ -152,6 +152,9 @@ MAP = {
     'onExport_Comboaliaspack': '@export_alias_pack',
     'onExport_Doorset': '@export_door_sets',
     'onExport_StringsTSV': '@export_strings_tsv',
+    'onQMiscValues': '@quest_misc', 'onZstringshelp': '@strings_help',
+    'do_zq_hotkey_dialog': '@hotkeys', 'do_zq_list_hotkeys_dialog': '@list_hotkeys',
+    'onMapscrSnapshot': '@screen_snapshot', 'playZCForever': '@zc_forever',
     # Etc
     'onHelp': 'Etc/Help', 'onOldHelp': 'Etc/Help', 'onAbout': 'Etc/About',
     'onZQVidMode': 'Etc/Video Settings...', 'onOptions': 'Etc/Options...', 'onFullScreen': 'Etc/Fullscreen',
@@ -178,12 +181,12 @@ ACTION_NEEDS = {
     '@import_strings_tsv': 0x255,
     '@export_combo_pack': 0x255,
     '@export_strings_tsv': 0x255,
+    '@quest_misc': 0x255,
     'Tools/Fix Tools/Effect Square Fix': 0x255, 'Tools/Fix Tools/Pit and Liquid Damage Fix': 0x255,
     'Tools/Fix Tools/Old Strings Fix': 0x255,
 }
 # known procedures with no editor here (so they aren't reported as unmapped)
-NONE = set('''onQMiscValues onSlotAssign onImportZASM onExportZASM onExport_Package onZstringshelp
-do_zq_hotkey_dialog do_zq_list_hotkeys_dialog toggleConsole onMapscrSnapshot playZCForever
+NONE = set('''onSlotAssign onImportZASM onExportZASM onExport_Package toggleConsole
 std call_screen_triggers_dialog
 onToggleHighQualityScreenRendering'''.split())
 
@@ -245,77 +248,6 @@ def cstr(s):
     return '"' + s.replace('\\', '\\\\').replace('"', '\\"').replace('\t', '\\t') + '"'
 
 
-# 3.0's hotkeys (zq_hotkey.cpp's defaults, by the procedure each runs) as this ZQuest's key table:
-# key names as zq_ui_key wants them; keys it can't name ('~', '[', the keypad, the mouse) are left out
-KEY_NAMES = {'DEL': 'Del', 'PGUP': 'PgUp', 'PGDN': 'PgDn', 'UP': 'Up', 'DOWN': 'Down', 'LEFT': 'Left',
-             'RIGHT': 'Right', 'SPACE': 'Space', 'ENTER': 'Enter', 'TAB': 'Tab', 'HOME': 'Home', 'END': 'End',
-             'INS': 'Ins', 'ESC': 'Esc', 'PLUS_PAD': 'PlusPad', 'MINUS_PAD': 'MinusPad', '-': 'Minus', '=': 'Equals', ',': 'Comma', '.': 'Period', '/': 'Slash'}
-# what hotkeys run that no menu entry does
-KEY_MAP = {'onZoomIn': '@zoom_in', 'onZoomOut': '@zoom_out', 'call_testqst_dialog': 'Quest/Test...',
-           'onShowDarkness': '@q30_darkness', 'onViewMapEx': 'View/View Map...', 'onCmdExit': 'File/Exit',
-           'onScreenScript': ('Screen/2.55/3.0 Screen Data...', 0x255)}
-# hotkeys that are only scrolling, palette and drawing helpers today's editor binds the same way: left
-# to today's binding (not named in the table)
-KEY_KEEP = set('''ZQKEY_SCROLL_SCREEN_UP ZQKEY_SCROLL_SCREEN_DOWN ZQKEY_SCROLL_SCREEN_LEFT ZQKEY_SCROLL_SCREEN_RIGHT
-ZQKEY_WARP_SCREEN_UP ZQKEY_WARP_SCREEN_DOWN ZQKEY_WARP_SCREEN_LEFT ZQKEY_WARP_SCREEN_RIGHT ZQKEY_SCROLL_COMBO_UP
-ZQKEY_SCROLL_COMBO_DOWN ZQKEY_SCROLL_COMBO_LEFT ZQKEY_SCROLL_COMBO_RIGHT ZQKEY_COMBO_PAGEUP ZQKEY_COMBO_PAGEDN
-ZQKEY_MINUS_COLOR ZQKEY_PLUS_COLOR ZQKEY_MINUS_SCR_PAL ZQKEY_PLUS_SCR_PAL ZQKEY_MINUS_16_SCR_PAL
-ZQKEY_PLUS_16_SCR_PAL ZQKEY_MINUS_FLAG ZQKEY_PLUS_FLAG ZQKEY_GRID ZQKEY_GRID_COLOR'''.split())
-# today's letter keys (2.53.1's menus) that no 3.0 hotkey takes: they do nothing under 3.0's interface
-TODAY_LETTERS = {'G': 'Screen/Guy', 'A': 'Screen/Catch All', 'S': 'Screen/Message String', 'R': 'Screen/Room Type',
-                 'I': 'Screen/Item', 'E': 'Screen/Enemies', 'U': 'Edit/Undo', 'C': 'Edit/Copy', 'V': 'Edit/Paste',
-                 'W': 'View/Show Walkability', 'F': 'View/Show Flags', 'N': 'View/Show Screen Info',
-                 'X': 'Tools/Preview Mode', 'Z': 'Etc/Take Snapshot'}
-
-
-def key_name(k):
-    parts = k.split('+')
-    base = parts[-1]
-    mods = [m for m in parts[:-1] if m in ('Ctrl', 'Shift', 'Alt')]
-    if len(mods) != len(parts) - 1:
-        return None
-    b = KEY_NAMES.get(base.upper(), base)
-    if len(b) == 1:
-        if not b.isalnum():
-            return None
-        b = b.upper()
-    elif not (re.match(r'^F([1-9]|1[0-2])$', b) or b in KEY_NAMES.values()):
-        return None
-    return '+'.join(mods + [b])
-
-
-def keys_of(build, hk, valid, unmapped):
-    keys = []
-    taken = set()
-    if not hk:
-        return keys
-    defaults, runs = hk.get('defaults', {}), hk.get('runs', {})
-    for zqkey, binds in defaults.items():
-        if zqkey in KEY_KEEP or not binds:
-            continue
-        procs = [p for p in runs.get(zqkey, []) if p != 'return']
-        m = None
-        for p in procs:
-            m = KEY_MAP.get(p, MAP.get(p))
-            if m is not None:
-                break
-        if not m:
-            continue
-        action, needs = (m if isinstance(m, tuple) else (m, ACTION_NEEDS.get(m, 0)))
-        if not action.startswith('@') and action not in valid:
-            unmapped.setdefault('keypath:' + action, set()).add(build)
-            continue
-        for k in binds:
-            n = key_name(k)
-            if n and n not in taken:
-                taken.add(n)
-                keys.append((n, action, needs))
-    for letter in sorted(TODAY_LETTERS):
-        if letter not in taken:
-            keys.append((letter, '', 0))
-    return keys
-
-
 def main():
     inv = sys.argv[1] if len(sys.argv) > 1 else r'H:\mhfix\zquiinv\out'
     with open(os.path.join(inv, 'menus_per_build.json'), encoding='utf-8') as f:
@@ -331,10 +263,9 @@ def main():
         for top in d['root']:
             rows.append((0, top.get('text', ''), None, 0))
             rows.extend(rows_of_items(b, top.get('items', []), 1, valid, unmapped))
-        keys = keys_of(b, d.get('hotkeys'), valid, unmapped)
-        fp = hashlib.sha1(json.dumps([rows, keys]).encode()).hexdigest()[:12]
+        fp = hashlib.sha1(json.dumps(rows).encode()).hexdigest()[:12]
         if fp not in tables:
-            tables[fp] = ('menu_%03d' % prerelease(b), rows, keys)
+            tables[fp] = ('menu_%03d' % prerelease(b), rows)
         if runs and runs[-1][2] == fp:
             runs[-1][1] = b
         else:
@@ -344,9 +275,9 @@ def main():
                 % prerelease(builds[-1]))
         f.write('// mapped onto this ZQuest\'s editors. Generated by tools/zq_gen_ui_profiles_300.py from the\n')
         f.write('// build inventory\'s menus (each build\'s own source): do not edit by hand.\n')
-        f.write('// %d builds, %d different menu and key sets.\n\n' % (len(builds), len(tables)))
+        f.write('// %d builds, %d different menu sets. Their hotkeys are in zq_hotkeys_data.h.\n\n' % (len(builds), len(tables)))
         f.write('#pragma once\n\nnamespace zq30ui\n{\n\n')
-        for fp, (name, rows, keys) in tables.items():
+        for fp, (name, rows) in tables.items():
             first = [r for r in runs if r[2] == fp]
             f.write('// %s\n' % ', '.join(upname(r[0]) if r[0] == r[1] else upname(r[0]) + ' to .%d' % prerelease(r[1]) for r in first))
             f.write('const zq_ui_menu_row %s[] =\n{\n' % name)
@@ -355,18 +286,13 @@ def main():
                 n = ', 0x%x' % needs if needs else ''
                 f.write('    { %d, %s, %s%s },\n' % (depth, cstr(text), a, n))
             f.write('};\n\n')
-            f.write('const zq_ui_key %s[] =\n{\n' % name.replace('menu_', 'keys_'))
-            for k, action, needs in keys:
-                f.write('    { %s, %s, %s },\n' % (cstr(k), cstr(action), ('0x%x' % needs) if needs else '0'))
-            f.write('};\n\n')
         f.write('struct build_menus\n{\n    const char *build;      // the first build that has these menus\n'
                 '    const char *last;       // the last one before the menus change\n'
-                '    int first_n, last_n;    // their prerelease numbers\n    const zq_ui_menu_row *menu;\n    int rows;\n    const zq_ui_key *keys;  // the build\'s hotkeys (its defaults)\n    int key_count;\n};\n\n')
+                '    int first_n, last_n;    // their prerelease numbers\n    const zq_ui_menu_row *menu;\n    int rows;\n};\n\n')
         f.write('const build_menus g_builds[] =\n{\n')
         for first, last, fp in runs:
             name = tables[fp][0]
-            kn = name.replace('menu_', 'keys_')
-            f.write('    { %s, %s, %d, %d, %s, sizeof(%s) / sizeof(%s[0]), %s, sizeof(%s) / sizeof(%s[0]) },\n' % (cstr(upname(first)), cstr(upname(last)), prerelease(first), prerelease(last), name, name, name, kn, kn, kn))
+            f.write('    { %s, %s, %d, %d, %s, sizeof(%s) / sizeof(%s[0]) },\n' % (cstr(upname(first)), cstr(upname(last)), prerelease(first), prerelease(last), name, name, name))
         f.write('};\n\n} // namespace zq30ui\n')
     print('%d builds, %d menu sets, %d profiles -> %s' % (len(builds), len(tables), len(runs), OUT))
     for k, v in sorted(unmapped.items()):

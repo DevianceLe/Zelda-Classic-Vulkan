@@ -19,6 +19,7 @@
 #include "jwin.h"
 #include "zcport/ui.h"
 #include "zq_builds.h"
+#include "zq_hotkeys.h"
 #include "zq_ui_profile.h"
 
 extern PALETTE RAMpal;
@@ -63,6 +64,7 @@ struct Extra
     int (*proc)();
     int needs;
     bool (*on)();       // whether its entry has a mark (NULL: never)
+    bool (*can)();      // whether it can run now (NULL: always)
 };
 
 std::map<std::string, Extra> &extras()
@@ -208,10 +210,10 @@ void prepare()
         return older(a.gen, a.order, b.gen, b.order);
     });
 
-    extras()["@interface"] = Extra{ onInterfaceOptions, 0, NULL };
-    extras()["@enemy_flags"] = Extra{ onEnemyFlags, 0, NULL };
-    extras()["@pool"] = Extra{ onDrawingModePool, 0x255, NULL };
-    extras()["@auto"] = Extra{ onDrawingModeAuto, 0x255, NULL };
+    extras()["@interface"] = Extra{ onInterfaceOptions, 0, NULL, NULL };
+    extras()["@enemy_flags"] = Extra{ onEnemyFlags, 0, NULL, NULL };
+    extras()["@pool"] = Extra{ onDrawingModePool, 0x255, NULL, NULL };
+    extras()["@auto"] = Extra{ onDrawingModeAuto, 0x255, NULL, NULL };
 }
 
 const Known *default_profile()
@@ -320,6 +322,7 @@ struct Item
     int needs;
     bool none;          // no function here
     bool (*on)();       // an extra action's mark
+    bool (*can)();      // and whether it can run now
 };
 
 struct Bar
@@ -362,7 +365,7 @@ MENU *build_level(const zq_ui_profile *p, size_t &i, int depth, Bar &bar, bool t
         memset(&m, 0, sizeof(m));
         m.text = keep_text(r.text);
         ++i;
-        Item it = { NULL, NULL, r.needs, false, NULL };
+        Item it = { NULL, NULL, r.needs, false, NULL, NULL };
 
         if(!r.action)
         {
@@ -377,6 +380,7 @@ MENU *build_level(const zq_ui_profile *p, size_t &i, int depth, Bar &bar, bool t
             {
                 m.proc = e->second.proc;
                 it.on = e->second.on;
+                it.can = e->second.can;
                 it.needs = (std::max)(it.needs, e->second.needs);
             }
             else
@@ -494,7 +498,7 @@ void before_view(MENU *menu)
 
         int f = it.src ? it.src->flags : it.on && it.on() ? D_SELECTED : 0;
 
-        if(it.none || (it.needs && g_quest_gen < it.needs))
+        if(it.none || (it.needs && g_quest_gen < it.needs) || (it.can && !it.can()))
             f |= D_DISABLED;
 
         it.item->flags = f;
@@ -578,6 +582,7 @@ void bind_keys(const zq_ui_profile *p, Bar *bar)
 }
 
 // ---- the profile's key table (letters and modifiers): checked before the editor's own keys ------------
+// (2.55's and 3.0's profiles have none: every key of theirs is a hotkey, zq_hotkeys.h)
 
 struct KeyBinding
 {
@@ -588,77 +593,6 @@ struct KeyBinding
 };
 
 std::vector<KeyBinding> g_key_table;
-
-// "Ctrl+Shift+Z" -> scancode and modifiers; false when the name isn't known
-bool parse_key(const char *name, int &scancode, int &mods)
-{
-    std::string n(name ? name : "");
-    mods = 0;
-    size_t plus;
-
-    while((plus = n.find('+')) != std::string::npos && plus + 1 < n.size())
-    {
-        std::string m = n.substr(0, plus);
-
-        for(size_t i = 0; i < m.size(); ++i)
-            m[i] = (char)tolower((unsigned char)m[i]);
-
-        if(m == "ctrl" || m == "control")
-            mods |= KB_CTRL_FLAG;
-        else if(m == "shift")
-            mods |= KB_SHIFT_FLAG;
-        else if(m == "alt")
-            mods |= KB_ALT_FLAG;
-        else
-            return false;
-
-        n = n.substr(plus + 1);
-    }
-
-    if(n.size() == 1 && isalpha((unsigned char)n[0]))
-    {
-        scancode = KEY_A + (toupper((unsigned char)n[0]) - 'A');
-        return true;
-    }
-
-    if(n.size() == 1 && isdigit((unsigned char)n[0]))
-    {
-        scancode = KEY_0 + (n[0] - '0');
-        return true;
-    }
-
-    int f = 0;
-
-    if(n.size() >= 2 && (n[0] == 'F' || n[0] == 'f') && sscanf(n.c_str() + 1, "%d", &f) == 1 && f >= 1 && f <= 12)
-    {
-        scancode = KEY_F1 + f - 1;
-        return true;
-    }
-
-    static const struct { const char *name; int sc; } named[] =
-    {
-        { "del", KEY_DEL }, { "delete", KEY_DEL }, { "ins", KEY_INSERT }, { "insert", KEY_INSERT },
-        { "home", KEY_HOME }, { "end", KEY_END }, { "pgup", KEY_PGUP }, { "pgdn", KEY_PGDN },
-        { "pageup", KEY_PGUP }, { "pagedown", KEY_PGDN }, { "esc", KEY_ESC }, { "escape", KEY_ESC },
-        { "enter", KEY_ENTER }, { "space", KEY_SPACE }, { "tab", KEY_TAB }, { "up", KEY_UP },
-        { "down", KEY_DOWN }, { "left", KEY_LEFT }, { "right", KEY_RIGHT }, { "minus", KEY_MINUS },
-        { "equals", KEY_EQUALS }, { "comma", KEY_COMMA }, { "period", KEY_STOP }, { "slash", KEY_SLASH },
-        { "minuspad", KEY_MINUS_PAD }, { "pluspad", KEY_PLUS_PAD },
-    };
-    std::string low(n);
-
-    for(size_t i = 0; i < low.size(); ++i)
-        low[i] = (char)tolower((unsigned char)low[i]);
-
-    for(size_t i = 0; i < sizeof(named) / sizeof(named[0]); ++i)
-        if(low == named[i].name)
-        {
-            scancode = named[i].sc;
-            return true;
-        }
-
-    return false;
-}
 
 // an action name's procedure and needs (NULL: none here)
 int (*action_proc(const char *action, int &needs))()
@@ -699,7 +633,7 @@ void load_key_table(const zq_ui_profile *p)
     {
         KeyBinding k;
 
-        if(!parse_key(p->keys[i].key, k.scancode, k.mods))
+        if(!zq_key_parse(p->keys[i].key, k.scancode, k.mods))
         {
             al_trace("zq_ui: %s: no key %s\n", p->build, p->keys[i].key ? p->keys[i].key : "");
             continue;
@@ -716,15 +650,42 @@ void load_key_table(const zq_ui_profile *p)
     }
 }
 
+// a menu of the bar that Alt and this key open
+bool bar_has_letter(int scancode)
+{
+    for(MENU *m = g_bar ? g_bar->bar : NULL; m && m->text; ++m)
+    {
+        const char *amp = strchr(m->text, '&');
+        const int c = amp ? toupper((unsigned char)amp[1]) : 0;
+
+        if((c >= 'A' && c <= 'Z' && scancode == KEY_A + c - 'A') || (c >= '0' && c <= '9' && scancode == KEY_0 + c - '0'))
+            return true;
+    }
+
+    return false;
+}
+
 // the dialog manager's key filter: -1 when the key isn't the table's, else what its action answered
 int key_filter(DIALOG *dialog, int ascii, int scancode)
 {
-    (void)ascii;
-
-    if(g_key_table.empty() || dialog != zq_ui_main_dialog())
+    if(dialog != zq_ui_main_dialog())
         return -1;
 
     const int mods = key_shifts & (KB_CTRL_FLAG | KB_SHIFT_FLAG | KB_ALT_FLAG);
+
+    if(zq_hotkeys_on())
+    {
+        // 2.55's and 3.0's main screen: the menu bar's Alt keys first, then the hotkeys; F1, Esc and '
+        // are its own, and nothing else is a key
+        if(scancode == KEY_ESC || scancode == KEY_F1 || ascii == '\'' || scancode >= KEY_MODIFIERS ||
+           ((mods & KB_ALT_FLAG) && bar_has_letter(scancode)))
+            return -1;
+
+        return zq_hotkeys_key(scancode, key_shifts);
+    }
+
+    if(g_key_table.empty())
+        return -1;
 
     for(size_t i = 0; i < g_key_table.size(); ++i)
     {
@@ -1053,6 +1014,7 @@ void show(const Known *k)
 
     bind_keys(p, g_bar);
     load_key_table(p);
+    zq_hotkeys_show_build(k->gen, p->build, k->order);
 
     // the layout: the mode (the user's own choice stays theirs), then the panels' places
     const bool user_large = UseSmall == 0;
@@ -1147,10 +1109,32 @@ void zq_ui_add_profile(const zq_ui_profile *p)
         registered().push_back(p);
 }
 
-void zq_ui_add_action(const char *name, int (*proc)(), int needs, bool (*on)())
+void zq_ui_add_action(const char *name, int (*proc)(), int needs, bool (*on)(), bool (*can)())
 {
     if(name && name[0] == '@' && proc)
-        extras()[name] = Extra{ proc, needs, on };
+        extras()[name] = Extra{ proc, needs, on, can };
+}
+
+int (*zq_ui_action(const char *action, int needs, int *flags))()
+{
+    prepare();
+    int own = 0;
+    int (*proc)() = action_proc(action, own);
+    needs = (std::max)(needs, own);
+    *flags = !proc || (needs && g_quest_gen < needs) ? D_DISABLED : 0;
+
+    if(!proc)
+        return NULL;
+
+    if(action[0] == '@')
+    {
+        const Extra &e = extras()[action];
+        *flags |= (e.on && e.on() ? D_SELECTED : 0) | (e.can && !e.can() ? D_DISABLED : 0);
+    }
+    else
+        *flags |= g_paths[action]->flags & (D_SELECTED | D_DISABLED);
+
+    return proc;
 }
 
 void zq_ui_follow_quest()

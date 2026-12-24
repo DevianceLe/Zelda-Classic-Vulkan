@@ -3778,14 +3778,16 @@ void zmap::draw_secret2(BITMAP *dest, int scombo)
     put_combo(dest,0,0,cmbdat,cmbcset,0,cmbflag);
 }
 
-void zmap::scroll(int dir)
+void zmap::scroll(int dir, int warp)
 {
+    const bool through=warp<0 ? (key[KEY_LCONTROL] || key[KEY_RCONTROL]) : warp!=0;
+
     if(currmap<map_count)
     {
         switch(dir)
         {
         case up:
-            if((key[KEY_LCONTROL] || key[KEY_RCONTROL]) && Map.CurrScr()->flags2&wfUP)
+            if(through && Map.CurrScr()->flags2&wfUP)
             {
                 dowarp(1,Map.CurrScr()->sidewarpindex&3);
             }
@@ -3797,7 +3799,7 @@ void zmap::scroll(int dir)
             break;
             
         case down:
-            if((key[KEY_LCONTROL] || key[KEY_RCONTROL]) && Map.CurrScr()->flags2&wfDOWN)
+            if(through && Map.CurrScr()->flags2&wfDOWN)
             {
                 dowarp(1,(Map.CurrScr()->sidewarpindex>>2)&3);
             }
@@ -3809,7 +3811,7 @@ void zmap::scroll(int dir)
             break;
             
         case left:
-            if((key[KEY_LCONTROL] || key[KEY_RCONTROL]) && Map.CurrScr()->flags2&wfLEFT)
+            if(through && Map.CurrScr()->flags2&wfLEFT)
             {
                 dowarp(1,(Map.CurrScr()->sidewarpindex>>4)&3);
             }
@@ -3821,7 +3823,7 @@ void zmap::scroll(int dir)
             break;
             
         case right:
-            if((key[KEY_LCONTROL] || key[KEY_RCONTROL]) && Map.CurrScr()->flags2&wfRIGHT)
+            if(through && Map.CurrScr()->flags2&wfRIGHT)
             {
                 dowarp(1,(Map.CurrScr()->sidewarpindex>>6)&3);
             }

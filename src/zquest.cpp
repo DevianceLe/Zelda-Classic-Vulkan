@@ -559,6 +559,7 @@ fix LinkModifiedY()
 
 #ifdef ZC_ZQEDITOR
 #include "port/zqeditor/zq_ui_profile.h"     // the interface per build
+#include "port/zqeditor/zq_hotkeys.h"        // 2.55's and 3.0's hotkeys and favourite commands
 #endif
 
 static MENU import_menu[] =
@@ -4564,6 +4565,31 @@ void zq_autocombo_command(int index, int screen, int pos, int cmd, int arg);
 
 #include "port/zqeditor/zq_view_many.h"     // 3.0's view of several screens
 
+// Favourite command number cmd's name and state (D_DISABLED, D_SELECTED): one of the hotkeys' commands
+// under a 2.55 or 3.0 interface once one was chosen, else 2.53's.
+static const char *favorite_look(int cmd, int *flags)
+{
+    const char *name="";
+    
+    if(zq_favorite_look(cmd,&name,flags))
+        return name;
+        
+    *flags=commands[favorite_commands[cmd]].flags;
+    
+    if(favorite_commands[cmd]==cmdCatchall && strcmp(catchall_string[Map.CurrScr()->room]," "))
+        return catchall_string[Map.CurrScr()->room];
+        
+    return commands[favorite_commands[cmd]].name;
+}
+
+// whether a click on it is the hotkeys' (changing: to choose, clear or explain it)
+static bool favorite_is_hotkey(int cmd, bool changing)
+{
+    const char *name;
+    int flags;
+    return zq_hotkeys_on() && (changing || favorite_commands[cmd]==0 || zq_favorite_look(cmd,&name,&flags));
+}
+
 void refresh(int flags)
 {
     // CPage = Map.CurrScr()->cpage;
@@ -5508,15 +5534,17 @@ void refresh(int flags)
             
             for(int cmd=0; cmd<(commands_list.w*commands_list.h); ++cmd)
             {
+                int fav_flags=0;
+                const char *fav_name=favorite_look(cmd,&fav_flags);
                 draw_text_button(menu1,
                                  (cmd%commands_list.w)*command_buttonwidth+commands_list.x,
                                  (cmd/commands_list.w)*command_buttonheight+commands_list.y,
                                  command_buttonwidth,
                                  command_buttonheight,
-                                 (favorite_commands[cmd]==cmdCatchall&&strcmp(catchall_string[Map.CurrScr()->room]," "))?catchall_string[Map.CurrScr()->room]:commands[favorite_commands[cmd]].name,
+                                 fav_name,
                                  vc(1),
                                  vc(14),
-                                 commands[favorite_commands[cmd]].flags,
+                                 fav_flags,
                                  true);
             }
             
@@ -7916,9 +7944,9 @@ static void fill_cpool_mode(bool rclick)
 // Shift+] / Shift+[ in the Autocombo mode with a Pancake or Complex Mountain (upstream's
 // change_autocombo_height): the height it draws with, one higher or lower (1-9); a Pancake
 // Mountain under the mouse changes to the new height.
-bool zq_autocombo_height_key(int change)
+bool zq_autocombo_height_change(int change)
 {
-    if(draw_mode!=dm_auto || !(key[KEY_LSHIFT]||key[KEY_RSHIFT]))
+    if(draw_mode!=dm_auto)
         return false;
         
     const int type=zq_autocombo_type(combo_auto_pos);
@@ -7941,6 +7969,11 @@ bool zq_autocombo_height_key(int change)
     zq_autocombo_height=vbound(zq_autocombo_height+change,1,9);
     refresh(rALL);
     return true;
+}
+
+bool zq_autocombo_height_key(int change)
+{
+    return (key[KEY_LSHIFT]||key[KEY_RSHIFT]) && zq_autocombo_height_change(change);
 }
 
 static MENU fill_menu[] =
@@ -9066,14 +9099,24 @@ void domouse()
                 bool shift=(key[KEY_LSHIFT] || key[KEY_RSHIFT]);
                 bool ctrl=(key[KEY_ZC_LCONTROL] || key[KEY_ZC_RCONTROL]);
                 
-                if(isinRect(x,y,check_x,check_y,check_x+command_buttonwidth,check_y+command_buttonheight)&&(commands[favorite_commands[cmd]].flags!=D_DISABLED||(shift||ctrl)))
+                bool alt=zq_hotkeys_on()&&(key[KEY_ALT] || key[KEY_ALTGR]);
+                int fav_flags=0;
+                const char *fav_name=favorite_look(cmd,&fav_flags);
+                
+                if(isinRect(x,y,check_x,check_y,check_x+command_buttonwidth,check_y+command_buttonheight)&&(!(fav_flags&D_DISABLED)||shift||ctrl||alt))
                 {
                     FONT *tfont=font;
                     font=pfont;
                     
-                    if(do_text_button_reset(check_x,check_y,command_buttonwidth, command_buttonheight, favorite_commands[cmd]==cmdCatchall&&strcmp(catchall_string[Map.CurrScr()->room]," ")?catchall_string[Map.CurrScr()->room]:commands[favorite_commands[cmd]].name,vc(1),vc(14),true))
+                    if(do_text_button_reset(check_x,check_y,command_buttonwidth, command_buttonheight, fav_name,vc(1),vc(14),true))
                     {
-                        if(ctrl)
+                        if(favorite_is_hotkey(cmd,shift||ctrl||alt))
+                        {
+                            font=tfont;
+                            zq_favorite_click(cmd,alt?zqfavINFO:ctrl?zqfavCLEAR:shift?zqfavCHOOSE:zqfavRUN);
+                            refresh(rALL);
+                        }
+                        else if(ctrl)
                         {
                             favorite_commands[cmd]=0;
                         }
@@ -9559,9 +9602,19 @@ void domouse()
                     FONT *tfont=font;
                     font=pfont;
                     
-                    if(do_text_button_reset(check_x,check_y,command_buttonwidth, command_buttonheight, favorite_commands[cmd]==cmdCatchall&&strcmp(catchall_string[Map.CurrScr()->room]," ")?catchall_string[Map.CurrScr()->room]:commands[favorite_commands[cmd]].name,vc(1),vc(14),true))
+                    int fav_flags=0;
+                    const char *fav_name=favorite_look(cmd,&fav_flags);
+                    
+                    if(do_text_button_reset(check_x,check_y,command_buttonwidth, command_buttonheight, fav_name,vc(1),vc(14),true))
                     {
-                        favorite_commands[cmd]=onCommand(favorite_commands[cmd]);
+                        if(favorite_is_hotkey(cmd,true))
+                        {
+                            font=tfont;
+                            zq_favorite_click(cmd,zqfavCHOOSE);
+                            refresh(rALL);
+                        }
+                        else
+                            favorite_commands[cmd]=onCommand(favorite_commands[cmd]);
                     }
                     
                     font=tfont;
@@ -12858,6 +12911,8 @@ int onIncScrPal16()
     refresh(rALL);
     return D_O_K;
 }
+
+#include "port/zqeditor/zq_key_commands.h"   // what 2.55's and 3.0's hotkeys run that no menu entry does
 
 int d_ndroplist_proc(int msg,DIALOG *d,int c)
 {
@@ -24974,6 +25029,27 @@ int main(int argc,char **argv)
             exit(ret == 0 ? 0 : 3);
         }
 
+        // -qst-hotkeys-test report.txt: the hotkeys of 2.55 and 3.0 (zq_hotkeys.cpp), what each runs, and the
+        // strings' control codes against the reader's
+        int hotkeystest_arg = used_switch(argc,argv,"-qst-hotkeys-test");
+
+        if(hotkeystest_arg && argc>hotkeystest_arg+1)
+        {
+            extern int zq_string_codes_test(FILE *out);
+            FILE *out = fopen(argv[hotkeystest_arg+1], "w");
+            int bad = -1;
+
+            if(out)
+            {
+                bad = zq_hotkeys_test(out) + zq_string_codes_test(out);
+                fprintf(out, "result %d\n", bad);
+                fclose(out);
+            }
+
+            al_trace("-qst-hotkeys-test result: %d\n", bad);
+            exit(bad == 0 ? 0 : 3);
+        }
+
         // -qst-undo-test in.qst report.txt: undo and redo in steps, and the init data for tests
         int undotest_arg = used_switch(argc,argv,"-qst-undo-test");
 
@@ -25638,6 +25714,7 @@ int main(int argc,char **argv)
 #ifdef ZC_ZQEDITOR
         zq_audit_poll();        // a test driver's menu entry, if one was asked for
         zq_history_poll();      // 3.0's Go Back and Go Forward
+        zq_hotkeys_poll();      // 2.55's and 3.0's hotkeys on mouse buttons
         zq_view_poll();         // the quest's number of screens shown
 #endif
         

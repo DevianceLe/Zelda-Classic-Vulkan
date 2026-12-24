@@ -767,6 +767,9 @@ int add_menu(DialogView &v, MENU *m, int depth)
         }
         else
             node.label = to_utf8(text, true);
+        for(const char *s = text; node.mnemonic && *s && node.mark < 0; ++s)
+            if(*s == '&' && *++s != '&')
+                node.mark = (int)to_utf8(std::string(text, s - 1 - text).c_str(), true).size();
         if(node.label.empty() && !node.separator)
             node.label = " ";
     }

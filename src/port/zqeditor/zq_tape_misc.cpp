@@ -227,7 +227,25 @@ bool zq_tape_misc(TapeParser &p, int v)
     }
 
     if(v >= 9)
-        p.blob("quest_misc", "quest misc values and retired string labels", 32 * 4 + 32 * 128);
+    {
+        p.group("Misc[]");
+        char k[24], l[48];
+
+        for(int i = 0; i < 32; ++i)
+        {
+            snprintf(k, sizeof(k), "qmisc%d", i);
+            snprintf(l, sizeof(l), "Game->Misc[%d]", i);
+            p.num(k, l, 4, true, TK_INT, TL_NONE, 0, i ? NULL : "What scripts find in Game->Misc[] when a game starts.");
+        }
+
+        // (3.0's editor stopped showing the labels; they are notes for whoever edits the quest)
+        for(int i = 0; i < 32; ++i)
+        {
+            snprintf(k, sizeof(k), "qmisc_label%d", i);
+            snprintf(l, sizeof(l), "Label of Misc[%d]", i);
+            p.text(k, l, 128);
+        }
+    }
 
     if(v >= 11)
         p.blob("zscript_version", "last compiled ZScript version", 4);

@@ -90,10 +90,9 @@ struct zq_ui_dialog
 
 struct zq_ui_key
 {
-    const char *key;        // "S", "Ctrl+S", "Ctrl+Shift+Z", "Alt+F4", "F5", "Del", "PgUp", "Home", "End",
-                            // "Ins", "Esc", "Enter", "Space", "Tab", "Up", "Down", "Left", "Right", "0".."9",
-                            // "Minus", "Equals", "Comma", "Period", "Slash": modifiers (Ctrl, Shift, Alt) and
-                            // the key joined by '+'; a binding without a modifier is not taken with one held
+    const char *key;        // "S", "Ctrl+S", "Ctrl+Shift+Z", "F5", "Del", "PgUp" (zq_key_parse in
+                            // zq_hotkeys.h): modifiers (Ctrl, Shift, Alt) and the key joined by '+'; a
+                            // binding without a modifier is not taken with one held
     const char *action;     // as a menu row's; "": the key does nothing under this profile
     int needs;              // as a menu row's
 };
@@ -116,15 +115,20 @@ struct zq_ui_profile
                             // run, as "3.0.0-prerelease.N" with zq30_order_of_prerelease(N), or a beta
                             // it doesn't list); used before any name lookup
     const zq_ui_key *keys;  // NULL: no key table; the keys the table doesn't name keep today's binding
-    int key_count;          // (F-keys and Del: the menu rows' shortcut texts, unless the table names them)
+    int key_count;          // (F-keys and Del: the menu rows' shortcut texts, unless the table names them).
+                            // 2.55's and 3.0's have none: their keys are zq_hotkeys_data.h's
 };
 
 // Registering (from a generation's own file, before main(): see zq_ui_profiles_README.txt). The
 // data must stay (static tables). A build listed twice: the later registration wins.
 void zq_ui_add_profile(const zq_ui_profile *p);
 // An extra action "@name" for menu rows: proc as a menu entry's; needs as zq_ui_menu_row::needs.
-// on: whether the entry has a mark now (a view option that is on).
-void zq_ui_add_action(const char *name, int (*proc)(), int needs, bool (*on)() = NULL);
+// on: whether the entry has a mark now (a view option that is on). can: whether it can run now (NULL:
+// always).
+void zq_ui_add_action(const char *name, int (*proc)(), int needs, bool (*on)() = NULL, bool (*can)() = NULL);
+// An action's procedure (NULL: nothing here), and how its entry shows now: D_DISABLED (needs: as a menu
+// row's), D_SELECTED.
+int (*zq_ui_action(const char *action, int needs, int *flags))();
 
 struct zq_ui_registrar
 {

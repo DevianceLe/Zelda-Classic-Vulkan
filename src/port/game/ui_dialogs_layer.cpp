@@ -259,8 +259,8 @@ void forward_keys(HostDialog &hd)
         return;
     }
 
-    // typed characters, unless an edit or a list takes them
-    if(text || hd.list_focused)
+    // typed characters, unless an edit, a list or an open menu takes them
+    if(text || hd.list_focused || g_popup_prev)
         return;
     for(int i = 0; i < io.InputQueueCharacters.Size; ++i)
     {
@@ -1350,11 +1350,49 @@ void draw_alert(HostDialog &hd, bool top, bool input, bool frozen)
 // Frames left to move the keyboard into a menu dropped by Alt+letter (a
 // popup may need a frame or two before its items can take the focus).
 int g_focus_menu = 0;
+// The entries' letters are underlined: Alt is held, or the menu was opened with the keyboard.
+bool g_menu_marks = false;
+
+// The line under an entry's letter; its text starts at (x, y).
+void mark_letter(ImDrawList *dl, const MenuNode &n, float x, float y)
+{
+    if(!g_menu_marks || n.mark < 0 || n.mark >= (int)n.label.size())
+        return;
+    const char *s = n.label.c_str() + n.mark;
+    x += ImGui::CalcTextSize(n.label.c_str(), s).x;
+    y += ImGui::GetTextLineHeight();
+    dl->AddLine(ImVec2(x, y), ImVec2(x + ImGui::CalcTextSize(s, s + 1).x, y),
+                ImGui::GetColorU32(n.flags & D_DISABLED ? ImGuiCol_TextDisabled : ImGuiCol_Text));
+}
+
+// The letter or digit pressed in this frame, without Ctrl, Alt or the system key (0: none, or a menu
+// has used it already).
+int g_letter_frame = -1;
+
+char letter_pressed()
+{
+    const ImGuiIO &io = ImGui::GetIO();
+    if(g_letter_frame == ImGui::GetFrameCount())
+        return 0;
+    for(int i = 0; i < 36 && !io.KeyCtrl && !io.KeyAlt && !io.KeySuper; ++i)
+        if(ImGui::IsKeyPressed((ImGuiKey)(i < 26 ? ImGuiKey_A + i : ImGuiKey_0 + i - 26), false))
+            return (char)(i < 26 ? 'a' + i : '0' + i - 26);
+    return 0;
+}
 
 void draw_menu_items(HostDialog &hd, int first, int count, bool input)
 {
     DialogView &v = hd.view;
-    bool focus_first = g_focus_menu > 0;
+    // the keyboard is the last menu's that opened: an entry's letter picks it, as in the original's menus
+    const bool last = ImGui::GetCurrentContext()->OpenPopupStack.Size == ImGui::GetCurrentContext()->BeginPopupStack.Size;
+    const char letter = last && input ? letter_pressed() : 0;
+    int picked = -1;
+    for(int i = first; letter && picked < 0 && i < first + count && i < (int)v.menu.size(); ++i)
+        if(v.menu[i].mnemonic == letter && !v.menu[i].separator && !(v.menu[i].flags & D_DISABLED))
+            picked = i;
+    if(picked >= 0)
+        g_letter_frame = ImGui::GetFrameCount();
+    bool focus_first = last && g_focus_menu > 0 && picked < 0;
     for(int i = first; i < first + count && i < (int)v.menu.size(); ++i)
     {
         const MenuNode &n = v.menu[i];
@@ -1364,10 +1402,18 @@ void draw_menu_items(HostDialog &hd, int first, int count, bool input)
             focus_first = false;
         }
         ImGui::PushID(i);
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        const ImVec2 at = ImGui::GetCursorScreenPos();
         if(n.separator)
             ImGui::Separator();
         else if(n.first_child >= 0)
         {
+            if(i == picked)
+            {
+                ImGui::OpenPopup(n.label.c_str());
+                g_focus_menu = 4;
+                g_menu_marks = true;
+            }
             if(ImGui::BeginMenu(n.label.c_str(), !(n.flags & D_DISABLED)))
             {
                 draw_menu_items(hd, n.first_child, n.child_count, input);
@@ -1376,18 +1422,23 @@ void draw_menu_items(HostDialog &hd, int first, int count, bool input)
         }
         else
         {
-            if(ImGui::MenuItem(n.label.c_str(), n.shortcut.empty() ? NULL : n.shortcut.c_str(),
-                               (n.flags & D_SELECTED) != 0, !(n.flags & D_DISABLED)) && input)
+            const bool hit = ImGui::MenuItem(n.label.c_str(), n.shortcut.empty() ? NULL : n.shortcut.c_str(),
+                                             (n.flags & D_SELECTED) != 0, !(n.flags & D_DISABLED));
+            if((hit || i == picked) && input)
             {
+                if(!hit)
+                    ImGui::CloseCurrentPopup();
                 Event e;
                 e.type = Event::MENU_PICK;
                 e.obj = v.menu_obj;
                 e.menu = n.item;
                 push_event(hd, e);
             }
-            if(g_focus_menu > 0 && ImGui::IsItemFocused())
+            if(last && g_focus_menu > 0 && ImGui::IsItemFocused())
                 g_focus_menu = 0;
         }
+        if(!n.separator)
+            mark_letter(dl, n, at.x, at.y);
         ImGui::PopID();
     }
 }
@@ -1407,6 +1458,8 @@ void draw_menu_bar(HostDialog &hd, bool top, bool input, bool frozen)
 {
     DialogView &v = hd.view;
     int request = -1;
+    if(!g_popup_prev || ImGui::GetIO().KeyAlt)
+        g_menu_marks = ImGui::GetIO().KeyAlt;
     if(v.open_menu_serial != hd.open_menu_seen)
     {
         hd.open_menu_seen = v.open_menu_serial;
@@ -1481,12 +1534,15 @@ void draw_menu_bar(HostDialog &hd, bool top, bool input, bool frozen)
             if(n.separator)
                 continue;
             ImGui::PushID(i);
+            ImDrawList *dl = ImGui::GetWindowDrawList();
+            const ImVec2 at = ImGui::GetCursorScreenPos();
             if(n.first_child >= 0)
             {
                 if(i == request)
                 {
                     ImGui::OpenPopup(n.label.c_str());
                     g_focus_menu = 4;
+                    g_menu_marks = true;
                 }
                 if(ImGui::BeginMenu(n.label.c_str(), !(n.flags & D_DISABLED)))
                 {
@@ -1503,6 +1559,7 @@ void draw_menu_bar(HostDialog &hd, bool top, bool input, bool frozen)
                 e.menu = n.item;
                 push_event(hd, e);
             }
+            mark_letter(dl, n, at.x + floorf(ImGui::GetStyle().ItemSpacing.x * 0.5f), at.y + ImGui::GetStyle().FramePadding.y);
             ImGui::PopID();
         }
         if(compact)

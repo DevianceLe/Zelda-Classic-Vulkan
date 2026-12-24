@@ -149,7 +149,8 @@ struct MenuNode
     int child_count;
     bool separator;             // empty text
     char mnemonic;              // lower case letter after '&', or 0
-    MenuNode() : flags(0), item(NULL), first_child(-1), child_count(0), separator(false), mnemonic(0) {}
+    int mark;                   // where that letter is in the label, or -1
+    MenuNode() : flags(0), item(NULL), first_child(-1), child_count(0), separator(false), mnemonic(0), mark(-1) {}
 };
 
 struct DialogView

@@ -117,7 +117,7 @@ public:
     void draw_template2(BITMAP *dest,int x,int y);
     void draw_secret(BITMAP *dest, int pos);
     void draw_secret2(BITMAP *dest, int pos);
-    void scroll(int dir);
+    void scroll(int dir, int warp=-1);      // warp: through the side warp there, if it has one (-1: with Ctrl held)
     mapscr *CurrScr();
     mapscr *Scr(int scr);
     mapscr *AbsoluteScr(int scr);

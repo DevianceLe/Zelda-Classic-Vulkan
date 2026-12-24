@@ -146,7 +146,7 @@ const zq_ui_menu_row menu_2_55_0[] =
     { 2, "&Map Styles", "Quest/Defaults/Map Styles", 0 },
     { 2, "SF&X Data", "Quest/Defaults/SFX Data", 0 },
     { 1, "", NULL, 0 },
-    { 1, "Misc[]", "", 0 },
+    { 1, "Misc[]", "@quest_misc", 0x255 },
 
     { 0, "&Edit", NULL, 0 },
     { 1, "&Undo", "Edit/Undo", 0 },
@@ -259,13 +259,13 @@ const zq_ui_menu_row menu_2_55_0[] =
     { 0, "Et&C", NULL, 0 },
     { 1, "Help", NULL, 0 },
     { 2, "&Editor Help", "Etc/Help", 0 },
-    { 2, "&Strings Help", "", 0 },
+    { 2, "&Strings Help", "@strings_help", 0 },
     { 1, "&About", "Etc/About", 0 },
     { 1, "&Video Mode", "Etc/Video Settings...", 0 },
     { 1, "&Options...", "Etc/Options...", 0 },
     { 1, "&Interface...", "@interface", 0 },
-    { 1, "&Hotkeys...", "", 0 },
-    { 1, "&List Hotkeys...", "", 0 },
+    { 1, "&Hotkeys...", "@hotkeys", 0 },
+    { 1, "&List Hotkeys...", "@list_hotkeys", 0 },
     { 1, "&Fullscreen", "Etc/Fullscreen", 0 },
     { 1, "", NULL, 0 },
     { 1, "&View Pic...", "Etc/View Pic...", 0 },
@@ -297,7 +297,7 @@ const zq_ui_menu_row menu_2_55_0[] =
     { 1, "&Debug Console", "", 0 },
     { 1, "Clear Quest Filepath", "Etc/Clear Quest Filepath", 0 },
     { 1, "&Take ZQ Snapshot", "Etc/Take Snapshot", 0 },
-    { 1, "Take &Screen Snapshot", "", 0 },
+    { 1, "Take &Screen Snapshot", "@screen_snapshot", 0 },
 };
 
 // 2.55.2, 2.55.3, 2.55.4, 2.55.5, 2.55.6, 2.55.7, 2.55.8
@@ -422,7 +422,7 @@ const zq_ui_menu_row menu_2_55_2[] =
     { 2, "&Map Styles", "Quest/Defaults/Map Styles", 0 },
     { 2, "SF&X Data", "Quest/Defaults/SFX Data", 0 },
     { 1, "", NULL, 0 },
-    { 1, "Misc[]", "", 0 },
+    { 1, "Misc[]", "@quest_misc", 0x255 },
 
     { 0, "&Edit", NULL, 0 },
     { 1, "&Undo", "Edit/Undo", 0 },
@@ -537,13 +537,13 @@ const zq_ui_menu_row menu_2_55_2[] =
     { 0, "Et&C", NULL, 0 },
     { 1, "Help", NULL, 0 },
     { 2, "&Editor Help", "Etc/Help", 0 },
-    { 2, "&Strings Help", "", 0 },
+    { 2, "&Strings Help", "@strings_help", 0 },
     { 1, "&About", "Etc/About", 0 },
     { 1, "&Video Mode", "Etc/Video Settings...", 0 },
     { 1, "&Options...", "Etc/Options...", 0 },
     { 1, "&Interface...", "@interface", 0 },
-    { 1, "&Hotkeys...", "", 0 },
-    { 1, "&List Hotkeys...", "", 0 },
+    { 1, "&Hotkeys...", "@hotkeys", 0 },
+    { 1, "&List Hotkeys...", "@list_hotkeys", 0 },
     { 1, "&Fullscreen", "Etc/Fullscreen", 0 },
     { 1, "", NULL, 0 },
     { 1, "&View Pic...", "Etc/View Pic...", 0 },
@@ -575,7 +575,7 @@ const zq_ui_menu_row menu_2_55_2[] =
     { 1, "&Debug Console", "", 0 },
     { 1, "Clear Quest Filepath", "Etc/Clear Quest Filepath", 0 },
     { 1, "&Take ZQ Snapshot", "Etc/Take Snapshot", 0 },
-    { 1, "Take &Screen Snapshot", "", 0 },
+    { 1, "Take &Screen Snapshot", "@screen_snapshot", 0 },
 };
 
 // 2.55.9, 2.55.10, 2.55.11
@@ -699,7 +699,7 @@ const zq_ui_menu_row menu_2_55_9[] =
     { 2, "&Map Styles", "Quest/Defaults/Map Styles", 0 },
     { 2, "SF&X Data", "Quest/Defaults/SFX Data", 0 },
     { 1, "", NULL, 0 },
-    { 1, "Misc[]", "", 0 },
+    { 1, "Misc[]", "@quest_misc", 0x255 },
 
     { 0, "&Edit", NULL, 0 },
     { 1, "&Undo", "Edit/Undo", 0 },
@@ -814,13 +814,13 @@ const zq_ui_menu_row menu_2_55_9[] =
     { 0, "Et&C", NULL, 0 },
     { 1, "Help", NULL, 0 },
     { 2, "&Editor Help", "Etc/Help", 0 },
-    { 2, "&Strings Help", "", 0 },
+    { 2, "&Strings Help", "@strings_help", 0 },
     { 1, "&About", "Etc/About", 0 },
     { 1, "&Video Mode", "Etc/Video Settings...", 0 },
     { 1, "&Options...", "Etc/Options...", 0 },
     { 1, "&Interface...", "@interface", 0 },
-    { 1, "&Hotkeys...", "", 0 },
-    { 1, "&List Hotkeys...", "", 0 },
+    { 1, "&Hotkeys...", "@hotkeys", 0 },
+    { 1, "&List Hotkeys...", "@list_hotkeys", 0 },
     { 1, "&Fullscreen", "Etc/Fullscreen", 0 },
     { 1, "", NULL, 0 },
     { 1, "&View Pic...", "Etc/View Pic...", 0 },
@@ -852,7 +852,7 @@ const zq_ui_menu_row menu_2_55_9[] =
     { 1, "&Debug Console", "", 0 },
     { 1, "Clear Quest Filepath", "Etc/Clear Quest Filepath", 0 },
     { 1, "&Take ZQ Snapshot", "Etc/Take Snapshot", 0 },
-    { 1, "Take &Screen Snapshot", "", 0 },
+    { 1, "Take &Screen Snapshot", "@screen_snapshot", 0 },
 };
 
 // 2.55.12, 2.55.13
@@ -978,7 +978,7 @@ const zq_ui_menu_row menu_2_55_12[] =
     { 2, "&Map Styles", "Quest/Defaults/Map Styles", 0 },
     { 2, "SF&X Data", "Quest/Defaults/SFX Data", 0 },
     { 1, "", NULL, 0 },
-    { 1, "Misc[]", "", 0 },
+    { 1, "Misc[]", "@quest_misc", 0x255 },
 
     { 0, "&Edit", NULL, 0 },
     { 1, "&Undo", "Edit/Undo", 0 },
@@ -1093,13 +1093,13 @@ const zq_ui_menu_row menu_2_55_12[] =
     { 0, "Et&C", NULL, 0 },
     { 1, "Help", NULL, 0 },
     { 2, "&Editor Help", "Etc/Help", 0 },
-    { 2, "&Strings Help", "", 0 },
+    { 2, "&Strings Help", "@strings_help", 0 },
     { 1, "&About", "Etc/About", 0 },
     { 1, "&Video Mode", "Etc/Video Settings...", 0 },
     { 1, "&Options...", "Etc/Options...", 0 },
     { 1, "&Interface...", "@interface", 0 },
-    { 1, "&Hotkeys...", "", 0 },
-    { 1, "&List Hotkeys...", "", 0 },
+    { 1, "&Hotkeys...", "@hotkeys", 0 },
+    { 1, "&List Hotkeys...", "@list_hotkeys", 0 },
     { 1, "&Fullscreen", "Etc/Fullscreen", 0 },
     { 1, "", NULL, 0 },
     { 1, "&View Pic...", "Etc/View Pic...", 0 },
@@ -1131,7 +1131,7 @@ const zq_ui_menu_row menu_2_55_12[] =
     { 1, "&Debug Console", "", 0 },
     { 1, "Clear Quest Filepath", "Etc/Clear Quest Filepath", 0 },
     { 1, "&Take ZQ Snapshot", "Etc/Take Snapshot", 0 },
-    { 1, "Take &Screen Snapshot", "", 0 },
+    { 1, "Take &Screen Snapshot", "@screen_snapshot", 0 },
 };
 
 // 2.55.14, 2.55.15, 2.55.16
@@ -1257,7 +1257,7 @@ const zq_ui_menu_row menu_2_55_14[] =
     { 2, "&Map Styles", "Quest/Defaults/Map Styles", 0 },
     { 2, "SF&X Data", "Quest/Defaults/SFX Data", 0 },
     { 1, "", NULL, 0 },
-    { 1, "Misc[]", "", 0 },
+    { 1, "Misc[]", "@quest_misc", 0x255 },
 
     { 0, "&Edit", NULL, 0 },
     { 1, "&Undo", "Edit/Undo", 0 },
@@ -1373,13 +1373,13 @@ const zq_ui_menu_row menu_2_55_14[] =
     { 0, "Et&C", NULL, 0 },
     { 1, "Help", NULL, 0 },
     { 2, "&Editor Help", "Etc/Help", 0 },
-    { 2, "&Strings Help", "", 0 },
+    { 2, "&Strings Help", "@strings_help", 0 },
     { 1, "&About", "Etc/About", 0 },
     { 1, "&Video Mode", "Etc/Video Settings...", 0 },
     { 1, "&Options...", "Etc/Options...", 0 },
     { 1, "&Interface...", "@interface", 0 },
-    { 1, "&Hotkeys...", "", 0 },
-    { 1, "&List Hotkeys...", "", 0 },
+    { 1, "&Hotkeys...", "@hotkeys", 0 },
+    { 1, "&List Hotkeys...", "@list_hotkeys", 0 },
     { 1, "&Fullscreen", "Etc/Fullscreen", 0 },
     { 1, "", NULL, 0 },
     { 1, "&View Pic...", "Etc/View Pic...", 0 },
@@ -1411,7 +1411,7 @@ const zq_ui_menu_row menu_2_55_14[] =
     { 1, "&Debug Console", "", 0 },
     { 1, "Clear Quest Filepath", "Etc/Clear Quest Filepath", 0 },
     { 1, "&Take ZQ Snapshot", "Etc/Take Snapshot", 0 },
-    { 1, "Take &Screen Snapshot", "", 0 },
+    { 1, "Take &Screen Snapshot", "@screen_snapshot", 0 },
 };
 
 // 2.55.17, 2.55.18, 2.55.19
@@ -1538,7 +1538,7 @@ const zq_ui_menu_row menu_2_55_17[] =
     { 2, "&Map Styles", "Quest/Defaults/Map Styles", 0 },
     { 2, "SF&X Data", "Quest/Defaults/SFX Data", 0 },
     { 1, "", NULL, 0 },
-    { 1, "Misc[]", "", 0 },
+    { 1, "Misc[]", "@quest_misc", 0x255 },
 
     { 0, "&Edit", NULL, 0 },
     { 1, "&Undo", "Edit/Undo", 0 },
@@ -1654,13 +1654,13 @@ const zq_ui_menu_row menu_2_55_17[] =
     { 0, "Et&C", NULL, 0 },
     { 1, "Help", NULL, 0 },
     { 2, "&Editor Help", "Etc/Help", 0 },
-    { 2, "&Strings Help", "", 0 },
+    { 2, "&Strings Help", "@strings_help", 0 },
     { 1, "&About", "Etc/About", 0 },
     { 1, "&Video Mode", "Etc/Video Settings...", 0 },
     { 1, "&Options...", "Etc/Options...", 0 },
     { 1, "&Interface...", "@interface", 0 },
-    { 1, "&Hotkeys...", "", 0 },
-    { 1, "&List Hotkeys...", "", 0 },
+    { 1, "&Hotkeys...", "@hotkeys", 0 },
+    { 1, "&List Hotkeys...", "@list_hotkeys", 0 },
     { 1, "&Fullscreen", "Etc/Fullscreen", 0 },
     { 1, "", NULL, 0 },
     { 1, "&View Pic...", "Etc/View Pic...", 0 },
@@ -1692,7 +1692,7 @@ const zq_ui_menu_row menu_2_55_17[] =
     { 1, "&Debug Console", "", 0 },
     { 1, "Clear Quest Filepath", "Etc/Clear Quest Filepath", 0 },
     { 1, "&Take ZQ Snapshot", "Etc/Take Snapshot", 0 },
-    { 1, "Take &Screen Snapshot", "", 0 },
+    { 1, "Take &Screen Snapshot", "@screen_snapshot", 0 },
 };
 
 // 2.55's default theme (gui_colorset 99: themes/dark.ztheme): flat title bars (jctitlel 3, jctitler 5)
@@ -1733,49 +1733,26 @@ const zq_ui_rect rects_255[] =
 
 const zq_ui_layout layout_255 = { "2.55 (912x684, expanded)", 1, 912, 684, rects_255, (int)(sizeof(rects_255) / sizeof(rects_255[0])) };
 
-// 2.55's hotkeys where they differ from today's (the others keep today's binding)
-const zq_ui_key keys_255[] =
-{
-    { "F9", "@screen255_data", 0 },
-    { "R", "@room255_data", 0 },
-    { "S", "@strings255", 0 },
-    { "A", "", 0 },
-    { "B", "", 0 },
-    { "G", "", 0 },
-    { "H", "", 0 },
-    { "Slash", "Etc/About", 0 },
-    { "Ctrl+S", "File/Save", 0 },
-    { "Ctrl+O", "File/Open", 0 },
-    { "Ctrl+Z", "Edit/Undo", 0 },
-    { "Ctrl+Y", "@redo", 0 },
-    { "Ctrl+Shift+Z", "@redo", 0 },
-    { "Shift+V", "Edit/Paste All", 0 },
-    { "Ctrl+V", "Edit/Adv. Paste/Paste To All", 0 },
-    { "Ctrl+Shift+V", "Edit/Adv. Paste/Paste All To All", 0 },
-    { "Ctrl+M", "View/View Map...", 0 },
-    { "Ctrl+T", "Quest/Test...", 0 },
-};
-
-const zq_ui_profile p_2_55_0 = { "2.55.0", 0x255, menu_2_55_0, (int)(sizeof(menu_2_55_0) / sizeof(menu_2_55_0[0])), &layout_255, &look_255, NULL, 0, 0, keys_255, (int)(sizeof(keys_255) / sizeof(keys_255[0])) };
-const zq_ui_profile p_2_55_1 = { "2.55.1", 0x255, menu_2_55_0, (int)(sizeof(menu_2_55_0) / sizeof(menu_2_55_0[0])), &layout_255, &look_255, NULL, 0, 0, keys_255, (int)(sizeof(keys_255) / sizeof(keys_255[0])) };
-const zq_ui_profile p_2_55_2 = { "2.55.2", 0x255, menu_2_55_2, (int)(sizeof(menu_2_55_2) / sizeof(menu_2_55_2[0])), &layout_255, &look_255, NULL, 0, 0, keys_255, (int)(sizeof(keys_255) / sizeof(keys_255[0])) };
-const zq_ui_profile p_2_55_3 = { "2.55.3", 0x255, menu_2_55_2, (int)(sizeof(menu_2_55_2) / sizeof(menu_2_55_2[0])), &layout_255, &look_255, NULL, 0, 0, keys_255, (int)(sizeof(keys_255) / sizeof(keys_255[0])) };
-const zq_ui_profile p_2_55_4 = { "2.55.4", 0x255, menu_2_55_2, (int)(sizeof(menu_2_55_2) / sizeof(menu_2_55_2[0])), &layout_255, &look_255, NULL, 0, 0, keys_255, (int)(sizeof(keys_255) / sizeof(keys_255[0])) };
-const zq_ui_profile p_2_55_5 = { "2.55.5", 0x255, menu_2_55_2, (int)(sizeof(menu_2_55_2) / sizeof(menu_2_55_2[0])), &layout_255, &look_255, NULL, 0, 0, keys_255, (int)(sizeof(keys_255) / sizeof(keys_255[0])) };
-const zq_ui_profile p_2_55_6 = { "2.55.6", 0x255, menu_2_55_2, (int)(sizeof(menu_2_55_2) / sizeof(menu_2_55_2[0])), &layout_255, &look_255, NULL, 0, 0, keys_255, (int)(sizeof(keys_255) / sizeof(keys_255[0])) };
-const zq_ui_profile p_2_55_7 = { "2.55.7", 0x255, menu_2_55_2, (int)(sizeof(menu_2_55_2) / sizeof(menu_2_55_2[0])), &layout_255, &look_255, NULL, 0, 0, keys_255, (int)(sizeof(keys_255) / sizeof(keys_255[0])) };
-const zq_ui_profile p_2_55_8 = { "2.55.8", 0x255, menu_2_55_2, (int)(sizeof(menu_2_55_2) / sizeof(menu_2_55_2[0])), &layout_255, &look_255, NULL, 0, 0, keys_255, (int)(sizeof(keys_255) / sizeof(keys_255[0])) };
-const zq_ui_profile p_2_55_9 = { "2.55.9", 0x255, menu_2_55_9, (int)(sizeof(menu_2_55_9) / sizeof(menu_2_55_9[0])), &layout_255, &look_255, NULL, 0, 0, keys_255, (int)(sizeof(keys_255) / sizeof(keys_255[0])) };
-const zq_ui_profile p_2_55_10 = { "2.55.10", 0x255, menu_2_55_9, (int)(sizeof(menu_2_55_9) / sizeof(menu_2_55_9[0])), &layout_255, &look_255, NULL, 0, 0, keys_255, (int)(sizeof(keys_255) / sizeof(keys_255[0])) };
-const zq_ui_profile p_2_55_11 = { "2.55.11", 0x255, menu_2_55_9, (int)(sizeof(menu_2_55_9) / sizeof(menu_2_55_9[0])), &layout_255, &look_255, NULL, 0, 0, keys_255, (int)(sizeof(keys_255) / sizeof(keys_255[0])) };
-const zq_ui_profile p_2_55_12 = { "2.55.12", 0x255, menu_2_55_12, (int)(sizeof(menu_2_55_12) / sizeof(menu_2_55_12[0])), &layout_255, &look_255, NULL, 0, 0, keys_255, (int)(sizeof(keys_255) / sizeof(keys_255[0])) };
-const zq_ui_profile p_2_55_13 = { "2.55.13", 0x255, menu_2_55_12, (int)(sizeof(menu_2_55_12) / sizeof(menu_2_55_12[0])), &layout_255, &look_255, NULL, 0, 0, keys_255, (int)(sizeof(keys_255) / sizeof(keys_255[0])) };
-const zq_ui_profile p_2_55_14 = { "2.55.14", 0x255, menu_2_55_14, (int)(sizeof(menu_2_55_14) / sizeof(menu_2_55_14[0])), &layout_255, &look_255, NULL, 0, 0, keys_255, (int)(sizeof(keys_255) / sizeof(keys_255[0])) };
-const zq_ui_profile p_2_55_15 = { "2.55.15", 0x255, menu_2_55_14, (int)(sizeof(menu_2_55_14) / sizeof(menu_2_55_14[0])), &layout_255, &look_255, NULL, 0, 0, keys_255, (int)(sizeof(keys_255) / sizeof(keys_255[0])) };
-const zq_ui_profile p_2_55_16 = { "2.55.16", 0x255, menu_2_55_14, (int)(sizeof(menu_2_55_14) / sizeof(menu_2_55_14[0])), &layout_255, &look_255, NULL, 0, 0, keys_255, (int)(sizeof(keys_255) / sizeof(keys_255[0])) };
-const zq_ui_profile p_2_55_17 = { "2.55.17", 0x255, menu_2_55_17, (int)(sizeof(menu_2_55_17) / sizeof(menu_2_55_17[0])), &layout_255, &look_255, NULL, 0, 0, keys_255, (int)(sizeof(keys_255) / sizeof(keys_255[0])) };
-const zq_ui_profile p_2_55_18 = { "2.55.18", 0x255, menu_2_55_17, (int)(sizeof(menu_2_55_17) / sizeof(menu_2_55_17[0])), &layout_255, &look_255, NULL, 0, 0, keys_255, (int)(sizeof(keys_255) / sizeof(keys_255[0])) };
-const zq_ui_profile p_2_55_19 = { "2.55.19", 0x255, menu_2_55_17, (int)(sizeof(menu_2_55_17) / sizeof(menu_2_55_17[0])), &layout_255, &look_255, NULL, 0, 0, keys_255, (int)(sizeof(keys_255) / sizeof(keys_255[0])) };
+const zq_ui_profile p_2_55_0 = { "2.55.0", 0x255, menu_2_55_0, (int)(sizeof(menu_2_55_0) / sizeof(menu_2_55_0[0])), &layout_255, &look_255, NULL, 0, 0, NULL, 0 };
+const zq_ui_profile p_2_55_1 = { "2.55.1", 0x255, menu_2_55_0, (int)(sizeof(menu_2_55_0) / sizeof(menu_2_55_0[0])), &layout_255, &look_255, NULL, 0, 0, NULL, 0 };
+const zq_ui_profile p_2_55_2 = { "2.55.2", 0x255, menu_2_55_2, (int)(sizeof(menu_2_55_2) / sizeof(menu_2_55_2[0])), &layout_255, &look_255, NULL, 0, 0, NULL, 0 };
+const zq_ui_profile p_2_55_3 = { "2.55.3", 0x255, menu_2_55_2, (int)(sizeof(menu_2_55_2) / sizeof(menu_2_55_2[0])), &layout_255, &look_255, NULL, 0, 0, NULL, 0 };
+const zq_ui_profile p_2_55_4 = { "2.55.4", 0x255, menu_2_55_2, (int)(sizeof(menu_2_55_2) / sizeof(menu_2_55_2[0])), &layout_255, &look_255, NULL, 0, 0, NULL, 0 };
+const zq_ui_profile p_2_55_5 = { "2.55.5", 0x255, menu_2_55_2, (int)(sizeof(menu_2_55_2) / sizeof(menu_2_55_2[0])), &layout_255, &look_255, NULL, 0, 0, NULL, 0 };
+const zq_ui_profile p_2_55_6 = { "2.55.6", 0x255, menu_2_55_2, (int)(sizeof(menu_2_55_2) / sizeof(menu_2_55_2[0])), &layout_255, &look_255, NULL, 0, 0, NULL, 0 };
+const zq_ui_profile p_2_55_7 = { "2.55.7", 0x255, menu_2_55_2, (int)(sizeof(menu_2_55_2) / sizeof(menu_2_55_2[0])), &layout_255, &look_255, NULL, 0, 0, NULL, 0 };
+const zq_ui_profile p_2_55_8 = { "2.55.8", 0x255, menu_2_55_2, (int)(sizeof(menu_2_55_2) / sizeof(menu_2_55_2[0])), &layout_255, &look_255, NULL, 0, 0, NULL, 0 };
+const zq_ui_profile p_2_55_9 = { "2.55.9", 0x255, menu_2_55_9, (int)(sizeof(menu_2_55_9) / sizeof(menu_2_55_9[0])), &layout_255, &look_255, NULL, 0, 0, NULL, 0 };
+const zq_ui_profile p_2_55_10 = { "2.55.10", 0x255, menu_2_55_9, (int)(sizeof(menu_2_55_9) / sizeof(menu_2_55_9[0])), &layout_255, &look_255, NULL, 0, 0, NULL, 0 };
+const zq_ui_profile p_2_55_11 = { "2.55.11", 0x255, menu_2_55_9, (int)(sizeof(menu_2_55_9) / sizeof(menu_2_55_9[0])), &layout_255, &look_255, NULL, 0, 0, NULL, 0 };
+const zq_ui_profile p_2_55_12 = { "2.55.12", 0x255, menu_2_55_12, (int)(sizeof(menu_2_55_12) / sizeof(menu_2_55_12[0])), &layout_255, &look_255, NULL, 0, 0, NULL, 0 };
+const zq_ui_profile p_2_55_13 = { "2.55.13", 0x255, menu_2_55_12, (int)(sizeof(menu_2_55_12) / sizeof(menu_2_55_12[0])), &layout_255, &look_255, NULL, 0, 0, NULL, 0 };
+const zq_ui_profile p_2_55_14 = { "2.55.14", 0x255, menu_2_55_14, (int)(sizeof(menu_2_55_14) / sizeof(menu_2_55_14[0])), &layout_255, &look_255, NULL, 0, 0, NULL, 0 };
+const zq_ui_profile p_2_55_15 = { "2.55.15", 0x255, menu_2_55_14, (int)(sizeof(menu_2_55_14) / sizeof(menu_2_55_14[0])), &layout_255, &look_255, NULL, 0, 0, NULL, 0 };
+const zq_ui_profile p_2_55_16 = { "2.55.16", 0x255, menu_2_55_14, (int)(sizeof(menu_2_55_14) / sizeof(menu_2_55_14[0])), &layout_255, &look_255, NULL, 0, 0, NULL, 0 };
+const zq_ui_profile p_2_55_17 = { "2.55.17", 0x255, menu_2_55_17, (int)(sizeof(menu_2_55_17) / sizeof(menu_2_55_17[0])), &layout_255, &look_255, NULL, 0, 0, NULL, 0 };
+const zq_ui_profile p_2_55_18 = { "2.55.18", 0x255, menu_2_55_17, (int)(sizeof(menu_2_55_17) / sizeof(menu_2_55_17[0])), &layout_255, &look_255, NULL, 0, 0, NULL, 0 };
+const zq_ui_profile p_2_55_19 = { "2.55.19", 0x255, menu_2_55_17, (int)(sizeof(menu_2_55_17) / sizeof(menu_2_55_17[0])), &layout_255, &look_255, NULL, 0, 0, NULL, 0 };
 
 void add()
 {

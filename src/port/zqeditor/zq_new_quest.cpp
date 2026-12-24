@@ -10,6 +10,9 @@
 // by tools/zq_gen_new_rulesets.py). The rules are stored as loaded with the generation's latest
 // compat rule version, as upstream's editor saves them.
 //
+// Also upstream's Pick Ruleset and Pick Rule Templates for the open quest (its menu entries, and the
+// buttons of the Quest Rules window, zq_rules_editor.cpp).
+//
 // Written for the port (no jwin or Allegro code).
 
 #include "precompiled.h" //always first
@@ -21,12 +24,18 @@
 #include <vector>
 
 #include "zdefs.h"
+#include "zquest.h"
+#include "zq_misc.h"
 #include "zq_q255_store.h"
 #include "zq_rule_names.h"
 #include "zq_tape.h"
 #include "zq_new_rulesets.h"
 #include "zq_builds_255_data.h"
+#include "zq_ask.h"
+#include "zq_new_quest.h"
+#include "zq_ui_profile.h"
 
+extern bool saved;
 extern int q255_header_version[3];
 extern zquestheader header;
 bool zq255_init_record(std::vector<byte> &rec, int *version);           // zqw_init.cpp
@@ -246,21 +255,10 @@ bool zq_new_quest_255(int patch, int flow, int ruleset, bool bugfix, bool zs_bug
 namespace
 {
 
-bool new_quest_rules(const Gen &g, bool is30, int flow, const Zq255RuleLists *old_new, int ruleset, bool bugfix,
-                     bool zs_bugfix, std::string &why)
+// The rules as upstream's loader has them.
+void loaded_rules(bool is30, const ZqRuleSection &s, byte *r)
 {
-    ZqRuleSection s;
-
-    if(!zq255_rules_get(s) || s.total != RULE_BYTES)
-    {
-        why = "its rules can't be set this way";
-        return false;
-    }
-
-    byte r[RULE_BYTES];
     memcpy(r, s.rules, RULE_BYTES);
-
-    // as upstream's loader has them (load_tileset clears the rules, then reads the tileset's)
     char title[66], author[66];
     memcpy(title, header.title, 65);
     memcpy(author, header.author, 65);
@@ -276,6 +274,21 @@ bool new_quest_rules(const Gen &g, bool is30, int flow, const Zq255RuleLists *ol
     q.s_version = s.version;
     q.compat = s.compat;
     zq_rules_upstream(is30, r, q);
+}
+
+bool new_quest_rules(const Gen &g, bool is30, int flow, const Zq255RuleLists *old_new, int ruleset, bool bugfix,
+                     bool zs_bugfix, std::string &why)
+{
+    ZqRuleSection s;
+
+    if(!zq255_rules_get(s) || s.total != RULE_BYTES)
+    {
+        why = "its rules can't be set this way";
+        return false;
+    }
+
+    byte r[RULE_BYTES];
+    loaded_rules(is30, s, r);       // (load_tileset clears the rules, then reads the tileset's)
 
     if(flow < 2 && old_new)
     {
@@ -320,5 +333,177 @@ bool new_quest_rules(const Gen &g, bool is30, int flow, const Zq255RuleLists *ol
 
     return true;
 }
+
+} // namespace
+
+// ---- Pick Ruleset and Pick Rule Templates for the open quest ----------------------------------------
+
+const ZqRulesetInfo zq_rulesets[5] =
+{
+    { 5, "Modern", "Everything 2.55 added: smooth Hero movement and step speeds, the new combo animations, the scripting "
+                   "extensions, the freeform subscreen and the rest of the newer engine." },
+    { 4, "SNES (Enhanced)", "SNES (BS), and diagonal movement, magic, real arrows, drowning, more sounds, newer message "
+                            "strings, and boomerangs and items that work together as in later games." },
+    { 3, "SNES (BS)", "Fixed NES, and the animations of a 16-bit game: more enemy tiles, fast and smooth scrolling, "
+                      "newer push blocks, screen wipes." },
+    { 2, "Fixed NES", "The oddities of the first game's engine corrected (bombs, for one): every rule of the NES Fixes." },
+    { 1, "Authentic NES", "The first game's engine as it was, quirks and bugs too: nearly every rule is off." },
+};
+
+const ZqRulesetInfo zq_rule_templates[4] =
+{
+    { zqrtCOMPAT, "Bugfix", "Turns every 'Compat' rule off." },
+    { zqrtZS_COMPAT, "ZScript Bugfix", "Turns the ZScript compatibility rules off." },
+    { zqrtNEW_SUBSCREEN, "New Subscreen", "Sets the rules of the newer subscreen engine: items are equipped by pressing their "
+                                          "button, the cursor moves freely." },
+    { zqrtOLD_SUBSCREEN, "Old Subscreen", "The reverse of New Subscreen: the subscreen works as it did in 2.53." },
+};
+
+// A ruleset (0: none) and rule templates (zqrt... bits) on the open quest's rules, 100 bytes as upstream
+// has them loaded. The two rules about old strings stay as they are: true when one of them is on and
+// upstream would now offer its fix (Tools > Fix Tools > Old Strings Fix).
+bool zq_apply_rules(unsigned char *r, int ruleset, int templates)
+{
+    const bool is30 = q255_header_version[0] >= 3;
+    const Gen g = is30 ? g30 : release_gen(q255_header_version[2]);
+    byte was[RULE_BYTES];
+    memcpy(was, r, RULE_BYTES);
+
+    if(ruleset >= 1 && ruleset <= 5)
+        apply_ruleset(g, r, ruleset);
+
+    if(templates & zqrtCOMPAT)
+        fix_compat(g, r);
+
+    if(templates & zqrtZS_COMPAT)
+        fix_zs_compat(g, r);
+
+    if(templates & zqrtNEW_SUBSCREEN)
+    {
+        put_list(r, g.sub_off, false);
+        put_list(r, g.sub_on, true);
+    }
+
+    if(templates & zqrtOLD_SUBSCREEN)
+    {
+        put_list(r, g.sub_on, false);
+        put_list(r, g.sub_off, true);
+    }
+
+    const short strings[2] = { g.margins, g.frame };
+    bool on = false;
+
+    for(int k = 0; k < 2; ++k)
+        if(strings[k] >= 0 && strings[k] < RULE_BYTES * 8)
+        {
+            const bool set = (was[strings[k] >> 3] >> (strings[k] & 7)) & 1;
+            put(r, strings[k], set);
+            on = on || set;
+        }
+
+    return on && (ruleset || (templates & zqrtCOMPAT));
+}
+
+int onStrFix();     // zq_fix_tools.cpp
+
+namespace
+{
+
+void apply_to_quest(const char *title, int ruleset, int templates)
+{
+    ZqRuleSection s;
+
+    if(!zq255_rules_get(s) || s.total != RULE_BYTES)
+    {
+        zq_tell(title, "This quest's rules can't be set this way.");
+        return;
+    }
+
+    const bool is30 = q255_header_version[0] >= 3;
+    byte r[RULE_BYTES];
+    loaded_rules(is30, s, r);
+    const bool strings = zq_apply_rules(r, ruleset, templates);
+    memcpy(s.rules, r, RULE_BYTES);
+
+    if(s.version >= 17)
+        s.compat = zq_rules_latest_compat(is30);
+
+    std::string why;
+
+    if(!zq255_rules_put(s, why))
+    {
+        zq_tell(title, "Not done: " + why + ".");
+        return;
+    }
+
+    saved = false;
+
+    if(strings)
+        onStrFix();
+
+    refresh(rALL);
+}
+
+int pick_ruleset()
+{
+    restore_mouse();
+    ZqAsk a;
+    a.title = "Pick Ruleset";
+    a.text = "Sets the quest's rules for a kind of game. Every rule changes, but for the script compiler's. Single rules can be "
+             "switched afterwards in Quest > Options > Rules.";
+
+    for(int k = 0; k < 5; ++k)
+    {
+        a.help += (k ? "\n" : "") + std::string(zq_rulesets[k].name) + ": " + zq_rulesets[k].help;
+        a.buttons.push_back(zq_rulesets[k].name);
+    }
+
+    a.buttons.push_back("Cancel");
+    const int k = zq_ask(a);
+
+    if(k >= 0 && k < 5)
+        apply_to_quest("Pick Ruleset", zq_rulesets[k].id, 0);
+
+    return D_O_K;
+}
+
+int pick_rule_templates()
+{
+    restore_mouse();
+    ZqAsk a;
+    a.title = "Pick Rule Template";
+    a.text = "Which templates are to be applied?";
+
+    for(int k = 0; k < 4; ++k)
+    {
+        ZqAskCheck c = { zq_rule_templates[k].name, false };
+        a.checks.push_back(c);
+        a.help += (k ? "\n" : "") + std::string(zq_rule_templates[k].name) + ": " + zq_rule_templates[k].help;
+    }
+
+    a.buttons.push_back("OK");
+    a.buttons.push_back("Cancel");
+
+    if(zq_ask(a) != 0)
+        return D_O_K;
+
+    int which = 0;
+
+    for(int k = 0; k < 4; ++k)
+        which |= a.checks[k].on ? zq_rule_templates[k].id : 0;
+
+    if(which)
+        apply_to_quest("Pick Rule Template", 0, which);
+
+    return D_O_K;
+}
+
+void add_rule_actions()
+{
+    zq_ui_add_action("@rulesets", pick_ruleset, 0x255);
+    zq_ui_add_action("@rule_templates", pick_rule_templates, 0x255);
+}
+
+zq_ui_registrar rule_registrar(add_rule_actions);
 
 } // namespace

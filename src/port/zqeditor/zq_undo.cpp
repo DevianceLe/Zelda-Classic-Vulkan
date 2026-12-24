@@ -97,8 +97,8 @@ void swap_step(Step &s)
     }
 }
 
-// 3.0's Go Back and Go Forward (zmap::GoBack, GoForward): the screens seen, on the mouse's back and
-// forward buttons.
+// 3.0's Go Back and Go Forward (zmap::GoBack, GoForward): the screens seen. Its hotkeys are the mouse's
+// back and forward buttons (zq_hotkeys.h).
 struct Place
 {
     int map, screen;
@@ -140,9 +140,6 @@ void zq_history_forget()
 // way there took (upstream holds its history still while the minimap is dragged over).
 void zq_history_poll()
 {
-    static int held = 0;
-    const int now = gui_mouse_b(), hit = now & ~held;
-    held = now;
     const Place at = { Map.getCurrMap(), Map.getCurrScr() };
     g_back.erase(std::remove_if(g_back.begin(), g_back.end(), gone_place), g_back.end());
     g_forward.erase(std::remove_if(g_forward.begin(), g_forward.end(), gone_place), g_forward.end());
@@ -157,15 +154,22 @@ void zq_history_poll()
     }
 
     g_place = at;
-
-    if(zq_ui_profile_gen() < 0x300)
-        return;
-
-    if(hit & 8)
-        go_place(g_back, g_forward);
-    else if(hit & 16)
-        go_place(g_forward, g_back);
 }
+
+int zq_go_back()
+{
+    go_place(g_back, g_forward);
+    return D_O_K;
+}
+
+int zq_go_forward()
+{
+    go_place(g_forward, g_back);
+    return D_O_K;
+}
+
+bool zq_can_go_back() { return !g_back.empty(); }
+bool zq_can_go_forward() { return !g_forward.empty(); }
 
 int zq_undo_test_on = 0;
 

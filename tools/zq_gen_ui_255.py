@@ -84,6 +84,11 @@ PROC_ACTIONS = {
     'onExport_Comboaliaspack': ('@export_alias_pack', 0),
     'onExport_Doorset': ('@export_door_sets', 0),
     'onExport_StringsTSV': ('@export_strings_tsv', 0x255),
+    'onQMiscValues': ('@quest_misc', 0x255),
+    'onZstringshelp': ('@strings_help', 0),
+    'do_zq_hotkey_dialog': ('@hotkeys', 0),
+    'do_zq_list_hotkeys_dialog': ('@list_hotkeys', 0),
+    'onMapscrSnapshot': ('@screen_snapshot', 0),
     # 2.55.12 on: the alias, pool and autocombo pages (lambdas calling call_*_pages)
     'lambda:call_alias_pages': ('Quest/Graphics/Combo Aliases', 0),
     'lambda:call_cpool_pages': ('Quest/Graphics/Combo Pools...', 0x255),
@@ -93,8 +98,7 @@ PROC_ACTIONS = {
 # 2.55 procedures with no function in this ZQuest: shown disabled (listed so that a new one is
 # noticed: the generator prints procedures that are in neither list).
 NO_FUNCTION = set('''
-onTileset onExport_Package onQMiscValues onImportZASM onZstringshelp do_zq_hotkey_dialog
-do_zq_list_hotkeys_dialog toggleConsole onMapscrSnapshot
+onTileset onExport_Package onImportZASM toggleConsole
 '''.split())
 
 LAYOUT_NOTE = ("2.55's screen is 912x684. Its expanded mode (2.53's Large one grown: the map, its page "
@@ -126,31 +130,6 @@ LAYOUT_RECTS = [
     ('panel', -1, K, K, K, 192),
     ('commands_window', -1, K, K, K, 192),
 ]
-
-# 2.55's default hotkeys (zq_hotkey.cpp's defaults, the same in every 2.55 release) where they run
-# something else than today's keys do: (key, action, needs). "": the key does nothing in 2.55.
-# Its main screen's own keys are F1 (help), Esc and ' (combos used); every other key is a hotkey.
-KEYS = [
-    ('F9', '@screen255_data', 0),               # ZQKEY_SCRDATA: Screen Data
-    ('R', '@room255_data', 0),                  # ZQKEY_ROOM: Room Data (today: Room Type)
-    ('S', '@strings255', 0),                    # ZQKEY_STRINGS: Strings (today: the screen's string)
-    ('A', '', 0),                               # today: Catch All
-    ('B', '', 0),                               # today: rebuild the translucency table
-    ('G', '', 0),                               # today: Guy
-    ('H', '', 0),                               # today: flip the combo
-    ('Slash', 'Etc/About', 0),                  # ZQKEY_ABOUT (today: the previous flag)
-    ('Ctrl+S', 'File/Save', 0),                 # ZQKEY_SAVE's second key
-    ('Ctrl+O', 'File/Open', 0),                 # ZQKEY_OPEN's second key
-    ('Ctrl+Z', 'Edit/Undo', 0),                 # ZQKEY_UNDO's first key
-    ('Ctrl+Y', '@redo', 0),                     # ZQKEY_REDO
-    ('Ctrl+Shift+Z', '@redo', 0),
-    ('Shift+V', 'Edit/Paste All', 0),           # ZQKEY_PASTEALL
-    ('Ctrl+V', 'Edit/Adv. Paste/Paste To All', 0),          # ZQKEY_PASTETOALL
-    ('Ctrl+Shift+V', 'Edit/Adv. Paste/Paste All To All', 0),    # ZQKEY_PASTEALLTOALL
-    ('Ctrl+M', 'View/View Map...', 0),          # ZQKEY_VIEW_MAP
-    ('Ctrl+T', 'Quest/Test...', 0),             # ZQKEY_TESTMODE
-]
-
 
 def c_str(s):
     out = []
@@ -361,15 +340,6 @@ def main():
     w('')
     w('const zq_ui_layout layout_255 = { "2.55 (912x684, expanded)", 1, 912, 684, rects_255, (int)(sizeof(rects_255) / sizeof(rects_255[0])) };')
     w('')
-    w("// 2.55's hotkeys where they differ from today's (the others keep today's binding)")
-    w('const zq_ui_key keys_255[] =')
-    w('{')
-    for key, act, needs in KEYS:
-        if act and not act.startswith('@') and act not in all_paths:
-            print('warning: key %s -> %s is not a 2.53.1 menu path' % (key, act), file=sys.stderr)
-        w('    { %s, %s, %s },' % (c_str(key), c_str(act), ('0x%X' % needs) if needs else '0'))
-    w('};')
-    w('')
     # dialogs per build (zquiinv's JSON), shared tables
     dtables = {}
     dnames = {}
@@ -397,7 +367,7 @@ def main():
     for name, rows, bs in tables:
         for b in bs:
             dn = dnames.get(b)
-            w('const zq_ui_profile p_%s = { "%s", 0x255, %s, (int)(sizeof(%s) / sizeof(%s[0])), &layout_255, &look_255, %s, %s, 0, keys_255, (int)(sizeof(keys_255) / sizeof(keys_255[0])) };'
+            w('const zq_ui_profile p_%s = { "%s", 0x255, %s, (int)(sizeof(%s) / sizeof(%s[0])), &layout_255, &look_255, %s, %s, 0, NULL, 0 };'
               % (b.replace('.', '_'), b, name, name, name, dn or 'NULL',
                  '(int)(sizeof(%s) / sizeof(%s[0]))' % (dn, dn) if dn else '0'))
     w('')

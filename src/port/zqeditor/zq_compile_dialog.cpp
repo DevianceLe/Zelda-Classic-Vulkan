@@ -26,9 +26,11 @@
 #include "zdefs.h"
 #include "zcport/ui.h"
 #include "zq_compile.h"
+#include "zq_ask.h"
 #include "zq_compile_proc.h"
 #include "zq_q255_store.h"
 #include "zq_rule_names.h"
+#include "zq_ui_profile.h"
 
 #include <imgui.h>
 
@@ -88,6 +90,8 @@ struct CompileDialog
     int want;                       // what the game thread is to do next (see Want)
     int assign_mode;
     int assign_ms;
+    int at_once;                    // Quick (1) or Smart (2) Compile: compile, assign that way and close
+    bool at_once_done;
 
     // 3.0: the slots whose placed scripts' values move with this assignment, the question about
     // them, and the names the assignment is made with once it is answered
@@ -99,7 +103,7 @@ struct CompileDialog
     CompileDialog() : open(false), close(false), focus(false), have_rect(false), wx(0), wy(0), ww(0), wh(0), page(PAGE_MAIN), is30(false), confirm(false), timeout(30),
                       have_rules(false), static_members(-1), view_type(0), view_slot(0), alphabetize(false), hide_empty(false),
                       assign_type(0), assign_slot(0), assign_script(0), cancel(false), running(false), finished(false), want(0),
-                      assign_mode(0), assign_ms(0)
+                      assign_mode(0), assign_ms(0), at_once(0), at_once_done(false)
     {
         path[0] = includes[0] = 0;
         memset(cfg, 0, sizeof(cfg));
@@ -675,7 +679,10 @@ void page_result(CompileDialog &e, float sc)
     if(!ok)
     {
         if(ImGui::Button("OK", ImVec2(90 * sc, 0)))
+        {
             e.page = PAGE_MAIN;
+            e.close = e.at_once != 0;
+        }
         return;
     }
 
@@ -1316,16 +1323,19 @@ void do_export(CompileDialog &e)
     e.page = PAGE_MAIN;
 }
 
-void run(void)
+// at_once: 0 the window as ZScript > Compile ZScript opens it; 1 or 2 it compiles the buffer at once,
+// assigns the slots (Quick Assign, Smart Assign) and closes, unless something went wrong or a question
+// about the placed scripts' values comes up. True when that went through.
+bool run(int at_once = 0)
 {
     if(!zq_compile_available() || !zcui::available())
-        return;
+        return false;
 
     {
         zcui::Lock lock;
 
         if(g_cd.open)
-            return;
+            return false;
 
         CompileDialog &e = g_cd;
         e.open = true;
@@ -1336,7 +1346,9 @@ void run(void)
         e.is30 = zq_compile_is30();
         e.note.clear();
         e.error.clear();
-        e.want = WANT_NONE;
+        e.want = at_once ? WANT_COMPILE : WANT_NONE;
+        e.at_once = at_once;
+        e.at_once_done = false;
         e.running = e.finished = false;
     }
 
@@ -1361,6 +1373,18 @@ void run(void)
                     g_worker.join();
                 g_cd.page = PAGE_RESULT;
                 g_cd.error.clear();
+
+                if(g_cd.at_once && g_cd.result.code == 0 && !g_cd.cancel)
+                {
+                    g_cd.assign_mode = g_cd.at_once;
+                    g_cd.want = WANT_ASSIGN;
+                }
+            }
+
+            if(g_cd.at_once && g_cd.page == PAGE_DONE)
+            {
+                g_cd.at_once_done = true;
+                g_cd.close = done = true;
             }
         }
 
@@ -1500,6 +1524,7 @@ void run(void)
     zcui::remove_layer(layer);
     zcui::Lock lock;
     g_cd.open = false;
+    return g_cd.at_once_done;
 }
 
 } // namespace
@@ -1508,3 +1533,34 @@ void zq_compile_dialog()
 {
     run();
 }
+
+namespace
+{
+
+// 3.0's Quick Compile and Smart Compile hotkeys (its onQuickCompile and onSmartCompile)
+int compile_at_once(int mode)
+{
+    const char *title = mode == 1 ? "Quick Compile" : "Smart Compile";
+
+    if(!zq_compile_available())
+        zq_tell(title, "This quest's scripts can't be compiled here.");
+    else if(zScript.empty())
+        zq_tell(title, "The quest has no ZScript in its buffer.");
+    else if(run(mode))
+        zq_tell(title, "Success!");
+
+    return D_O_K;
+}
+
+int quick_compile() { return compile_at_once(1); }
+int smart_compile() { return compile_at_once(2); }
+
+void add_compile_actions()
+{
+    zq_ui_add_action("@compile_quick", quick_compile, 0x255);
+    zq_ui_add_action("@compile_smart", smart_compile, 0x255);
+}
+
+zq_ui_registrar compile_registrar(add_compile_actions);
+
+} // namespace

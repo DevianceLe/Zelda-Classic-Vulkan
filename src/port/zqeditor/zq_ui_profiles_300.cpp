@@ -15,9 +15,7 @@
 // - Layout: 3.0's ZQuest runs at 912x684, starting in its Compact mode: the screen at 3x, a narrow
 //   combo pane of two columns, the layer buttons beside the page bar (rects_30_compact). Its Large
 //   mode is kept too (rects_30_large).
-// - Keys: each build's default hotkeys (zq_hotkey.cpp), as a key table: S the string editor, R the
-//   room data, K combos, T tiles, L the darkness preview, Ctrl+S save, Ctrl+Z undo and so on; G and A
-//   (today's guy and catch all keys) do nothing, as in 3.0.
+// - Keys: each build's hotkeys, with the user's own changes (zq_hotkeys.cpp).
 //
 // Data only, plus the few actions calling the editor's own functions.
 
@@ -319,6 +317,7 @@ int misc_tab(const char *tab)
 int q30_bottle_types() { return misc_tab("Bottle types"); }
 int q30_bottle_shops() { return misc_tab("Bottle shops"); }
 int q30_misc_sprites() { return misc_tab("Misc sprites"); }
+int q30_quest_misc() { return misc_tab("Misc[]"); }
 int q30_misc_sfx() { return misc_tab("Misc sounds"); }
 
 // ZScript > Quest Script Settings / Compiler Settings: those categories of the rules editor
@@ -364,8 +363,8 @@ void add()
         p.look = &look_30;
         p.dialogs = NULL;       // the framework draws the builds' dialogs from the inventory itself
         p.dialog_count = 0;
-        p.keys = zq30ui::g_builds[i].keys;
-        p.key_count = zq30ui::g_builds[i].key_count;
+        p.keys = NULL;          // (their hotkeys: zq_hotkeys.cpp)
+        p.key_count = 0;
         zq_ui_add_profile(&p);
     }
 
@@ -395,6 +394,7 @@ void add()
     zq_ui_add_action("@q30_bottle_types", q30_bottle_types, 0x255);
     zq_ui_add_action("@q30_bottle_shops", q30_bottle_shops, 0x255);
     zq_ui_add_action("@q30_misc_sprites", q30_misc_sprites, 0x255);
+    zq_ui_add_action("@quest_misc", q30_quest_misc, 0x255);
     zq_ui_add_action("@q30_misc_sfx", q30_misc_sfx, 0x255);
     zq_ui_add_action("@q30_script_rules", q30_script_rules, 0x255);
     zq_ui_add_action("@q30_compiler_settings", q30_compiler_settings, 0x255);
