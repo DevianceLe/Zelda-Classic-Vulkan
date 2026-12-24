@@ -76,6 +76,7 @@ int q30_current_shield(bool require_active);    // link.cpp: upstream getCurrent
 #include "port/game/ui_dialogs.h"
 #include "port/game/player_options.h"
 #include "port/game/control_schemes.h"
+#include "port/game/q30_scripts.h"
 #include "zcport/platform.h"     // zcport_ticks_ms: the "Press a button" wait's hold-to-cancel
 #include "port/game/q30_audio.h" // 2.55/3.0 music and sound: empty and inert for 2.53 quests
 #else
@@ -369,6 +370,7 @@ void load_game_configs()
     NameEntryMode = get_config_int(cfg_sect,"name_entry_mode",0);
     ShowFPS = get_config_int(cfg_sect,"showfps",0)!=0;
     zc_player_options_load();
+    q30_log_print_traces = get_config_int("ZSCRIPT", "log_stack_trace_on_trace", 0);
     NESquit = get_config_int(cfg_sect,"fastquit",0)!=0;
     ClickToFreeze = get_config_int(cfg_sect,"clicktofreeze",1)!=0;
     title_version = get_config_int(cfg_sect,"title",2);
@@ -5041,6 +5043,7 @@ void advanceframe(bool allowwavy, bool sfxcleanup)
     }
 
     q30_audio_frame();
+    q30_debugger_frame();
     q30_region_sprlog();    // (tests: ZC_REGION_SPRLOG)
 
     while(Paused && !Advance && !Quit)
@@ -8564,8 +8567,21 @@ int onDebugConsole()
 }
 
 
+int onLogPrintTraces()
+{
+    q30_log_print_traces = !q30_log_print_traces;
+    set_config_int("ZSCRIPT", "log_stack_trace_on_trace", q30_log_print_traces);
+    return D_O_K;
+}
+
 int onConsoleZScript()
 {
+    if(q30_active() || q30_debugger_is_open())      // 2.55/3.0 quests: 3.0's debugger, a window of its own
+    {
+        q30_debugger_show(!q30_debugger_is_open());
+        return D_O_K;
+    }
+
 	if ( !zscript_debugger ) {
 		if(jwin_alert3(
 			"WARNING: ZScript Debugger", 
@@ -8616,6 +8632,7 @@ static MENU misc_menu[] =
     
     { (char *)"Show Debug Console",           onDebugConsole,           NULL,                      0, NULL },
     { (char *)"Show ZScript Debugger",           onConsoleZScript,           NULL,                      0, NULL },
+    { (char *)"Log Stack Trace on Trace",        onLogPrintTraces,           NULL,                      0, NULL },   // (2.55/3.0 quests)
     { NULL,                                 NULL,                    NULL,                      0, NULL }
 };
 
@@ -9767,7 +9784,10 @@ void System()
 	
 	//compat_patch_menu[0].flags =(zc_192b163_compatibility)?D_SELECTED:0;
 	misc_menu[12].flags =(zconsole)?D_SELECTED:0;
-	misc_menu[13].flags =(zscript_debugger)?D_SELECTED:0;
+	misc_menu[13].flags =(zscript_debugger || q30_debugger_is_open())?D_SELECTED:0;
+	misc_menu[14].text = q30_active() ? (char *)"Log Stack Trace on Trace" : NULL;
+	misc_menu[14].flags = q30_log_print_traces ? D_SELECTED : 0;
+        q30_debugger_frame();
         
         /*
           if(!Playing || (!zcheats.flags && !debug))
@@ -9829,6 +9849,9 @@ void System()
         }
         
         if(gui_mouse_b() && !mouse_down)
+            break;
+            
+        if(close_button_quit)       // the window's close button: the game's loop asks
             break;
             
         // press menu to drop the menu

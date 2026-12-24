@@ -885,6 +885,9 @@ static int read_section(Q255Section &s, word meta)
     {
         q30_script_tables_reset();
         zasm30_ffscript_version = v;
+#ifdef ZC_PLAYER_BUILD
+        q30_debugger_quest_data(NULL, 0);
+#endif
     }
 
     // Slots 0..3 are 2.53's; the newer ones go in the tables here.
@@ -955,7 +958,11 @@ static int read_section(Q255Section &s, word meta)
 
     if(v >= 29)
     {
-        dword debug_bytes = s.igetl(); // the debugger's line tables
+        dword debug_bytes = s.igetl(); // the debugger's sources, line tables and names
+#ifdef ZC_PLAYER_BUILD
+        if(s.keep && s.has(debug_bytes))
+            q30_debugger_quest_data(s.data + s.pos, debug_bytes);
+#endif
         s.skip(debug_bytes);
     }
 

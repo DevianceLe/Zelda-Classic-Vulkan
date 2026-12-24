@@ -1972,6 +1972,8 @@ enum
 struct Zasm30Frame
 {
     std::vector<long> ret, vargs;
+    // beside `ret`, for the debugger: the caller's frame register, and the object the function is of
+    std::vector<std::pair<long, long> > calls;
     std::vector<std::vector<long> > saved_vargs;
     long thiskey, thiskey2, switchkey;
     long sp;                    // the stack pointer, for 2.55+ scripts
@@ -2100,6 +2102,16 @@ static FILE *zasm30_ztrace_file()
 // ZC_Q30_TRACE=1 logs the first time each script of each type runs, and draws.
 static bool zasm30_trace_on = false;
 static long zasm30_dbg_pc = 0;
+
+// The script debugger (port/game/q30_scripts_debug.h, port/debugger30)
+#define ZDBG_CALL_SLICES 100            // 100000 commands each: how long a function it calls may run
+bool q30_debugger_quiet = false;        // it reads values: errors that causes are nobody's
+int q30_log_print_traces = 0;           // Misc. > Log Stack Trace on Trace
+static bool zdbg_data = false;          // the quest's scripts have debug data
+static bool zdbg_commands = false;      // it wants to see every command
+static void zdbg_command(long pc);
+static void zdbg_script_starts();
+static void z30_printf_out(const std::string &s);       // q30_scripts_sys.h
 static void zasm30_trace_run(int type, word script, long key)
 {
     static std::set<long> seen;
@@ -2166,12 +2178,13 @@ struct Zasm30Object
     // the class's destructor (upstream's scr_func_exec): where it starts in the code that made
     // the object (0: none, or it ran already), and the script that did
     dword destructor;
+    dword made_at;              // the command that made it (for the debugger: it is in the class)
     const ffscript *code;
     byte script_type;
     word script;
     long script_index;
 
-    Zasm30Object() : nvars(0), owner(0), id(0), own(Z30_OWN_NONE), live(false), destructor(0), code(NULL), script_type(0), script(0), script_index(0) {}
+    Zasm30Object() : made_at(0), nvars(0), owner(0), id(0), own(Z30_OWN_NONE), live(false), destructor(0), code(NULL), script_type(0), script(0), script_index(0) {}
 };
 
 static std::vector<Zasm30Object> zasm30_objects;
@@ -2284,6 +2297,16 @@ static void zasm30_retire_instance(Zasm30Instance *in)
 
 static void zasm30_drain_pool();      // q30_scripts_arrays.h
 
+// The scripts run_script was taken from, the outermost first (for the debugger).
+struct ZdbgOuter
+{
+    refInfo *ri;
+    Zasm30Frame *frame;
+    long pc;
+    int type, script;
+};
+static std::vector<ZdbgOuter> zdbg_outer;
+
 struct Zasm30RunDepth
 {
     Zasm30RunDepth() { ++zasm30_run_depth; }
@@ -2331,6 +2354,7 @@ static void zasm30_begin(long inits, long over = 0)
 {
     Zasm30Frame &f = zasm30_frame();
     f.ret.clear();
+    f.calls.clear();
     zasm30_release_frame(f);        // (what it held as it last ran, with its stack still there)
     f.thiskey = f.thiskey2 = f.switchkey = 0;
     f.waitframes = 0;
@@ -9831,6 +9855,7 @@ void do_trace(bool v)
     s2 = s2.substr(0, s2.size() - 4) + "." + s2.substr(s2.size() - 4, 4);
     TraceScriptIDs();
     al_trace("%s\n", s2.c_str());
+    q30_script_printed(s2 + "\n", false);
     
     if(zconsole)
         printf("%s\n", s2.c_str());
@@ -9848,6 +9873,7 @@ void do_tracebool(const bool v)
     long temp = SH::get_arg(sarg1, v);
     TraceScriptIDs();
     al_trace("%s\n", temp ? "true": "false");
+    q30_script_printed(temp ? "true\n" : "false\n", false);
     
     if(zconsole)
         printf("%s\n", temp ? "true": "false");
@@ -9867,6 +9893,7 @@ void do_tracestring()
     ArrayH::getString(arrayptr, str, 512);
     TraceScriptIDs();
     al_trace("%s", str.c_str());
+    q30_script_printed(str, false);
     
     if(zconsole)
         printf("%s", str.c_str());
@@ -9883,6 +9910,7 @@ void do_tracestring()
 void do_tracenl()
 {
     al_trace("\n");
+    q30_script_printed("\n", false);
     
     if(zconsole)
         printf("\n");
@@ -9955,6 +9983,7 @@ void do_tracetobase()
     }
     TraceScriptIDs();
     al_trace("%s\n", s2.c_str());
+    q30_script_printed(s2 + "\n", false);
     
     if(zconsole)
         printf("%s\n", s2.c_str());
@@ -10391,6 +10420,13 @@ struct Zasm30DestructorRun
     refInfo ri;
     Zasm30Frame frame;
     const ffscript *code;
+    int type, script;
+    // a function the debugger calls runs the same way:
+    bool call, waited, returned;
+    int slices;
+    long this_reg, this_value;
+
+    Zasm30DestructorRun() : id(0), code(NULL), type(0), script(0), call(false), waited(false), returned(false), slices(0), this_reg(0), this_value(0) {}
 };
 
 static std::map<long, byte> zasm30_global_types;    // the global variables that hold objects (MARK_TYPE_REG)
@@ -10441,6 +10477,8 @@ static bool zasm30_run_destructor(long id)
     const word script = o->script;
     const byte index = (byte)o->script_index;
     const bool dropping = zasm30_dropping;
+    run->type = type;
+    run->script = script;
 
     zasm30_ref_bump(id, 1);
     zasm30_destructor_runs.push_back(run);
@@ -11153,6 +11191,7 @@ int run_script(const byte type, const word script, const byte i)
         bool s_fault;
         byte s_type;
         word s_num;
+        long s_pc;
 
         Zasm30NestedRun() : on((zasm30_run_depth > 1 || zasm30_destructor_next) && zasm30_ffscript_version != 0)
         {
@@ -11173,6 +11212,14 @@ int run_script(const byte type, const word script, const byte i)
             s_fault = zasm30_stack_fault;
             s_type = curScriptType;
             s_num = curScriptNum;
+            s_pc = zasm30_dbg_pc;
+            ZdbgOuter outer;
+            outer.ri = zasm30_run_depth > 1 ? ri : NULL;
+            outer.frame = zasm30_cur_frame;
+            outer.pc = zasm30_dbg_pc;
+            outer.type = curScriptType;
+            outer.script = curScriptNum;
+            zdbg_outer.push_back(outer);
         }
 
         ~Zasm30NestedRun()
@@ -11194,6 +11241,8 @@ int run_script(const byte type, const word script, const byte i)
             zasm30_stack_fault = s_fault;
             curScriptType = s_type;
             curScriptNum = s_num;
+            zasm30_dbg_pc = s_pc;
+            zdbg_outer.pop_back();
         }
     } nested_run;
 
@@ -11415,6 +11464,12 @@ int run_script(const byte type, const word script, const byte i)
 
     zasm30_setup_frame(destructor ? SCRIPT_GLOBAL : type);
 
+    if(destructor && destructor->call && destructor->this_reg)
+        set_register(destructor->this_reg, destructor->this_value);
+
+    if(zasm30_first_run && zdbg_commands)
+        zdbg_script_starts();
+
     // A 3.0 FFC script's `this` (instance variable 0, SCR0) is its FFC, set on every run as
     // upstream's set_script_this_ref does; it was left 0, which named FFC 1, so every script's
     // this->X, this->Flags[] and so on went to the screen's first FFC (Mystical Harps' KeyFFC
@@ -11522,7 +11577,20 @@ int run_script(const byte type, const word script, const byte i)
         // (a destructor can't wait: such a command does nothing, as upstream's)
         if(destructor && (scommand == WAITFRAME || scommand == WAITDRAW || scommand == Z30C_WAITTO || scommand == Z30C_WAITEVENT
                           || scommand == ZASM30_WAITFRAMESR))
+        {
             scommand = Z30C_STARTDESTRUCTOR;
+
+            if(destructor->call)
+            {
+                destructor->waited = true;
+                scommand = QUIT;
+            }
+        }
+
+        zasm30_dbg_pc = pc;
+
+        if(zdbg_commands && curscript == zasm30_stream && !(destructor && destructor->call))
+            zdbg_command(pc);
 
         if(ztrace)
             fprintf(ztrace, "pc %ld %d %ld %ld | %ld %ld %ld %ld %ld %ld %ld %ld\n", (long)pc, (int)scommand, (long)sarg1, (long)sarg2,
@@ -11530,8 +11598,6 @@ int run_script(const byte type, const word script, const byte i)
 
         if(zasm30_trace_on)
         {
-            zasm30_dbg_pc = pc;
-
             // ZC_Q30_PCWATCH=pc,pc,... (with ZC_Q30_TRACE): the first 5 times each runs
             static std::map<long, int> *watch = NULL;
 
@@ -11563,6 +11629,11 @@ int run_script(const byte type, const word script, const byte i)
             checkQuitKeys();
             if(Quit)
                 scommand=0xFFFF;
+            else if(destructor && destructor->call)
+            {
+                if(++destructor->slices > ZDBG_CALL_SLICES)
+                    scommand = QUIT;
+            }
             else
             {
                 ++tour_slices;
@@ -12526,8 +12597,16 @@ int run_script(const byte type, const word script, const byte i)
             
         // Commands that 2.55 quests use, under the numbers those files store.
         case ZASM255_NOP:
-        case ZASM255_PRINTFV:       // text for the console only
             break;
+
+        case ZASM255_PRINTFV:
+        {
+            const long num_args = sarg1 / 10000;
+            string format;
+            ArrayH::getString(zasm30_aptr(SH::read_stack(SPR + num_args)), format, 65535);
+            z30_printf_out(zasm255_format(format, num_args));
+            break;
+        }
 
         case ZASM255_RETURN:
             pc = SH::read_stack(SPR) - 1;
@@ -12997,6 +13076,10 @@ int run_script(const byte type, const word script, const byte i)
             }
 
             zasm30_frame().ret.push_back(pc + 1);
+
+            if(zdbg_data)
+                zasm30_frame().calls.push_back(std::make_pair((long)ri->d[4], zasm30_frame().thiskey));
+
             pc = sarg1;
             increment = false;
             break;
@@ -13006,11 +13089,19 @@ int run_script(const byte type, const word script, const byte i)
             Zasm30Frame &frame = zasm30_frame();
 
             if(frame.ret.empty())
+            {
                 scommand = 0xFFFF; // returned from run()
+
+                if(destructor)
+                    destructor->returned = true;
+            }
             else
             {
                 pc = frame.ret.back();
                 frame.ret.pop_back();
+
+                if(frame.calls.size() > frame.ret.size())
+                    frame.calls.pop_back();
                 increment = false;
             }
             break;
@@ -13184,16 +13275,9 @@ int run_script(const byte type, const word script, const byte i)
 
         case ZASM30_PRINTFVARG:
         {
-            // scripts' debug log lines: for the console only. ZC_SCRIPT_PRINTF (test runs only)
-            // puts them in the log, to read what a quest's test scripts report.
-            static const bool printf_to_log = getenv("ZC_SCRIPT_PRINTF") != NULL;
-
-            if(printf_to_log)
-            {
-                std::string format;
-                ArrayH::getString(zasm30_aptr(SH::read_stack(SPR)), format, 65535);
-                al_trace("printf: %s", z30_printf_text(format, zasm30_frame().vargs).c_str());
-            }
+            std::string format;
+            ArrayH::getString(zasm30_aptr(SH::read_stack(SPR)), format, 65535);
+            z30_printf_out(z30_printf_text(format, zasm30_frame().vargs));
 
             std::vector<long> args;
             zasm30_take_vargs(args);
@@ -13297,6 +13381,10 @@ int run_script(const byte type, const word script, const byte i)
             set_register(sarg1, id);
             zasm30_frame().thiskey = id;
             zasm30_set_destructor(id, destructor, zasm30_pc_limit, type, script, i);
+
+            if(Zasm30Object *made = zasm30_object(id))
+                made->made_at = pc;
+
             break;
         }
 
@@ -13852,6 +13940,7 @@ void FFScript::ZScriptConsolePrint(int attributes,const char *format,...)
 #include "port/game/q30_weapon_fx.h"
 #include "port/game/q30_scripts_sys.h"
 #include "port/game/q30_scripts_objsave.h"
+#include "port/game/q30_scripts_debug.h"
 
 std::string z30_printf_text(const std::string &format, const std::vector<long> &args)
 {

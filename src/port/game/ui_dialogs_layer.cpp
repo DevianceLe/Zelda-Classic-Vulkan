@@ -1695,6 +1695,11 @@ void draw_menu_bar(HostDialog &hd, bool top, bool input, bool frozen)
                     ImGui::OpenPopup(n.label.c_str());
                     g_focus_menu = 4;
                     g_menu_marks = true;
+                    // left and right go on from this menu, not from the one used the last time
+                    ImGuiWindow *bar = ImGui::GetCurrentWindow();
+                    const ImVec2 size = ImGui::CalcTextSize(n.label.c_str(), NULL, true);
+                    bar->NavLastIds[ImGuiNavLayer_Menu] = bar->GetID(n.label.c_str());
+                    bar->NavRectRel[ImGuiNavLayer_Menu] = ImGui::WindowRectAbsToRel(bar, ImRect(at, ImVec2(at.x + size.x, at.y + size.y)));
                 }
                 if(ImGui::BeginMenu(n.label.c_str(), !(n.flags & D_DISABLED)))
                 {

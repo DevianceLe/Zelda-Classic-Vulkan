@@ -46,6 +46,17 @@ extern std::map<std::string, int> q30_script_names[q30_names_count];
 
 void q30_script_tables_reset(); // quest load: frees every slot above
 
+// The script debugger (q30_scripts_debug.h; port/debugger30)
+extern bool q30_debugger_quiet;     // script errors aren't logged: it is only reading values
+extern int q30_log_print_traces;    // the log says where each line a script prints came from
+void q30_debugger_quest_data(const unsigned char *bytes, size_t n);     // the debug data of the quest being loaded
+std::string q30_script_trace();     // "\n  at file:line..." of the script that runs; empty without debug data
+void q30_script_printed(const std::string &text, bool error);
+bool q30_debugger_is_open();
+void q30_debugger_show(bool on);
+void q30_debugger_frame();
+void q30_debugger_exit();
+
 // Per-enemy, per-item script and weapon-script settings, filled by the readers.
 void q30_clear_guy_scripts();
 void q30_set_guy_script(int guy, word script, const long *initd);

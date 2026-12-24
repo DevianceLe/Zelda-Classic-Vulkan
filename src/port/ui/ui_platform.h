@@ -38,6 +38,19 @@ void set_renderer_ready(bool ready);
 bool event(const SDL_Event &ev);
 #endif
 
+// The second window (ui_side.cpp; zcport/ui.h's side_open). side_event: every SDL event first,
+// true when it was that window's. side_frame: draws it, from the platform thread's loop.
+#if !defined(__SWITCH__)
+bool side_event(const SDL_Event &ev);
+#endif
+void side_frame();
+void side_shutdown();
+bool side_in_front();       // it has the keyboard
+bool side_has_mouse();      // the pointer is over it
+
+// Fonts (once a context) and the flat dark look at this scale, for the current ImGui context.
+void prepare_context(float scale);
+
 // A session is open: present at the refresh rate, show the OS cursor.
 bool wants_continuous();
 

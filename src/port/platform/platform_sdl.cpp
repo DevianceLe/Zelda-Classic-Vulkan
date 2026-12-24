@@ -873,7 +873,7 @@ void do_gfx_close()
 void update_cursor()
 {
    bool hide = g->window && g->mode_active && mouse_driver != NULL && g->os_cursor.load() == 0 &&
-               !zcui::session_active();
+               !zcui::session_active() && !zcui_platform::side_has_mouse();
    if (hide != g->cursor_hidden) {
       if (hide)
          SDL_HideCursor();
@@ -1175,6 +1175,11 @@ void type_text(const char *utf8)
 
 void handle_event(const SDL_Event &ev)
 {
+   if (zcui_platform::side_event(ev))
+      return;   // the second window's (ui_side.cpp)
+   if (ev.type >= SDL_EVENT_WINDOW_FIRST && ev.type <= SDL_EVENT_WINDOW_LAST && g->window &&
+       ev.window.windowID != SDL_GetWindowID(g->window))
+      return;   // ... which has been closed since: the game's window hasn't lost the keyboard
    if (zcport_sdl::display_event(ev))
       return;   // Alt+Enter (platform_display.cpp)
    if (zcui_platform::event(ev))
@@ -1619,6 +1624,7 @@ void platform_thread_main()
       run_commands();
       update_cursor();
       maybe_present();
+      zcui_platform::side_frame();
 #ifdef _WIN32
       give_back_foreground();
 #endif
@@ -1627,6 +1633,7 @@ void platform_thread_main()
    run_commands();
    do_audio_close();     // normally done by remove_sound() already
    close_joys();
+   zcui_platform::side_shutdown();
    destroy_presenter();
    zcui_platform::shutdown();
    if (g->window) {
@@ -2422,7 +2429,7 @@ void set_crt(int mode)
 
 bool window_in_front()
 {
-   return !g || g->focused || !g->switched_out;
+   return !g || g->focused || !g->switched_out || zcui_platform::side_in_front();
 }
 
 void set_vsync(bool on)

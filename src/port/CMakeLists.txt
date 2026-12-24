@@ -288,6 +288,35 @@ set(ZPLAYER_SOURCES ${ZPLAYER_SOURCES} PARENT_SCOPE)
 
 # The zplayer executable links these objects (compiled once, see below).
 add_library(zplayer_compile_check OBJECT EXCLUDE_FROM_ALL ${ZPLAYER_SOURCES})
+
+# The script debugger of 2.55/3.0 quests: apart from the game, as it uses upstream's own debug data
+# reader and expression evaluator (port/zscript30, C++20). It has a window of its own, which phones
+# and consoles don't.
+if(ZC_PORT_SDL AND NOT ANDROID AND NOT NINTENDO_SWITCH)
+    set(ZC_ZS30_DIR ${ZCPORT_DIR}/zscript30)
+    add_library(zc_debugger30 STATIC EXCLUDE_FROM_ALL
+        ${ZCPORT_DIR}/debugger30/dbg30_core.cpp
+        ${ZCPORT_DIR}/debugger30/dbg30_data.cpp
+        ${ZCPORT_DIR}/debugger30/dbg30_window.cpp
+    )
+    # (its shims come before upstream's headers of the same names)
+    target_include_directories(zc_debugger30 PRIVATE
+        ${ZCPORT_DIR}/debugger30/shim
+        ${ZC_ZS30_DIR}
+        ${ZC_ZS30_DIR}/third_party/fmt/include
+        ${ZC_ZS30_DIR}/third_party/nonstd/include
+        ${ZCPORT_DIR}/include
+    )
+    target_compile_definitions(zc_debugger30 PRIVATE FMT_HEADER_ONLY _CRT_SECURE_NO_WARNINGS NOMINMAX)
+    target_link_libraries(zc_debugger30 PRIVATE zc_imgui)
+    set_target_properties(zc_debugger30 PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+    if(MSVC)
+        target_compile_options(zc_debugger30 PRIVATE /W0 /utf-8 /Zc:preprocessor /EHsc /bigobj)
+    else()
+        target_compile_options(zc_debugger30 PRIVATE -w)
+    endif()
+    target_compile_definitions(zplayer_compile_check PRIVATE ZC_DEBUGGER30)
+endif()
 # The music decoders: their include paths for src/port/game (the libraries
 # themselves are linked by zplayer, which takes these objects).
 set(ZPLAYER_MUSIC_LIBS zc_stb_vorbis zc_minimp3 zc_gme zc_dumb)
@@ -412,6 +441,9 @@ if(ZC_PORT_SDL)
     target_sources(zplayer PRIVATE $<TARGET_OBJECTS:zplayer_compile_check>)
     add_dependencies(zplayer zplayer_compile_check)
     target_compile_options(zplayer PRIVATE ${ZC_SAME_RESULTS_OPTIONS})
+    if(TARGET zc_debugger30)
+        target_link_libraries(zplayer PRIVATE zc_debugger30)
+    endif()
     target_link_libraries(zplayer PRIVATE zcport_sdl zcport ${ZPLAYER_MUSIC_LIBS})
     if(UNIX AND NOT ANDROID AND NOT APPLE)
         # One download for every distribution: don't depend on the system's C++ runtime.

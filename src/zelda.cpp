@@ -1052,10 +1052,14 @@ static bool q30_repeated_scripterr(const std::string &line, std::string &note)
 }
 
 extern bool zasm30_size_probe;     // ffscript.cpp: an internal array's size is being read
+extern bool q30_debugger_quiet;    // the script debugger (port/game/q30_scripts_debug.h)
+std::string q30_script_trace();
+void q30_script_printed(const std::string &text, bool error);
+void q30_debugger_exit();
 
 void Z_scripterrlog(const char * const format,...)
 {
-    if(zasm30_size_probe)
+    if(zasm30_size_probe || q30_debugger_quiet)
         return;
 
     if((get_bit(quest_rules,qr_SCRIPTERRLOG) || DEVLEVEL > 0) && quest_header_zelda_version >= 0x255)
@@ -1090,7 +1094,18 @@ void Z_scripterrlog(const char * const format,...)
         va_end(ap);
         buf[sizeof(buf) - 1] = 0;
 
-        std::string note;
+        std::string note, text = std::string(prefix) + buf;
+        const std::string trace = q30_script_trace();
+
+        q30_script_printed(text, true);
+
+        if(!trace.empty())      // where it was, as 3.0's log says it
+        {
+            if(text[text.size() - 1] == '\n')
+                text.erase(text.size() - 1);
+
+            text += trace + "\n";
+        }
 
         if(q30_repeated_scripterr(std::string(prefix) + buf, note))
         {
@@ -1100,7 +1115,7 @@ void Z_scripterrlog(const char * const format,...)
             return;
         }
 
-        al_trace("%s%s%s", prefix, buf, note.c_str());
+        al_trace("%s%s", text.c_str(), note.c_str());
 
         if(zconsole)
             printf("%s", buf);
@@ -5576,6 +5591,7 @@ extern "C" void zplayer_switch_final_save(void)
 
 void quit_game()
 {
+    q30_debugger_exit();
     script_drawing_commands.Dispose(); //for allegro bitmaps
     
     remove_installed_timers();

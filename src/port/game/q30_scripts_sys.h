@@ -2671,9 +2671,25 @@ static void z30_trace_text(const std::string &s)
 {
     TraceScriptIDs();
     al_trace("%s", s.c_str());
+    q30_script_printed(s, false);
 
     if(zconsole)
         printf("%s", s.c_str());
+}
+
+// printf: in the log as Trace's lines are. ZC_SCRIPT_PRINTF (test runs) marks them instead.
+static void z30_printf_out(const std::string &s)
+{
+    static const bool marked = getenv("ZC_SCRIPT_PRINTF") != NULL;
+
+    if(!marked)
+    {
+        z30_trace_text(s);
+        return;
+    }
+
+    al_trace("printf: %s", s.c_str());
+    q30_script_printed(s, false);
 }
 
 enum { Z30_QR_OLD_DMAP_INTRO_STRINGS = 561 };
@@ -2879,10 +2895,7 @@ static bool zasm30_sys_command(word cmd)
 
         if(!to_str)
         {
-            // as printf: the console only; ZC_SCRIPT_PRINTF (test runs) puts it in the log
-            static const bool printf_to_log = getenv("ZC_SCRIPT_PRINTF") != NULL;
-            if(printf_to_log)
-                al_trace("printf: %s", out.c_str());
+            z30_printf_out(out);
         }
         else if(z30_set_string(dest, out) == SH::_Overflow)
             ri->d[2] = (long)ArrayH::strlen(dest) * 10000;

@@ -684,6 +684,22 @@ ImDrawData *build_frame()
     return (dd && dd->CmdListsCount > 0) ? dd : NULL;
 }
 
+void prepare_context(float scale)
+{
+    ImGuiIO &io = ImGui::GetIO();
+
+    if(!io.Fonts->Fonts.Size)
+    {
+        io.IniFilename = NULL;
+        io.LogFilename = NULL;
+        io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+        load_fonts();
+        io.Fonts->AddFontDefault();     // (the second font: one width for every letter)
+    }
+
+    apply_style(scale);
+}
+
 void shutdown()
 {
     detach();

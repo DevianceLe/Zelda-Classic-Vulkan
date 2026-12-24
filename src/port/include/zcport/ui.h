@@ -94,6 +94,18 @@ void set_capture(bool mouse, bool keys);
 enum { HELD_SHIFT = 1, HELD_CTRL = 2, HELD_ALT = 4 };
 int pressed_mods();
 
+/* A second window of the program's own beside the game's, for what is watched while the game goes
+ * on (the script debugger). `fn` draws it like a layer, with the UI lock held, but in an ImGui
+ * context of its own; it has a frame of the window's whole size to fill, and the context's second
+ * font has one width for every letter. `rect`: x, y, width and height to open it at (NULL: beside
+ * the game's). Input to it never reaches the game, and nothing waits for it. One at a time.
+ * False where there can't be one (phones, consoles) or it didn't open. Game thread. */
+bool side_open(const char *title, const int *rect, LayerFn fn, void *user);
+void side_close();
+bool side_is_open();
+bool side_close_asked();        /* its close button was pressed */
+bool side_rect(int *rect);
+
 } // namespace zcui
 
 #endif /* ZCPORT_UI_H */
