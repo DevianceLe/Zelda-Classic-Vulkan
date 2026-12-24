@@ -86,6 +86,8 @@ template<int BY> int key_panel()
         menutype=wrap(menutype+BY,0,m_menucount-1);
         refresh(rMENU);
     }
+    else
+        turn_square_page(BY);
 
     return D_O_K;
 }

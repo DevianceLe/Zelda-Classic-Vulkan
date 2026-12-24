@@ -20,6 +20,7 @@
 #include "zcport/ui.h"
 #include "zq_imgui_fit.h"
 #include "zq_options.h"
+#include "port/game/ui_dialogs.h"
 
 #include <imgui.h>
 
@@ -52,6 +53,7 @@ const Key kKeys[] =
     { "ZQ_GUI", "info_text_bg", &ZqOptions::info_bg, 0, 0, 1 },
     { "ZQ_GUI", "allowHideMouse", &ZqOptions::hide_mouse, 0, 0, 1 },
     { "zquest", "quick_compile_on_save", &ZqOptions::compile_on_save, 0, 0, 1 },
+    { "zquest", "lister_pattern_matching", &ZqOptions::list_search, 1, 0, 1 },
     { "ZQ_GUI", "show_fav_combo_modes", &ZqOptions::favorite_modes, 1, 0, 1 },
     { "zquest", "drag_squares_from_center", &ZqOptions::drag_from_center, 0, 0, 1 },
     { "zquest", "smart_ffc_placement", &ZqOptions::smart_ffcs, 0, 0, 1 },
@@ -146,6 +148,7 @@ const Toggle kRight[] =
     { "Show BG behind infotext", &Values::info_bg, 0x255, "Show black behind the top-left info text" },
     { "Allow Hiding Mouse", &Values::hide_mouse, 0x255, "When displaying the combo or alias brush, allow the normal cursor to be hidden." },
     { "Compile ZScript on Save", &Values::compile_on_save, 0x255, "Perform a 'quick compile', recompiling existing scripts and assigning to slots, when saving the quest." },
+    { "Listers Use Pattern-Matching Search", &Values::list_search, 0x255, "Typing in a list goes to the row that starts with everything typed so far, or to the number typed (Backspace takes a letter back). Off: each letter goes to the next row that starts with it." },
     { "Show Favorite Combo Modes", &Values::favorite_modes, 0x255, "Overlays indicators over special entries in the Favorite Combos list for different drawing modes. (Aliases, Pools, Autocombos)" },
     { "No Highlight on Layer 0", &Values::hl_layer0, 0x255, "The View setting \"Highlight Current Layer\" does not hide layers when selecting Layer 0." },
     { "Drag Squares From Center", &Values::drag_from_center, 0x300, "When dragging 'squares' (FFCs, items, warp squares), drag by their center instead of their top-left." },
@@ -553,6 +556,7 @@ void zq_options_apply()
     }
 
     tooltip_maxtimer = on ? zq_opt.tip_timer : 30;
+    zcui_dialogs_list_typing(on ? (zq_opt.list_search ? 2 : 1) : 0);
     zcport_mouse_set_scale(on ? zq_opt.cursor_scale : 100);
 }
 

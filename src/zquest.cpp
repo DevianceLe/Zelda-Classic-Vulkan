@@ -4429,6 +4429,8 @@ void textprintf_centre_disabled(BITMAP *bmp, AL_CONST FONT *f, int x, int y, int
     textout_centre_ex(bmp, f, buf, x, y, color_sh, -1);
 }
 
+#include "port/zqeditor/zq_square_panel.h"
+
 void drawpanel(int pnl)
 {
     mapscr *scr=Map.CurrScr();
@@ -4469,63 +4471,7 @@ void drawpanel(int pnl)
             // New Large Mode single panel
         case -1:
         {
-            // Coords1
-            set_clip_rect(menu1,panel[8].x,panel[8].y,panel[8].x+panel[8].w-5,panel[8].y+panel[8].h);
-            
-            for(int i=0; i<4; i++)
-            {
-                jwin_draw_frame(menu1,panel[8].x+14+(32*i),panel[8].y+12,20,20,FR_DEEP);
-                
-                if(i==0 && scr->hasitem && mapscr_item(scr) > 0)
-                {
-                    rectfill(menu1,panel[8].x+16+(32*i),panel[8].y+14,panel[8].x+31+(32*i),panel[8].y+29,0);
-                    overtile16(menu1, itemsbuf[mapscr_item(scr)].tile,panel[8].x+16+(32*i),panel[8].y+14,itemsbuf[mapscr_item(scr)].csets&15,0);
-                }
-                else
-                    blit(icon_bmp[i][coord_frame], menu1, 0, 0, panel[8].x+16+(32*i),panel[8].y+14, 16, 16);
-            }
-            
-            textprintf_centre_ex(menu1,font,panel[8].x+24+0*32,panel[8].y+34,jwin_pal[jcBOXFG],-1,"%d",scr->itemx);
-            textprintf_centre_ex(menu1,font,panel[8].x+24+1*32,panel[8].y+34,jwin_pal[jcBOXFG],-1,"%d",scr->stairx);
-            textprintf_centre_ex(menu1,font,panel[8].x+24+2*32,panel[8].y+34,jwin_pal[jcBOXFG],-1,"%d",scr->warparrivalx);
-            textprintf_centre_ex(menu1,font,panel[8].x+24+3*32,panel[8].y+34,jwin_pal[jcBOXFG],-1,"%d",zq_flag_number(Flag));
-            
-            textprintf_centre_ex(menu1,font,panel[8].x+24+0*32,panel[8].y+42,jwin_pal[jcBOXFG],-1,"%d",scr->itemy);
-            textprintf_centre_ex(menu1,font,panel[8].x+24+1*32,panel[8].y+42,jwin_pal[jcBOXFG],-1,"%d",scr->stairy);
-            textprintf_centre_ex(menu1,font,panel[8].x+24+2*32,panel[8].y+42,jwin_pal[jcBOXFG],-1,"%d",scr->warparrivaly);
-            
-            // Coords2
-            for(int i=0; i<4; i++)
-            {
-                jwin_draw_frame(menu1,panel[8].x+14+(32*i),panel[8].y+54,20,20,FR_DEEP);
-                blit(icon_bmp[ICON_BMP_RETURN_A+i][coord_frame], menu1, 0, 0, panel[8].x+16+(32*i),panel[8].y+56, 16, 16);
-            }
-            
-            textprintf_centre_ex(menu1,font,panel[8].x+24+0*32,panel[8].y+76,jwin_pal[jcBOXFG],-1,"%d",scr->warpreturnx[0]);
-            textprintf_centre_ex(menu1,font,panel[8].x+24+1*32,panel[8].y+76,jwin_pal[jcBOXFG],-1,"%d",scr->warpreturnx[1]);
-            textprintf_centre_ex(menu1,font,panel[8].x+24+2*32,panel[8].y+76,jwin_pal[jcBOXFG],-1,"%d",scr->warpreturnx[2]);
-            textprintf_centre_ex(menu1,font,panel[8].x+24+3*32,panel[8].y+76,jwin_pal[jcBOXFG],-1,"%d",scr->warpreturnx[3]);
-            
-            textprintf_centre_ex(menu1,font,panel[8].x+24+0*32,panel[8].y+84,jwin_pal[jcBOXFG],-1,"%d",scr->warpreturny[0]);
-            textprintf_centre_ex(menu1,font,panel[8].x+24+1*32,panel[8].y+84,jwin_pal[jcBOXFG],-1,"%d",scr->warpreturny[1]);
-            textprintf_centre_ex(menu1,font,panel[8].x+24+2*32,panel[8].y+84,jwin_pal[jcBOXFG],-1,"%d",scr->warpreturny[2]);
-            textprintf_centre_ex(menu1,font,panel[8].x+24+3*32,panel[8].y+84,jwin_pal[jcBOXFG],-1,"%d",scr->warpreturny[3]);
-            
-            // Enemies
-            int epx = 2+panel[8].x+14+4*32;
-            int epy = 2+panel[8].y+12;
-            jwin_draw_frame(menu1, epx-2,epy-2, 16*4+4,16*3+4,FR_DEEP);
-            rectfill(menu1, epx, epy, -1+epx+16*4,-1+epy+16*3,vc(0));
-            
-            for(int i=0; i< 10 && Map.CurrScr()->enemy[i]!=0; i++)
-            {
-                int id = Map.CurrScr()->enemy[i];
-                int tile = get_bit(quest_rules, qr_NEWENEMYTILES) ? guysbuf[id].e_tile : guysbuf[id].tile;
-                int cset = guysbuf[id].cset;
-                
-                if(tile)
-                    overtile16(menu1, tile+efrontfacingtile(id),epx+(i%4)*16,epy+((i/4)*16),cset,0);
-            }
+            draw_squares(scr);
         }
         break;
         
@@ -4820,8 +4766,11 @@ void drawpanel(int pnl)
 
 void show_screen_error(const char *str, int i, int c)
 {
-    rectfill(menu1, 575-text_length(lfont_l,str),388-(i*16),575,388-((i-1)*16)-4,vc(0));
-    textout_shadowed_ex(menu1,lfont_l, str,575-text_length(lfont_l,str),388-(i*16),c,vc(0),-1);
+    // (Compact's map is bigger: the messages stay in its corner)
+    const bool corner=zq_ui_has_modes() && zq_ui_compact();
+    const int right=corner ? combolist_window.x-3 : 575, bottom=corner ? map_page_bar[0].y-16 : 388;
+    rectfill(menu1, right-text_length(lfont_l,str),bottom-(i*16),right,bottom-((i-1)*16)-4,vc(0));
+    textout_shadowed_ex(menu1,lfont_l, str,right-text_length(lfont_l,str),bottom-(i*16),c,vc(0),-1);
 }
 
 void tile_warp_notification(int which, char *buf)
@@ -5931,19 +5880,24 @@ void refresh(int flags)
             rectfill(menu1,commands_window.x+2,commands_window.y+2,commands_window.x+commands_window.w-3,commands_window.y+commands_window.h-3,jwin_pal[jcBOX]);
             jwin_draw_frame(menu1,commands_list.x-2,commands_list.y-2,(commands_list.w*command_buttonwidth)+4,(commands_list.h*command_buttonheight)+4, FR_DEEP);
             rectfill(menu1,commands_list.x,commands_list.y,commands_list.x+(commands_list.w*command_buttonwidth)-1,commands_list.y+(commands_list.h*command_buttonheight)-1,jwin_pal[jcBOXFG]);
-            textprintf_ex(menu1,font,commands_list.x-2,commands_list.y-14,jwin_pal[jcBOXFG],-1,"Favorite Commands");
+            
+            if(!zq_ui_has_modes() || !zq_ui_compact())
+                textprintf_ex(menu1,font,commands_list.x-2,commands_list.y-14,jwin_pal[jcBOXFG],-1,"Favorite Commands");
+                
+            draw_command_buttons();
+            const CommandPlaces cp=command_places();
             FONT *tfont=font;
             font=pfont;
             
-            for(int cmd=0; cmd<(commands_list.w*commands_list.h); ++cmd)
+            for(int cmd=0; cmd<cp.columns*cp.rows && cmd<MAXFAVORITECOMMANDS; ++cmd)
             {
                 int fav_flags=0;
                 const char *fav_name=favorite_look(cmd,&fav_flags);
                 draw_text_button(menu1,
-                                 (cmd%commands_list.w)*command_buttonwidth+commands_list.x,
-                                 (cmd/commands_list.w)*command_buttonheight+commands_list.y,
-                                 command_buttonwidth,
-                                 command_buttonheight,
+                                 cmd%cp.columns*cp.w+cp.x,
+                                 cmd/cp.columns*cp.h+cp.y,
+                                 cp.w,
+                                 cp.h,
                                  fav_name,
                                  vc(1),
                                  vc(14),
@@ -7750,19 +7704,7 @@ finished:
 static bool on_square(int x, int y)
 {
     if(is_large)
-    {
-        for(int row=0; row<2; ++row)
-            for(int i=0; i<4; ++i)
-            {
-                const int sx=panel[8].x+16+32*i, sy=panel[8].y+(row ? 56 : 14);
-                
-                if(isinRect(x,y,sx,sy,sx+15,sy+15))
-                    return true;
-            }
-            
-        const int ex=2+panel[8].x+14+4*32, ey=2+panel[8].y+12;
-        return isinRect(x,y,ex,ey,ex+16*4,ey+16*3);
-    }
+        return square_at(x,y)>=0;
     
     if(menutype!=m_coords && menutype!=m_coords2)
         return false;
@@ -7774,6 +7716,49 @@ static bool on_square(int x, int y)
             return true;
             
     return false;
+}
+
+// A click on one of the Large screen's squares
+static void press_square(int q)
+{
+    mapscr *const scr=Map.CurrScr();
+    
+    switch(q)
+    {
+    case -1:
+        return;
+        
+    case sqITEM:
+        onItem();
+        
+        if(Map.CurrScr()->hasitem)
+            doxypos(Map.CurrScr()->itemx,Map.CurrScr()->itemy,11,0xF8);
+            
+        return;
+        
+    case sqSTAIRS:
+        doxypos(scr->stairx,scr->stairy,14,0xF0);
+        return;
+        
+    case sqARRIVAL:
+        if(get_bit(quest_rules,qr_NOARRIVALPOINT))
+            jwin_alert("Obsolete Square","The arrival square is obsolete if you use the recommended",
+                       "quest rule, 'Use Warp Return Points Only' It is included",
+                       "only for backwards-compatibility purposes.","O&K",NULL,'k',0,lfont);
+                       
+        doxypos(scr->warparrivalx,scr->warparrivaly,10,0xF8);
+        return;
+        
+    case sqFLAGS:
+        onFlags();
+        return;
+        
+    case sqENEMIES:
+        onEnemies();
+        return;
+    }
+    
+    doxypos(scr->warpreturnx[q-sqRETURN],scr->warpreturny[q-sqRETURN],9,0xF8);
 }
 
 // Shift+click on one of them in 2.55's and 3.0's interface: a square of no use, to measure with.
@@ -9154,46 +9139,32 @@ void domouse()
         
     if(is_large)
     {
-        for(int j=0; j<4; j++)
-        {
-            int xx = panel[8].x+14+(32*j);
-            int yy = panel[8].y+12;
-            
-            if(isinRect(x,y,xx,yy,xx+20,yy+20))
-            {
-                char msg[160];
-                sprintf(msg,
-                        j==0 ? "Item Location" :
-                        j==1 ? "Stairs Secret\nTriggered when a Trigger Push Block is pushed." :
-                        j==2 ? "Arrival Square\nLink's location when he begins/resumes the game." :
-                        "Combo Flags");
-                update_tooltip(x,y,xx,yy,20,20,msg);
-            }
-        }
+        const int q=square_at(x,y);
+        SquarePlace p;
         
-        // Warp Returns
-        for(int j=0; j<4; j++)
-        {
-            int xx = panel[8].x+14+(32*j);
-            int yy = panel[8].y+54;
-            
-            if(isinRect(x,y,xx,yy,xx+20,yy+20))
-            {
-                char msg[160];
-                sprintf(msg,"Warp Return Square %c\nLink's destination after warping to this screen.",(char)('A'+j));
-                update_tooltip(x,y,xx,yy,20,20,msg);
-            }
-        }
-        
-        // Enemies
-        int epx = 2+panel[8].x+14+4*32;
-        int epy = 2+panel[8].y+12;
-        
-        if(isinRect(x,y,epx,epy,epx+16*4+4,epy+16*3+4))
+        if(q>=0 && square_place(q,p))
         {
             char msg[160];
-            sprintf(msg,"Enemies that appear on this screen.");
-            update_tooltip(x,y,epx,epy,16*4+4,16*3+4,msg);
+            
+            if(q>=sqRETURN && q<sqENEMIES)
+                sprintf(msg,"Warp Return Square %c\nLink's destination after warping to this screen.",(char)('A'+q-sqRETURN));
+            else
+                sprintf(msg,
+                        q==sqITEM ? "Item Location" :
+                        q==sqSTAIRS ? "Stairs Secret\nTriggered when a Trigger Push Block is pushed." :
+                        q==sqARRIVAL ? "Arrival Square\nLink's location when he begins/resumes the game." :
+                        q==sqFLAGS ? "Combo Flags" : "Enemies that appear on this screen.");
+                        
+            update_tooltip(x,y,p.x,p.y,p.w,p.h,msg);
+        }
+        
+        const int cmd=command_at(x,y);
+        std::string about;
+        
+        if(cmd>=0 && zq_favorite_tip(cmd,about))
+        {
+            const CommandPlaces c=command_places();
+            update_tooltip(x,y,c.x+cmd%c.columns*c.w,c.y+cmd/c.columns*c.h,c.w,c.h,&about[0]);
         }
     }
     
@@ -9419,7 +9390,7 @@ void domouse()
                     onDrawingMode();
             }
             
-            if(!mouse_down && click_layout_buttons(x,y))
+            if(!mouse_down && (click_layout_buttons(x,y) || click_square_button(x,y) || click_command_button(x,y)))
             {
                 mouse_down=true;
                 return;
@@ -9436,61 +9407,7 @@ void domouse()
             ;
         else if(is_large)
         {
-            if(isinRect(x,y,panel[8].x+16,panel[8].y+14,panel[8].x+16+15,panel[0].y+14+15))
-            {
-                onItem();
-                
-                if(Map.CurrScr()->hasitem)
-                    doxypos(Map.CurrScr()->itemx,Map.CurrScr()->itemy,11,0xF8);
-            }
-            
-            if(isinRect(x,y,panel[8].x+16+32,panel[8].y+14,panel[8].x+16+32+15,panel[0].y+14+15))
-            {
-                doxypos(Map.CurrScr()->stairx,Map.CurrScr()->stairy,14,0xF0);
-            }
-            
-            if(isinRect(x,y,panel[8].x+16+(32*2),panel[8].y+14,panel[8].x+16+(32*2)+15,panel[8].y+14+15))
-            {
-                if(get_bit(quest_rules,qr_NOARRIVALPOINT))
-                    jwin_alert("Obsolete Square","The arrival square is obsolete if you use the recommended",
-                               "quest rule, 'Use Warp Return Points Only' It is included",
-                               "only for backwards-compatibility purposes.","O&K",NULL,'k',0,lfont);
-                               
-                doxypos(Map.CurrScr()->warparrivalx,Map.CurrScr()->warparrivaly,10,0xF8);
-            }
-            
-            if(isinRect(x,y,panel[8].x+16+(32*3),panel[8].y+14,panel[8].x+16+(32*3)+15,panel[8].y+14+15))
-            {
-                onFlags();
-            }
-            
-            if(isinRect(x,y,panel[8].x+16,panel[8].y+56,panel[8].x+16+15,panel[8].y+56+15))
-            {
-                doxypos(Map.CurrScr()->warpreturnx[0],Map.CurrScr()->warpreturny[0],9,0xF8);
-            }
-            
-            if(isinRect(x,y,panel[8].x+16+32,panel[8].y+56,panel[8].x+16+32+15,panel[8].y+56+15))
-            {
-                doxypos(Map.CurrScr()->warpreturnx[1],Map.CurrScr()->warpreturny[1],9,0xF8);
-            }
-            
-            if(isinRect(x,y,panel[8].x+16+(32*2),panel[8].y+56,panel[8].x+16+(32*2)+15,panel[8].y+56+15))
-            {
-                doxypos(Map.CurrScr()->warpreturnx[2],Map.CurrScr()->warpreturny[2],9,0xF8);
-            }
-            
-            if(isinRect(x,y,panel[8].x+16+(32*3),panel[8].y+56,panel[8].x+16+(32*3)+15,panel[8].y+56+15))
-            {
-                doxypos(Map.CurrScr()->warpreturnx[3],Map.CurrScr()->warpreturny[3],9,0xF8);
-            }
-            
-            int epx = 2+panel[8].x+14+4*32;
-            int epy = 2+panel[8].y+12;
-            
-            if(isinRect(x,y,epx,epy,epx+16*4,epy+16*3))
-            {
-                onEnemies();
-            }
+            press_square(square_at(x,y));
         }
         else
         {
@@ -9804,10 +9721,12 @@ void domouse()
         //on the commands buttons
         if(is_large /*&& rALL&rCOMMANDS*/) //do we really need to check that?
         {
-            for(int cmd=0; cmd<(commands_list.w*commands_list.h); ++cmd)
+            const CommandPlaces cp=command_places();
+            
+            for(int cmd=0; cmd<cp.columns*cp.rows && cmd<MAXFAVORITECOMMANDS; ++cmd)
             {
-                int check_x=(cmd%commands_list.w)*command_buttonwidth+commands_list.x;
-                int check_y=(cmd/commands_list.w)*command_buttonheight+commands_list.y;
+                int check_x=cmd%cp.columns*cp.w+cp.x;
+                int check_y=cmd/cp.columns*cp.h+cp.y;
                 bool shift=(key[KEY_LSHIFT] || key[KEY_RSHIFT]);
                 bool ctrl=(key[KEY_ZC_LCONTROL] || key[KEY_ZC_RCONTROL]);
                 
@@ -9815,12 +9734,12 @@ void domouse()
                 int fav_flags=0;
                 const char *fav_name=favorite_look(cmd,&fav_flags);
                 
-                if(isinRect(x,y,check_x,check_y,check_x+command_buttonwidth,check_y+command_buttonheight)&&(!(fav_flags&D_DISABLED)||shift||ctrl||alt))
+                if(isinRect(x,y,check_x,check_y,check_x+cp.w,check_y+cp.h)&&(!(fav_flags&D_DISABLED)||shift||ctrl||alt))
                 {
                     FONT *tfont=font;
                     font=pfont;
                     
-                    if(do_text_button_reset(check_x,check_y,command_buttonwidth, command_buttonheight, fav_name,vc(1),vc(14),true))
+                    if(do_text_button_reset(check_x,check_y,cp.w, cp.h, fav_name,vc(1),vc(14),true))
                     {
                         if(favorite_is_hotkey(cmd,shift||ctrl||alt))
                         {
@@ -10272,10 +10191,8 @@ void domouse()
         // Right click main panel
         if(is_large)
         {
-            if(isinRect(x,y,panel[8].x+16,panel[8].y+14,panel[8].x+16+15,panel[0].y+14+15))
-            {
+            if(square_at(x,y)==sqITEM)
                 onItem();
-            }
         }
         else
         {
@@ -10314,12 +10231,14 @@ void domouse()
         
         if(is_large)
         {
-            for(int cmd=0; cmd<(commands_list.w*commands_list.h); ++cmd)
+            const CommandPlaces cp=command_places();
+            
+            for(int cmd=0; cmd<cp.columns*cp.rows && cmd<MAXFAVORITECOMMANDS; ++cmd)
             {
-                int check_x=(cmd%commands_list.w)*command_buttonwidth+commands_list.x;
-                int check_y=(cmd/commands_list.w)*command_buttonheight+commands_list.y;
+                int check_x=cmd%cp.columns*cp.w+cp.x;
+                int check_y=cmd/cp.columns*cp.h+cp.y;
                 
-                if(isinRect(x,y,check_x,check_y,check_x+command_buttonwidth,check_y+command_buttonheight))
+                if(isinRect(x,y,check_x,check_y,check_x+cp.w,check_y+cp.h))
                 {
                     FONT *tfont=font;
                     font=pfont;
@@ -10327,7 +10246,7 @@ void domouse()
                     int fav_flags=0;
                     const char *fav_name=favorite_look(cmd,&fav_flags);
                     
-                    if(do_text_button_reset(check_x,check_y,command_buttonwidth, command_buttonheight, fav_name,vc(1),vc(14),true))
+                    if(do_text_button_reset(check_x,check_y,cp.w, cp.h, fav_name,vc(1),vc(14),true))
                     {
                         if(favorite_is_hotkey(cmd,true))
                         {
@@ -10469,6 +10388,9 @@ void domouse()
         
         z=abs(mouse_z);
         
+        if(is_large && on_square_panel(x,y))
+            turn_square_page(mouse_z>0 ? -1 : 1);
+            
         if((!is_large && isinRect(x,y,minimap.x,minimap.y+8,minimap.x+63,minimap.y+8+35)) ||
                 (is_large && isinRect(x,y,minimap.x,minimap.y+8,minimap.x+145,minimap.y+8+85)))
         {
@@ -27253,22 +27175,23 @@ void do_animations()
 
 void do_previewtext()
 {
-    //Put in help areas
-    textprintf_ex(menu1,font,panel[8].x+1,panel[8].y+3,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos]);
-    textprintf_ex(menu1,font,panel[8].x+1,panel[8].y+8+3,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos+1]);
-    textprintf_ex(menu1,font,panel[8].x+1,panel[8].y+16+3,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos+2]);
-    textprintf_ex(menu1,font,panel[8].x+1,panel[8].y+24+3,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos+3]);
-    textprintf_ex(menu1,font,panel[8].x+1,panel[8].y+32+3,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos+4]);
+    //Put in help areas (the expanded screen's: under the minimap)
+    const int px=square_column() ? 4 : panel[8].x+1, py=panel[8].y+3+(square_column() ? minimap.h+4 : 0);
+    textprintf_ex(menu1,font,px,py,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos]);
+    textprintf_ex(menu1,font,px,py+8,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos+1]);
+    textprintf_ex(menu1,font,px,py+16,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos+2]);
+    textprintf_ex(menu1,font,px,py+24,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos+3]);
+    textprintf_ex(menu1,font,px,py+32,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos+4]);
     
     if(!is_large) return;
     
-    textprintf_ex(menu1,font,panel[8].x+1,panel[8].y+40+3,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos+5]);
-    textprintf_ex(menu1,font,panel[8].x+1,panel[8].y+48+3,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos+6]);
-    textprintf_ex(menu1,font,panel[8].x+1,panel[8].y+56+3,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos+7]);
-    textprintf_ex(menu1,font,panel[8].x+1,panel[8].y+64+3,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos+8]);
-    textprintf_ex(menu1,font,panel[8].x+1,panel[8].y+72+3,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos+9]);
-    textprintf_ex(menu1,font,panel[8].x+1,panel[8].y+81+3,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos+10]);
-    textprintf_ex(menu1,font,panel[8].x+1,panel[8].y+90+3,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos+11]);
+    textprintf_ex(menu1,font,px,py+40,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos+5]);
+    textprintf_ex(menu1,font,px,py+48,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos+6]);
+    textprintf_ex(menu1,font,px,py+56,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos+7]);
+    textprintf_ex(menu1,font,px,py+64,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos+8]);
+    textprintf_ex(menu1,font,px,py+72,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos+9]);
+    textprintf_ex(menu1,font,px,py+81,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos+10]);
+    textprintf_ex(menu1,font,px,py+90,jwin_pal[jcTEXTFG],-1,"%s",help_list[help_pos+11]);
 }
 
 
@@ -27958,7 +27881,9 @@ int save_config_file()
     for(int x=0; x<MAXFAVORITECOMMANDS; ++x)
     {
         sprintf(cmdnametitle, "command%02d", x+1);
-        set_config_int("zquest",cmdnametitle,favorite_commands[x]);
+        
+        if(x<8 || favorite_commands[x]!=get_config_int("zquest",cmdnametitle,0))     // (2.53 has 8)
+            set_config_int("zquest",cmdnametitle,favorite_commands[x]);
     }
     
     for(int x=1; x<qt_count+1; x++)

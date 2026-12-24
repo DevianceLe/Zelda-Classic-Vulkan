@@ -1023,6 +1023,41 @@ bool zq_favorite_look(int slot, const char **name, int *flags)
     return true;
 }
 
+static std::string favorite_about(int cmd, bool with_name)
+{
+    const zqhk::command &c = zqhk::g_commands[cmd];
+    const Bind &b = g_now[cmd];
+    return (with_name ? std::string(c.name) + (c.help[0] ? std::string("\n") + c.help : std::string()) : std::string(c.help[0] ? c.help : c.name)) +
+           (with_name ? "\n" : "\n\n") + "Hotkey: " +
+           (b.none() ? std::string("none") : std::string(shown_or_none(b.key[0] ? b.key[0] : b.key[1], b.key[0] ? b.mods[0] : b.mods[1])));
+}
+
+bool zq_favorite_tip(int slot, std::string &text)
+{
+    if(!g_gen || slot < 0 || slot >= MAXFAVORITECOMMANDS || g_fav[slot] < 0)
+        return false;
+
+    text = favorite_about(g_fav[slot], true);
+    return true;
+}
+
+static void keep_favorite(int slot, int to)
+{
+    g_fav[slot] = to;
+    char name[16];
+    sprintf(name, "command%02d", slot + 1);
+    set_config_string("ZQ_HOTKEY", name, to >= 0 ? zqhk::g_commands[to].id : "None");
+}
+
+void zq_favorites_clear()
+{
+    for(int i = 0; i < MAXFAVORITECOMMANDS; ++i)
+        if(g_fav[i] != favUNSET)
+            keep_favorite(i, favNONE);
+
+    flush_config_file();
+}
+
 void zq_favorite_click(int slot, int what)
 {
     if(!g_gen || slot < 0 || slot >= MAXFAVORITECOMMANDS)
@@ -1034,12 +1069,7 @@ void zq_favorite_click(int slot, int what)
     if(what == zqfavINFO)
     {
         if(cmd >= 0)
-        {
-            const zqhk::command &c = zqhk::g_commands[cmd];
-            const Bind &b = g_now[cmd];
-            zq_tell(c.name, std::string(c.help[0] ? c.help : c.name) + "\n\nHotkey: " +
-                    (b.none() ? "none" : shown_or_none(b.key[0] ? b.key[0] : b.key[1], b.key[0] ? b.mods[0] : b.mods[1])));
-        }
+            zq_tell(zqhk::g_commands[cmd].name, favorite_about(cmd, false));
 
         return;
     }
@@ -1061,10 +1091,7 @@ void zq_favorite_click(int slot, int what)
     if(to == favUNSET)
         return;
 
-    g_fav[slot] = to;
-    char name[16];
-    sprintf(name, "command%02d", slot + 1);
-    set_config_string("ZQ_HOTKEY", name, to >= 0 ? zqhk::g_commands[to].id : "None");
+    keep_favorite(slot, to);
     flush_config_file();
 }
 

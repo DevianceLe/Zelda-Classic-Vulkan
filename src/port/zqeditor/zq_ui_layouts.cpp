@@ -32,9 +32,9 @@ const zq_ui_rect compact[] =
     { "map_page_bar", 8, 256, 544, 32, 20 },
     { "layer_panel", -1, 0, 564, 768, 20 },
     { "minimap", -1, 3, 587, 151, 97 },
-    { "panel", -1, 154, 584, 422, 100 },
-    { "commands_window", -1, 576, 584, 192, 100 },
-    { "commands_list", -1, 584, 602, 2, 4 },
+    { "panel", -1, 154, 584, 226, 100 },
+    { "commands_window", -1, 380, 584, 388, 100 },
+    { "commands_list", -1, 410, 587, 4, 5 },
 };
 
 const zq_ui_rect compact_apart[] =
@@ -66,8 +66,9 @@ const zq_ui_rect expanded_255[] =
     { "combo_preview", -1, 704, 6, 32, 32 },
     { "favorites_window", -1, 576, 548, 336, 136 },
     { "favorites_list", -1, 584, 564, 20, 7 },
-    { "panel", -1, ZQ_UI_KEEP, ZQ_UI_KEEP, ZQ_UI_KEEP, 192 },
-    { "commands_window", -1, ZQ_UI_KEEP, ZQ_UI_KEEP, ZQ_UI_KEEP, 192 },
+    { "panel", -1, 154, ZQ_UI_KEEP, 54, 192 },
+    { "commands_window", -1, 208, ZQ_UI_KEEP, 368, 192 },
+    { "commands_list", -1, 216, ZQ_UI_KEEP, 4, 9 },
 };
 
 const zq_ui_rect expanded_300[] =
@@ -79,9 +80,9 @@ const zq_ui_rect expanded_300[] =
     { "favorites_list", -1, 584, 564, 20, 7 },
     { "layer_panel", -1, 0, 452, 576, 16 },
     { "minimap", -1, 3, 472, 151, 97 },
-    { "panel", -1, 154, 468, 230, 216 },
-    { "commands_window", -1, 384, 468, 192, 216 },
-    { "commands_list", -1, 392, 488, 2, 4 },
+    { "panel", -1, 154, 468, 54, 216 },
+    { "commands_window", -1, 208, 468, 368, 216 },
+    { "commands_list", -1, 216, 490, 4, 10 },
 };
 
 const zq_ui_rect expanded_apart[] =

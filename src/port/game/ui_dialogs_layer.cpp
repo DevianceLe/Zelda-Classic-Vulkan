@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 using namespace zcui_dlg;
@@ -135,6 +136,125 @@ unsigned int push_event(HostDialog &hd, Event e)
     hd.events.push_back(e);
     zcui::request_redraw();
     return e.serial;
+}
+
+// ---- typing in a list (zcui_dialogs_list_typing) ---------------------------------------------------------
+
+int g_list_typing = 0;
+
+bool same_letters(const std::string &row, const std::string &typed)
+{
+    if(typed.size() > row.size())
+        return false;
+    for(size_t i = 0; i < typed.size(); ++i)
+        if(toupper((unsigned char)row[i]) != toupper((unsigned char)typed[i]))
+            return false;
+    return true;
+}
+
+// The first number at or after p: its length (0: none), p moved to it. A '-' counts before a digit only.
+size_t number_in(const std::string &s, size_t &p)
+{
+    for(; p < s.size(); ++p)
+    {
+        size_t e = p + (s[p] == '-' ? 1 : 0);
+        while(e < s.size() && isdigit((unsigned char)s[e]))
+            ++e;
+        if(isdigit((unsigned char)s[e > p ? e - 1 : p]))
+            return e - p;
+    }
+    return 0;
+}
+
+// The row for what was typed: a number looks for "... (12)", then for a row whose first number it is;
+// anything (and a number found nowhere) for the first row that starts with it.
+int find_typed(const std::vector<std::string> &rows, const std::string &typed)
+{
+    size_t p = 0;
+    if(number_in(typed, p) == typed.size() && !typed.empty())
+    {
+        const int want = atoi(typed.c_str());
+        const std::string tail = "(" + std::to_string(want) + ")";
+        for(size_t i = 0; i < rows.size(); ++i)
+            if(rows[i].size() > tail.size() && !rows[i].compare(rows[i].size() - tail.size(), tail.size(), tail))
+                return (int)i;
+        for(size_t i = 0; i < rows.size(); ++i)
+        {
+            size_t at = 0;
+            const size_t n = number_in(rows[i], at);
+            if(n && n < 10 && atoi(rows[i].substr(at, n).c_str()) == want)
+                return (int)i;
+        }
+    }
+    for(size_t i = 0; i < rows.size() && !typed.empty(); ++i)
+        if(same_letters(rows[i], typed))
+            return (int)i;
+    return -1;
+}
+
+// This frame's typing: the row to go to, -1 for none. A click or a key that moves in the list starts anew.
+int type_into_list(const std::vector<std::string> &rows, std::string &typed, int from)
+{
+    static const ImGuiKey moves[] = { ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_Home, ImGuiKey_End, ImGuiKey_PageUp, ImGuiKey_PageDown,
+                                      ImGuiKey_Tab };
+    ImGuiIO &io = ImGui::GetIO();
+    bool changed = false;
+    int found = -1;
+
+    if(ImGui::IsMouseClicked(0) || ImGui::IsMouseClicked(1))
+        typed.clear();
+    for(size_t k = 0; k < sizeof(moves) / sizeof(moves[0]); ++k)
+        if(ImGui::IsKeyPressed(moves[k], false))
+            typed.clear();
+    if(!typed.empty() && ImGui::IsKeyPressed(ImGuiKey_Backspace, true))
+    {
+        typed.erase(typed.size() - 1);
+        changed = true;
+    }
+    for(int c = 0; c < io.InputQueueCharacters.Size; ++c)
+    {
+        const int ch = (int)io.InputQueueCharacters[c];
+        if(ch < 32 || ch > 126 || io.KeyCtrl || io.KeyAlt)
+            continue;
+        if(g_list_typing == 2)
+        {
+            if(ch == ' ' && typed.empty())
+                continue;
+            typed += (char)ch;
+            changed = true;
+            continue;
+        }
+        const int n = (int)rows.size();
+        for(int i = 1; i <= n && isalnum(ch); ++i)
+        {
+            const int row = (std::max(from, -1) + i) % n;
+            if(!rows[row].empty() && toupper((unsigned char)rows[row][0]) == toupper(ch))
+            {
+                found = from = row;
+                break;
+            }
+        }
+    }
+    if(!typed.empty())      // (the space bar is a letter too, not a click on a row)
+        ImGui::SetKeyOwner(ImGuiKey_Space, ImGui::GetID("##typed"));
+    return changed ? find_typed(rows, typed) : found;
+}
+
+// What was typed so far, in the list's lower right corner.
+void show_typed(const std::string &typed)
+{
+    if(typed.empty())
+        return;
+    const ImGuiStyle &st = ImGui::GetStyle();
+    const std::string text = "Find: " + typed + "_";
+    const ImVec2 size = ImGui::CalcTextSize(text.c_str());
+    const float bar = ImGui::GetScrollMaxY() > 0.0f ? st.ScrollbarSize : 0.0f;
+    const ImVec2 at(ImGui::GetWindowPos().x + ImGui::GetWindowSize().x - size.x - st.FramePadding.x * 2.0f - bar - 2.0f, ImGui::GetWindowPos().y + ImGui::GetWindowSize().y - size.y - st.FramePadding.y * 2.0f - 1.0f);
+    const ImVec2 to(at.x + size.x + st.FramePadding.x * 2.0f, at.y + size.y + st.FramePadding.y * 2.0f);
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(at, to, ImGui::GetColorU32(ImGuiCol_PopupBg, 1.0f));
+    dl->AddRect(at, to, ImGui::GetColorU32(ImGuiCol_Border));
+    dl->AddText(ImVec2(at.x + st.FramePadding.x, at.y + st.FramePadding.y), ImGui::GetColorU32(ImGuiCol_Text), text.c_str());
 }
 
 // The value to show: the user's own change until the game has applied it.
@@ -753,16 +873,31 @@ void draw_widget(HostDialog &hd, const WidgetView &w, const Place &pl, bool inpu
         snprintf(id, sizeof(id), "##d%d", w.obj);
         if(ImGui::BeginCombo(id, preview, ImGuiComboFlags_HeightLarge))
         {
+            // (a row typed for gets the keyboard's focus: Enter takes it, the arrow keys go on from there)
+            if(ImGui::IsWindowAppearing())
+            {
+                o.typed.clear();
+                o.list_shown = sel;
+            }
+            const int found = input && g_list_typing ? type_into_list(w.items, o.typed, o.list_shown) : -1;
+            if(found >= 0)
+                o.list_shown = found;
             for(int i = 0; i < (int)w.items.size(); ++i)
             {
                 ImGui::PushID(i);
                 bool is_sel = (i == sel);
                 if(ImGui::Selectable(w.items[i].c_str(), is_sel) && input && i != sel)
                     change_value(hd, w, Event::SET, i);
+                if(i == found)
+                {
+                    ImGui::FocusItem();
+                    ImGui::SetNavCursorVisible(true);
+                }
                 if(is_sel)
                     ImGui::SetItemDefaultFocus();
                 ImGui::PopID();
             }
+            show_typed(o.typed);
             ImGui::EndCombo();
         }
         ImGui::PopStyleVar();
@@ -828,8 +963,17 @@ void draw_widget(HostDialog &hd, const WidgetView &w, const Place &pl, bool inpu
         {
             if(ImGui::IsWindowFocused())
                 hd.list_focused = true;
+            if(w.kind == K_ABCLIST && input && g_list_typing && (ImGui::IsWindowFocused() || keys_here))
+            {
+                const int to = type_into_list(w.items, o.typed, sel);
+                if(to >= 0 && to != sel)
+                {
+                    change_value(hd, w, Event::SET, to);
+                    sel = to;
+                }
+            }
             // Allegro's abc list jumps to the first item with the letter typed
-            if(w.kind == K_ABCLIST && input && (ImGui::IsWindowFocused() || keys_here))
+            else if(w.kind == K_ABCLIST && input && (ImGui::IsWindowFocused() || keys_here))
             {
                 ImGuiIO &io = ImGui::GetIO();
                 for(int c = 0; c < io.InputQueueCharacters.Size; ++c)
@@ -892,6 +1036,7 @@ void draw_widget(HostDialog &hd, const WidgetView &w, const Place &pl, bool inpu
                 ImGui::PopID();
             }
             o.list_shown = sel;
+            show_typed(o.typed);
             ImGui::EndListBox();
         }
         ImGui::PopStyleVar();
@@ -1788,4 +1933,10 @@ void zcui_dlg::canvas_release(HostDialog *hd)
     for(size_t i = 0; i < g_canvas_textures.size(); ++i)
         if(g_canvas_textures[i].owner == hd)
             g_canvas_textures[i].owner = NULL;
+}
+
+void zcui_dialogs_list_typing(int how)
+{
+    zcui::Lock lock;
+    g_list_typing = how;
 }

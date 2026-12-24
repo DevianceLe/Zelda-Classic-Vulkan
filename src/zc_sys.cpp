@@ -4531,6 +4531,12 @@ int onShowViewportFollow()
     show_viewport_follow=!show_viewport_follow;
     return D_O_K;
 }
+int getnumber(const char *prompt,int initialval);
+int onShowInfoOpacity()
+{
+    q30_show_set_opacity(getnumber("Debug Info Opacity (0-255)",q30_show_opacity()));
+    return D_O_K;
+}
 int onShowFFScripts()
 {
     show_ff_scripts=!show_ff_scripts;
@@ -8544,6 +8550,7 @@ static MENU show_menu[] =
     { NULL,                                 onShowTriggerProx,        NULL,                      0, NULL },
     { NULL,                                 onShowTriggerLog,         NULL,                      0, NULL },
     { NULL,                                 onShowViewportFollow,     NULL,                      0, NULL },
+    { NULL,                                 onShowInfoOpacity,        NULL,                      0, NULL },
     { NULL,                                 NULL,                     NULL,                      0, NULL }
 };
 
@@ -9691,6 +9698,7 @@ void System()
             show_menu[16].text = (char *)"Trigger Proximity";
             show_menu[17].text = (char *)"Trigger Log";
             show_menu[18].text = (char *)"Viewport Follow";
+            show_menu[19].text = (char *)"Info Opacity";
             show_menu[15].flags = show_effectflags ? D_SELECTED : 0;
             show_menu[16].flags = show_trigger_prox ? D_SELECTED : 0;
             show_menu[17].flags = show_trigger_log ? D_SELECTED : 0;

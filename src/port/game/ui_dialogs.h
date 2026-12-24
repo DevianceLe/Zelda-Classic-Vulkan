@@ -26,6 +26,11 @@ void zcui_dialogs_enable_canvases(float text_scale);
 // its menu bar is shown, and the editor keeps the mouse and keyboard.
 void zcui_dialogs_mark_overlay(DIALOG *dialog);
 
+// What typing does in the lists: 0 goes to the first row that starts with the letter (2.53's), 1 to the
+// next such row, 2 looks for everything typed so far, or for a row's number (2.55's and 3.0's "Listers Use
+// Pattern-Matching Search"). 1 and 2 work in opened drop-down lists too.
+void zcui_dialogs_list_typing(int how);
+
 // A full-screen software page (tile editor, combo pages, ...) runs between
 // these: the dialogs below it are hidden, and it draws to the real screen and
 // reads the real mouse and keyboard. Dialogs it opens are shown as usual.

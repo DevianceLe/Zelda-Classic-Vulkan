@@ -28,6 +28,22 @@ extern bool zconsole;
 
 bool show_effectflags = false, show_trigger_prox = false, show_trigger_log = false, show_viewport_follow = false;
 
+static int g_opacity = -1;
+
+int q30_show_opacity()
+{
+    if(g_opacity < 0)
+        g_opacity = vbound(get_config_int("zc", "debug_info_opacity", 255), 0, 255);
+
+    return g_opacity;
+}
+
+void q30_show_set_opacity(int v)
+{
+    g_opacity = vbound(v, 0, 255);
+    set_config_int("zc", "debug_info_opacity", g_opacity);
+}
+
 std::string q30_text(const char *format, ...)
 {
     char buf[1024];
@@ -44,6 +60,53 @@ bool walk_rule(int id) { return q30_quest_rule(id); }
 const Q30Combo *walk_extra(int id) { return q30_combo(id); }
 int walk_type(int id) { return q30_combo_type(id); }
 int walk_flag_number(int flag) { return q30_flag_number(flag); }
+
+// What is drawn while it lives is mixed with what was there, in the nearest colors of the palette.
+struct Faded
+{
+    BITMAP *dest, *before;
+
+    explicit Faded(BITMAP *b) : dest(b), before(NULL)
+    {
+        if(q30_show_opacity() < 255 && bitmap_color_depth(b) == 8 && (before = create_bitmap_ex(8, b->w, b->h)) != NULL)
+            blit(b, before, 0, 0, 0, 0, b->w, b->h);
+    }
+
+    ~Faded()
+    {
+        if(!before)
+            return;
+
+        const int op = q30_show_opacity();
+        std::map<int, int> mixed;       // (few pairs of colors)
+
+        for(int y = 0; y < dest->h; ++y)
+            for(int x = 0; x < dest->w; ++x)
+            {
+                const int was = before->line[y][x], now = dest->line[y][x];
+
+                if(was == now)
+                    continue;
+
+                std::map<int, int>::const_iterator it = mixed.find(was << 8 | now);
+
+                if(it == mixed.end())
+                {
+                    const int mix = makecol((getr8(now) * op + getr8(was) * (255 - op)) / 255, (getg8(now) * op + getg8(was) * (255 - op)) / 255,
+                                            (getb8(now) * op + getb8(was) * (255 - op)) / 255);
+                    it = mixed.insert(std::make_pair(was << 8 | now, op ? mix : was)).first;
+                }
+
+                dest->line[y][x] = (unsigned char)it->second;
+            }
+
+        destroy_bitmap(before);
+    }
+
+private:
+    Faded(const Faded &);
+    Faded &operator=(const Faded &);
+};
 
 int walk_color(int c)           // (3.0's colors for the player)
 {
@@ -526,10 +589,13 @@ void flush()
             ++it;
 }
 
-// Test runs: ZC_Q30_SHOW holds a letter for each cheat to begin with
+// Test runs: ZC_Q30_SHOW holds a letter for each cheat to begin with, ZC_Q30_OPACITY their opacity
 void show_from_env()
 {
     const char *s = getenv("ZC_Q30_SHOW");
+
+    if(const char *o = getenv("ZC_Q30_OPACITY"))
+        g_opacity = vbound(atoi(o), 0, 255);
 
     for(; s && *s; ++s)
         switch(*s)
@@ -555,6 +621,7 @@ void q30_show_draw(BITMAP *dest)
     if(!q30_active() || !(show_walkflags || show_effectflags || show_trigger_prox || show_trigger_log || show_viewport_follow))
         return;
 
+    const Faded faded(dest);
     const Clip clip(dest);
     int vx, vy;
     q30_region_viewport(&vx, &vy);
@@ -612,6 +679,7 @@ void q30_show_scroll(BITMAP *dest, const mapscr *scr, bool old, int x, int y)
     if(!show_walkflags && !show_effectflags)
         return;
 
+    const Faded faded(dest);
     Layers m = { { scr } };
 
     for(int l = 0; l < 6; ++l)

@@ -371,7 +371,7 @@ typedef unsigned char item_sprite_t;
 // MAXFFCS (ffc_field), on the screens that have them.
 #define Q30_MAXFFCS      128
 
-#define MAXFAVORITECOMMANDS 8
+#define MAXFAVORITECOMMANDS 64      // (2.53's interface shows and keeps the first 8)
 #define MAXFAVORITECOMBOS 100
 #define MAXFAVORITECOMBOALIASES 100
 

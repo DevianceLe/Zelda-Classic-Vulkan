@@ -25,5 +25,7 @@ void zq_hotkeys_poll();
 bool zq_favorite_look(int slot, const char **name, int *flags);
 enum { zqfavRUN, zqfavCHOOSE, zqfavCLEAR, zqfavINFO };
 void zq_favorite_click(int slot, int what);
+void zq_favorites_clear();
+bool zq_favorite_tip(int slot, std::string &text);          // its name, what it does, its hotkey
 
 int zq_hotkeys_test(FILE *out);         // -qst-hotkeys-test

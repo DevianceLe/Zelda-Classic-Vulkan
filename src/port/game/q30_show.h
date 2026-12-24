@@ -11,6 +11,9 @@ struct mapscr;
 
 extern bool show_effectflags, show_trigger_prox, show_trigger_log, show_viewport_follow;
 
+int q30_show_opacity();                 // of what they draw, 0 to 255 (zc.cfg [zc] debug_info_opacity)
+void q30_show_set_opacity(int v);
+
 void q30_show_draw(BITMAP *dest);       // over the finished playing field
 // A screen of a scroll, its upper left corner at -x, -y; old: the one that leaves
 void q30_show_scroll(BITMAP *dest, const mapscr *scr, bool old, int x, int y);

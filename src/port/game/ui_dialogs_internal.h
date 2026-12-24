@@ -224,6 +224,7 @@ struct LayerObject
     bool edit_active;
     int tab_shown;                  // tab ImGui showed last frame
     int list_shown;                 // selection the list last scrolled to
+    std::string typed;              // what was typed into the list to find a row
     LayerObject() : pending_serial(0), pending_value(0), edit_active(false), tab_shown(-1), list_shown(-2) {}
 };
 

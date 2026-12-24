@@ -19,6 +19,7 @@ struct ZqOptions
     int flags_by_number;                    // the flag list by number, not by name
     int info_bg;                            // black behind the text at the map's top left
     int hide_mouse;                         // no pointer where the combo brush shows
+    int list_search;                        // typing in a list looks for the whole text
     int compile_on_save;
     int favorite_modes;                     // marks on favorites that are aliases, pools or autocombos
     int drag_from_center;                   // 3.0
