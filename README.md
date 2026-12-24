@@ -48,6 +48,34 @@ The macOS download is one program for Apple Silicon and Intel. If the latest rel
 
 Want to know if a quest works? See the **[quest compatibility list](COMPATIBILITY.md)**.
 
+## New since X.16 (not in a download yet)
+
+**Playing 2.55 and 3.0 Nightly quests**
+
+- 3.0's script debugger (Misc > Show ZScript Debugger), in its own window: breakpoints, stepping, variables, watches, the call stack, and a console that evaluates expressions. While stopped, it marks the enemy or item you point at in the game. It needs a quest whose scripts 3.0 compiled with debug data
+- `allegro.log` has what scripts print with `printf`, and says where in the source a script error happened
+- Everything 3.0's prerelease 247 changed for the player
+- A quest with only a few scripts no longer loads without them
+- 3.0's Show cheats (effects, trigger proximity and log), with its walkability colors, and the Trigger Secrets cheats
+
+**The player, for every quest**
+
+- Control schemes: several sets of keys, gamepad buttons and cheat keys, for every quest, one quest, or one kind of gamepad
+- A CRT filter, flat or curved (Settings > Video Settings)
+- Settings > More Options...: pause in the background, a frame limit, the time played, starting with a saved game, no sound, the size of snapshots
+- Saved games can't be cut short by a full disk any more, and older ones are kept in `backup/` (the 10 newest; `save_backups` in `zc.cfg` changes that)
+
+**ZQuest, in the interfaces of 2.55 and 3.0**
+
+- 3.0's tile editor, string editor, door window, and its combo and item wizards
+- The pages of combo aliases, combo pools and autocombos
+- Those versions' four main screens, a larger minimap, and blocks of combos as a brush (AutoBrush)
+- 3.0's quest browser, the ten quests opened last, favorite commands, and a searchable editor help
+- All six layers of a screen in one window, map defaults, and undercombos for a whole map
+- Searching in every list by typing
+
+What was tried and what wasn't is on the [compatibility page](COMPATIBILITY.md#what-still-doesnt-work). Gamepad schemes haven't been tried with a real gamepad.
+
 ## New in X.16
 
 **Playing 2.55 and 3.0 Nightly quests**
@@ -114,7 +142,7 @@ What that means in practice:
 - On 2.55 and 3.0 Nightly quests, compared with 3.0 on the same input: Z-heights, sideview swimming, scrolling regions loading every screen's guys, items and enemies, 3.0's pit falls and respawn points, Once Per Weapon combo triggers, the lantern, ice, light beams, screen tints, bridges, mirrors and the shadows under falling items and thrown objects
 - On 2.55 and 3.0 Nightly quests, also compared with 3.0: every script command the collection's quests use, save menus, the quest's own hearts and damage, sideview ladders, diving, 3.0's enemy death animations, scrolling regions placing every enemy by its own screen, and 3.0's extended view in tall regions
 - On 2.55 and 3.0 Nightly quests, also compared with 3.0: 3.0's random numbers drawn in 3.0's order, floating enemies, combo trigger proximity and frozen generic scripts, sideview falling items, solid checks and spikes, and the lantern's light drawn the same with every compiler
-- On 2.55 and 3.0 Nightly quests, also compared with 3.0: loopy mazes and mazes to get lost in, script timing and the whistle's whirlwind while the screen scrolls, item cooldowns, 3.0's script objects with their destructors and in saved games, and quests from prereleases up to 246
+- On 2.55 and 3.0 Nightly quests, also compared with 3.0: loopy mazes and mazes to get lost in, script timing and the whistle's whirlwind while the screen scrolls, item cooldowns, 3.0's script objects with their destructors and in saved games, and quests from prereleases up to 247
 - A feature test suite (`tests/feature_suite`) that checks the ported 2.55 and 3.0 features against 3.0 on the same input
 - Title screen choices: Original, Zelda Classic, Zelda Classic 2.50, ZQuest Classic (3.0's title) and Random
 - ZQuest's File > New and Save As offer every ZC build: 1.90, 1.92, 2.10.x, the 2.11 betas, 2.50.x, 2.53.x, all twenty 2.55 releases and every 3.0 prerelease. A quest saves in the build it was made in or any newer one, never an older one, and New starts from each build's own new quest and tilesets
@@ -125,7 +153,7 @@ What that means in practice:
 
 **Written, but not yet confirmed in play on 2.55 and 3.0 Nightly quests**
 
-- Most of what is [new in X.16](#new-in-x16)
+- Most of what is [new in X.16](#new-in-x16) and [since then](#new-since-x16-not-in-a-download-yet)
 - The hero's timed lifting and the bug net's backswing
 - Liquid that hurts or heals the hero, drowning or falling at the screen edge, and the magic mirror's portal in scrolling regions
 - The Roc's Feather's extra jumps, coyote time and power setting, and the enemies' own fire, bomb and summon sounds
@@ -133,7 +161,6 @@ What that means in practice:
 **Still to do**
 
 - 6 of 3.0's script values still read differently, none of them used by a quest in the collection: values that come from the machine's own settings or clock, a stack write past the stack's end, and one line 3.0's own test run prints only because it stops in the middle of a wipe
-- 3.0's combo and item wizards in ZQuest, and the newer tools of its tile editor
 
 The [compatibility page](COMPATIBILITY.md#what-still-doesnt-work) has the full list of what still doesn't work, including known bugs.
 
