@@ -139,7 +139,7 @@ extern bool combo_cols;
 
 
 extern int alignment_arrow_timer;
-extern int  Flip,Combo,CSet,First[3];
+extern int  Flip,Combo,CSet,First[4];
 extern int  Flags,Flag,menutype;
 extern int MouseScroll, SavePaths, CycleOn, InvalidStatic;
 extern int Frameskip, RequestedFPS, zqColorDepth, zqUseWin32Proc;

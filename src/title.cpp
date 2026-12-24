@@ -42,6 +42,7 @@
 
 #ifdef ZC_PORT
 #include "port/game/zcmusic_port.h"
+#include "port/game/save_backups.h"
 #endif
 
 
@@ -2124,10 +2125,16 @@ static int write_savedgames()
     std::string newfile = std::string(SAVE_FILE) + ".new";
     int ret = encode_file_007(tmpfilename, newfile.c_str(), 0x413F0000 + (frame&0xffff), SAVE_HEADER, ENC_METHOD_MAX-1);
     
+    if(ret==0)
+        save_backups_add(SAVE_FILE);
+        
     if(ret==0 && !zcport_replace_file(newfile.c_str(), SAVE_FILE))
         ret = encode_file_007(tmpfilename, SAVE_FILE, 0x413F0000 + (frame&0xffff), SAVE_HEADER, ENC_METHOD_MAX-1);
     
     delete_file(newfile.c_str());       // (still there when it could not take the old one's place)
+    
+    if(ret==0)
+        save_backups_prune(SAVE_FILE);
     
     if(ret)
         ret += 100;

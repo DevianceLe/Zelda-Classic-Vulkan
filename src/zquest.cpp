@@ -230,11 +230,11 @@ size_and_pos minimap;
 
 size_and_pos map_page_bar[9];
 
-size_and_pos combolist[3];
-size_and_pos combolistscrollers[3];
+size_and_pos combolist[4];
+size_and_pos combolistscrollers[4];
 
-size_and_pos comboaliaslist[3];
-size_and_pos comboalias_preview[3];
+size_and_pos comboaliaslist[4];
+size_and_pos comboalias_preview[4];
 
 size_and_pos combo_preview;
 size_and_pos combolist_window;
@@ -266,9 +266,10 @@ int favorite_comboaliases[MAXFAVORITECOMBOALIASES];
 int favorite_commands[MAXFAVORITECOMMANDS];
 
 int mapscreen_x, mapscreen_y, mapscreensize, showedges, showallpanels;
-// How many of the Large layout's combo lists show (a build's interface may show fewer: 3.0's Compact
-// mode has 2); the Small layout shows one.
+// How many of the Large layout's combo lists show (2.55's and 3.0's interfaces: 1 to 4) and how large a
+// combo is in them (there also 32); the Small layout shows one list.
 int zq_combo_columns = 3;
+int zq_combo_cell = 16;
 static inline bool combo_list_shown(int j)
 {
     return j==0 || (is_large && j < zq_combo_columns);
@@ -383,7 +384,7 @@ void reset_map_tabs()
 }
 
 int alignment_arrow_timer=0;
-int  Flip=0,Combo=0,CSet=2,First[3]= {0,0,0},current_combolist=0,current_comboalist=0,current_mappage=0;
+int  Flip=0,Combo=0,CSet=2,First[4]= {0,0,0,0},current_combolist=0,current_comboalist=0,current_mappage=0;
 int  Flags=0,Flag=1,menutype=(m_block);
 int MouseScroll, SavePaths, CycleOn, ShowGrid, GridColor, TileProtection, InvalidStatic, UseSmall, RulesetDialog, EnableTooltips, ShowFFScripts, ShowSquares, ShowInfo;
 int FlashWarpSquare = -1, FlashWarpClk = 0; // flash the destination warp return when ShowSquares is active
@@ -433,18 +434,18 @@ int gui_colorset=0;
 
 combo_alias combo_aliases[MAXCOMBOALIASES];
 static int combo_apos=0; //currently selected combo
-static int combo_alistpos[3]= {0,0,0}; //first displayed combo alias
+static int combo_alistpos[4]= {0,0,0,0}; //first displayed combo alias
 // 2.55.17 and 3.0 quests: the combo pool and the autocombo the Pool and Autocombo drawing modes
 // draw with, and the first one each pane of the alias list shows in those modes
 int combo_pool_pos=0, combo_auto_pos=0;
-static int combo_pool_listpos[3]= {0,0,0};
-static int combo_auto_listpos[3]= {0,0,0};
+static int combo_pool_listpos[4]= {0,0,0,0};
+static int combo_auto_listpos[4]= {0,0,0,0};
 
 // What a 2.55 or 3.0 quest keeps with its favorites (port/zqeditor/zq_favorites.h): the first combo,
 // alias and pool each combo pane shows, and the map tabs' maps and screens.
 int *zq_kept_position(int which, int i)
 {
-    if(i<0 || i>=(which<3 ? 3 : 9))
+    if(i<0 || i>=(which<3 ? 4 : 9))
         return NULL;
         
     switch(which)
@@ -642,6 +643,77 @@ static void link_lists(int *first, const size_and_pos *list, int &current, int s
             current=q;
             break;
         }
+}
+// The buttons of 2.55's and 3.0's main screens, left of the drawing mode's: Compact or Expand, 3.0's zoom,
+// and over the combo lists the one that merges their columns.
+enum { lbCOMPACT, lbZOOM_IN, lbZOOM_OUT, lbMERGE, lbCOUNT };
+static bool layout_button(int b, size_and_pos &at, const char *&text)
+{
+    if(!zq_ui_has_modes())
+        return false;
+        
+    text=b==lbCOMPACT ? (zq_ui_compact() ? "< Expand" : "> Compact") : b==lbZOOM_IN ? "+" : b==lbZOOM_OUT ? "-"
+         : zq_ui_merged() ? "<|>" : ">|<";
+         
+    if(b==lbMERGE)
+    {
+        at.w=at.h=20;
+        at.x=combolist_window.x+(combolist_window.w-at.w)/2;
+        at.y=combolist[0].y-at.h;
+        return true;
+    }
+    
+    if(b!=lbCOMPACT && zq_ui_profile_gen()<0x300)
+        return false;
+        
+    at.y=0;
+    at.h=16;
+    at.x=combolist_window.x-64;
+    
+    for(int q=0; q<=b; ++q)
+    {
+        at.w=text_length(font,q==lbCOMPACT ? "> Compact" : q==lbZOOM_IN ? "+" : "-")+10;
+        at.x-=at.w;
+    }
+    
+    return true;
+}
+static void draw_layout_button(int b)
+{
+    size_and_pos at;
+    const char *text;
+    
+    if(layout_button(b,at,text))
+        draw_text_button(menu1,at.x,at.y,at.w,at.h,text,vc(1),vc(14),0,true);
+}
+int onZoomIn();
+int onZoomOut();
+static bool click_layout_buttons(int x, int y)
+{
+    for(int b=0; b<lbCOUNT; ++b)
+    {
+        size_and_pos at;
+        const char *text;
+        
+        if(!layout_button(b,at,text) || !isinRect(x,y,at.x,at.y,at.x+at.w-1,at.y+at.h-1))
+            continue;
+            
+        if(do_text_button(at.x,at.y,at.w,at.h,text,vc(1),vc(14),true))
+        {
+            if(b==lbCOMPACT)
+                zq_ui_change_mode(!zq_ui_compact(),zq_ui_merged_in(!zq_ui_compact()));
+            else if(b==lbMERGE)
+                zq_ui_change_mode(zq_ui_compact(),!zq_ui_merged());
+            else if(b==lbZOOM_IN)
+                onZoomIn();
+            else
+                onZoomOut();
+        }
+        
+        return true;
+    }
+    
+    return false;
 }
 static MENU linked_scrolling_entry()
 {
@@ -4862,13 +4934,58 @@ static bool favorite_is_hotkey(int cmd, bool changing)
 // (Etc > Options), two dots wide.
 static void column_selection(BITMAP *dest, int x, int y)
 {
+    const int last=zq_combo_cell-1;
+    
     if(!zq_opt_on())
-        safe_rect(dest,x,y,x+15,y+15,255);
+        safe_rect(dest,x,y,x+last,y+last,255);
     else
     {
-        safe_rect(dest,x,y,x+15,y+15,vc(zq_opt.combo_cursor));
-        safe_rect(dest,x+1,y+1,x+14,y+14,vc(zq_opt.combo_cursor));
+        safe_rect(dest,x,y,x+last,y+last,vc(zq_opt.combo_cursor));
+        safe_rect(dest,x+1,y+1,x+last-1,y+last-1,vc(zq_opt.combo_cursor));
     }
+}
+
+// The frame of a list or an alias preview (its places in cells of this size), and the bars above and
+// below that scroll the list with the mouse over them.
+static void draw_list_frame(const size_and_pos &at, int cell, bool above, bool below)
+{
+    const int w=at.w*cell, h=at.h*cell;
+    jwin_draw_frame(menu1,at.x-2,at.y-2,w+4,h+4,FR_DEEP);
+    
+    if(above)
+    {
+        jwin_draw_frame(menu1,at.x-2,at.y-10,w+4,6,FR_DEEP);
+        rectfill(menu1,at.x,at.y-8,at.x+w-1,at.y-7,jwin_pal[jcBOXFG]);
+    }
+    
+    if(below)
+    {
+        jwin_draw_frame(menu1,at.x-2,at.y+h+4,w+4,6,FR_DEEP);
+        rectfill(menu1,at.x,at.y+h+6,at.x+w-1,at.y+h+7,jwin_pal[jcBOXFG]);
+    }
+}
+
+// Where a list's cell is drawn: on the panels, or for larger cells on a picture of its own that
+// end_cell() then puts there.
+static BITMAP *begin_cell(int &x, int &y)
+{
+    static BITMAP *cell=NULL;
+    
+    if(zq_combo_cell==16)
+        return menu1;
+        
+    if(!cell)
+        cell=create_bitmap_ex(8,16,16);
+        
+    clear_to_color(cell,vc(0));
+    x=y=0;
+    return cell;
+}
+
+static void end_cell(BITMAP *cell, int x, int y)
+{
+    if(cell!=menu1)
+        stretch_blit(cell,menu1,0,0,16,16,x,y,zq_combo_cell,zq_combo_cell);
 }
 
 static int info_bg()
@@ -5352,6 +5469,9 @@ void refresh(int flags)
             }
             
             draw_text_button(menu1,combolist_window.x-64,0,64,16,dm_names[draw_mode],vc(1),vc(14),0,true);
+            draw_layout_button(lbCOMPACT);
+            draw_layout_button(lbZOOM_IN);
+            draw_layout_button(lbZOOM_OUT);
         }
     }
     
@@ -5359,6 +5479,10 @@ void refresh(int flags)
     {
         //  text_mode(vc(0));
         rectfill(menu1, minimap.x-1, minimap.y-2,minimap.x+minimap.w-1,minimap.y+minimap.h+(is_large?4:-1),jwin_pal[jcBOX]);
+        
+        if(zq_ui_has_modes())       // (the expanded screen has room under it)
+            rectfill(menu1,0,minimap.y+minimap.h+5,panel[0].x-1,zq_screen_h-1,jwin_pal[jcBOX]);
+            
         // The frame.
         jwin_draw_frame(menu1,minimap.x,minimap.y+9,minimap.w-1, minimap.h-10, FR_DEEP);
         // The black bar covering screens 88-8F.
@@ -5473,75 +5597,30 @@ void refresh(int flags)
         {
             jwin_draw_frame(menu1,combolist_window.x,combolist_window.y,combolist_window.w,combolist_window.h, FR_WIN);
             rectfill(menu1,combolist_window.x+2,combolist_window.y+2,combolist_window.x+combolist_window.w-3,combolist_window.y+combolist_window.h-3,jwin_pal[jcBOX]);
-            jwin_draw_frame(menu1,combolistscrollers[0].x,combolistscrollers[0].y,combolistscrollers[0].w,combolistscrollers[0].h,FR_ETCHED);
             
-            for(int i=0; i<3; i++)
+            for(int j=0; j<zq_combo_columns; ++j)
             {
-                _allegro_hline(menu1,combolistscrollers[0].x+5-i,combolistscrollers[0].y+4+i, combolistscrollers[0].x+5+i, vc(0));
+                const size_and_pos &at=combolistscrollers[j];
+                jwin_draw_frame(menu1,at.x,at.y,at.w,at.h,FR_ETCHED);
+                
+                for(int i=0; i<3; i++)
+                    _allegro_hline(menu1,at.x+5-i,at.y+4+i, at.x+5+i, vc(0));
+                    
+                jwin_draw_frame(menu1,at.x+at.w,at.y,at.w,at.h,FR_ETCHED);
+                
+                for(int i=0; i<3; i++)
+                    _allegro_hline(menu1,at.x+at.w+5-i,at.y+6-i, at.x+at.w+5+i, vc(0));
             }
             
-            jwin_draw_frame(menu1,combolistscrollers[0].x+combolistscrollers[0].w,combolistscrollers[0].y,combolistscrollers[0].w,combolistscrollers[0].h,FR_ETCHED);
-            
-            for(int i=0; i<3; i++)
-            {
-                _allegro_hline(menu1,combolistscrollers[0].x+combolistscrollers[0].w+5-i,combolistscrollers[0].y+6-i, combolistscrollers[0].x+combolistscrollers[0].w+5+i, vc(0));
-            }
-            
-            jwin_draw_frame(menu1,combolistscrollers[1].x,combolistscrollers[1].y,combolistscrollers[1].w,combolistscrollers[1].h,FR_ETCHED);
-            
-            for(int i=0; i<3; i++)
-            {
-                _allegro_hline(menu1,combolistscrollers[1].x+5-i,combolistscrollers[1].y+4+i, combolistscrollers[1].x+5+i, vc(0));
-            }
-            
-            jwin_draw_frame(menu1,combolistscrollers[1].x+combolistscrollers[1].w,combolistscrollers[1].y,combolistscrollers[1].w,combolistscrollers[1].h,FR_ETCHED);
-            
-            for(int i=0; i<3; i++)
-            {
-                _allegro_hline(menu1,combolistscrollers[1].x+combolistscrollers[1].w+5-i,combolistscrollers[1].y+6-i, combolistscrollers[1].x+combolistscrollers[1].w+5+i, vc(0));
-            }
-            
-            jwin_draw_frame(menu1,combolistscrollers[2].x,combolistscrollers[2].y,combolistscrollers[2].w,combolistscrollers[2].h,FR_ETCHED);
-            
-            for(int i=0; i<3; i++)
-            {
-                _allegro_hline(menu1,combolistscrollers[2].x+5-i,combolistscrollers[2].y+4+i, combolistscrollers[2].x+5+i, vc(0));
-            }
-            
-            jwin_draw_frame(menu1,combolistscrollers[2].x+combolistscrollers[2].w,combolistscrollers[2].y,combolistscrollers[2].w,combolistscrollers[2].h,FR_ETCHED);
-            
-            for(int i=0; i<3; i++)
-            {
-                _allegro_hline(menu1,combolistscrollers[2].x+combolistscrollers[2].w+5-i,combolistscrollers[2].y+6-i, combolistscrollers[2].x+combolistscrollers[2].w+5+i, vc(0));
-            }
+            draw_layout_button(lbMERGE);
         }
         
         if(!alias_list_mode())
         {
             if(is_large)
             {
-                jwin_draw_frame(menu1,combolist[0].x-2,combolist[0].y-2,(combolist[0].w<<4)+4,(combolist[0].h<<4)+4,FR_DEEP);
-                jwin_draw_frame(menu1,combolist[1].x-2,combolist[1].y-2,(combolist[1].w<<4)+4,(combolist[1].h<<4)+4,FR_DEEP);
-                jwin_draw_frame(menu1,combolist[2].x-2,combolist[2].y-2,(combolist[2].w<<4)+4,(combolist[2].h<<4)+4,FR_DEEP);
-                
-                if(MouseScroll)
-                {
-                    jwin_draw_frame(menu1,combolist[0].x-2,combolist[0].y-10,(combolist[0].w<<4)+4,6,FR_DEEP);
-                    jwin_draw_frame(menu1,combolist[1].x-2,combolist[1].y-10,(combolist[1].w<<4)+4,6,FR_DEEP);
-                    jwin_draw_frame(menu1,combolist[2].x-2,combolist[2].y-10,(combolist[2].w<<4)+4,6,FR_DEEP);
-                    
-                    rectfill(menu1,combolist[0].x,combolist[0].y-8,combolist[0].x+(combolist[0].w<<4)-1,combolist[0].y-7,jwin_pal[jcBOXFG]);
-                    rectfill(menu1,combolist[1].x,combolist[1].y-8,combolist[1].x+(combolist[1].w<<4)-1,combolist[1].y-7,jwin_pal[jcBOXFG]);
-                    rectfill(menu1,combolist[2].x,combolist[2].y-8,combolist[2].x+(combolist[2].w<<4)-1,combolist[2].y-7,jwin_pal[jcBOXFG]);
-                    
-                    jwin_draw_frame(menu1,combolist[0].x-2,combolist[0].y+(combolist[0].h<<4)+4,(combolist[0].w<<4)+4,6,FR_DEEP);
-                    jwin_draw_frame(menu1,combolist[1].x-2,combolist[1].y+(combolist[1].h<<4)+4,(combolist[1].w<<4)+4,6,FR_DEEP);
-                    jwin_draw_frame(menu1,combolist[2].x-2,combolist[2].y+(combolist[2].h<<4)+4,(combolist[2].w<<4)+4,6,FR_DEEP);
-                    
-                    rectfill(menu1,combolist[0].x,combolist[0].y+(combolist[0].h<<4)+6,combolist[0].x+(combolist[0].w<<4)-1,combolist[0].y+(combolist[0].h<<4)+7,jwin_pal[jcBOXFG]);
-                    rectfill(menu1,combolist[1].x,combolist[1].y+(combolist[1].h<<4)+6,combolist[1].x+(combolist[1].w<<4)-1,combolist[1].y+(combolist[1].h<<4)+7,jwin_pal[jcBOXFG]);
-                    rectfill(menu1,combolist[2].x,combolist[2].y+(combolist[2].h<<4)+6,combolist[2].x+(combolist[2].w<<4)-1,combolist[2].y+(combolist[2].h<<4)+7,jwin_pal[jcBOXFG]);
-                }
+                for(int j=0; j<zq_combo_columns; ++j)
+                    draw_list_frame(combolist[j],zq_combo_cell,MouseScroll!=0,MouseScroll!=0);
             }
             
             int drawmap, drawscr;
@@ -5550,7 +5629,7 @@ void refresh(int flags)
             
             link_lists(First,combolist,current_combolist,Combo);
             
-            for(int j=0; j<3; ++j)
+            for(int j=0; j<4; ++j)
             {
                 if(combo_list_shown(j))
                 {
@@ -5559,7 +5638,11 @@ void refresh(int flags)
                     
                     for(int i=0; i<(combolist[j].w*combolist[j].h); i++)
                     {
-                        put_combo(menu1,(i%combolist[j].w)*16+combolist[j].x,(i/combolist[j].w)*16+combolist[j].y,i+First[j],CSet,Flags&(cFLAGS|cWALK),0);
+                        const int cx=(i%combolist[j].w)*zq_combo_cell+combolist[j].x, cy=(i/combolist[j].w)*zq_combo_cell+combolist[j].y;
+                        int px=cx, py=cy;
+                        BITMAP *cell=begin_cell(px,py);
+                        put_combo(cell,px,py,i+First[j],CSet,Flags&(cFLAGS|cWALK),0);
+                        end_cell(cell,cx,cy);
                     }
                 }
             }
@@ -5567,37 +5650,16 @@ void refresh(int flags)
             int rect_pos=Combo-First[current_combolist];
             
             if((rect_pos>=0)&&(rect_pos<(First[current_combolist]+(combolist[current_combolist].w*combolist[current_combolist].h))))
-                column_selection(menu1, (rect_pos&(combolist[current_combolist].w-1))*16+combolist[current_combolist].x, (rect_pos/combolist[current_combolist].w)*16+combolist[current_combolist].y);
+                column_selection(menu1, (rect_pos&(combolist[current_combolist].w-1))*zq_combo_cell+combolist[current_combolist].x, (rect_pos/combolist[current_combolist].w)*zq_combo_cell+combolist[current_combolist].y);
         }
         else
         {
             if(is_large)
             {
-                jwin_draw_frame(menu1,comboaliaslist[0].x-2,comboaliaslist[0].y-2,(comboaliaslist[0].w<<4)+4,(comboaliaslist[0].h<<4)+4,FR_DEEP);
-                jwin_draw_frame(menu1,comboaliaslist[1].x-2,comboaliaslist[1].y-2,(comboaliaslist[1].w<<4)+4,(comboaliaslist[1].h<<4)+4,FR_DEEP);
-                jwin_draw_frame(menu1,comboaliaslist[2].x-2,comboaliaslist[2].y-2,(comboaliaslist[2].w<<4)+4,(comboaliaslist[2].h<<4)+4,FR_DEEP);
-                
-                jwin_draw_frame(menu1,comboalias_preview[0].x-2,comboalias_preview[0].y-2,comboalias_preview[0].w+4,comboalias_preview[0].h+4,FR_DEEP);
-                jwin_draw_frame(menu1,comboalias_preview[1].x-2,comboalias_preview[1].y-2,comboalias_preview[1].w+4,comboalias_preview[1].h+4,FR_DEEP);
-                jwin_draw_frame(menu1,comboalias_preview[2].x-2,comboalias_preview[2].y-2,comboalias_preview[2].w+4,comboalias_preview[2].h+4,FR_DEEP);
-                
-                if(MouseScroll)
+                for(int j=0; j<zq_combo_columns; ++j)
                 {
-                    jwin_draw_frame(menu1,comboaliaslist[0].x-2,comboaliaslist[0].y-10,(comboaliaslist[0].w<<4)+4,6,FR_DEEP);
-                    jwin_draw_frame(menu1,comboaliaslist[1].x-2,comboaliaslist[1].y-10,(comboaliaslist[1].w<<4)+4,6,FR_DEEP);
-                    jwin_draw_frame(menu1,comboaliaslist[2].x-2,comboaliaslist[2].y-10,(comboaliaslist[2].w<<4)+4,6,FR_DEEP);
-                    
-                    rectfill(menu1,comboaliaslist[0].x,comboaliaslist[0].y-8,comboaliaslist[0].x+(comboaliaslist[0].w<<4)-1,comboaliaslist[0].y-7,jwin_pal[jcBOXFG]);
-                    rectfill(menu1,comboaliaslist[1].x,comboaliaslist[1].y-8,comboaliaslist[1].x+(comboaliaslist[1].w<<4)-1,comboaliaslist[1].y-7,jwin_pal[jcBOXFG]);
-                    rectfill(menu1,comboaliaslist[2].x,comboaliaslist[2].y-8,comboaliaslist[2].x+(comboaliaslist[2].w<<4)-1,comboaliaslist[2].y-7,jwin_pal[jcBOXFG]);
-                    
-                    jwin_draw_frame(menu1,comboalias_preview[0].x-2,comboalias_preview[0].y+comboalias_preview[0].h+4,comboalias_preview[0].w+4,6,FR_DEEP);
-                    jwin_draw_frame(menu1,comboalias_preview[1].x-2,comboalias_preview[1].y+comboalias_preview[1].h+4,comboalias_preview[1].w+4,6,FR_DEEP);
-                    jwin_draw_frame(menu1,comboalias_preview[2].x-2,comboalias_preview[2].y+comboalias_preview[2].h+4,comboalias_preview[2].w+4,6,FR_DEEP);
-                    
-                    rectfill(menu1,comboalias_preview[0].x,comboalias_preview[0].y+comboalias_preview[0].h+6,comboalias_preview[0].x+comboalias_preview[0].w-1,comboalias_preview[0].y+comboalias_preview[0].h+7,jwin_pal[jcBOXFG]);
-                    rectfill(menu1,comboalias_preview[1].x,comboalias_preview[1].y+comboalias_preview[1].h+6,comboalias_preview[1].x+comboalias_preview[1].w-1,comboalias_preview[1].y+comboalias_preview[1].h+7,jwin_pal[jcBOXFG]);
-                    rectfill(menu1,comboalias_preview[2].x,comboalias_preview[2].y+comboalias_preview[2].h+6,comboalias_preview[2].x+comboalias_preview[2].w-1,comboalias_preview[2].y+comboalias_preview[2].h+7,jwin_pal[jcBOXFG]);
+                    draw_list_frame(comboaliaslist[j],zq_combo_cell,MouseScroll!=0,false);
+                    draw_list_frame(comboalias_preview[j],1,false,MouseScroll!=0);
                 }
             }
             
@@ -5607,7 +5669,7 @@ void refresh(int flags)
             
             link_lists(alias_listpos(),comboaliaslist,current_comboalist,alias_sel());
             
-            for(int j=0; j<3; ++j)
+            for(int j=0; j<4; ++j)
             {
                 if(combo_list_shown(j))
                 {
@@ -5615,10 +5677,16 @@ void refresh(int flags)
                     
                     for(int i=0; i<(comboaliaslist[j].w*comboaliaslist[j].h); i++)
                     {
+                        const int cx=(i%comboaliaslist[j].w)*zq_combo_cell+comboaliaslist[j].x, cy=(i/comboaliaslist[j].w)*zq_combo_cell+comboaliaslist[j].y;
+                        int px=cx, py=cy;
+                        BITMAP *cell=begin_cell(px,py);
+                        
                         if(draw_mode==dm_alias)
-                            draw_combo_alias_thumbnail(menu1, &combo_aliases[combo_alistpos[j]+i], (i%comboaliaslist[j].w)*16+comboaliaslist[j].x,(i/comboaliaslist[j].w)*16+comboaliaslist[j].y,1);
+                            draw_combo_alias_thumbnail(cell, &combo_aliases[combo_alistpos[j]+i], px,py,1);
                         else
-                            draw_cpool_list_cell(menu1, alias_listpos()[j]+i, (i%comboaliaslist[j].w)*16+comboaliaslist[j].x,(i/comboaliaslist[j].w)*16+comboaliaslist[j].y);
+                            draw_cpool_list_cell(cell, alias_listpos()[j]+i, px,py);
+                            
+                        end_cell(cell,cx,cy);
                     }
                     
                     if(draw_mode!=dm_alias)
@@ -5647,13 +5715,13 @@ void refresh(int flags)
                     
                     if(lw>0 && rect_pos>=0 && rect_pos<lw*lh)
                     {
-                        const int lx=comboaliaslist[current_comboalist].x+(rect_pos%lw)*16;
-                        const int ly=comboaliaslist[current_comboalist].y+(rect_pos/lw)*16;
+                        const int lx=comboaliaslist[current_comboalist].x+(rect_pos%lw)*zq_combo_cell;
+                        const int ly=comboaliaslist[current_comboalist].y+(rect_pos/lw)*zq_combo_cell;
                         column_selection(menu1,lx,ly);
                     }
                 }
                 else if((rect_pos>=0)&&(rect_pos<(alias_listpos()[current_comboalist]+(comboaliaslist[current_comboalist].w*comboaliaslist[current_comboalist].h))))
-                    column_selection(menu1,(rect_pos&(combolist[current_comboalist].w-1))*16+combolist[current_comboalist].x,(rect_pos/combolist[current_comboalist].w)*16+combolist[current_comboalist].y);
+                    column_selection(menu1,(rect_pos&(combolist[current_comboalist].w-1))*zq_combo_cell+combolist[current_comboalist].x,(rect_pos/combolist[current_comboalist].w)*zq_combo_cell+combolist[current_comboalist].y);
             }
             
             destroy_bitmap(prv);
@@ -6414,7 +6482,14 @@ void refresh(int flags)
     else
     {
         blit(menu1,screen,0,16,0,16,zq_screen_w,zq_screen_h-16);
-        blit(menu1,screen,combolist_window.x-64,0,combolist_window.x-64,0,combolist_window.w+64,16);
+        size_and_pos left;
+        const char *text;
+        left.x=combolist_window.x-64;
+        
+        for(int b=lbCOMPACT; b<=lbZOOM_OUT; ++b)
+            layout_button(b,left,text);
+            
+        blit(menu1,screen,left.x,0,left.x,0,zq_screen_w-left.x,16);
         
         if(flags&rCOMBO)
         {
@@ -6530,15 +6605,15 @@ void select_combo(int clist)
         
         if(x<combolist[current_combolist].x) x=combolist[current_combolist].x;
         
-        if(x>combolist[current_combolist].x+(combolist[current_combolist].w*16)-1) x=combolist[current_combolist].x+(combolist[current_combolist].w*16)-1;
+        if(x>combolist[current_combolist].x+(combolist[current_combolist].w*zq_combo_cell)-1) x=combolist[current_combolist].x+(combolist[current_combolist].w*zq_combo_cell)-1;
         
         int y=gui_mouse_y();
         
         if(y<combolist[current_combolist].y) y=combolist[current_combolist].y;
         
-        if(y>combolist[current_combolist].y+(combolist[current_combolist].h*16)-1) y=combolist[current_combolist].y+(combolist[current_combolist].h*16)-1;
+        if(y>combolist[current_combolist].y+(combolist[current_combolist].h*zq_combo_cell)-1) y=combolist[current_combolist].y+(combolist[current_combolist].h*zq_combo_cell)-1;
         
-        Combo=(((y-combolist[current_combolist].y)>>4)*combolist[current_combolist].w)+((x-combolist[current_combolist].x)>>4)+First[current_combolist];
+        Combo=(((y-combolist[current_combolist].y)/zq_combo_cell)*combolist[current_combolist].w)+((x-combolist[current_combolist].x)/zq_combo_cell)+First[current_combolist];
         do_animations();
         refresh(rALL);
     }
@@ -6559,16 +6634,16 @@ void select_comboa(int clist)
         
         if(x<comboaliaslist[current_comboalist].x) x=comboaliaslist[current_comboalist].x;
         
-        if(x>comboaliaslist[current_comboalist].x+(comboaliaslist[current_comboalist].w*16)-1) x=comboaliaslist[current_comboalist].x+(comboaliaslist[current_comboalist].w*16)-1;
+        if(x>comboaliaslist[current_comboalist].x+(comboaliaslist[current_comboalist].w*zq_combo_cell)-1) x=comboaliaslist[current_comboalist].x+(comboaliaslist[current_comboalist].w*zq_combo_cell)-1;
         
         int y=gui_mouse_y();
         
         if(y<comboaliaslist[current_comboalist].y) y=comboaliaslist[current_comboalist].y;
         
-        if(y>comboaliaslist[current_comboalist].y+(comboaliaslist[current_comboalist].h*16)-1) y=comboaliaslist[current_comboalist].y+(comboaliaslist[current_comboalist].h*16)-1;
+        if(y>comboaliaslist[current_comboalist].y+(comboaliaslist[current_comboalist].h*zq_combo_cell)-1) y=comboaliaslist[current_comboalist].y+(comboaliaslist[current_comboalist].h*zq_combo_cell)-1;
         
         // (in the Pool and Autocombo modes: a pool or an autocombo)
-        alias_sel()=(((y-comboaliaslist[current_comboalist].y)>>4)*comboaliaslist[current_comboalist].w)+((x-comboaliaslist[current_comboalist].x)>>4)+alias_listpos()[current_comboalist];
+        alias_sel()=(((y-comboaliaslist[current_comboalist].y)/zq_combo_cell)*comboaliaslist[current_comboalist].w)+((x-comboaliaslist[current_comboalist].x)/zq_combo_cell)+alias_listpos()[current_comboalist];
         
         if(draw_mode==dm_auto)
             zq_autocombo_height=zq_autocombo_default_height(combo_auto_pos);
@@ -8902,23 +8977,26 @@ void domouse()
     
     if(MouseScroll &&
             (
-                ((x>=combolist[0].x) && (x<combolist[0].x+(16*combolist[0].w)))||
-                ((x>=combolist[1].x) && (x<combolist[1].x+(16*combolist[1].w)))||
-                ((x>=combolist[2].x) && (x<combolist[2].x+(16*combolist[2].w)))
+                ((x>=combolist[0].x) && (x<combolist[0].x+(zq_combo_cell*combolist[0].w)))||
+                ((x>=combolist[1].x) && (x<combolist[1].x+(zq_combo_cell*combolist[1].w)))||
+                ((x>=combolist[2].x) && (x<combolist[2].x+(zq_combo_cell*combolist[2].w)))||
+                (zq_combo_columns>3 && (x>=combolist[3].x) && (x<combolist[3].x+(zq_combo_cell*combolist[3].w)))
             ) && (key[KEY_LSHIFT] || key[KEY_RSHIFT] || (scrolldelay&3)==0))
     {
     
         int test_list=0;
         
-        for(test_list=0; test_list<3; ++test_list)
+        const int lists=zc_max(zq_combo_columns,3);
+        
+        for(test_list=0; test_list<lists; ++test_list)
         {
-            if((x>=combolist[test_list].x) && (x<combolist[test_list].x+(16*combolist[test_list].w)))
+            if((x>=combolist[test_list].x) && (x<combolist[test_list].x+(zq_combo_cell*combolist[test_list].w)))
             {
                 break;
             }
         }
         
-        if(test_list<3)
+        if(test_list<lists)
         {
             if(y>=combolist[test_list].y-mouse_scroll_h && y<=combolist[test_list].y && First[test_list])
             {
@@ -8942,7 +9020,7 @@ void domouse()
                 redraw|=rCOMBOS;
             }
             
-            if(y>=combolist[test_list].y+(combolist[test_list].h*16)-1 && y<combolist[test_list].y+(combolist[test_list].h*16)+mouse_scroll_h-1 && First[test_list]<(MAXCOMBOS-(combolist[test_list].w*combolist[test_list].h)))
+            if(y>=combolist[test_list].y+(combolist[test_list].h*zq_combo_cell)-1 && y<combolist[test_list].y+(combolist[test_list].h*zq_combo_cell)+mouse_scroll_h-1 && First[test_list]<(MAXCOMBOS-(combolist[test_list].w*combolist[test_list].h)))
             {
                 int offset = combolist[test_list].w*combolist[test_list].h;
                 
@@ -9128,14 +9206,14 @@ void domouse()
             update_tooltip(x,y,combo_preview.x,combo_preview.y,combo_preview.w,combo_preview.h,&tip[0]);
         }
         
-        for(int j=0; j<3; ++j)
+        for(int j=0; j<4; ++j)
         {
             if(combo_list_shown(j))
             {
-                if(isinRect(x,y,combolist[j].x,combolist[j].y,combolist[j].x+(combolist[j].w*16)-1,combolist[j].y+(combolist[j].h*16)-1))
+                if(isinRect(x,y,combolist[j].x,combolist[j].y,combolist[j].x+(combolist[j].w*zq_combo_cell)-1,combolist[j].y+(combolist[j].h*zq_combo_cell)-1))
                 {
-                    int cc=((x-combolist[j].x)>>4);
-                    int cr=((y-combolist[j].y)>>4);
+                    int cc=((x-combolist[j].x)/zq_combo_cell);
+                    int cr=((y-combolist[j].y)/zq_combo_cell);
                     int c2=(cr*combolist[j].w)+cc+First[j];
                     std::string tip;
                     
@@ -9154,21 +9232,21 @@ void domouse()
                     }
                     
                     if(c2<MAXCOMBOS && !tip.empty())
-                        update_tooltip(x,y,combolist[j].x+(cc<<4),combolist[j].y+(cr<<4),16,16, &tip[0]);
+                        update_tooltip(x,y,combolist[j].x+(cc*zq_combo_cell),combolist[j].y+(cr*zq_combo_cell),zq_combo_cell,zq_combo_cell, &tip[0]);
                 }
             }
         }
     }
     else
     {
-        for(int j=0; j<3; ++j)
+        for(int j=0; j<4; ++j)
         {
             if(combo_list_shown(j))
             {
-                if(isinRect(x,y,comboaliaslist[j].x,comboaliaslist[j].y,comboaliaslist[j].x+(comboaliaslist[j].w*16)-1,comboaliaslist[j].y+(comboaliaslist[j].h*16)-1))
+                if(isinRect(x,y,comboaliaslist[j].x,comboaliaslist[j].y,comboaliaslist[j].x+(comboaliaslist[j].w*zq_combo_cell)-1,comboaliaslist[j].y+(comboaliaslist[j].h*zq_combo_cell)-1))
                 {
-                    int cc=((x-comboaliaslist[j].x)>>4);
-                    int cr=((y-comboaliaslist[j].y)>>4);
+                    int cc=((x-comboaliaslist[j].x)/zq_combo_cell);
+                    int cr=((y-comboaliaslist[j].y)/zq_combo_cell);
                     int c2=(cr*comboaliaslist[j].w)+cc+alias_listpos()[j];
                     char msg[80];
                     
@@ -9181,7 +9259,7 @@ void domouse()
                         zq_cpool_describe(draw_mode==dm_auto ? 3 : 2, c2, msg, l2, l3, 80);
                     }
 
-                    update_tooltip(x,y,comboaliaslist[j].x+(cc<<4),comboaliaslist[j].y+(cr<<4),16,16, msg);
+                    update_tooltip(x,y,comboaliaslist[j].x+(cc*zq_combo_cell),comboaliaslist[j].y+(cr*zq_combo_cell),zq_combo_cell,zq_combo_cell, msg);
                 }
             }
         }
@@ -9338,6 +9416,12 @@ void domouse()
             {
                 if(do_text_button(combolist_window.x-64,0,64,16,dm_names[draw_mode],vc(1),vc(14),true))
                     onDrawingMode();
+            }
+            
+            if(!mouse_down && click_layout_buttons(x,y))
+            {
+                mouse_down=true;
+                return;
             }
         }
         
@@ -9510,7 +9594,7 @@ void domouse()
         
         if(!alias_list_mode())
         {
-            for(int temp_counter=0; temp_counter<3; ++temp_counter)
+            for(int temp_counter=0; temp_counter<zc_max(zq_combo_columns,3); ++temp_counter)
             {
                 int temp_x1=combolistscrollers[temp_counter].x;
                 int temp_y1=combolistscrollers[temp_counter].y;
@@ -9593,11 +9677,11 @@ void domouse()
 		}
             }
             
-            for(int j=0; j<3; ++j)
+            for(int j=0; j<4; ++j)
             {
                 if(combo_list_shown(j))
                 {
-                    if(isinRect(x,y,combolist[j].x,combolist[j].y,combolist[j].x+(combolist[j].w*16)-1,combolist[j].y+(combolist[j].h*16)-1))
+                    if(isinRect(x,y,combolist[j].x,combolist[j].y,combolist[j].x+(combolist[j].w*zq_combo_cell)-1,combolist[j].y+(combolist[j].h*zq_combo_cell)-1))
                     {
                         select_combo(j);
                     }
@@ -9606,11 +9690,11 @@ void domouse()
         }
         else
         {
-            for(int j=0; j<3; ++j)
+            for(int j=0; j<4; ++j)
             {
                 if(combo_list_shown(j))
                 {
-                    if(isinRect(x,y,comboaliaslist[j].x,comboaliaslist[j].y,comboaliaslist[j].x+(comboaliaslist[j].w*16)-1,comboaliaslist[j].y+(comboaliaslist[j].h*16)-1))
+                    if(isinRect(x,y,comboaliaslist[j].x,comboaliaslist[j].y,comboaliaslist[j].x+(comboaliaslist[j].w*zq_combo_cell)-1,comboaliaslist[j].y+(comboaliaslist[j].h*zq_combo_cell)-1))
                     {
                         select_comboa(j);
                     }
@@ -10102,17 +10186,17 @@ void domouse()
             }
         }
         
-        for(int j=0; j<3; ++j)
+        for(int j=0; j<4; ++j)
         {
             if(combo_list_shown(j))
             {
                 if(!alias_list_mode())
                 {
-                    if(isinRect(x,y,combolist[j].x,combolist[j].y,combolist[j].x+(combolist[j].w*16)-1,combolist[j].y+(combolist[j].h*16)-1))
+                    if(isinRect(x,y,combolist[j].x,combolist[j].y,combolist[j].x+(combolist[j].w*zq_combo_cell)-1,combolist[j].y+(combolist[j].h*zq_combo_cell)-1))
                     {
                         select_combo(j);
                         
-                        if(isinRect(gui_mouse_x(),gui_mouse_y(),combolist[j].x,combolist[j].y,combolist[j].x+(combolist[j].w*16)-1,combolist[j].y+(combolist[j].h*16)-1))
+                        if(isinRect(gui_mouse_x(),gui_mouse_y(),combolist[j].x,combolist[j].y,combolist[j].x+(combolist[j].w*zq_combo_cell)-1,combolist[j].y+(combolist[j].h*zq_combo_cell)-1))
                         {
                             MENU list_menu[8];
                             memset(list_menu,0,sizeof(list_menu));
@@ -10170,11 +10254,11 @@ void domouse()
                 }
                 else
                 {
-                    if(isinRect(x,y,comboaliaslist[j].x,comboaliaslist[j].y,comboaliaslist[j].x+(comboaliaslist[j].w*16)-1,comboaliaslist[j].y+(comboaliaslist[j].h*16)-1))
+                    if(isinRect(x,y,comboaliaslist[j].x,comboaliaslist[j].y,comboaliaslist[j].x+(comboaliaslist[j].w*zq_combo_cell)-1,comboaliaslist[j].y+(comboaliaslist[j].h*zq_combo_cell)-1))
                     {
                         select_comboa(j);
                         
-                        if(isinRect(gui_mouse_x(),gui_mouse_y(),combolist[j].x,combolist[j].y,combolist[j].x+(combolist[j].w*16)-1,combolist[j].y+(combolist[j].h*16)-1))
+                        if(isinRect(gui_mouse_x(),gui_mouse_y(),combolist[j].x,combolist[j].y,combolist[j].x+(combolist[j].w*zq_combo_cell)-1,combolist[j].y+(combolist[j].h*zq_combo_cell)-1))
                         {
                             list_object_menu(x,y);
                             redraw|=rALL;
@@ -10326,7 +10410,7 @@ void domouse()
     {
         int z=0;
         
-        for(int j=0; j<3; ++j)
+        for(int j=0; j<4; ++j)
         {
             z=abs(mouse_z);
             
@@ -10339,7 +10423,7 @@ void domouse()
             {
                 if(!alias_list_mode())
                 {
-                    if(isinRect(x,y,combolist[j].x,combolist[j].y,combolist[j].x+(combolist[j].w*16)-1,combolist[j].y+(combolist[j].h*16)-1))
+                    if(isinRect(x,y,combolist[j].x,combolist[j].y,combolist[j].x+(combolist[j].w*zq_combo_cell)-1,combolist[j].y+(combolist[j].h*zq_combo_cell)-1))
                     {
                         if(mouse_z<0)  //scroll down
                         {
@@ -10360,7 +10444,7 @@ void domouse()
                 }
                 else
                 {
-                    if(isinRect(x,y,comboaliaslist[j].x,comboaliaslist[j].y,comboaliaslist[j].x+(comboaliaslist[j].w*16)-1,comboaliaslist[j].y+(comboaliaslist[j].h*16)-1))
+                    if(isinRect(x,y,comboaliaslist[j].x,comboaliaslist[j].y,comboaliaslist[j].x+(comboaliaslist[j].w*zq_combo_cell)-1,comboaliaslist[j].y+(comboaliaslist[j].h*zq_combo_cell)-1))
                     {
                         if(mouse_z<0)  //scroll down
                         {
@@ -27486,6 +27570,19 @@ void zq_switch_layout(bool large)
     zq_switch_layout_to(large, false);
 }
 
+// The map's own pictures, for its size on the main screen; nothing of the old places stays.
+void zq_panels_moved()
+{
+    destroy_bitmap(mapscreenbmp);
+    mapscreenbmp = create_bitmap_ex(8,16*(showedges?18:16),16*(showedges?13:11));
+    destroy_bitmap(brushbmp);
+    brushbmp = create_bitmap_ex(8,256*mapscreensize, 176*mapscreensize);
+    destroy_bitmap(brushscreen);
+    brushscreen = create_bitmap_ex(8,(256+(showedges?16:0))*mapscreensize, (176+(showedges?16:0))*mapscreensize);
+    clear_bitmap(menu1);
+    clear_tooltip();
+}
+
 // The same, also when the mode stays (force): the shown build's interface may have its own screen size
 // for the mode (port/zqeditor/zq_ui_profile.cpp: 3.0's Large screen is 912x684).
 void zq_switch_layout_to(bool large, bool force)
@@ -27562,14 +27659,9 @@ void zq_switch_layout_to(bool large, bool force)
     }
 
     clear_bitmap(menu1);
-    destroy_bitmap(mapscreenbmp);
-    mapscreenbmp = create_bitmap_ex(8,16*(showedges?18:16),16*(showedges?13:11));
+    zq_panels_moved();
     destroy_bitmap(dmapbmp_large);
     dmapbmp_large = create_bitmap_ex(8,(is_large?177:113),(is_large?81:57));
-    destroy_bitmap(brushbmp);
-    brushbmp = create_bitmap_ex(8,256*mapscreensize, 176*mapscreensize);
-    destroy_bitmap(brushscreen);
-    brushscreen = create_bitmap_ex(8,(256+(showedges?16:0))*mapscreensize, (176+(showedges?16:0))*mapscreensize);
 
     center_zq_class_dialogs();
     center_zq_custom_dialogs();

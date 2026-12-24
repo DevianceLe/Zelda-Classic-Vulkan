@@ -23,17 +23,17 @@ static bool favorites_newer_panel()
 
 // ---- where things are -------------------------------------------------------------------------------
 
-// The narrow panels (3.0's Compact interface, 2.53's) have short buttons.
+// The narrow panels (2.55's and 3.0's Compact interface, 2.53's) have short buttons.
 static bool fav_narrow()
 {
     return favorites_window.w<250;
 }
 
-// Twice the size: Compact's panel starts that way, as in 3.0.
+// Twice the size: Compact's panel starts that way, as in theirs.
 static bool fav_zoom(bool toggle=false)
 {
     static int zoom[2]={ -1, -1 };
-    const int k=fav_narrow() && zq_ui_profile_gen()>=0x300 ? 1 : 0;
+    const int k=fav_narrow() && zq_ui_profile_gen()>=0x255 ? 1 : 0;
     const char *const key=k ? "zoom_fav_compact" : "zoom_fav_large";
     
     if(zoom[k]<0)

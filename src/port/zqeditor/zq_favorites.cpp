@@ -43,7 +43,7 @@ bool g_test_view = false;               // -qst-favs-test: this run has a view o
 
 int kept_count(int which)
 {
-    return which < 3 ? 3 : 9;
+    return which < 3 ? 4 : 9;
 }
 
 void note_kept()

@@ -28,12 +28,12 @@ extern PALETTE RAMpal;
 extern int jwin_pal[jcMAX];
 extern int UseSmall;
 extern int mapscreen_x, mapscreen_y, mapscreensize, showedges;
-extern int zq_combo_columns, current_combolist, current_comboalist;
+extern int zq_combo_columns, zq_combo_cell, current_combolist, current_comboalist;
 extern int command_buttonwidth, command_buttonheight;
 extern int zq_screen_w, zq_screen_h;
 extern bool is_large;
-extern size_and_pos minimap, map_page_bar[9], combolist[3], combolistscrollers[3], comboaliaslist[3],
-    comboalias_preview[3], combo_preview, combolist_window, panel[9], favorites_window, favorites_list,
+extern size_and_pos minimap, map_page_bar[9], combolist[4], combolistscrollers[4], comboaliaslist[4],
+    comboalias_preview[4], combo_preview, combolist_window, panel[9], favorites_window, favorites_list,
     commands_window, commands_list, layer_panel;
 extern void (*zcport_menu_before_view)(MENU *menu);     // port/game/ui_dialogs_host.cpp
 extern "C" { extern int (*zcport_key_filter)(DIALOG *dialog, int ascii, int scancode); }   // port/al/gui_engine.cpp
@@ -782,13 +782,42 @@ void apply_look(const zq_ui_look *look)
     set_palette(RAMpal);
 }
 
+// Compact or expanded, and whether each has its columns merged: upstream's settings and defaults
+// (ZQ_GUI: compact_mode, merge_cpane_large, merge_cpane_compact)
+int g_mode[3] = { -1, -1, -1 };
+const char *const mode_keys[3] = { "merge_cpane_large", "merge_cpane_compact", "compact_mode" };
+
+bool mode_setting(int which)
+{
+    if(g_mode[which] < 0)
+        g_mode[which] = get_config_int("ZQ_GUI", mode_keys[which], which ? 1 : 0) != 0;
+
+    return g_mode[which] != 0;
+}
+
+const zq_ui_layout *layout_of(const zq_ui_profile *p)
+{
+    const zq_ui_layout *l = p ? p->layout : NULL;
+
+    if(!l || !l->modes)
+        return l;
+
+    const int compact = mode_setting(2) ? 1 : 0;
+    return l->modes[compact * 2 + (mode_setting(compact) ? 1 : 0)];
+}
+
+const zq_ui_layout *shown_layout()
+{
+    return g_shown ? layout_of(g_shown->p) : NULL;
+}
+
 // the mode's own places (zq_apply_layout's), before a profile moves any
 struct Rects
 {
-    size_and_pos minimap, map_page_bar[9], combolist[3], combolistscrollers[3], comboaliaslist[3],
-        comboalias_preview[3], combo_preview, combolist_window, panel[9], favorites_window, favorites_list,
+    size_and_pos minimap, map_page_bar[9], combolist[4], combolistscrollers[4], comboaliaslist[4],
+        comboalias_preview[4], combo_preview, combolist_window, panel[9], favorites_window, favorites_list,
         commands_window, commands_list, layer_panel;
-    int mapscreen_x, mapscreen_y, mapscreensize, showedges, combo_columns;
+    int mapscreen_x, mapscreen_y, mapscreensize, showedges, combo_columns, combo_cell;
 } g_base;
 
 bool g_base_taken = false;
@@ -814,6 +843,7 @@ void take_base()
     g_base.mapscreensize = mapscreensize;
     g_base.showedges = showedges;
     g_base.combo_columns = 3;
+    g_base.combo_cell = 16;
     g_base_taken = true;
 }
 
@@ -841,15 +871,16 @@ void restore_base()
     mapscreensize = g_base.mapscreensize;
     showedges = g_base.showedges;
     zq_combo_columns = g_base.combo_columns;
+    zq_combo_cell = g_base.combo_cell;
 }
 
 size_and_pos *rect_array(const char *what, int *count)
 {
     static const struct { const char *name; size_and_pos *a; int n; } list[] =
     {
-        { "panel", panel, 9 }, { "map_page_bar", map_page_bar, 9 }, { "combolist", combolist, 3 },
-        { "combolistscrollers", combolistscrollers, 3 }, { "comboaliaslist", comboaliaslist, 3 },
-        { "comboalias_preview", comboalias_preview, 3 }, { "minimap", &minimap, 1 },
+        { "panel", panel, 9 }, { "map_page_bar", map_page_bar, 9 }, { "combolist", combolist, 4 },
+        { "combolistscrollers", combolistscrollers, 4 }, { "comboaliaslist", comboaliaslist, 4 },
+        { "comboalias_preview", comboalias_preview, 4 }, { "minimap", &minimap, 1 },
         { "combo_preview", &combo_preview, 1 }, { "combolist_window", &combolist_window, 1 },
         { "favorites_window", &favorites_window, 1 }, { "favorites_list", &favorites_list, 1 },
         { "commands_window", &commands_window, 1 }, { "commands_list", &commands_list, 1 },
@@ -867,14 +898,11 @@ size_and_pos *rect_array(const char *what, int *count)
     return NULL;
 }
 
-void move_rects(const zq_ui_layout *l)
+void move_rects(const zq_ui_rect *rects, int count)
 {
-    if(!l || !l->rects)
-        return;
-
-    for(int i = 0; i < l->rect_count; ++i)
+    for(int i = 0; i < count; ++i)
     {
-        const zq_ui_rect &r = l->rects[i];
+        const zq_ui_rect &r = rects[i];
 
         // the map: where it is drawn, at which scale (2 or 3), with or without its edges
         if(r.what && !strcmp(r.what, "mapscreen"))
@@ -886,11 +914,11 @@ void move_rects(const zq_ui_layout *l)
             continue;
         }
 
-        // the combo lists: how many show (1 to 3); a combo's size there (only 16 px so far)
+        // the combo lists: how many show (1 to 4), and a combo's size there
         if(r.what && !strcmp(r.what, "combocolumns"))
         {
-            if(r.w != ZQ_UI_KEEP && r.w >= 1 && r.w <= 3) zq_combo_columns = r.w;
-            if(r.h != ZQ_UI_KEEP && r.h != 16) al_trace("zq_ui: combos of %d px in the lists aren't drawn yet (16 px)\n", r.h);
+            if(r.w != ZQ_UI_KEEP && r.w >= 1 && r.w <= 4) zq_combo_columns = r.w;
+            if(r.h == 16 || r.h == 32) zq_combo_cell = r.h;
             continue;
         }
 
@@ -910,14 +938,33 @@ void move_rects(const zq_ui_layout *l)
     }
 }
 
+void move_rects(const zq_ui_layout *l)
+{
+    if(l && l->rects)
+        move_rects(l->rects, l->rect_count);
+
+    if(l && l->pane)
+        move_rects(l->pane, l->pane_count);
+}
+
 // The combo lists past a profile's count: out of the way, or the frames and arrows ZQuest draws for all
 // three of them would show over the map (keep_on_screen moves whatever is right of the screen into it).
 void hide_spare_lists()
 {
     const size_and_pos none = { -4000, -4000, 1, 1 };
 
-    for(int j = zq_combo_columns; is_large && j < 3; ++j)
+    for(int j = zq_combo_columns; is_large && j < 4; ++j)
         combolist[j] = combolistscrollers[j] = comboaliaslist[j] = comboalias_preview[j] = none;
+}
+
+// the list picked from is one that shows
+void pick_shown_list()
+{
+    if(current_combolist >= zq_combo_columns)
+        current_combolist = 0;
+
+    if(current_comboalist >= zq_combo_columns)
+        current_comboalist = 0;
 }
 
 // Every panel inside the screen: a profile's places made for another screen size (a 912-px wide one
@@ -927,9 +974,9 @@ void keep_on_screen()
 {
     struct { size_and_pos *a; int n; int ux, uy; const char *name; } all[] =
     {
-        { panel, 9, 1, 1, "panel" }, { map_page_bar, 9, 1, 1, "map_page_bar" }, { combolist, 3, 16, 16, "combolist" },
-        { combolistscrollers, 3, 1, 1, "combolistscrollers" }, { comboaliaslist, 3, 16, 16, "comboaliaslist" },
-        { comboalias_preview, 3, 1, 1, "comboalias_preview" }, { &minimap, 1, 1, 1, "minimap" },
+        { panel, 9, 1, 1, "panel" }, { map_page_bar, 9, 1, 1, "map_page_bar" }, { combolist, 4, zq_combo_cell, zq_combo_cell, "combolist" },
+        { combolistscrollers, 4, 1, 1, "combolistscrollers" }, { comboaliaslist, 4, zq_combo_cell, zq_combo_cell, "comboaliaslist" },
+        { comboalias_preview, 4, 1, 1, "comboalias_preview" }, { &minimap, 1, 1, 1, "minimap" },
         { &combo_preview, 1, 1, 1, "combo_preview" }, { &combolist_window, 1, 1, 1, "combolist_window" },
         { &favorites_window, 1, 1, 1, "favorites_window" }, { &favorites_list, 1, 16, 16, "favorites_list" },
         { &commands_window, 1, 1, 1, "commands_window" },
@@ -938,7 +985,7 @@ void keep_on_screen()
     };
 
     // only a profile's own places (today's layouts are left exactly as they are)
-    const zq_ui_layout *l = g_shown ? g_shown->p->layout : NULL;
+    const zq_ui_layout *l = shown_layout();
 
     if(!l || !l->rects || l->rect_count <= 0)
         return;
@@ -985,11 +1032,6 @@ void keep_on_screen()
         }
 }
 
-const zq_ui_layout *shown_layout()
-{
-    return g_shown ? g_shown->p->layout : NULL;
-}
-
 // the screen size a layout gives the mode (false: the mode's own)
 bool layout_size(const zq_ui_layout *l, bool large, int &w, int &h)
 {
@@ -1011,9 +1053,10 @@ void show(const Known *k)
         return;
 
     const bool same = k == g_shown;
-    const zq_ui_layout *old_layout = g_shown ? g_shown->p->layout : NULL;
+    const zq_ui_layout *old_layout = shown_layout();
     g_shown = k;
     const zq_ui_profile *p = k->p;
+    const zq_ui_layout *layout = layout_of(p);
 
     // the menu bar
     if(p->menu)
@@ -1033,12 +1076,12 @@ void show(const Known *k)
 
     // the layout: the mode (the user's own choice stays theirs), then the panels' places
     const bool user_large = UseSmall == 0;
-    const bool large = (!p->layout || p->layout->large < 0) ? user_large : p->layout->large != 0;
+    const bool large = (!layout || layout->large < 0) ? user_large : layout->large != 0;
 
     int sw = large ? 800 : 320, sh = large ? 600 : 240;
-    layout_size(p->layout, large, sw, sh);
+    layout_size(layout, large, sw, sh);
 
-    if(large != is_large || sw != zq_screen_w || sh != zq_screen_h || p->layout != old_layout)
+    if(large != is_large || sw != zq_screen_w || sh != zq_screen_h || layout != old_layout)
     {
         zq_switch_layout_to(large, true);       // it calls zq_ui_after_layout
         UseSmall = user_large ? 0 : 1;
@@ -1046,7 +1089,7 @@ void show(const Known *k)
     else
     {
         restore_base();
-        move_rects(p->layout);
+        move_rects(layout);
         hide_spare_lists();
         keep_on_screen();
     }
@@ -1170,17 +1213,60 @@ void zq_ui_after_layout()
         zq_screen_h = h;
     }
 
-    zq_combo_columns = 3;       // the layout's own count: a profile's rects may lower it
+    zq_combo_columns = 3;       // the layout's own count and size: a profile's rects may change them
+    zq_combo_cell = 16;
     take_base();
     move_rects(shown_layout());
     hide_spare_lists();
     keep_on_screen();
+    pick_shown_list();
+}
 
-    if(current_combolist >= zq_combo_columns)
-        current_combolist = 0;
+bool zq_ui_has_modes()
+{
+    const zq_ui_layout *l = is_large ? shown_layout() : NULL;
+    return l && l->modes;
+}
 
-    if(current_comboalist >= zq_combo_columns)
-        current_comboalist = 0;
+bool zq_ui_compact()
+{
+    return mode_setting(2);
+}
+
+bool zq_ui_merged()
+{
+    return mode_setting(mode_setting(2) ? 1 : 0);
+}
+
+bool zq_ui_merged_in(bool compact)
+{
+    return mode_setting(compact ? 1 : 0);
+}
+
+// The four screens have one size: the panels move, and the map is drawn at its new scale.
+void zq_ui_change_mode(bool compact, bool merged)
+{
+    if(!zq_ui_has_modes())
+        return;
+
+    g_mode[2] = compact;
+    set_config_int("ZQ_GUI", mode_keys[2], compact);
+
+    // switching between the two keeps each one's own columns
+    if(merged != mode_setting(compact ? 1 : 0))
+    {
+        g_mode[compact ? 1 : 0] = merged;
+        set_config_int("ZQ_GUI", mode_keys[compact ? 1 : 0], merged);
+    }
+
+    flush_config_file();
+    restore_base();
+    move_rects(shown_layout());
+    hide_spare_lists();
+    keep_on_screen();
+    pick_shown_list();
+    zq_panels_moved();
+    zq_ui_redraw();
 }
 
 void zq_ui_screen_size(bool large, int *w, int *h)

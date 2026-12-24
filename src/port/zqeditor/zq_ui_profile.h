@@ -52,8 +52,8 @@ struct zq_ui_rect
                             // under 40 px only the buttons, centred);
                             // "mapscreen": x, y where the map is drawn, w its scale (2 or 3), h 1 to show
                             // its edges, 0 not;
-                            // "combocolumns": w how many combo lists show (1 to 3), h a combo's size in
-                            // them (16; 32 not drawn yet)
+                            // "combocolumns": w how many combo lists show (1 to 4), h a combo's size in
+                            // them (16 or 32)
     int index;              // the array element; -1: every one (panel[0..8], combolist[0..2], ...)
     int x, y, w, h;         // ZQ_UI_KEEP: that value as the mode has it
 };
@@ -66,7 +66,15 @@ struct zq_ui_layout
                             // places then moved by the rects (being made real in the framework's next batch)
     const zq_ui_rect *rects;
     int rect_count;
+    const zq_ui_rect *pane;                 // the combo lists' places, moved after the others (or NULL)
+    int pane_count;
+    const zq_ui_layout *const *modes;       // the four the main screen's buttons choose from, NULL: only this
+                                            // one ([0] expanded, [1] with its columns merged, [2] and [3] compact)
 };
+
+// 2.55's and 3.0's four main screens (zq_ui_layouts.cpp)
+extern const zq_ui_layout *const zq_ui_modes_255[4];
+extern const zq_ui_layout *const zq_ui_modes_300[4];
 
 struct zq_ui_look
 {
@@ -152,6 +160,12 @@ void zq_switch_layout_to(bool large, bool force);     // force: also when the mo
 
 // zq_ui_profile.cpp
 void zq_ui_follow_quest();              // after New, Open, Revert and the start: the profile to show
+bool zq_ui_has_modes();                 // the shown interface has 2.55's Compact and column buttons
+bool zq_ui_compact();
+bool zq_ui_merged();                    // fewer combo columns with combos twice the size
+bool zq_ui_merged_in(bool compact);     // the same, for the one or the other screen
+void zq_ui_change_mode(bool compact, bool merged);      // kept in the settings upstream has for it
+void zq_panels_moved();                 // zquest.cpp: the map may have another size now
 void zq_ui_after_layout();              // zq_apply_layout's end: the profile's screen size, panel places
 void zq_ui_screen_size(bool large, int *w, int *h);   // the screen size the shown profile has for the mode
 void zq_ui_capture_user_look();         // main(), once the user's colours are set

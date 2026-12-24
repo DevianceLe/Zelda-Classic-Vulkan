@@ -1705,33 +1705,8 @@ const zq_ui_look look_255 =
     1, 0
 };
 
-// 2.55's screen is 912x684. Its expanded mode (2.53's Large one grown: the map, its page bar and layer
-// panel at 2.53's places, a 336 wide combo pane with 30 rows a column, favorites below it) on the
-// Large layout's panels; 2.55's compact mode (the map at 3x) and its fourth combo column have no place
-// in this editor's drawing
-const zq_ui_rect rects_255[] =
-{
-    { "combolist_window", -1, 576, 0, 336, 548 },
-    { "combo_preview", -1, 704, 6, 32, 32 },
-    { "combolist", 0, 592, 60, 4, 30 },
-    { "combolist", 1, 672, 60, 4, 30 },
-    { "combolist", 2, 752, 60, 4, 30 },
-    { "comboaliaslist", 0, 592, 60, 4, 25 },
-    { "comboaliaslist", 1, 672, 60, 4, 25 },
-    { "comboaliaslist", 2, 752, 60, 4, 25 },
-    { "comboalias_preview", 0, 592, 476, 64, 64 },
-    { "comboalias_preview", 1, 672, 476, 64, 64 },
-    { "comboalias_preview", 2, 752, 476, 64, 64 },
-    { "combolistscrollers", 0, 613, 47, ZQ_UI_KEEP, ZQ_UI_KEEP },
-    { "combolistscrollers", 1, 693, 47, ZQ_UI_KEEP, ZQ_UI_KEEP },
-    { "combolistscrollers", 2, 773, 47, ZQ_UI_KEEP, ZQ_UI_KEEP },
-    { "favorites_window", -1, 576, 548, 336, 136 },
-    { "favorites_list", -1, 584, 564, ZQ_UI_KEEP, ZQ_UI_KEEP },
-    { "panel", -1, ZQ_UI_KEEP, ZQ_UI_KEEP, ZQ_UI_KEEP, 192 },
-    { "commands_window", -1, ZQ_UI_KEEP, ZQ_UI_KEEP, ZQ_UI_KEEP, 192 },
-};
-
-const zq_ui_layout layout_255 = { "2.55 (912x684, expanded)", 1, 912, 684, rects_255, (int)(sizeof(rects_255) / sizeof(rects_255[0])) };
+// 2.55's screen is 912x684, compact or expanded (zq_ui_layouts.cpp)
+const zq_ui_layout layout_255 = { "2.55 (912x684)", 1, 912, 684, NULL, 0, NULL, 0, zq_ui_modes_255 };
 
 const zq_ui_profile p_2_55_0 = { "2.55.0", 0x255, menu_2_55_0, (int)(sizeof(menu_2_55_0) / sizeof(menu_2_55_0[0])), &layout_255, &look_255, NULL, 0, 0, NULL, 0 };
 const zq_ui_profile p_2_55_1 = { "2.55.1", 0x255, menu_2_55_0, (int)(sizeof(menu_2_55_0) / sizeof(menu_2_55_0[0])), &layout_255, &look_255, NULL, 0, 0, NULL, 0 };
