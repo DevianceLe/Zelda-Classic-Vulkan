@@ -374,7 +374,7 @@ static void fav_menu(int slot, int x, int y)
     
     for(int k=SCROLL; k<=TILES; ++k)
     {
-        if(!combo && (k==PAGE || k>=LINE))
+        if(!combo && k>=LINE)
             continue;
             
         menu[n].text=k<LINE ? text[k] : k==LINE ? (char *)"" : (char *)"Open Tile Page";
@@ -416,7 +416,10 @@ static void fav_menu(int slot, int x, int y)
         break;
         
     case PAGE:
-        combo_screen(Combo>>8,Combo);
+        if(combo)
+            combo_screen(Combo>>8,Combo);
+        else
+            open_object_pages(draw_mode==dm_cpool ? PAGES_POOLS : draw_mode==dm_auto ? PAGES_AUTOS : PAGES_ALIASES,true);
         break;
         
     case REMOVE:

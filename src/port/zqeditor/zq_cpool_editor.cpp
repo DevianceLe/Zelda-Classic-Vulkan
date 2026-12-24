@@ -46,6 +46,13 @@ extern char palnames[MAXLEVELS][17];
 int select_combo_2(int &tile, int &cs);
 void putcombo(BITMAP *dest, int x, int y, int cmbdat, int cset);
 const char *zq_autocombo_type_name(int type);
+void draw_combo_alias_thumbnail(BITMAP *dest, combo_alias *combo, int x, int y, int size);
+int onEditComboAlias();
+int zq_last_cset();
+bool zq_edit_cpools(int index, int *picked);
+bool zq_edit_autocombos(int index, int *picked);
+extern combo_alias combo_aliases[MAXCOMBOALIASES];
+extern int comboa_cnt;                      // the alias 2.53's alias editor opens at
 
 namespace
 {
@@ -66,7 +73,7 @@ struct Atlas
     enum { COLS = 32, ROWS = 32, PX = 16, W = COLS * PX, H = ROWS * PX, CELLS = COLS * ROWS };
     ImTextureData *tex;
     std::vector<unsigned int> px;   // W x H, RGBA
-    std::map<int, int> cell;        // combo * 16 + cset -> its cell (-1: asked, not drawn yet)
+    std::map<int, int> cell;        // (combo, or MAXCOMBOS + alias) * 16 + cset -> its cell (-1: asked, not drawn yet)
     std::vector<int> asked;         // keys to draw
     int used;
     bool dirty;
@@ -181,7 +188,12 @@ void atlas_service()
     for(size_t k = 0; k < todo.size(); ++k)
     {
         clear_to_color(b, 0);
-        putcombo(b, 0, 0, todo[k] / 16, todo[k] % 16);
+
+        // (past the combos: combo aliases, for zq_object_pages.h)
+        if(todo[k] / 16 >= MAXCOMBOS)
+            draw_combo_alias_thumbnail(b, &combo_aliases[todo[k] / 16 - MAXCOMBOS], 0, 0, 1);
+        else
+            putcombo(b, 0, 0, todo[k] / 16, todo[k] % 16);
 
         for(int y = 0; y < 16; ++y)
             for(int x = 0; x < 16; ++x)
@@ -291,13 +303,14 @@ enum
 struct Session
 {
     bool open, close, want_ok, busy, focus;
+    bool keys_busy;                 // (zq_modal_escape's)
     int kind;
     std::string error, note;
     // a combo asked of 2.53's picker: the game thread runs it and leaves the answer here
     bool pick_want, pick_done, pick_ok, pick_shift;
     int pick_target, pick_arg, pick_cid, pick_cs;
 
-    Session() : open(false), close(false), want_ok(false), busy(false), focus(false), kind(EK_NONE), pick_want(false),
+    Session() : open(false), close(false), want_ok(false), busy(false), focus(false), keys_busy(false), kind(EK_NONE), pick_want(false),
         pick_done(false), pick_ok(false), pick_shift(false), pick_target(PK_NONE), pick_arg(0), pick_cid(0), pick_cs(0) {}
 };
 
@@ -331,8 +344,7 @@ void ok_cancel_row()
     if(ImGui::Button("Cancel", ImVec2(90 * sc, 0)))
         g_s.close = true;
 
-    if(!ImGui::IsAnyItemActive() && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup) &&
-       ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+    if(zq_modal_escape(g_s.keys_busy) && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
         g_s.close = true;
 }
 
@@ -2029,3 +2041,4 @@ bool zq_edit_regions(int map)
 }
 
 #include "zq_map_windows.h"
+#include "zq_object_pages.h"

@@ -756,6 +756,40 @@ int onAutocombos()
     return D_O_K;
 }
 
+// 3.0's pages of the aliases, pools and autocombos (port/zqeditor/zq_object_pages.h), in the interfaces of 2.55 and 3.0:
+// from the menu where they were left, from the combo list at what is picked there. Closed with Done, that is drawn with.
+enum { PAGES_ALIASES, PAGES_POOLS, PAGES_AUTOS };
+int zq_object_pages(int kind, int at);
+void open_object_pages(int kind, bool here);
+int onEditComboAlias();
+
+int onComboAliases()
+{
+    if(!zq_opt_on())
+        return onEditComboAlias();
+
+    open_object_pages(PAGES_ALIASES,false);
+    return D_O_K;
+}
+
+int onComboPoolPages()
+{
+    if(!zq_opt_on() || !zq_cpool_quest_holds_pools())
+        return onComboPools();
+
+    open_object_pages(PAGES_POOLS,false);
+    return D_O_K;
+}
+
+int onAutocomboPages()
+{
+    if(!zq_opt_on() || !zq_cpool_quest_holds_autos())
+        return onAutocombos();
+
+    open_object_pages(PAGES_AUTOS,false);
+    return D_O_K;
+}
+
 static MENU maps_menu[] =
 {
     { (char *)"&Goto Map...",               onGotoMap,                 NULL,                     0,            NULL   },
@@ -967,8 +1001,6 @@ static MENU defs_menu[] =
     {  NULL,                                NULL,                      NULL,                     0,            NULL   }
 };
 
-int onEditComboAlias();
-
 static MENU graphics_menu[] =
 {
     { (char *)"&Palettes\t ",               NULL,                      colors_menu,              0,            NULL   },
@@ -979,9 +1011,9 @@ static MENU graphics_menu[] =
     { (char *)"Misc co&lors",               onMiscColors,              NULL,                     0,            NULL   },
     { (char *)"&Map styles",                onMapStyles,               NULL,                     0,            NULL   },
     { (char *)"&Door Combo Sets",           onDoorCombos,              NULL,                     0,            NULL   },
-    { (char *)"Combo &Aliases",             onEditComboAlias,          NULL,                     0,            NULL   },
-    { (char *)"Combo P&ools...",            onComboPools,              NULL,                     0,            NULL   },
-    { (char *)"Auto&combos...",             onAutocombos,              NULL,                     0,            NULL   },
+    { (char *)"Combo &Aliases",             onComboAliases,            NULL,                     0,            NULL   },
+    { (char *)"Combo P&ools...",            onComboPoolPages,          NULL,                     0,            NULL   },
+    { (char *)"Auto&combos...",             onAutocomboPages,          NULL,                     0,            NULL   },
     {  NULL,                                NULL,                      NULL,                     0,            NULL   }
 };
 
@@ -8536,7 +8568,7 @@ void restore_mouse()
     unscare_mouse();
 }
 
-static int comboa_cnt=0;
+int comboa_cnt=0;
 static int layer_cnt=0;
 
 static DIALOG clist_dlg[] =
@@ -8700,6 +8732,83 @@ void zq_draw_with_combo(int combo, int cset)
 }
 
 #include "port/zqeditor/zq_favorites_panel.h"    // the favorites of 2.55's and 3.0's interfaces and quests
+
+void open_object_pages(int kind, bool here)
+{
+    int &pos=kind==PAGES_ALIASES ? combo_apos : kind==PAGES_POOLS ? combo_pool_pos : combo_auto_pos;
+    const int picked=zq_object_pages(kind,here ? pos : -1);
+    
+    if(picked>=0)
+    {
+        pos=picked;
+        
+        if(draw_mode==(kind==PAGES_ALIASES ? dm_alias : kind==PAGES_POOLS ? dm_cpool : dm_auto))
+            fav_scroll_to();
+    }
+    
+    zq_autocombo_height=zq_autocombo_default_height(combo_auto_pos);
+    refresh(rALL);
+}
+
+// Edits the alias, pool or autocombo picked in the combo list.
+static void edit_list_object()
+{
+    if(draw_mode==dm_cpool)
+        onComboPools();
+    else if(draw_mode==dm_auto)
+    {
+        onAutocombos();
+        zq_autocombo_height=zq_autocombo_default_height(combo_auto_pos);
+    }
+    else
+    {
+        comboa_cnt=combo_apos;
+        onEditComboAlias();
+    }
+}
+
+// The right click menu of the list of aliases, pools or autocombos: 3.0's; 2.53's interface edits at once.
+static void list_object_menu(int x, int y)
+{
+    if(!zq_opt_on())
+    {
+        edit_list_object();
+        return;
+    }
+    
+    static char edit[24], page[32];
+    const char *const type=draw_mode==dm_cpool ? "Pool" : draw_mode==dm_auto ? "Autocombo" : "Alias";
+    sprintf(edit,"Edit %s",type);
+    sprintf(page,"Open %s Page",type);
+    MENU menu[5];
+    memset(menu,0,sizeof(menu));
+    menu[0].text=edit;
+    menu[1].text=page;
+    menu[2].text=(char *)"";
+    menu[3].text=(char *)"Scroll to Page...";
+    
+    switch(popup_menu(menu,x,y))
+    {
+    case 0:
+        edit_list_object();
+        break;
+        
+    case 1:
+        open_object_pages(draw_mode==dm_cpool ? PAGES_POOLS : draw_mode==dm_auto ? PAGES_AUTOS : PAGES_ALIASES,true);
+        break;
+        
+    case 3:
+    {
+        const int per_page=260;                 // (the pages' and 3.0's)
+        const int page=getnumber("Scroll to Page",0);
+        
+        if(!cancelgetnum)
+            alias_listpos()[current_comboalist]=vbound(page,0,alias_list_max()/per_page-1)*per_page;
+            
+        break;
+    }
+    }
+}
 
 void domouse()
 {
@@ -9999,21 +10108,7 @@ void domouse()
                         
                         if(isinRect(gui_mouse_x(),gui_mouse_y(),combolist[j].x,combolist[j].y,combolist[j].x+(combolist[j].w*16)-1,combolist[j].y+(combolist[j].h*16)-1))
                         {
-                            // the pool or autocombo editor at the one clicked (upstream's
-                            // "Edit" of the pool and autocombo panes)
-                            if(draw_mode==dm_cpool)
-                                onComboPools();
-                            else if(draw_mode==dm_auto)
-                            {
-                                onAutocombos();
-                                zq_autocombo_height=zq_autocombo_default_height(combo_auto_pos);
-                            }
-                            else
-                            {
-                                comboa_cnt = combo_apos;
-                                onEditComboAlias();
-                            }
-                            
+                            list_object_menu(x,y);
                             redraw|=rALL;
                         }
                     }
