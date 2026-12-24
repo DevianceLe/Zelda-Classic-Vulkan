@@ -60,19 +60,23 @@ Want to know if a quest works? See the **[quest compatibility list](COMPATIBILIT
 
 **The player, for every quest**
 
+- Record your games and play them back (Misc > Replay), take over in the middle of a replay, or save every frame of it as a picture
 - Control schemes: several sets of keys, gamepad buttons and cheat keys, for every quest, one quest, or one kind of gamepad
 - A CRT filter, flat or curved (Settings > Video Settings)
-- Settings > More Options...: pause in the background, a frame limit, the time played, starting with a saved game, no sound, the size of snapshots
+- Settings > More Options...: a folder of your choice for the saved games, pause in the background, a frame limit, the time played, starting with a saved game, no sound, the size of snapshots, any font for menus and dialogs, a window that keeps its shape while you resize it
 - Saved games can't be cut short by a full disk any more, and older ones are kept in `backup/` (the 10 newest; `save_backups` in `zc.cfg` changes that)
+- 3.0's Halloween title
+- NSF, GBS, SPC, VGM and GYM music with game-music-emu 0.6.6
 
 **ZQuest, in the interfaces of 2.55 and 3.0**
 
-- 3.0's tile editor, string editor, door window, and its combo and item wizards
+- 3.0's tile editor, string editor, door window, Edit CSet window, and its combo and item wizards
 - The pages of combo aliases, combo pools and autocombos
 - Those versions' four main screens, a larger minimap, and blocks of combos as a brush (AutoBrush)
 - 3.0's quest browser, the ten quests opened last, favorite commands, and a searchable editor help
 - All six layers of a screen in one window, map defaults, and undercombos for a whole map
 - Searching in every list by typing
+- 3.0's command-line jobs, such as `-package`, `-smart-assign`, exports and imports
 
 What was tried and what wasn't is on the [compatibility page](COMPATIBILITY.md#what-still-doesnt-work). Gamepad schemes haven't been tried with a real gamepad.
 

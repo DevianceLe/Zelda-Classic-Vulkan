@@ -1,6 +1,6 @@
 # Quest compatibility
 
-Every quest in the PureZC collection, 843 quest files, run through the player on Windows on ZC Vulkan 2.53.444.3.
+Every quest in the PureZC collection, 843 quest files, run through the player twice: on Windows on ZC Vulkan 2.53.444.3, and on Linux on X.16 (December 2026). For each quest, the run that got further is listed. In the X.16 run no quest crashed or hung. X.17 hasn't been run through all of them.
 
 **How to read this.** Each quest is loaded and started on a fresh save. A test then teleports Link to every screen the quest uses, stays about a second and a half on each, moves and presses buttons, and opens the subscreen now and then. Scripts, enemies and screen changes all run.
 
@@ -10,12 +10,10 @@ Every quest in the PureZC collection, 843 quest files, run through the player on
 
 **Scripts that never end.** Teleporting can put a script in a situation no player would reach, and some scripts then loop forever without waiting for the next frame. The test pauses such a script so it can carry on, so a quest listed here can still freeze if a player gets into that same situation.
 
-The final run was stopped before its last 11 quests. Their results are from the same test on the build just before the final fixes.
-
 | Result | Quests |
 |---|---|
-| All screens visited | 818 |
-| Partly visited (time limit) | 17 |
+| All screens visited | 823 |
+| Partly visited (time limit) | 12 |
 | Refused: not a recognised quest file | 6 |
 | Download is damaged | 1 |
 | Runs; no screens to visit | 1 |
@@ -24,13 +22,13 @@ The final run was stopped before its last 11 quests. Their results are from the 
 | Made in | All screens visited | Partly visited | Other |
 |---|---|---|---|
 | 1.90 | 41 | 0 | 0 |
-| 1.92 | 75 | 1 | 0 |
+| 1.92 | 76 | 0 | 0 |
 | 2.10 | 165 | 0 | 0 |
 | 2.11 | 6 | 0 | 0 |
 | 2.50 beta | 27 | 0 | 0 |
-| 2.50.0 | 143 | 1 | 0 |
+| 2.50.0 | 144 | 0 | 0 |
 | 2.50.1 | 65 | 0 | 0 |
-| 2.50.2 | 103 | 5 | 0 |
+| 2.50.2 | 106 | 2 | 0 |
 | 2.50.3 | 6 | 0 | 0 |
 | 2.53.0 | 13 | 0 | 0 |
 | 2.53.1 | 86 | 6 | 0 |
@@ -102,6 +100,7 @@ The final run was stopped before its last 11 quests. Their results are from the 
 - ZQuest edits every sound and MIDI of the newest 3.0 quests: up to 1,023 sounds, which can be added, deleted, moved and cleaned up, loaded from .wav and .ogg files, played and saved, and up to 512 MIDIs, all with their whole names, in windows like 3.0's.
 - ZQuest's tile and combo pages have the keys and right-click menus of 2.55 and 3.0 with such a quest: blank tiles put in between and tiles taken out, a paste that fills the selection, several tiles laid over others, blocks scaled, turned by any angle and shifted by 8 pixels, .ztile files, a reference tile in the tile editor, combos turned and shown moving with their solid quarters and flags, and a paste of any of a combo's 20 parts.
 - A freeform combo of a 3.0 quest that gets another script in ZQuest no longer keeps the values that were set for the old script's exported variables.
+- ZQuest's 2.55 and 3.0 interfaces have 3.0's Edit CSet window, with a color picker (RGB, HSV and hex); palettes can be saved as .png. Dragging colors hasn't been tried.
 - ZQuest's 2.55 and 3.0 interfaces edit a tile in those versions' tile editor: a selection floats until it is let down, a quarter grid with mirrored drawing, the names of the tile's colors, and tools on the keys 1 to 7. 2.53's interface keeps its own.
 - ZQuest has 3.0's combo and item wizards for 2.55 and 3.0 quests. They set a combo or an item up by what it does (a warp, a chest, a sign, a shield, a lantern) in place of numbered attributes and flags. Combo types, flags, item classes and enemy classes are found by typing. The item wizard hasn't been tried with a 2.55 quest.
 - ZQuest sets the layers and the palette that a map's unused screens start with, all six layers of a screen in one window, and undercombos and layers for a whole map at once (2.55 and 3.0 quests, as 3.0 does). Tried by saving and reading again.
@@ -171,10 +170,11 @@ The final run was stopped before its last 11 quests. Their results are from the 
 
 **Platforms**
 
+- Everything new since X.15.1 was only tried on Linux. On Windows it was compiled, not run.
 - ZQuest's ZScript compilers for 2.55 and 3.0 Nightly quests (zscript255 and zscript30, built from those versions' own compilers) and its new editors for those quests (scrolling regions, combo pools, autocombos, music, hero settings, ZInfo, subscreen layouts, exports and imports): each editor was opened and saved on a test quest, and all 93 newer quests in this collection still save back unchanged.
 - Every platform has been run on real hardware: Windows (32-bit, 64-bit and ARM64), Linux (x86_64 and ARM64), macOS (Apple Silicon and Intel) and Nintendo Switch. Linux was also tested on Debian 13 and Arch Linux in virtual machines with Mesa's software Vulkan driver. EndeavourOS froze while booting in the test virtual machine, before the game could run.
 - Android starts, but 2.55 and 3.0 Nightly quests haven't been tested on it.
-- Without Vulkan, the player and ZQuest draw through Direct3D, OpenGL or Metal instead, with all their menus (Video Settings > Renderer can also choose it, or software drawing). That has been tried on Windows only.
+- Without Vulkan, the player and ZQuest draw through Direct3D, OpenGL or Metal instead, with all their menus (Video Settings > Renderer can also choose it, or software drawing). That has been tried on Windows; on Linux only software drawing has been.
 - ZQuest isn't part of the Nintendo Switch homebrew build.
 
 ## ZQuest
@@ -305,7 +305,7 @@ Pack entry is the name of the download from [PureZC](https://www.purezc.net/inde
 | q96 | new2.qst | 1.92 | All screens visited | 542 of 542 |
 | q97 | LOZ_Origins 2nd Quest v3.8a.qst | 1.92 | All screens visited | 806 of 806 |
 | q98 | Master Quest.qst | 1.92 | All screens visited | 855 of 855 |
-| q99 | MegaManDWR_DC.qst | 1.92 | Partly visited (time limit) | 4849 of 5908 |
+| q99 | MegaManDWR_DC.qst | 1.92 | All screens visited | 5908 of 5908 |
 | q100 | nemel.qst | 1.92 | All screens visited | 2274 of 2274 |
 | q102 | HIC2.qst | 1.92 | All screens visited | 505 of 505 |
 | q103 | TheTaoOfLink.qst | 1.92 | All screens visited | 992 of 992 |
@@ -799,14 +799,14 @@ Pack entry is the name of the download from [PureZC](https://www.purezc.net/inde
 | q608_EntertheGoldenAquamentus | Enter the Golden Aquamentus.qst | 2.50.2 | All screens visited | 28 of 28 |
 | q609_MagicandFantasy | M&F20zc.qst | 2.50.2 | All screens visited | 727 of 727 |
 | q610_TurtlesHateCandy | TurtlesHateCandy.qst | 2.50.2 | All screens visited | 694 of 694 |
-| q611_RandomizerReturns | RandomizerReturns.qst | 2.50.0 | Partly visited (time limit) | 4595 of 7314 |
+| q611_RandomizerReturns | RandomizerReturns.qst | 2.50.0 | All screens visited | 7314 of 7314 |
 | q612_LinksGenericQuest | thing.qst | 2.50.1 | All screens visited | 223 of 223 |
 | q613_theDarkTreasureVersion21 | The Legend Of Zelda The Dark Treasure EN.qst | 2.50.1 | All screens visited | 1235 of 1235 |
 | q613_theDarkTreasureVersion21 | The Legend Of Zelda The Dark Treasure FR.qst | 2.50.1 | All screens visited | 1235 of 1235 |
 | q614_Quest447 | Q447.qst | 2.50.2 | All screens visited | 398 of 398 |
 | q616_Yuurei | YuureiDX.qst | 2.50.2 | All screens visited | 1869 of 1869 |
 | q617_ZeldaNESRemastered | zeldanesremastered.qst | 2.50.2 | All screens visited | 1545 of 1545 |
-| q618_LinkandZeldaPanoplyofCalatia | Link and Zelda - Panoply of Calatia.qst | 2.50.2 | Partly visited (time limit) | 2371 of 2672 |
+| q618_LinkandZeldaPanoplyofCalatia | Link and Zelda - Panoply of Calatia.qst | 2.50.2 | All screens visited | 2672 of 2672 |
 | q619_Zelda1BossRush | Zelda1BossRush.qst | 2.50.2 | All screens visited | 67 of 67 |
 | q620_AvatarosContestQuestMix | Picross Made in a Day.qst | 2.50.2 | All screens visited | 29 of 29 |
 | q620_AvatarosContestQuestMix | Pixellated Architecture Dungeon.qst | 2.50.1 | All screens visited | 62 of 62 |
@@ -841,7 +841,7 @@ Pack entry is the name of the download from [PureZC](https://www.purezc.net/inde
 | q648_LinkedSeasons | Linked-Seasons1.3.qst | 2.50.2 | All screens visited | 423 of 423 |
 | q649_TheGlorySquad | GlorySquad.qst | 2.50.3 | All screens visited | 3790 of 3790 |
 | q650_MelvintheMoblin | MtM1.0.qst | 2.50.2 | All screens visited | 1768 of 1768 |
-| q651_MirageIsland | MirageIsland.qst | 2.50.2 | Partly visited (time limit) | 4118 of 4308 |
+| q651_MirageIsland | MirageIsland.qst | 2.50.2 | All screens visited | 4308 of 4308 |
 | q652_ZeldaSilentWorld | Silent World. (2).qst | 2.50.2 | All screens visited | 1415 of 1415 |
 | q653_LinksGrandAdventure2 | Link's Grand Adventure 2.qst | 2.50.2 | All screens visited | 386 of 386 |
 | q654_AnotherLand2MiragoIsland | AL2.qst | 2.50.1 | All screens visited | 473 of 473 |
@@ -895,7 +895,7 @@ Pack entry is the name of the download from [PureZC](https://www.purezc.net/inde
 | q706_OverHead | OverHead.qst | 2.53.1 | All screens visited | 192 of 192 |
 | q707_TheDepthsofMalice | DepthsOfMalice.qst | 2.53.1 | All screens visited | 788 of 788 |
 | q708_Nyroxland | nyroxland1.qst | 2.53.1 | All screens visited | 506 of 506 |
-| q709_Metroid3ZCRemake | metroid3.qst | 2.50.2 | Partly visited (time limit) | 2235 of 2257 |
+| q709_Metroid3ZCRemake | metroid3.qst | 2.50.2 | All screens visited | 2257 of 2257 |
 | q710_6thQuestEntryThroughtheInverseGlass | 6th Mitsukara Entry - with Rando - Version v5-7.qst | 2.53.1 | All screens visited | 816 of 816 |
 | q711_GiggleTheAdventure | GiggleTheAdventure.qst | 2.50.1 | All screens visited | 199 of 199 |
 | q712_TickTock | TickTock.qst | 2.50.2 | All screens visited | 118 of 118 |
@@ -927,7 +927,7 @@ Pack entry is the name of the download from [PureZC](https://www.purezc.net/inde
 | q736_AlarmClockZScriptRealTimeClockExample | eggtimer_1.0.qst | 2.55 or 3.0 Nightly | Runs; no screens to visit | 0 of 0 |
 | q737_Fortressvania | Fortressvania.qst | 2.53.1 | All screens visited | 1599 of 1599 |
 | q738_1stquestremakewithBSprototypegraphics | VELbsproto1st.qst | 2.50.2 | All screens visited | 387 of 387 |
-| q739_MemoriesofYesteryear | Memories of Yesteryear.qst | 2.50.2 | Partly visited (time limit) | 582 of 1120 |
+| q739_MemoriesofYesteryear | Memories of Yesteryear.qst | 2.50.2 | Partly visited (time limit) | 1074 of 1120 |
 | q740_6thQuest | 6thQuest v121.qst | 2.50.0 | All screens visited | 2221 of 2221 |
 | q741_TheLegendofZeldaHeirtotheHero | Heir_to_the_Hero.qst | 2.53.1 | All screens visited | 495 of 495 |
 | q742_PaganInvaders | PaganInvaders_Gamma_2.qst | 2.55 or 3.0 Nightly | All screens visited | 1 of 1 |
@@ -955,7 +955,7 @@ Pack entry is the name of the download from [PureZC](https://www.purezc.net/inde
 | q758_MatthewBluefoxQuestPackDeutsch | LOZRandyMaxi_De.qst | 2.53.1 | All screens visited | 1813 of 1813 |
 | q759_TheZeldaLegend1984Arcade | TheZeldaLegend.qst | 2.50.2 | All screens visited | 130 of 130 |
 | q760_ZeldaNESRemasteredVersion20255Version | zeldanesremastered_V2_0.qst | 2.55 or 3.0 Nightly | All screens visited | 1546 of 1546 |
-| q761_WanderlustAgamenooneplays | 2_Wanderlust-The.game.no.one.playsEN.qst | 2.55 or 3.0 Nightly | Partly visited (time limit) | 6117 of 12237 |
+| q761_WanderlustAgamenooneplays | 2_Wanderlust-The.game.no.one.playsEN.qst | 2.55 or 3.0 Nightly | Partly visited (time limit) | 6826 of 12237 |
 | q761_WanderlustAgamenooneplays | Wanderlust-The.game.no.one.playsEN.qst | 2.53.1 | Partly visited (time limit) | 4446 of 12235 |
 | q761_WanderlustAgamenooneplays | Wanderlust-The.game.no.one.playsFR.qst | 2.53.1 | Partly visited (time limit) | 4742 of 12235 |
 | q762_TitansGate2 | TitansGate2V1.15.qst | 2.55 or 3.0 Nightly | All screens visited | 1208 of 1208 |
@@ -1014,7 +1014,7 @@ Pack entry is the name of the download from [PureZC](https://www.purezc.net/inde
 | q802_TheLegendofZeldaCrazyUltimateChallenge | CC.qst | 2.55 or 3.0 Nightly | All screens visited | 599 of 599 |
 | q802_TheLegendofZeldaCrazyUltimateChallenge | UC.qst | 2.55 or 3.0 Nightly | All screens visited | 1907 of 1907 |
 | q803_JourneyintotheNovelRuins | NovelRuins1.2.qst | 2.55 or 3.0 Nightly | All screens visited | 915 of 915 |
-| q804_DreamsRealm | Dreams_Realm 2.53.qst | 2.53.1 | Partly visited (time limit) | 3815 of 8021 |
+| q804_DreamsRealm | Dreams_Realm 2.53.qst | 2.53.1 | Partly visited (time limit) | 6065 of 8021 |
 | q804_DreamsRealm | Dreams_Realm 2.55 NEW.qst | 2.55 or 3.0 Nightly | Partly visited (time limit) | 4833 of 8220 |
 | q805_LinksGrandAdventure3Remastered | Link's Grand Adventure 3 Remastered.qst | 2.55 or 3.0 Nightly | All screens visited | 419 of 419 |
 | q806_LinksAdventureintheFuture | Links_Adventure_in_the_Future.qst | 2.53.1 | All screens visited | 2975 of 2975 |
@@ -1064,7 +1064,7 @@ Pack entry is the name of the download from [PureZC](https://www.purezc.net/inde
 | q850_ZeldasExcellentJourney | Zelda's Excellent Journey.qst | 2.53.1 | All screens visited | 601 of 601 |
 | q851_FunintheSunFullCircle | FCIRCLE.qst | 1.90 | All screens visited | 484 of 484 |
 | q852_NitaGaiden | NitaGaiden.qst | 2.55 or 3.0 Nightly | All screens visited | 128 of 128 |
-| q853_MetdroidPlanetXX32 | M-3-T-5-0-1-D.qst | 2.53.1 | Partly visited (time limit) | 2889 of 4099 |
+| q853_MetdroidPlanetXX32 | M-3-T-5-0-1-D.qst | 2.53.1 | Partly visited (time limit) | 3083 of 4099 |
 | q854_TheStarFilledVoid | The Star Filled Void.qst | 2.55 or 3.0 Nightly | All screens visited | 469 of 469 |
 | q855_OcarinaofTime1986 | OOT1986.qst | 2.55 or 3.0 Nightly | All screens visited | 1174 of 1174 |
 | q856_TheRevival | REVIVAL.QST | 1.90 | All screens visited | 736 of 736 |
