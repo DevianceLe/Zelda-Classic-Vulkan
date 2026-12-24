@@ -69,6 +69,21 @@ These changes are in the source but not in a download yet. They will come with X
 - The weapon data of combos, and a script's exported variables wherever the script is set
 - 3.0's save menus, what generic, global and Hero scripts start with, the levels' switch states, and the selector of a subscreen widget
 - A screen's lens layers, flags, states and other settings that 2.53's windows have no box for
+- Several screens shown at once, with drawing tools that work across all of them
+- Quest > Test starts the player on a screen you choose, and undo goes back step by step, with Redo
+- A window that shows how a screen's combo triggers work together, and an editor that says in words what each one does
+- Moving tiles or combos takes along everything in the quest that uses them, and ZQuest warns before it overwrites one that is in use
+- 3.0's keys and right-click menus on the tile and combo pages
+- Lists of items, weapon sprites, enemies, DMaps, sounds and MIDIs that you can search, copy from and paste into. A quest in the newest 3.0 format can have more than 256 items and sprites, 1,023 sounds (.wav or .ogg) and 512 MIDIs
+- Scripts, sprites and sounds picked by name, with the labels a script gives its own settings
+- Each build's own hotkeys, which you can change, favorite commands, and the settings of 3.0's options window
+- Every combo flag, the nine pages of favorites, notes on screens, 3.0's Fix Tools, and older saves kept as backups
+- Tile, combo, alias and door set packs, strings as a table (.tsv), single scripts as ZASM text, and tilesets loaded into a new quest
+- A quest packed together with the player, ready to hand out (File > Export > Package)
+
+**Fixed in ZQuest**
+
+- In quests made in any version but 2.53, a MIDI you add is saved, and saving after you delete one no longer crashes ZQuest
 
 Most of this was tried with test scripts, or by saving and reloading. Much of it hasn't been compared with 3.0's own player yet, or seen in the quests that use it. The [compatibility page](COMPATIBILITY.md#what-still-doesnt-work) says what was tried.
 
@@ -120,7 +135,7 @@ What that means in practice:
 **Still to do**
 
 - 6 of 3.0's script values still read differently, none of them used by a quest in the collection: values that come from the machine's own settings or clock, a stack write past the stack's end, and one line 3.0's own test run prints only because it stops in the middle of a wipe
-- 3.0's combo and item wizards in ZQuest
+- 3.0's combo and item wizards in ZQuest, and the newer tools of its tile editor
 
 The [compatibility page](COMPATIBILITY.md#what-still-doesnt-work) has the full list of what still doesn't work, including known bugs.
 
