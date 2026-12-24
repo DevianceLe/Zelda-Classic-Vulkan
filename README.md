@@ -1,4 +1,4 @@
-# ZC Vulkan X.16
+# ZC Vulkan X.17
 
 [![Build](https://github.com/DevianceLe/Zelda-Classic-Vulkan/actions/workflows/build.yml/badge.svg)](https://github.com/DevianceLe/Zelda-Classic-Vulkan/actions/workflows/build.yml)
 
@@ -48,7 +48,7 @@ The macOS download is one program for Apple Silicon and Intel. If the latest rel
 
 Want to know if a quest works? See the **[quest compatibility list](COMPATIBILITY.md)**.
 
-## New since X.16 (not in a download yet)
+## New in X.17
 
 **Playing 2.55 and 3.0 Nightly quests**
 
@@ -157,7 +157,7 @@ What that means in practice:
 
 **Written, but not yet confirmed in play on 2.55 and 3.0 Nightly quests**
 
-- Most of what is [new in X.16](#new-in-x16) and [since then](#new-since-x16-not-in-a-download-yet)
+- Most of what is [new in X.16](#new-in-x16) and [new in X.17](#new-in-x17)
 - The hero's timed lifting and the bug net's backswing
 - Liquid that hurts or heals the hero, drowning or falling at the screen edge, and the magic mirror's portal in scrolling regions
 - The Roc's Feather's extra jumps, coyote time and power setting, and the enemies' own fire, bomb and summon sounds
