@@ -609,6 +609,7 @@ fix LinkModifiedY()
 #include "port/zqeditor/zq_options.h"        // the options 2.55 and 3.0 have and 2.53 doesn't
 #include "port/zqeditor/zq_lists.h"          // their list windows (items, enemies, DMaps...)
 #include "port/zqeditor/zq_sounds.h"         // and their sounds and MIDIs
+#include "port/zqeditor/zq_color_names.h"    // and the names of colors
 bool zq255_screen_ffc_layer(int index, int ffc, int layer);     // port/zqeditor/zqw_maps.cpp
 void zq255_screen_ffc_script_new(int index, int ffc);           // port/zqeditor/zqw_maps.cpp
 bool zq_in_backups(const char *path);                           // zq_files.cpp
@@ -8950,6 +8951,14 @@ void domouse()
     
     if(!alias_list_mode())
     {
+        // 2.55 and 3.0: the colors of the combo that is drawn with
+        if(is_large && zq_opt_on() && Combo<MAXCOMBOS && combo_preview.w>0
+           && isinRect(x,y,combo_preview.x,combo_preview.y,combo_preview.x+combo_preview.w-1,combo_preview.y+combo_preview.h-1))
+        {
+            std::string tip="Combo Colors:\n"+zq_combo_color_names(Combo,CSet);
+            update_tooltip(x,y,combo_preview.x,combo_preview.y,combo_preview.w,combo_preview.h,&tip[0]);
+        }
+        
         for(int j=0; j<3; ++j)
         {
             if(combo_list_shown(j))

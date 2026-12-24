@@ -41,7 +41,7 @@ int zq_combo_tile_now(int combo);
 
 // ---- both
 
-enum { ZQ_KEYS_TILES, ZQ_KEYS_PICK_TILE, ZQ_KEYS_COMBOS, ZQ_KEYS_PICK_COMBO };
+enum { ZQ_KEYS_TILES, ZQ_KEYS_PICK_TILE, ZQ_KEYS_COMBOS, ZQ_KEYS_PICK_COMBO, ZQ_KEYS_TILE_EDITOR };
 void zq_page_keys(int page);
 
 // ---- without the questions

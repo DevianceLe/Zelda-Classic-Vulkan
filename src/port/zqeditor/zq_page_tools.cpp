@@ -1251,6 +1251,34 @@ const ZqAskKey kComboKeys[] =
     { "U", "undo" }
 };
 
+const ZqAskKey kTileEditorKeys[] =
+{
+    { "1 to 7", "the tools" },
+    { "Ctrl, Alt, Ctrl + Alt", "fill, grab or replace a color while held" },
+    { "A, D, I", "select all, none, the rest" },
+    { "Shift, Alt, both", "add to a selection, take away, keep what is in both" },
+    { "Arrows", "shift the selection or the tile" },
+    { "  with Ctrl", "to another tile" },
+    { "Del", "clear the selection or the tile" },
+    { "Ctrl + Del", "clear the tile" },
+    { "H, V", "flip" },
+    { "R, Shift + R", "turn right, left" },
+    { "S", "swap the two colors of the buttons" },
+    { "Ctrl + S", "and in the tile" },
+    { "- and +", "another CSet" },
+    { "Ctrl + - and +", "the colors one down or up" },
+    { "  with Shift", "without the see-through one" },
+    { "Alt + - and +", "16 colors down or up" },
+    { "Tab", "quarter grid" },
+    { "Shift + Tab", "hide the grid" },
+    { "Ctrl + Tab", "how see-through pixels look" },
+    { "Space", "a lighter or darker grid" },
+    { "U, Ctrl + Z", "undo" },
+    { "F12", "a picture of the window" },
+    { "Enter", "let the selection down, or OK" },
+    { "Esc", "let the selection down, or cancel" }
+};
+
 } // namespace
 
 void zq_page_keys(int page)
@@ -1271,6 +1299,10 @@ void zq_page_keys(int page)
 
     case ZQ_KEYS_PICK_COMBO:
         zq_tell_keys("Select a Combo", "", kPickComboKeys, (int)(sizeof(kPickComboKeys) / sizeof(kPickComboKeys[0])));
+        break;
+
+    case ZQ_KEYS_TILE_EDITOR:
+        zq_tell_keys("Tile Editor", "", kTileEditorKeys, (int)(sizeof(kTileEditorKeys) / sizeof(kTileEditorKeys[0])));
         break;
     }
 }

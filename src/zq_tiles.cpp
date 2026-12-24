@@ -1596,8 +1596,17 @@ void invert_selection_grid()
     }
 }
 
+static bool newer_tile_editor();                        // zq_tile_editor.h, below
+static void edit_tile_newer(int tile,int flip,int &cs);
+
 void edit_tile(int tile,int flip,int &cs)
 {
+    if(newer_tile_editor())
+    {
+        edit_tile_newer(tile,flip,cs);
+        return;
+    }
+    
     ZQ_PAGE_SCOPE();
     go();
     undocount = tilesize(newtilebuf[tile].format);
@@ -8108,6 +8117,7 @@ static DIALOG create_relational_tiles_dlg[] =
 };
 
 #include "port/zqeditor/zq_page_keys.h"         // the keys and menus of 2.55's and 3.0's pages
+#include "port/zqeditor/zq_tile_editor.h"       // and their tile editor
 
 void draw_tile_list_window()
 {

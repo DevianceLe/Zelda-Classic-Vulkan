@@ -102,6 +102,7 @@ set(ZQEDITOR_SOURCES
 	${ZCPORT_DIR}/zqeditor/zq_options.cpp
 	${ZCPORT_DIR}/zqeditor/zq_moved.cpp
 	${ZCPORT_DIR}/zqeditor/zq_page_tools.cpp
+	${ZCPORT_DIR}/zqeditor/zq_color_names.cpp
 	${ZCPORT_DIR}/zqeditor/zq_sprites.cpp
 	${ZCPORT_DIR}/zqeditor/zq_lists.cpp
 	${ZCPORT_DIR}/zqeditor/zq_sounds.cpp
