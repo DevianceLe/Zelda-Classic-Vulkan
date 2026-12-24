@@ -32,9 +32,12 @@
 #include "zcport/ui.h"
 #include "zq_q255_store.h"
 #include "zq_combo_names.h"
+#include "zq_imgui_fit.h"
 #include "zq_item_names.h"
 #include "zq_inst_vars.h"
 #include "zq_misc.h"
+#include "zq_trigger_editor.h"
+#include "zq_trigger_text.h"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -44,14 +47,13 @@ extern bool saved;
 extern int q255_combo_section_version;     // q255_combos.cpp: the open quest's CMBO version
 extern int q255_header_version[3];         // q255_basic.cpp
 int select_tile(int &tile, int &flip, int type, int &cs, bool edit_cs, int exnow, bool always_use_flip);
+int select_combo_2(int &tile, int &cs);
 void reset_combo_animations();
 void reset_combo_animations2();
 void setup_combo_animations();
 void setup_combo_animations2();
 bool zq255_q30_same(const Q30Combo &a, const Q30Combo &b);   // zqw_combos.cpp
 
-bool zq255_has_music_objects();             // zq_music_editor.cpp: the quest keeps music objects
-std::string zq_music_label(int n);          // ... and the list text of entry n
 int zq255_weapon_data_version();            // zqw_combos.cpp
 
 namespace
@@ -67,8 +69,7 @@ struct Editor
     int v;                  // the combo section's version
     newcombo c;
     Q30Combo x;
-    int trig;               // the trigger shown
-    char filter[64];        // the trigger flag filter
+    int show_trigger;       // open at the Triggers tab (-1: no)
     bool want_tile;         // the game thread runs the tile picker
     std::vector<unsigned int> px;   // the preview, RGBA
     bool px_dirty;
@@ -79,9 +80,8 @@ struct Editor
     Q30WeaponData w, w_was; // what the window edits, and that as it opened
 
     Editor() : weap(0), weap_v(0), weap_new(false), open(false), close(false), accept(false), focus(false), busy(false), id(0), cs(0), is30(false), v(0),
-               trig(0), want_tile(false), px_dirty(false), tex(NULL)
+               show_trigger(-1), want_tile(false), px_dirty(false), tex(NULL)
     {
-        filter[0] = 0;
     }
 };
 
@@ -202,49 +202,6 @@ bool check_t(const char *label, T &flags, unsigned bit)
     return true;
 }
 
-// A bitstring as the indices of its set bits ("1, 5, 12").
-bool in_bits(const char *label, Q30Bits &b)
-{
-    std::string s;
-
-    for(size_t i = 0; i < b.v.size() * 8; ++i)
-        if(b.get(i))
-        {
-            if(!s.empty())
-                s += ", ";
-            s += std::to_string(i);
-        }
-
-    char buf[512];
-    snprintf(buf, sizeof(buf), "%s", s.c_str());
-    ImGui::SetNextItemWidth(field_w() * 2);
-
-    if(!ImGui::InputText(label, buf, sizeof(buf)))
-        return false;
-
-    b.v.clear();
-    const char *p = buf;
-
-    while(*p)
-    {
-        char *end = NULL;
-        long n = strtol(p, &end, 10);
-
-        if(end == p)
-        {
-            ++p;
-            continue;
-        }
-
-        if(n >= 0 && n < 65535 * 8)
-            b.set((size_t)n);
-
-        p = end;
-    }
-
-    return true;
-}
-
 // ---- tabs ---------------------------------------------------------------------------------
 
 byte narrow_type(byte t) { return t < cMAX ? t : (byte)cNONE; }
@@ -286,33 +243,6 @@ void type_combo()
             if(t == g_ed.x.type)
                 ImGui::SetItemDefaultFocus();
         }
-
-        ImGui::EndCombo();
-    }
-}
-
-// A trigger's "Play music": the quest's music objects by name, as upstream's trigger editor
-// lists them (-2 does nothing, -1 plays the screen's or DMap's music, 0 stops the music). A
-// quest without music objects, and a number past its list, keep the plain number field.
-void trigger_music(long &v)
-{
-    const int n = (int)zq255.music.size();
-
-    if(!zq255_has_music_objects() || v < -2 || v > n)
-    {
-        in_s32("Play music", v);
-        return;
-    }
-
-    static const char *const fixed[3] = { "(None) (-002)", "(Play Screen/DMap Music) (-001)", "(Stop Music) (000)" };
-    const std::string cur = v <= 0 ? std::string(fixed[v + 2]) : zq_music_label((int)v);
-    ImGui::SetNextItemWidth(field_w() * 2.6f);
-
-    if(ImGui::BeginCombo("Play music", cur.c_str(), ImGuiComboFlags_HeightLarge))
-    {
-        for(int k = -2; k <= n; ++k)
-            if(ImGui::Selectable(k <= 0 ? fixed[k + 2] : zq_music_label(k).c_str(), k == v))
-                v = k;
 
         ImGui::EndCombo();
     }
@@ -553,371 +483,6 @@ void tab_flags()
         help(gen_help[q]);
         ImGui::PopID();
     }
-}
-
-// ---- triggers -------------------------------------------------------------------------
-
-// upstream's TRIGFLAG_ONCE_PER_WEAPON (3.0's ComboTriggerFlag; 2.55.18's triggerflags[5] 0x02000000)
-const int TF_ONCE_PER_WEAPON = 185;
-
-// How many trigger flags the combo section version holds: 32 per word, 3.0's bitstring any number.
-int trigger_flag_bits() { return 32 * (flat() ? 3 : (g_ed.v < 36 ? 3 : (g_ed.v < 57 ? 6 : 1000))); }
-
-// A trigger flag's help, and why it's greyed out when the quest's combo format can't hold it.
-void trigger_flag_tip(int q, bool held)
-{
-    if(!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayShort))
-        return;
-
-    std::string text;
-
-    if(q == TF_ONCE_PER_WEAPON)
-        text = g_ed.is30
-            ? "Once a weapon has fired this trigger, that weapon won't fire it again. The combo's other triggers aren't"
-              " affected.\nWithout this, a weapon fires the trigger every frame it touches the combo, unless one of the"
-              " combo's triggers triggers secrets, changes the combo or its CSet, changes a LevelState or GlobalState,"
-              " has a copycat or '->Large Copycat', or uses '->ComboType Effects' on a Generic combo or a combo type"
-              " with an effect of its own (a chest, bush, lock block, switch, step, warp, sign, ...)."
-            : "Once a weapon has triggered this, that weapon won't trigger this combo again.\nWithout this, a weapon"
-              " triggers the combo again every frame it touches it, unless the trigger triggers secrets, changes the"
-              " combo or its CSet, changes a LevelState or GlobalState, or uses '->ComboType Effects' on a Generic"
-              " combo or a combo type with an effect of its own (a chest, bush, lock block, switch, step, warp,"
-              " sign, ...).";
-
-    // upstream stores the flag with no format change (and marks it "added in 2.55.18" for scripts)
-    if(q == TF_ONCE_PER_WEAPON && held)
-        text += "\n\nNew in 2.55.18 and the 3.0 Nightlies since: older players ignore it.";
-
-    if(!held)
-    {
-        char why[200];
-        snprintf(why, sizeof(why), "This quest's combo format (version %d) holds trigger flags 0-%d only%s.", g_ed.v,
-                 trigger_flag_bits() - 1, g_ed.is30 ? "" : "; 2.55's combo format 36 and newer holds 192");
-        text = text.empty() ? why : text + "\n\n" + why;
-    }
-
-    if(text.empty())
-        return;
-
-    ImGui::BeginTooltip();
-    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30.0f);
-    ImGui::TextUnformatted(text.c_str());
-    ImGui::PopTextWrapPos();
-    ImGui::EndTooltip();
-}
-
-void trigger_flags(Q30Trigger &t)
-{
-    ImGui::SetNextItemWidth(field_w() * 2);
-    ImGui::InputTextWithHint("##filter", "Filter flags", g_ed.filter, sizeof(g_ed.filter));
-    const int bits = trigger_flag_bits();
-    std::string f = g_ed.filter;
-
-    for(size_t k = 0; k < f.size(); ++k)
-        f[k] = (char)tolower((unsigned char)f[k]);
-
-    if(ImGui::BeginChild("tflags", ImVec2(0, 220.0f * zcui::scale()), ImGuiChildFlags_Borders))
-    {
-        if(ImGui::BeginTable("tf", 3))
-        {
-            for(int q = 0; q < q30_trigflag_count(); ++q)
-            {
-                std::string name = q30_trigflag_name(q);
-                std::string low = name;
-
-                for(size_t k = 0; k < low.size(); ++k)
-                    low[k] = (char)tolower((unsigned char)low[k]);
-
-                if(!f.empty() && low.find(f) == std::string::npos)
-                    continue;
-
-                ImGui::TableNextColumn();
-                Gate g(q < bits);
-                bool b = t.flags.get(q);
-                ImGui::PushID(q);
-
-                if(ImGui::Checkbox(name.c_str(), &b))
-                {
-                    if(b)
-                        t.flags.set(q);
-                    else if((size_t)q / 8 < t.flags.v.size())
-                        t.flags.v[q / 8] &= (byte)~(1 << (q % 8));
-                }
-
-                trigger_flag_tip(q, q < bits);
-                ImGui::PopID();
-            }
-
-            ImGui::EndTable();
-        }
-    }
-
-    ImGui::EndChild();
-}
-
-// Field rows, two to a line.
-struct Rows
-{
-    Rows() { ImGui::BeginTable("rows", 2, ImGuiTableFlags_SizingStretchSame); }
-    ~Rows() { ImGui::EndTable(); }
-    void next() { ImGui::TableNextColumn(); }
-};
-
-// The trigger fields, each with the combo version it appeared in (old flat records hold fewer).
-void trigger_fields(Q30Trigger &t)
-{
-    const bool fl = flat();
-    // A field is there from 'nv' in the grouped format and from 'fv' in the flat one (0: never).
-#define AV(nv, fv) Gate gate_((fl) ? ((fv) && at(fv)) : at(nv))
-
-    if(ImGui::CollapsingHeader("Conditions and causes", ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        Rows r;
-        { r.next(); AV(33, 9); in_s32("Min weapon level", t.triggerlevel); }
-        { r.next(); AV(33, 22); in_u8("Button (bits)", t.triggerbtn); }
-        { r.next(); AV(33, 24); in_u16("Item", t.triggeritem); }
-        { r.next(); AV(33, 24); in_u16("Timer", t.trigtimer); }
-        { r.next(); AV(33, 29); in_u16("Proximity", t.trigprox); }
-        { r.next(); AV(33, 29); in_s16("Counter", t.trigctr); }
-        { r.next(); AV(33, 29); in_s32("Counter amount", t.trigctramnt); }
-        { r.next(); AV(33, 30); in_u8("Light beam", t.triglbeam); }
-        { r.next(); AV(33, 32); in_u8("Cooldown", t.trigcooldown); }
-        { r.next(); AV(33, 31); in_u8("Copycat ID", t.trigcopycat); }
-        { r.next(); AV(36, 0); in_u8("Level state", t.trig_lstate); }
-        { r.next(); AV(36, 0); in_u8("Global state", t.trig_gstate); }
-        { r.next(); AV(36, 0); in_s32("State timer", t.trig_statetime); }
-        { r.next(); AV(38, 0); in_u8("Trigger group", t.trig_group); }
-        { r.next(); AV(38, 0); in_u16("Group value", t.trig_group_val); }
-        { r.next(); AV(46, 0); in_u16("Level items", t.trig_levelitems); }
-        { r.next(); AV(46, 0); in_s16("DMap level", t.trigdmlevel); }
-        { r.next(); AV(53, 0); in_u32("Req. level states", t.req_level_state); }
-        { r.next(); AV(53, 0); in_u32("Unreq. level states", t.unreq_level_state); }
-        { r.next(); AV(53, 0); in_s32("Req. player Z", t.req_player_z); }
-        { r.next(); AV(54, 0); in_u8("Req. player dir", t.req_player_dir); }
-        { r.next(); AV(54, 0); in_s32("Req. jump", t.req_player_jump); }
-        { r.next(); AV(54, 0); in_s32("Req. player X", t.req_player_x); }
-        { r.next(); AV(54, 0); in_s32("Req. player Y", t.req_player_y); }
-        { r.next(); AV(68, 0); in_s16("Viewport range", t.viewport_cond_range); }
-        { r.next(); AV(68, 0); in_s32("Chance (numerator)", t.chance_numerator); }
-        { r.next(); AV(68, 0); in_s32("Chance (denominator)", t.chance_denominator); }
-        { r.next(); AV(70, 0); in_u8("Combo position state", t.combopos_state); }
-        { r.next(); AV(71, 0); in_u8("Large combo copycat", t.large_combo_copycat); }
-    }
-
-    if(ImGui::CollapsingHeader("States"))
-    {
-        { AV(53, 0); in_bits("Req. global states", t.req_global_state); }
-        { AV(53, 0); in_bits("Unreq. global states", t.unreq_global_state); }
-        { AV(61, 0); in_bits("Req. screen states", t.req_screen_state); }
-        { AV(61, 0); in_bits("Unreq. screen states", t.unreq_screen_state); }
-        { AV(61, 0); in_bits("Req. screen ExStates", t.req_screen_ex_state); }
-        { AV(61, 0); in_bits("Unreq. screen ExStates", t.unreq_screen_ex_state); }
-        {
-            AV(61, 0);
-            in_u8("State map", t.trigstatemap);
-            in_u8("State screen", t.trigstatescreen);
-        }
-
-        static const char *dirs[4] = { "up", "down", "left", "right" };
-
-        for(int d = 0; d < 4; ++d)
-        {
-            AV(69, 0);
-            char l[64];
-            ImGui::PushID(300 + d);
-            snprintf(l, sizeof(l), "Req. ExDoors (%s)", dirs[d]);
-            in_bits(l, t.req_screen_ex_door[d]);
-            snprintf(l, sizeof(l), "Unreq. ExDoors (%s)", dirs[d]);
-            in_bits(l, t.unreq_screen_ex_door[d]);
-            ImGui::PopID();
-        }
-    }
-
-    if(ImGui::CollapsingHeader("Effects", ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        Rows r;
-        { r.next(); AV(33, 25); in_u16("Sound", t.trigsfx); }
-        { r.next(); AV(33, 27); in_s32("Combo change", t.trigchange); }
-        { r.next(); AV(33, 31); in_s8("CSet change", t.trigcschange); }
-        { r.next(); AV(33, 31); in_s32("Spawn item", t.spawnitem); }
-        { r.next(); AV(33, 31); in_s16("Spawn enemy", t.spawnenemy); }
-        { r.next(); AV(33, 31); in_s8("ExState", t.exstate); }
-        { r.next(); AV(33, 31); in_s32("Item pickup flags", t.spawnip); }
-        { r.next(); AV(37, 0); in_u16("Generic script", t.trig_genscr); }
-        { r.next(); AV(45, 0); in_s8("ExDoor dir", t.exdoor_dir); }
-        { r.next(); AV(45, 0); in_u8("ExDoor index", t.exdoor_ind); }
-        { r.next(); AV(46, 0); in_s16("Tint red", t.trigtint[0]); }
-        { r.next(); AV(46, 0); in_s16("Tint green", t.trigtint[1]); }
-        { r.next(); AV(46, 0); in_s16("Tint blue", t.trigtint[2]); }
-        { r.next(); AV(46, 0); in_s16("Level palette", t.triglvlpalette); }
-        { r.next(); AV(46, 0); in_s16("Boss palette", t.trigbosspalette); }
-        { r.next(); AV(46, 0); in_s16("Quake time", t.trigquaketime); }
-        { r.next(); AV(46, 0); in_s16("Wavy time", t.trigwavytime); }
-        { r.next(); AV(46, 0); in_s16("Sword jinx time", t.trig_swjinxtime); }
-        { r.next(); AV(46, 0); in_s16("Item jinx time", t.trig_itmjinxtime); }
-        { r.next(); AV(47, 0); in_s16("Shield jinx time", t.trig_shieldjinxtime); }
-        { r.next(); AV(46, 0); in_s16("Stun time", t.trig_stuntime); }
-        { r.next(); AV(46, 0); in_s16("Bunny time", t.trig_bunnytime); }
-        { r.next(); AV(46, 0); in_u8("Push time", t.trig_pushtime); }
-        { r.next(); AV(53, 0); in_s32("Message", t.trig_msgstr); }
-        { r.next(); AV(53, 0); in_s32("Fail message", t.fail_msgstr); }
-        { r.next(); AV(53, 0); in_s32("Player bounce", t.player_bounce); }
-        { r.next(); AV(54, 0); in_s32("Set player X", t.dest_player_x); }
-        { r.next(); AV(54, 0); in_s32("Set player Y", t.dest_player_y); }
-        { r.next(); AV(54, 0); in_s32("Set player Z", t.dest_player_z); }
-        { r.next(); AV(56, 0); in_s8("Set player dir", t.dest_player_dir); }
-        { r.next(); AV(56, 0); in_s32("Force ice combo", t.force_ice_combo); }
-        { r.next(); AV(56, 0); in_s32("Force ice X speed", t.force_ice_vx); }
-        { r.next(); AV(56, 0); in_s32("Force ice Y speed", t.force_ice_vy); }
-        { r.next(); AV(58, 0); in_s32("Gravity", t.trig_gravity); }
-        { r.next(); AV(58, 0); in_s32("Terminal velocity", t.trig_terminal_v); }
-        { r.next(); AV(62, 0); trigger_music(t.play_music); }
-        { r.next(); AV(62, 0); in_s8("Music refresh", t.set_music_refresh); }
-        { r.next(); AV(68, 0); in_s16("Sound pan", t.sfx_pan); }
-        { r.next(); AV(68, 0); in_u8("Sound volume", t.sfx_volume); }
-        { r.next(); AV(68, 0); in_s32("Sound frequency", t.sfx_frequency); }
-    }
-
-    if(ImGui::CollapsingHeader("Button prompt"))
-    {
-        Rows r;
-        { r.next(); AV(35, 0); in_u16("Prompt combo", t.prompt_cid); }
-        { r.next(); AV(35, 0); in_u8("Prompt CSet", t.prompt_cs); }
-        { r.next(); AV(35, 0); in_s16("Prompt X", t.prompt_x); }
-        { r.next(); AV(35, 0); in_s16("Prompt Y", t.prompt_y); }
-        { r.next(); AV(53, 0); in_u16("Fail prompt combo", t.fail_prompt_cid); }
-        { r.next(); AV(53, 0); in_u8("Fail prompt CSet", t.fail_prompt_cs); }
-    }
-#undef AV
-}
-
-void tab_triggers()
-{
-    Q30Combo &x = g_ed.x;
-    const bool many = !flat() && at(52);
-    const bool any = flat() ? at(9) : true;
-
-    if(!any)
-    {
-        ImGui::TextWrapped("This quest's combo format has no triggers.");
-        return;
-    }
-
-    if(g_ed.trig >= (int)x.triggers.size())
-        g_ed.trig = (int)x.triggers.size() - 1;
-
-    if(g_ed.trig < 0)
-        g_ed.trig = 0;
-
-    {
-        Gate g(many || x.triggers.empty());
-
-        if(ImGui::Button("Add"))
-        {
-            Q30Trigger nt;
-
-            // As upstream 3.0's combo editor (not 2.55's): weapons usually should trigger a combo
-            // once, not every frame they touch it. Duplicated triggers keep their own flags.
-            if(g_ed.is30 && TF_ONCE_PER_WEAPON < trigger_flag_bits())
-                nt.flags.set(TF_ONCE_PER_WEAPON);
-
-            x.triggers.push_back(nt);
-            g_ed.trig = (int)x.triggers.size() - 1;
-        }
-    }
-
-    ImGui::SameLine();
-    {
-        Gate g(!x.triggers.empty() && (many || x.triggers.size() > 1));
-
-        if(ImGui::Button("Duplicate") && !x.triggers.empty())
-        {
-            x.triggers.insert(x.triggers.begin() + g_ed.trig + 1, x.triggers[g_ed.trig]);
-            ++g_ed.trig;
-        }
-    }
-
-    ImGui::SameLine();
-    {
-        Gate g(!x.triggers.empty());
-
-        if(ImGui::Button("Remove") && !x.triggers.empty())
-        {
-            x.triggers.erase(x.triggers.begin() + g_ed.trig);
-            if(g_ed.trig > 0) --g_ed.trig;
-        }
-    }
-
-    ImGui::SameLine();
-    {
-        Gate g(g_ed.trig > 0);
-
-        if(ImGui::ArrowButton("up", ImGuiDir_Up) && g_ed.trig > 0)
-        {
-            std::swap(x.triggers[g_ed.trig], x.triggers[g_ed.trig - 1]);
-            --g_ed.trig;
-        }
-    }
-
-    ImGui::SameLine();
-    {
-        Gate g(g_ed.trig + 1 < (int)x.triggers.size());
-
-        if(ImGui::ArrowButton("down", ImGuiDir_Down) && g_ed.trig + 1 < (int)x.triggers.size())
-        {
-            std::swap(x.triggers[g_ed.trig], x.triggers[g_ed.trig + 1]);
-            ++g_ed.trig;
-        }
-    }
-
-    if(!many)
-    {
-        ImGui::SameLine();
-        ImGui::TextDisabled("(this quest's combo format holds one trigger)");
-    }
-
-    {
-        Gate g(!flat() && at(52));
-        bool og = x.only_gentrig != 0;
-
-        if(ImGui::Checkbox("Only generic triggers", &og))
-            x.only_gentrig = og ? 1 : 0;
-    }
-
-    if(x.triggers.empty())
-        return;
-
-    if(ImGui::BeginListBox("##triggers", ImVec2(-FLT_MIN, 4.5f * ImGui::GetTextLineHeightWithSpacing())))
-    {
-        for(int q = 0; q < (int)x.triggers.size(); ++q)
-        {
-            char l[300];
-            snprintf(l, sizeof(l), "%d: %s", q, x.triggers[q].label.empty() ? "(no label)" : x.triggers[q].label.c_str());
-
-            if(ImGui::Selectable(l, q == g_ed.trig))
-                g_ed.trig = q;
-        }
-
-        ImGui::EndListBox();
-    }
-
-    Q30Trigger &t = x.triggers[g_ed.trig];
-    ImGui::PushID(g_ed.trig);
-    {
-        Gate g(!flat() && at(52));
-        char label[256];
-        snprintf(label, sizeof(label), "%s", t.label.c_str());
-        ImGui::SetNextItemWidth(field_w() * 2.6f);
-
-        if(ImGui::InputText("Trigger label", label, sizeof(label)))
-            t.label = label;
-    }
-
-    if(ImGui::CollapsingHeader("Flags", ImGuiTreeNodeFlags_DefaultOpen))
-        trigger_flags(t);
-
-    trigger_fields(t);
-    ImGui::PopID();
 }
 
 // ---- weapon data ----------------------------------------------------------------------
@@ -1263,6 +828,13 @@ void weapon_window()
     ImGui::EndPopup();
 }
 
+struct Rows
+{
+    Rows() { ImGui::BeginTable("rows", 2, ImGuiTableFlags_SizingStretchSame); }
+    ~Rows() { ImGui::EndTable(); }
+    void next() { ImGui::TableNextColumn(); }
+};
+
 void tab_lifting()
 {
     Q30Combo &x = g_ed.x;
@@ -1416,9 +988,7 @@ void editor_layer(void *)
         return;
 
     const float sc = zcui::scale();
-    ImGuiViewport *vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(760 * sc, 600 * sc), ImGuiCond_Appearing);
+    zq_fit_next_window(860 * sc, 680 * sc);
 
     if(e.focus)
     {
@@ -1433,6 +1003,7 @@ void editor_layer(void *)
 
     if(ImGui::Begin(title, &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings))
     {
+        zq_keep_window_inside(860 * sc, 680 * sc);
         preview_image();
         ImGui::SameLine();
         ImGui::BeginGroup();
@@ -1481,7 +1052,12 @@ void editor_layer(void *)
                     ImGui::EndTabItem();
                 }
                 if(ImGui::BeginTabItem("Flags")) { tab_flags(); ImGui::EndTabItem(); }
-                if(ImGui::BeginTabItem("Triggers")) { tab_triggers(); ImGui::EndTabItem(); }
+                if(ImGui::BeginTabItem("Triggers", NULL, e.show_trigger >= 0 ? ImGuiTabItemFlags_SetSelected : 0))
+                {
+                    e.show_trigger = -1;
+                    zq_trigger_tab(e.x);
+                    ImGui::EndTabItem();
+                }
                 if(ImGui::BeginTabItem("Lifting"))
                 {
                     tab_lifting();
@@ -1561,8 +1137,9 @@ void draw_preview(int id, const newcombo &c, int cs)
 
 } // namespace
 
-// The editor for a combo of the open 2.55 or 3.0 quest. True when OK was pressed.
-bool zq_edit_combo_newer(int id, int cs)
+// The editor for a combo of the open 2.55 or 3.0 quest, open at one of its triggers (-1: at the first tab). True
+// when OK was pressed.
+bool zq_edit_combo_triggers(int id, int cs, int trigger)
 {
     if(id < 0 || id >= MAXCOMBOS)
         return false;
@@ -1588,9 +1165,9 @@ bool zq_edit_combo_newer(int id, int cs)
         g_ed.v = q255_combo_section_version;
         g_ed.c = combobuf[id];
         g_ed.x = zq255.combos[id] ? *zq255.combos[id] : Q30Combo();
-        g_ed.trig = 0;
+        g_ed.show_trigger = trigger;
         g_ed.weap = 0;
-        g_ed.filter[0] = 0;
+        zq_trigger_tab_open(id, g_ed.is30, g_ed.v, trigger);
         zq_inst_vars_begin();
 
         if(!zq255.combos[id])
@@ -1611,20 +1188,38 @@ bool zq_edit_combo_newer(int id, int cs)
     for(;;)
     {
         zcui::wait_frame(100);
-        bool done, want_tile;
+        bool done, want_tile, want_combo;
         newcombo c;
-        int pcs;
+        int pcs, picked = 0, picked_cs = 0;
         {
             zcui::Lock lock;
             done = g_ed.close;
             want_tile = g_ed.want_tile;
             g_ed.want_tile = false;
+            want_combo = zq_trigger_tab_picks(g_ed.x, picked, picked_cs);
             c = g_ed.c;
             pcs = g_ed.cs;
+
+            if(want_combo)
+                g_ed.busy = true;
         }
 
         if(done || !zcui::available())
             break;
+
+        if(want_combo)
+        {
+            // (2.53's picker takes the keyboard and mouse itself: no session while it runs)
+            int t = picked < 0 || picked >= MAXCOMBOS ? 0 : picked;
+            zcui::end_session();
+            const bool ok = select_combo_2(t, picked_cs) != 0;
+            zcui::begin_session();
+            zcui::Lock lock;
+            zq_trigger_tab_picked(g_ed.x, ok, t, picked_cs);
+            g_ed.busy = false;
+            g_ed.focus = true;
+            continue;
+        }
 
         if(want_tile)
         {
@@ -1687,6 +1282,18 @@ bool zq_edit_combo_newer(int id, int cs)
 
             if(had ? !zq255_q30_same(before, g_ed.x) : !zq255_q30_same(plain, g_ed.x))
             {
+                // as upstream's: flags for what the combo's type can't do don't stay
+                for(size_t q = 0; q < g_ed.x.triggers.size(); ++q)
+                {
+                    std::vector<byte> &v = g_ed.x.triggers[q].flags.v;
+
+                    if(!zq_trigger_type_effects(g_ed.x) && (size_t)Q30TF_CMBTYPEFX / 8 < v.size())
+                        v[Q30TF_CMBTYPEFX / 8] &= (byte)~(1 << (Q30TF_CMBTYPEFX % 8));
+
+                    if(!zq_trigger_type_causes(g_ed.x) && (size_t)Q30TF_CMBTYPECAUSES / 8 < v.size())
+                        v[Q30TF_CMBTYPECAUSES / 8] &= (byte)~(1 << (Q30TF_CMBTYPECAUSES % 8));
+                }
+
                 delete zq255.combos[id];
                 zq255.combos[id] = new Q30Combo(g_ed.x);
                 saved = false;
@@ -1695,6 +1302,11 @@ bool zq_edit_combo_newer(int id, int cs)
     }
 
     return accepted;
+}
+
+bool zq_edit_combo_newer(int id, int cs)
+{
+    return zq_edit_combo_triggers(id, cs, -1);
 }
 
 static void dump_one_combo(FILE *f, int id);

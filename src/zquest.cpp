@@ -1133,6 +1133,16 @@ int onScrDataNewer()
     return D_O_K;
 }
 
+int zq_combo_triggers();     // port/zqeditor/zq_screen_triggers.cpp
+
+int onComboTriggersNewer()
+{
+    if(!zq255_quest_is_newer())
+        return newer_feature_refused("2.55/3.0 Combo Triggers","combo triggers",needs_255_or_30);
+
+    return zq_combo_triggers();
+}
+
 static MENU data_menu[] =
 {
     { (char *)"&Screen Data\tF9",           onScrData,                 NULL,                     0,            NULL   },
@@ -1155,6 +1165,7 @@ static MENU data_menu[] =
     { (char *)"&Palette\tF4",               onScreenPalette,           NULL,                     0,            NULL   },
     { (char *)"",                           NULL,                      NULL,                     0,            NULL   },
     { (char *)"2.55/3.0 Screen Data...",    onScrDataNewer,            NULL,                     0,            NULL   },
+    { (char *)"2.55/3.0 Combo Triggers...", onComboTriggersNewer,      NULL,                     0,            NULL   },
     {  NULL,                                NULL,                      NULL,                     0,            NULL   }
 };
 
@@ -8298,6 +8309,14 @@ static char paste_ffc_menu_text[21];
 static char paste_ffc_menu_text2[21];
 static char follow_warp_menu_text[21];
 static char follow_warp_menu_text2[21];
+
+// The combo and CSet to draw with, the combo in view in the current list (zq_screen_triggers.cpp).
+void zq_draw_with_combo(int combo, int cset)
+{
+    Combo = combo;
+    CSet = cset;
+    First[current_combolist]=vbound((Combo/combolist[0].w*combolist[0].w)-(combolist[0].w*combolist[0].h/2),0,MAXCOMBOS-(combolist[0].w*combolist[0].h));
+}
 
 void domouse()
 {
@@ -25027,6 +25046,32 @@ int main(int argc,char **argv)
 
             al_trace("-qst-packs-test result: %d %s\n", ret, why.c_str());
             exit(ret == 0 ? 0 : 3);
+        }
+
+        // -qst-triggers-test in.qst report.txt: the combo triggers in words, to the clipboard and back, and in the
+        // diagram of each screen (zq_screen_triggers.cpp)
+        int triggerstest_arg = used_switch(argc,argv,"-qst-triggers-test");
+
+        if(triggerstest_arg && argc>triggerstest_arg+2)
+        {
+            extern bool skip_quest_password;
+            extern bool zq_batch_load;
+            extern int zq_triggers_test(FILE *out);
+            skip_quest_password = true;
+            zq_batch_load = true;
+            int ret = load_quest(argv[triggerstest_arg+1],true,true);
+            FILE *out = ret == qe_OK ? fopen(argv[triggerstest_arg+2], "w") : NULL;
+            int bad = -1;
+
+            if(out)
+            {
+                bad = zq_triggers_test(out);
+                fprintf(out, "result %d\n", bad);
+                fclose(out);
+            }
+
+            al_trace("-qst-triggers-test result: load %d, %d\n", ret, bad);
+            exit(bad == 0 ? 0 : 3);
         }
 
         // -qst-hotkeys-test report.txt: the hotkeys of 2.55 and 3.0 (zq_hotkeys.cpp), what each runs, and the

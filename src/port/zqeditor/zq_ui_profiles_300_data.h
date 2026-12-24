@@ -6159,7 +6159,7 @@ const zq_ui_menu_row menu_237[] =
     { 1, "&Palette", "Screen/Palette" },
     { 1, "", NULL },
     { 1, "&Room Data", "@q30_room" },
-    { 1, "Combo Tri&ggers", "" },
+    { 1, "Combo Tri&ggers", "@combo_triggers", 0x255 },
     { 1, "&Notes", "@screen_notes", 0x255 },
     { 1, "&Browse Notes", "@browse_notes", 0x255 },
     { 0, "&ZScript", NULL },

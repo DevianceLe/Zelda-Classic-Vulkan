@@ -93,6 +93,11 @@ set(ZQEDITOR_SOURCES
 	${ZCPORT_DIR}/zqeditor/zq_undo.cpp
 	${ZCPORT_DIR}/zqeditor/zq_hotkeys.cpp
 	${ZCPORT_DIR}/zqeditor/zq_string_codes.cpp
+	${ZCPORT_DIR}/zqeditor/zq_trigger_text.cpp
+	${ZCPORT_DIR}/zqeditor/zq_trigger_graph.cpp
+	${ZCPORT_DIR}/zqeditor/zq_trigger_editor.cpp
+	${ZCPORT_DIR}/zqeditor/zq_screen_triggers.cpp
+	${ZCPORT_DIR}/zqeditor/zq_imgui_picture.cpp
 	${ZCPORT_DIR}/zqeditor/zq_rule_names.cpp
 	${ZCPORT_DIR}/zqeditor/zq_rules_editor.cpp
 	${ZCPORT_DIR}/zqeditor/zq_new_quest.cpp

@@ -300,6 +300,7 @@ int path_needs(const std::string &path)
         { "Quest/Misc Data/3.0 Save Menus...", 0x300 },
         { "Quest/Scripts/3.0 Global InitD...", 0x300 },
         { "Screen/2.55/3.0 Screen Data...", 0x255 },
+        { "Screen/2.55/3.0 Combo Triggers...", 0x255 },
         { "Edit/Maps/Scrolling Regions...", 0x300 },
         { "Tools/Fix Tools/Effect Square Fix", 0x255 },
         { "Tools/Fix Tools/Pit and Liquid Damage Fix", 0x255 },

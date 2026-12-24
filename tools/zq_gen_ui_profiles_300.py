@@ -155,6 +155,7 @@ MAP = {
     'onQMiscValues': '@quest_misc', 'onZstringshelp': '@strings_help',
     'do_zq_hotkey_dialog': '@hotkeys', 'do_zq_list_hotkeys_dialog': '@list_hotkeys',
     'onMapscrSnapshot': '@screen_snapshot', 'playZCForever': '@zc_forever',
+    'call_screen_triggers_dialog': '@combo_triggers',
     # Etc
     'onHelp': 'Etc/Help', 'onOldHelp': 'Etc/Help', 'onAbout': 'Etc/About',
     'onZQVidMode': 'Etc/Video Settings...', 'onOptions': 'Etc/Options...', 'onFullScreen': 'Etc/Fullscreen',
@@ -182,12 +183,13 @@ ACTION_NEEDS = {
     '@export_combo_pack': 0x255,
     '@export_strings_tsv': 0x255,
     '@quest_misc': 0x255,
+    '@combo_triggers': 0x255,
     'Tools/Fix Tools/Effect Square Fix': 0x255, 'Tools/Fix Tools/Pit and Liquid Damage Fix': 0x255,
     'Tools/Fix Tools/Old Strings Fix': 0x255,
 }
 # known procedures with no editor here (so they aren't reported as unmapped)
 NONE = set('''onSlotAssign onImportZASM onExportZASM onExport_Package toggleConsole
-std call_screen_triggers_dialog
+std
 onToggleHighQualityScreenRendering'''.split())
 
 

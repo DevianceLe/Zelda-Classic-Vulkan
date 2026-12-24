@@ -170,7 +170,7 @@ const command g_commands[] =
     { "ZQKEY_NES_DUNGEON_TEMPL", "NES Dungeon Template", "Create the current screen from Screen 0x83", 7, "Tools/NES Dungeon Template", "Tools/NES Dungeon Template", 0x0, 0x0 },
     { "ZQKEY_SCREEN_NOTES", "Screen Notes", "Opens the notes for the current screen.", 7, "@screen_notes", "@screen_notes", 0x255, 0x255 },
     { "ZQKEY_BROWSE_SCREEN_NOTES", "Browse Notes", "Opens the notes browsing menu.", 7, "@browse_notes", "@browse_notes", 0x255, 0x255 },
-    { "ZQKEY_SCREEN_TRIGGERS", "Combo Triggers", "Opens a diagram of how the current screen's combo triggers link up.", 7, "", "", 0x0, 0x0 },
+    { "ZQKEY_SCREEN_TRIGGERS", "Combo Triggers", "Opens a diagram of how the current screen's combo triggers link up.", 7, "@combo_triggers", "@combo_triggers", 0x0, 0x0 },
     { "ZQKEY_COMBOS", "Combo Pages", "Opens the combo pages", 8, "Quest/Graphics/Combos", "Quest/Graphics/Combos", 0x0, 0x0 },
     { "ZQKEY_TILES", "Tile Pages", "Opens the Tile Pages", 8, "Quest/Graphics/Tiles", "Quest/Graphics/Tiles", 0x0, 0x0 },
     { "ZQKEY_ALIASES", "Combo Aliases", "Opens the Combo Alias Pages", 8, "Quest/Graphics/Combo Aliases", "Quest/Graphics/Combo Aliases", 0x0, 0x0 },
