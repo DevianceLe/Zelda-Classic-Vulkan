@@ -21,6 +21,7 @@ struct ZqOptions
     int hide_mouse;                         // no pointer where the combo brush shows
     int list_search;                        // typing in a list looks for the whole text
     int compile_on_save;
+    int auto_brush;                         // dragging over the combo columns sizes the brush
     int favorite_modes;                     // marks on favorites that are aliases, pools or autocombos
     int drag_from_center;                   // 3.0
     int smart_ffcs;                         // 3.0

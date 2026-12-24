@@ -32,12 +32,18 @@
 #include "zq_q255_store.h"
 #include "zq_item_names.h"
 #include "zq_combo_names.h"
+#include "zquest.h"
+#include "zq_misc.h"
+#include "zsys.h"
+#include "zq_ask.h"
 
 #include <imgui.h>
 #include <imgui_internal.h>
 
 extern bool saved;
 extern int q255_header_version[3];
+bool zq_zinfo_file_save(const char *path, const Zq255Store::Zinfo &z);      // zqw_zinfo.cpp
+bool zq_zinfo_file_load(const char *path, Zq255Store::Zinfo &z);
 
 namespace
 {
@@ -84,12 +90,14 @@ const char *const g_litem_helps[5] =
 struct ZinfoEd
 {
     bool open, close, want_ok, focus;
+    bool want_save, want_load, busy;        // (busy: a file is being picked, the window is away)
+    std::string note;                       // how that went
     bool is30;
     Zq255Store::Zinfo z;        // the edit (the quest's copy until OK)
     int sel[ZQZ_KINDS];         // the entry picked on each tab
     char filter[64];
 
-    ZinfoEd() : open(false), close(false), want_ok(false), focus(false), is30(false)
+    ZinfoEd() : open(false), close(false), want_ok(false), focus(false), want_save(false), want_load(false), busy(false), is30(false)
     {
         memset(sel, 0, sizeof(sel));
         filter[0] = 0;
@@ -456,7 +464,7 @@ void editor_layer(void *)
 {
     ZinfoEd &e = g_ze;
 
-    if(!e.open)
+    if(!e.open || e.busy)
         return;
 
     zq_fit_next_window(820 * sc(), 560 * sc());
@@ -512,6 +520,44 @@ void editor_layer(void *)
         if(ImGui::Button("Cancel", ImVec2(90 * sc(), 0)))
             e.close = true;
 
+        ImGui::SameLine(0, 24 * sc());
+
+        if(ImGui::Button("Save ZInfo"))
+            e.want_save = true;
+
+        if(ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+            ImGui::SetTooltip("Writes these names to a .zinfo file, for another quest.");
+
+        ImGui::SameLine();
+
+        if(ImGui::Button("Load ZInfo"))
+            ImGui::OpenPopup("Are you sure?###zqzinfoload");
+
+        if(ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+            ImGui::SetTooltip("Takes the names of a .zinfo file in place of these.");
+
+        if(ImGui::BeginPopupModal("Are you sure?###zqzinfoload", NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
+        {
+            ImGui::TextUnformatted("This will overwrite all info fields!");
+            const bool yes = ImGui::Button("Load", ImVec2(90 * sc(), 0));
+            ImGui::SameLine();
+            const bool no = ImGui::Button("Cancel##load", ImVec2(90 * sc(), 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+
+            if(yes)
+                e.want_load = true;
+
+            if(yes || no)
+                ImGui::CloseCurrentPopup();
+
+            ImGui::EndPopup();
+        }
+
+        if(!e.note.empty())
+        {
+            ImGui::SameLine();
+            ImGui::TextUnformatted(e.note.c_str());
+        }
+
         if(!ImGui::IsAnyItemActive() && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup) &&
            ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
             e.close = true;
@@ -556,6 +602,81 @@ void trim_to_original(Zq255Store::Zinfo &z, const Zq255Store::Zinfo &orig)
     }
 }
 
+// The names of a file as this quest can hold them: in its own format's version, no more of each kind
+// than its ZQuest has.
+void take_loaded(Zq255Store::Zinfo &z, const Zq255Store::Zinfo &from)
+{
+    for(int k = 0; k < KINDS; ++k)
+    {
+        const Kind &kind = g_kinds[k];
+        std::vector<Zq255Store::ZinfoEntry> v;
+
+        if(z.version >= kind.from_version)
+            v = from.kinds[kind.kind];
+
+        if((int)v.size() > kind_count(kind.kind))
+            v.resize(kind_count(kind.kind));
+
+        while(v.size() < z.kinds[kind.kind].size())
+            v.push_back(Zq255Store::ZinfoEntry());
+
+        z.kinds[kind.kind] = v;
+    }
+}
+
+// The game thread: Save ZInfo and Load ZInfo.
+void file_request(bool save)
+{
+    Zq255Store::Zinfo z;
+    {
+        zcui::Lock lock;
+        g_ze.busy = true;
+        z = g_ze.z;
+    }
+
+    std::string note;
+
+    if(getname(save ? "Save ZInfo (.zinfo)" : "Load ZInfo (.zinfo)", "zinfo", NULL, datapath, false))
+    {
+        if(!save)
+        {
+            Zq255Store::Zinfo from;
+
+            if(zq_zinfo_file_load(temppath, from))
+            {
+                take_loaded(z, from);
+                note = std::string("Loaded ") + get_filename(temppath) + ".";
+            }
+            else
+                note = "This isn't a .zinfo file ZQuest can read.";
+        }
+        else
+        {
+            bool write = true;
+
+            if(exists(temppath))
+            {
+                ZqAsk a;
+                a.title = "Confirm Overwrite";
+                a.text = std::string(get_filename(temppath)) + "\nalready exists. Write over existing file?";
+                a.buttons.push_back("Yes");
+                a.buttons.push_back("No");
+                write = zq_ask(a) == 0;
+            }
+
+            if(write)
+                note = zq_zinfo_file_save(temppath, z) ? std::string("Saved as ") + get_filename(temppath) + "." : "The file couldn't be written.";
+        }
+    }
+
+    zcui::Lock lock;
+    g_ze.z = z;
+    g_ze.note = note;
+    g_ze.busy = false;
+    g_ze.focus = true;
+    g_unticked.clear();
+}
+
 } // namespace
 
 // Quest > ZInfo (2.55 and 3.0 Nightly quests). *shown: false when the open quest has no ZINF
@@ -576,6 +697,8 @@ bool zq_edit_zinfo_newer(bool *shown)
         g_ze.open = true;
         g_ze.close = g_ze.want_ok = false;
         g_ze.focus = true;
+        g_ze.want_save = g_ze.want_load = g_ze.busy = false;
+        g_ze.note.clear();
         g_ze.is30 = q255_header_version[0] >= 3;
         g_ze.z = zq255.zinfo;
     }
@@ -587,12 +710,20 @@ bool zq_edit_zinfo_newer(bool *shown)
     for(;;)
     {
         zcui::wait_frame(100);
-        bool done, ok;
+        bool done, ok, save, load;
         {
             zcui::Lock lock;
             done = g_ze.close;
             ok = g_ze.want_ok;
-            g_ze.want_ok = false;
+            save = g_ze.want_save;
+            load = g_ze.want_load;
+            g_ze.want_ok = g_ze.want_save = g_ze.want_load = false;
+        }
+
+        if(save || load)
+        {
+            file_request(save);
+            continue;
         }
 
         if(ok)

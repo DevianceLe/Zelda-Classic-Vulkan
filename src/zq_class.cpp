@@ -4995,8 +4995,14 @@ void zmap::update_freeform_combos()
     }
 }
 
+// Where the last warp left from (3.0's "Warp Back", zq_draw_menu.h).
+int zq_warpback_map=-1, zq_warpback_screen=0;
+
 void zmap::dowarp(int type, int index)
 {
+    zq_warpback_map=currmap;
+    zq_warpback_screen=currscr;
+    
     if(type==0)
     {
     
@@ -5096,6 +5102,8 @@ void zmap::prv_dowarp(int type, int index)
 
 void zmap::dowarp2(int ring,int index)
 {
+    zq_warpback_map=currmap;
+    zq_warpback_screen=currscr;
     int dmap=misc.warp[ring].dmap[index];
     int scr=misc.warp[ring].scr[index];
     setCurrMap(DMaps[dmap].map);

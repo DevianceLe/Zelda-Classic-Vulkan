@@ -56,6 +56,8 @@ struct RulesEditor
     byte listed[RULE_BYTES];    // rules some list names
     char search[128];
     bool only_on;
+    std::vector<int> only;      // rows of the rule list: only these are shown, below this text
+    std::string only_text;
     int templates;              // the rule templates ticked in their popup (zqrt... bits)
     std::string error, note;
     std::string report;         // what Compare found
@@ -68,6 +70,8 @@ struct RulesEditor
 };
 
 RulesEditor g_ru;
+
+#include "zq_region_rules.h"
 
 bool bit(const byte *b, int n)
 {
@@ -624,7 +628,15 @@ void editor_layer(void *)
         {
             const int count = zq_rule_count(e.is30);
 
-            if(e.search[0])
+            if(!e.only.empty() && !e.search[0])
+            {
+                ImGui::TextWrapped("%s", e.only_text.c_str());
+                ImGui::Separator();
+
+                for(size_t h = 0; h < e.only.size(); ++h)
+                    rule_row(e, zq_rule_at(e.is30, e.only[h]), true);
+            }
+            else if(e.search[0])
             {
                 // one list across the categories, sorted by name
                 std::vector<int> hits;
@@ -789,7 +801,66 @@ bool commit(RulesEditor &e)
     return true;
 }
 
-bool run(int category)
+// The quest's rules into the window's state.
+void load_state(RulesEditor &e, const ZqRuleSection &s)
+{
+    e.is30 = q255_header_version[0] >= 3;
+    e.orig = e.cur = s;
+    memcpy(e.title, header.title, sizeof(header.title) < sizeof(e.title) ? sizeof(header.title) : sizeof(e.title));
+    memcpy(e.author, header.author, sizeof(header.author) < sizeof(e.author) ? sizeof(header.author) : sizeof(e.author));
+    e.title[sizeof(e.title) - 1] = e.author[sizeof(e.author) - 1] = 0;
+    e.quest.zelda_version = header.zelda_version;
+    e.quest.build = header.build;
+    e.quest.major = q255_header_version[0];
+    e.quest.minor = q255_header_version[1];
+    e.quest.patch = q255_header_version[2];
+    e.quest.title = e.title;
+    e.quest.author = e.author;
+    e.quest.s_version = s.version;
+    e.quest.compat = s.compat;
+    memset(e.listed, 0, sizeof(e.listed));
+
+    for(int k = 0; k < zq_rule_count(e.is30); ++k)
+    {
+        const int n = zq_rule_at(e.is30, k).rule;
+
+        if(n >= 0 && n < RULE_BYTES * 8 && !bit(e.listed, n))
+            flip(e.listed, n);
+    }
+
+    recompute(e);
+}
+
+// The rows of rules that regions are better without (or with), as they are now.
+std::vector<int> region_rows(const RulesEditor &e)
+{
+    std::vector<int> rows;
+
+    for(int k = 0; k < zq_rule_count(e.is30); ++k)
+    {
+        const int n = zq_rule_at(e.is30, k).rule;
+        bool bad = false, listed = false;
+
+        for(size_t q = 0; q < sizeof(kRegionRulesOff) / sizeof(*kRegionRulesOff); ++q)
+            bad |= kRegionRulesOff[q] == n && bit(e.eff, n);
+
+        for(size_t q = 0; q < sizeof(kRegionRulesOn) / sizeof(*kRegionRulesOn); ++q)
+            bad |= kRegionRulesOn[q] == n && !bit(e.eff, n);
+
+        for(size_t q = 0; q < rows.size(); ++q)
+            listed |= zq_rule_at(e.is30, rows[q]).rule == n;        // (a rule can be in two categories)
+
+        if(bad && !listed)
+            rows.push_back(k);
+    }
+
+    std::stable_sort(rows.begin(), rows.end(), [&](int a, int b) {
+        return strcmp(zq_rule_at(e.is30, a).name, zq_rule_at(e.is30, b).name) < 0;
+    });
+    return rows;
+}
+
+bool run(int category, bool for_regions = false)
 {
     ZqRuleSection s;
 
@@ -806,36 +877,21 @@ bool run(int category)
         e.open = true;
         e.close = e.want_ok = false;
         e.focus = true;
-        e.is30 = q255_header_version[0] >= 3;
         e.start_tab = category;
-        e.orig = e.cur = s;
         e.error.clear();
         e.note.clear();
         e.search[0] = 0;
         e.only_on = false;
-        memcpy(e.title, header.title, sizeof(header.title) < sizeof(e.title) ? sizeof(header.title) : sizeof(e.title));
-        memcpy(e.author, header.author, sizeof(header.author) < sizeof(e.author) ? sizeof(header.author) : sizeof(e.author));
-        e.title[sizeof(e.title) - 1] = e.author[sizeof(e.author) - 1] = 0;
-        e.quest.zelda_version = header.zelda_version;
-        e.quest.build = header.build;
-        e.quest.major = q255_header_version[0];
-        e.quest.minor = q255_header_version[1];
-        e.quest.patch = q255_header_version[2];
-        e.quest.title = e.title;
-        e.quest.author = e.author;
-        e.quest.s_version = s.version;
-        e.quest.compat = s.compat;
-        memset(e.listed, 0, sizeof(e.listed));
+        e.only.clear();
+        load_state(e, s);
 
-        for(int k = 0; k < zq_rule_count(e.is30); ++k)
+        if(for_regions)
         {
-            const int n = zq_rule_at(e.is30, k).rule;
-
-            if(n >= 0 && n < RULE_BYTES * 8 && !bit(e.listed, n))
-                flip(e.listed, n);
+            e.only = region_rows(e);
+            e.only_text = "These rules can cause trouble with scrolling regions. The compatibility rules among them use parts of "
+                          "the engine that regions are hardly tried with: turn off as many as you can. \"Subscreen Appears Above "
+                          "Sprites\" belongs on.";
         }
-
-        recompute(e);
     }
 
     const int layer = zcui::add_layer(editor_layer, NULL, 600);
@@ -880,6 +936,29 @@ bool zq_edit_rules_newer(int category, bool *shown)
     ZqRuleSection s;
     *shown = zq255_rules_get(s);
     return *shown && run(category);
+}
+
+// How many rules get in the way of scrolling regions as the quest is now (zq_region_rules.h), and the rules
+// window with only those (from the map settings; true: OK).
+int zq_region_problem_rules()
+{
+    ZqRuleSection s;
+
+    if(!zq255_rules_get(s))
+        return 0;
+
+    zcui::Lock lock;
+
+    if(g_ru.open)
+        return 0;
+
+    load_state(g_ru, s);
+    return (int)region_rows(g_ru).size();
+}
+
+bool zq_edit_region_rules()
+{
+    return run(-1, true);
 }
 
 // -qst-dump-record q rules 0 out: the rules as the editor shows them, for tests.

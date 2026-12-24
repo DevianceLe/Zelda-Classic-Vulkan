@@ -46,6 +46,7 @@ void frame2x2(BITMAP *dest, miscQdata *misc, int x, int y, int tile, int cset, i
 int msg_at_pos(int pos);
 const char *msgfontlist(int index, int *list_size);
 FONT *zq_subscr_view_font(int id);                              // zq_subscr_layout.cpp
+const char *q30_font_name(int id);                              // q30_fonts.cpp
 // zqw_basic.cpp
 bool zq255_string_text(int i, std::string &text, size_t &longest);
 bool zq255_string_text_fits(const std::string &text, std::string &raw, std::string &why);
@@ -122,6 +123,8 @@ struct Editor
 };
 
 Editor g_e;
+char g_hero[9] = "Link";                    // the name the preview shows, kept while ZQuest runs
+int g_sorted_fonts = -1;                    // the font list by name (-1: the setting wasn't read yet)
 
 int clampi(int v, int lo, int hi)
 {
@@ -197,6 +200,7 @@ struct Look
     MsgStr m;
     int margin[4];                          // top, bottom, left, right
     int shadow, shadow_color;
+    std::string hero;                       // what the code Name shows
 };
 
 int width_of(const Glyph &g)
@@ -317,7 +321,7 @@ void draw_message(BITMAP *b, const Look &k, int box_w, int box_h)
                     break;
                 case 22: case 151: case 152:
                 {
-                    const char *const s = c.code == 22 ? "Link" : "0";
+                    const char *const s = c.code == 22 ? k.hero.c_str() : "0";
 
                     for(const char *p = s; *p; ++p)
                     {
@@ -400,6 +404,7 @@ void draw_preview()
         zcui::Lock lock;
         k.text = from_utf8(g_e.text, NULL);
         k.m = g_e.m;
+        k.hero = from_utf8(g_hero, NULL);
         k.margin[0] = extra(g_e.x, "margin_top", 8);
         k.margin[1] = extra(g_e.x, "margin_bottom", 8);
         k.margin[2] = extra(g_e.x, "margin_left", 8);
@@ -528,11 +533,31 @@ void flag(const char *label, int bit, const char *help)
     tip(help);
 }
 
+enum { FONTS = 101 };                       // 2.55's and 3.0's
+
+const char *font_name(int id)
+{
+    if(id >= 0 && id < font_max)
+        return msgfontlist(id, NULL);
+
+    const char *const s = q30_font_name(id);
+    return s ? s : "Font";
+}
+
 bool font_list(const char *label, int &v)
 {
-    // (3.0's fonts past 2.53's have no names here: by number)
+    static std::vector<int> by_name;
+
+    if(by_name.empty())
+    {
+        for(int k = 0; k < FONTS; ++k)
+            by_name.push_back(k);
+
+        std::stable_sort(by_name.begin(), by_name.end(), [](int a, int b) { return strcmp(font_name(a), font_name(b)) < 0; });
+    }
+
     char now[64];
-    snprintf(now, sizeof(now), "%s (%03d)", v >= 0 && v < font_max ? msgfontlist(v, NULL) : "Font", v);
+    snprintf(now, sizeof(now), "%s (%03d)", font_name(v), v);
     ImGui::SetNextItemWidth(em(20));
 
     if(!ImGui::BeginCombo(label, now, ImGuiComboFlags_HeightLarge))
@@ -540,10 +565,11 @@ bool font_list(const char *label, int &v)
 
     const int was = v;
 
-    for(int k = 0; k < font_max; ++k)
+    for(int row = 0; row < FONTS; ++row)
     {
+        const int k = g_sorted_fonts > 0 ? by_name[row] : row;
         char l[64];
-        snprintf(l, sizeof(l), "%s (%03d)", msgfontlist(k, NULL), k);
+        snprintf(l, sizeof(l), "%s (%03d)", font_name(k), k);
 
         if(ImGui::Selectable(l, k == was))
             v = k;
@@ -1036,6 +1062,39 @@ void preview(float height)
     ImGui::EndChild();
 }
 
+// What of the text no code can explain: braces and a backslash at the end.
+void text_warnings(const std::string &t, const std::vector<Q255TextCode> &codes, std::vector<std::string> &wrong)
+{
+    bool braces = false;
+    size_t next = 0;
+
+    for(size_t i = 0; i < t.size(); ++i)
+    {
+        if(next < codes.size() && i == codes[next].start)
+        {
+            i += codes[next++].length - 1;
+            continue;
+        }
+
+        if(t[i] == '\\')
+        {
+            if(i + 1 == t.size())
+            {
+                wrong.push_back("\\");
+                wrong.push_back("The text ends with a backslash that starts no code (two of them show one).");
+            }
+
+            ++i;
+        }
+        else if((t[i] == '{' || t[i] == '}') && !braces)
+        {
+            braces = true;
+            wrong.push_back(t.substr(i, 40));
+            wrong.push_back("Braces need a backslash before them: \\{ and \\}. The text between them is shown as written, codes too.");
+        }
+    }
+}
+
 void text_tab()
 {
     Editor &e = g_e;
@@ -1086,24 +1145,56 @@ void text_tab()
         }
 
     tip("Puts the clipboard's text in place of this one.");
-    int wrong = 0, lost = 0;
-    std::string first;
+    int lost = 0;
+    std::vector<std::string> wrong;         // two rows each: the place in the text, and what is wrong there
 
     for(size_t i = 0; i < codes.size(); ++i)
-        if(!codes[i].valid && !wrong++)
-            first = before.substr(codes[i].start, (std::min)(codes[i].length, (size_t)40));
+        if(!codes[i].valid)
+        {
+            wrong.push_back(before.substr(codes[i].start, (std::min)(codes[i].length, (size_t)60)));
+            wrong.push_back(codes[i].why);
+        }
+
+    text_warnings(before, codes, wrong);
 
     std::string raw, why;
     const std::string bytes = from_utf8(e.text, &lost);
     const bool fits = zq255_string_text_fits(bytes, raw, why);
     ImGui::SameLine();
     ImGui::TextDisabled("%d of %d", (int)raw.size(), (int)e.longest);
+    char title[40];
+    snprintf(title, sizeof(title), "Warnings (%d)###warnings", (int)wrong.size() / 2);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(wrong.empty());
+
+    if(ImGui::Button(title))
+        ImGui::OpenPopup("##warnlist");
+
+    ImGui::EndDisabled();
+
+    if(ImGui::BeginPopup("##warnlist"))
+    {
+        ImGui::PushTextWrapPos(em(34));
+
+        for(size_t i = 0; i + 1 < wrong.size(); i += 2)
+        {
+            if(i)
+                ImGui::Separator();
+
+            ImGui::TextUnformatted(wrong[i].c_str());
+            ImGui::TextDisabled("%s", wrong[i + 1].c_str());
+        }
+
+        ImGui::PopTextWrapPos();
+        ImGui::EndPopup();
+    }
+
     const ImVec4 warn(1.0f, 0.75f, 0.35f, 1.0f);
 
     if(!fits)
         ImGui::TextColored(warn, "%s", why.c_str());
-    else if(wrong)
-        ImGui::TextColored(warn, "%d code%s can't be read and will be shown as text: %s", wrong, wrong == 1 ? "" : "s", first.c_str());
+    else if(!wrong.empty())
+        ImGui::TextColored(warn, "%d part%s of the text can't be read as meant and will be shown as written: %s", (int)wrong.size() / 2, wrong.size() == 2 ? "" : "s", wrong[0].c_str());
     else if(lost)
         ImGui::TextColored(warn, "%d character%s no message can have will be left out.", lost, lost == 1 ? "" : "s");
     else
@@ -1118,6 +1209,20 @@ void text_tab()
         ++e.changed;
     }
 
+    ImGui::SameLine();
+    bool by_name = g_sorted_fonts > 0;
+
+    if(ImGui::Checkbox("Font Sort", &by_name))
+        g_sorted_fonts = by_name ? 1 : 0;
+
+    tip("The fonts by name, not by number.");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(em(7));
+
+    if(ImGui::InputText("Hero Name Preview", g_hero, sizeof(g_hero)))
+        ++e.changed;
+
+    tip("The name the preview shows for the code \\Name\\.");
     int next = e.m.nextstring;
 
     if(zq_named_field("Next String", ZQN_STRING, next, 0, 65535, em(20)))
@@ -1449,6 +1554,10 @@ bool zq_edit_string(int index, int style_of, bool can_link, bool &link)
         e.open = e.focus = true;
     }
 
+    if(g_sorted_fonts < 0)
+        g_sorted_fonts = get_config_int("zquest", "stringed_sorted_font", 1) ? 1 : 0;
+
+    const int sorted_before = g_sorted_fonts;
     zq_inst_vars_begin();
     const int layer = zcui::add_layer(editor_layer, NULL, 600);
     zcui::begin_session();
@@ -1542,6 +1651,10 @@ bool zq_edit_string(int index, int style_of, bool can_link, bool &link)
 
     zcui::end_session();
     zcui::remove_layer(layer);
+
+    if(g_sorted_fonts != sorted_before)
+        set_config_int("zquest", "stringed_sorted_font", g_sorted_fonts);
+
     zcui::Lock lock;
     link = done && g_e.link;
     g_e.open = false;

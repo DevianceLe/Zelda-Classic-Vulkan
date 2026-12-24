@@ -4886,18 +4886,20 @@ static bool favorite_is_hotkey(int cmd, bool changing)
     return zq_hotkeys_on() && (changing || favorite_commands[cmd]==0 || zq_favorite_look(cmd,&name,&flags));
 }
 
+static void autobrush_single();
+
 // The frame around the picked combo of a column: 2.53's, or 2.55's and 3.0's with a color of its own
 // (Etc > Options), two dots wide.
-static void column_selection(BITMAP *dest, int x, int y)
+static void column_selection(BITMAP *dest, int x, int y, int columns=1, int rows=1)
 {
-    const int last=zq_combo_cell-1;
+    const int lastx=columns*zq_combo_cell-1, lasty=rows*zq_combo_cell-1;
     
     if(!zq_opt_on())
-        safe_rect(dest,x,y,x+last,y+last,255);
+        safe_rect(dest,x,y,x+lastx,y+lasty,255);
     else
     {
-        safe_rect(dest,x,y,x+last,y+last,vc(zq_opt.combo_cursor));
-        safe_rect(dest,x+1,y+1,x+last-1,y+last-1,vc(zq_opt.combo_cursor));
+        safe_rect(dest,x,y,x+lastx,y+lasty,vc(zq_opt.combo_cursor));
+        safe_rect(dest,x+1,y+1,x+lastx-1,y+lasty-1,vc(zq_opt.combo_cursor));
     }
 }
 
@@ -5606,7 +5608,11 @@ void refresh(int flags)
             int rect_pos=Combo-First[current_combolist];
             
             if((rect_pos>=0)&&(rect_pos<(First[current_combolist]+(combolist[current_combolist].w*combolist[current_combolist].h))))
-                column_selection(menu1, (rect_pos&(combolist[current_combolist].w-1))*zq_combo_cell+combolist[current_combolist].x, (rect_pos/combolist[current_combolist].w)*zq_combo_cell+combolist[current_combolist].y);
+            {
+                const bool area=zq_opt_on() && zq_opt.auto_brush;
+                column_selection(menu1, (rect_pos&(combolist[current_combolist].w-1))*zq_combo_cell+combolist[current_combolist].x, (rect_pos/combolist[current_combolist].w)*zq_combo_cell+combolist[current_combolist].y,
+                                 area ? BrushWidth : 1, area ? BrushHeight : 1);
+            }
         }
         else
         {
@@ -5757,7 +5763,11 @@ void refresh(int flags)
                     {
                         for(int dx=0; dx<32; dx++)
                         {
-                            menu1->line[dy+combo_preview.y][dx+combo_preview.x+int(combo_preview.w*1.5)]=vc((((rand()%100)/50)?0:8)+(((rand()%100)/50)?0:7));
+                            const int px=dx+combo_preview.x+int(combo_preview.w*1.5);
+                            const int c=vc((((rand()%100)/50)?0:8)+(((rand()%100)/50)?0:7));
+                            
+                            if(px<menu1->w)     // (the Compact screen's narrow column has no room for it)
+                                menu1->line[dy+combo_preview.y][px]=c;
                         }
                     }
                 }
@@ -6536,6 +6546,7 @@ bool select_favorite()
             if(favorite_combos[tempc]!=-1)
             {
                 Combo=favorite_combos[tempc];
+                autobrush_single();
                 valid=true;
             }
         }
@@ -6556,9 +6567,80 @@ bool select_favorite()
     return valid;
 }
 
+void set_brush_width(int width);
+void set_brush_height(int height);
+
+// 2.55's and 3.0's AutoBrush: the combos dragged over size the brush (zq_draw_menu.h).
+static bool autobrush_once=false;               // (Alt: until something was drawn)
+
+static bool autobrush_on()
+{
+    return zq_opt_on() && zq_opt.auto_brush;
+}
+
+// A single combo was picked.
+static void autobrush_single()
+{
+    if(autobrush_on() && (BrushWidth!=1 || BrushHeight!=1))
+    {
+        set_brush_width(1);
+        set_brush_height(1);
+    }
+}
+
+static void autobrush_drawn()
+{
+    if(autobrush_once)
+    {
+        autobrush_once=false;
+        set_brush_width(1);
+        set_brush_height(1);
+    }
+}
+
+static void select_combo_area(int clist)
+{
+    const size_and_pos &list=combolist[clist];
+    const int tempcb=ComboBrush, first=First[clist];
+    int fromx=-1, fromy=-1;
+    ComboBrush=0;
+    autobrush_once=key[KEY_ALT]||key[KEY_ALTGR];
+    
+    while(gui_mouse_b())
+    {
+        const int cx=vbound((gui_mouse_x()-list.x)/zq_combo_cell,0,list.w-1);
+        const int cy=vbound((gui_mouse_y()-list.y)/zq_combo_cell,0,list.h-1);
+        
+        if(fromx<0)
+        {
+            fromx=cx;
+            fromy=cy;
+        }
+        
+        set_brush_width(vbound(abs(fromx-cx)+1,1,16));
+        set_brush_height(vbound(abs(fromy-cy)+1,1,11));
+        Combo=first+(cy<fromy ? cy : fromy)*list.w+(cx<fromx ? cx : fromx);
+        do_animations();
+        refresh(rALL);
+        First[clist]=first;                     // (the bars above and below don't scroll meanwhile)
+    }
+    
+    if(key[KEY_ALT]||key[KEY_ALTGR])
+        autobrush_once=true;
+        
+    ComboBrush=tempcb;
+}
+
 void select_combo(int clist)
 {
     current_combolist=clist;
+    
+    if(autobrush_on())
+    {
+        select_combo_area(clist);
+        return;
+    }
+    
     int tempcb=ComboBrush;
     ComboBrush=0;
     
@@ -8628,6 +8710,8 @@ static MENU draw_rc_menu[] =
     { NULL,                              NULL,  NULL,              0, NULL }
 };
 
+#include "port/zqeditor/zq_draw_menu.h"          // the menu of 2.55's and 3.0's interfaces in its place
+
 static MENU draw_ffc_rc_menu[] =
 {
     { (char *)"Copy FFC",            NULL,  NULL,              0, NULL },
@@ -8848,6 +8932,7 @@ void zq_draw_with_combo(int combo, int cset)
 {
     Combo = combo;
     CSet = cset;
+    autobrush_single();
     First[current_combolist]=vbound((Combo/combolist[0].w*combolist[0].w)-(combolist[0].w*combolist[0].h/2),0,MAXCOMBOS-(combolist[0].w*combolist[0].h));
 }
 
@@ -9305,6 +9390,7 @@ void domouse()
                     return;
                 
                 Combo=Map.AbsoluteScr(drawmap, drawscr)->data[c];
+                autobrush_single();
                 if(key[KEY_LSHIFT]||key[KEY_RSHIFT])
                     CSet=Map.AbsoluteScr(drawmap, drawscr)->cset[c];
                 if(key[KEY_ZC_LCONTROL] || key[KEY_ZC_RCONTROL])
@@ -9365,7 +9451,11 @@ void domouse()
                     canfill=false;
                 }
             }
-            else draw(key[KEY_LSHIFT] || key[KEY_RSHIFT]);
+            else
+            {
+                draw(key[KEY_LSHIFT] || key[KEY_RSHIFT]);
+                autobrush_drawn();
+            }
         }
         
         //on the map tabs
@@ -9849,7 +9939,10 @@ void domouse()
                 }
             }
             else
+            {
                 draw(false);
+                autobrush_drawn();
+            }
         }
         else if(isinRect(x,y,startxint,startyint, int(startx+(256*view_scale())-1), int(starty+(176*view_scale())-1)))
         {
@@ -9978,10 +10071,42 @@ void domouse()
                     draw_rc_menu[11].flags = draw_rc_menu[10].flags = D_DISABLED;
                 }
                 
-                int m = popup_menu(draw_rc_menu,x,y);
+                int m;
+                
+                if(zq_opt_on())
+                {
+                    const bool has_combo=CurrentLayer==0 || Map.CurrScr()->layermap[CurrentLayer-1]>0;
+                    m = newer_draw_menu(x,y,has_combo,warpindex,earliestfreeffc<ffcslots ? earliestfreeffc : -1);
+                }
+                else
+                    m = popup_menu(draw_rc_menu,x,y);
                 
                 switch(m)
                 {
+                case drawmCOMBOPAGE:
+                case drawmTILEPAGE:
+                {
+                    const mapscr *from=CurrentLayer==0 ? Map.CurrScr() :
+                                       Map.AbsoluteScr(Map.CurrScr()->layermap[CurrentLayer-1]-1,Map.CurrScr()->layerscreen[CurrentLayer-1]);
+                    int cid=from->data[c];
+                    
+                    if(m==drawmCOMBOPAGE)
+                        combo_screen(cid>>8,cid);
+                    else
+                    {
+                        int t=combobuf[cid].tile, f=0, cs=from->cset[c];
+                        select_tile(t,f,0,cs,true);
+                    }
+                    
+                    refresh(rALL);
+                }
+                break;
+                
+                case drawmWARPBACK:
+                    warp_back();
+                    refresh(rALL);
+                    break;
+                    
                 case 0:
                 case 1:
                 {
@@ -10006,6 +10131,7 @@ void domouse()
                     if(m==0)
                     {
                         Combo=Map.AbsoluteScr(drawmap, drawscr)->data[c];
+                        autobrush_single();
                     }
                     
                     if(m==1||(key[KEY_LSHIFT]||key[KEY_RSHIFT]))

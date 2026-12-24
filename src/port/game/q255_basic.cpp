@@ -516,10 +516,12 @@ static bool scc_arg_allows_decimal(int code, int arg)
 }
 
 // parse_ascii_scc_command in scc.cpp, with str[cur] on the opening backslash and
-// another character after it. Leaves cur past the command, valid or not.
-static bool parse_scc_command(const std::string &str, size_t &cur, int &code, int *args, int &num_args)
+// another character after it. Leaves cur past the command, valid or not; why (ZQuest's string editor
+// asks for it): what is wrong with one that isn't.
+static bool parse_scc_command(const std::string &str, size_t &cur, int &code, int *args, int &num_args, std::string *why = NULL)
 {
     const size_t last = str.size();
+    const size_t first = cur;
 
     ++cur;
 
@@ -628,13 +630,49 @@ static bool parse_scc_command(const std::string &str, size_t &cur, int &code, in
     bool valid = code != 0 && !missing_slash && defn != NULL && found >= min_args && found <= max_args
                  && !arg_errors && !non_numeric && !double_slash && !bad_decimal && !decimal_code;
 
+    if(why && !valid)
+    {
+        char l[100];
+
+        if(decimal_code)
+            *why = "A code's number is whole.";
+        else if(!defn)
+            *why = "There is no code of this name or number.";
+        else if(missing_slash || double_slash)
+            *why = "A code ends with a backslash, then a space or the end of the text.";
+        else if(found < min_args || found > max_args)
+        {
+            if(min_args == max_args)
+                snprintf(l, sizeof(l), "%s takes %d value%s, not %d.", defn->name, min_args, min_args == 1 ? "" : "s", found);
+            else
+                snprintf(l, sizeof(l), "%s takes %d to %d values, not %d.", defn->name, min_args, max_args, found);
+
+            *why = l;
+        }
+        else if(non_numeric)
+            *why = "A value isn't a number.";
+        else if(bad_decimal)
+            *why = "A value has decimals that must be whole.";
+        else if(arg_errors & Q255_NUM_OVERFLOW)
+            *why = "A value is too big (214748.3647 at most).";
+        else if(arg_errors & Q255_NUM_UNDERFLOW)
+            *why = "A value is too small (-214748.3648 at least).";
+        else
+            *why = "A value has no digit, or more than four, after its point.";
+    }
+
     if(cur == last)
         return valid;
 
     if(str[cur] == ' ')
         ++cur;
     else
+    {
+        if(why && valid)
+            *why = "A space belongs after a code's last backslash. (Code text " + str.substr(first, cur - first) + ")";
+
         valid = false;
+    }
 
     return valid;
 }
@@ -909,7 +947,7 @@ void q255_text_codes(const std::string &str, std::vector<Q255TextCode> &out)
         int args[Q255_SCC_MAX_ARGS], num_args = 0;
         t.start = cur;
         t.code = 0;
-        t.valid = parse_scc_command(str, cur, t.code, args, num_args);
+        t.valid = parse_scc_command(str, cur, t.code, args, num_args, &t.why);
         t.length = cur - t.start;
 
         // the arguments as they are written: what stands between the slashes after the code

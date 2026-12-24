@@ -279,6 +279,54 @@ int write_zinfo_own(PACKFILE *f, const ZqPartContext &ctx)
     return ZQW_OK;
 }
 
+} // namespace
+
+// A .zinfo file: the section as it stands in a quest (upstream's "Save ZInfo", save_zi).
+bool zq_zinfo_file_save(const char *path, const Zq255Store::Zinfo &z)
+{
+    std::vector<byte> data, o;
+    encode(z, data);
+    o.push_back('Z'), o.push_back('I'), o.push_back('N'), o.push_back('F');
+    put16(o, (unsigned)z.version);
+    put16(o, z.version == 5 ? 5 : 0);
+    put32(o, (unsigned)data.size());
+    o.insert(o.end(), data.begin(), data.end());
+    FILE *f = fopen(path, "wb");
+
+    if(!f)
+        return false;
+
+    const bool ok = fwrite(&o[0], 1, o.size(), f) == o.size();
+    return fclose(f) == 0 && ok;
+}
+
+// One read ("Load ZInfo", load_zi). As there, the names a version of the format lacks are the default ones.
+bool zq_zinfo_file_load(const char *path, Zq255Store::Zinfo &z)
+{
+    FILE *f = fopen(path, "rb");
+
+    if(!f)
+        return false;
+
+    std::vector<byte> all;
+    byte buf[4096];
+    size_t n;
+
+    while((n = fread(buf, 1, sizeof(buf), f)) > 0)
+        all.insert(all.end(), buf, buf + n);
+
+    fclose(f);
+
+    if(all.size() < 12 || memcmp(&all[0], "ZINF", 4))
+        return false;
+
+    all.erase(all.begin(), all.begin() + 4);
+    return parse(all, z);
+}
+
+namespace
+{
+
 ZqWriterRegistration g_reg(ID_ZINFO_, write_zinfo_own, "editor names (ZInfo) v0-v5, 2.55 and 3.0");
 
 int g_defaults_only = 0;    // zq_zinfo_defaults_only: the name lists give upstream's own names

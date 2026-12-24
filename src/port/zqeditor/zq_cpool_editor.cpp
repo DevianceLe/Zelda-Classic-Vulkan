@@ -36,6 +36,7 @@
 
 #include <imgui.h>
 #include <imgui_internal.h>
+#include <SDL3/SDL_misc.h>
 
 extern bool saved;
 extern int CSet, Combo;
@@ -52,6 +53,8 @@ int zq_last_cset();
 bool zq_edit_cpools(int index, int *picked);
 bool zq_edit_autocombos(int index, int *picked);
 extern combo_alias combo_aliases[MAXCOMBOALIASES];
+int zq_region_problem_rules();               // zq_rules_editor.cpp: rules that get in the way of regions,
+bool zq_edit_region_rules();                // and the rules window with only those
 extern int comboa_cnt;                      // the alias 2.53's alias editor opens at
 
 namespace
@@ -393,6 +396,9 @@ bool begin_window(const char *title, float w, float h)
 }
 
 // The game thread: runs the editor's window until OK (and the commit took) or Cancel.
+bool region_rules_wanted();
+void region_rules_window();
+
 bool run_session(int kind, zcui::LayerFn layer, bool (*commit)())
 {
     {
@@ -446,6 +452,12 @@ bool run_session(int kind, zcui::LayerFn layer, bool (*commit)())
             g_s.pick_cs = s;
             g_s.busy = false;
             g_s.focus = true;
+            continue;
+        }
+
+        if(kind == EK_REGIONS && region_rules_wanted())
+        {
+            region_rules_window();
             continue;
         }
 
@@ -1604,8 +1616,10 @@ struct RegionEditor
     int id;                                         // the id painted
     std::vector<ZqMapDefaults> defs, defs_orig;     // per map: the Defaults tab (none: the format has none)
     bool palettes;                                  // with a palette
+    int bad_rules;                                  // rules that get in the way of regions
+    bool want_rules;                                // the window with them was asked for
 
-    RegionEditor() : palettes(false), map(0), maps(0), cur_map(0), cur_screen(0), id(1) {}
+    RegionEditor() : bad_rules(0), want_rules(false), palettes(false), map(0), maps(0), cur_map(0), cur_screen(0), id(1) {}
 };
 
 RegionEditor g_re;
@@ -1709,8 +1723,7 @@ void region_layer(void *)
     help_marker("Screens with the same Region ID define a single Region\n"
                 "  of screens connected via free-scrolling\n\n"
                 "Regions must be rectangular\n\n"
-                "For more on Regions, see the Z3 User Guide\n"
-                "(docs.zquestclassic.com/tutorials/z3_user_guide)");
+                "For more on Regions, see the Z3 User Guide");
 
     int m = e.map + 1;
     ImGui::SetNextItemWidth(110 * sc);
@@ -1821,6 +1834,22 @@ void region_layer(void *)
                 if(ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_0 + k), false) || ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_Keypad0 + k), false))
                     e.id = k;
 
+        ImGui::BeginDisabled(e.bad_rules == 0);
+
+        if(ImGui::Button("Problematic QRs"))
+            e.want_rules = true;
+
+        ImGui::EndDisabled();
+
+        if(ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayShort))
+            ImGui::SetTooltip(e.bad_rules == 1 ? "%d quest rule can cause trouble with scrolling regions." :
+                              "%d quest rules can cause trouble with scrolling regions.", e.bad_rules);
+
+        ImGui::SameLine();
+
+        if(ImGui::Button("Z3 User Guide"))
+            SDL_OpenURL("https://docs.zquestclassic.com/tutorials/z3_user_guide");
+
         // the regions as they stand
         ImGui::Separator();
         std::vector<ZqRegionDesc> descs;
@@ -1852,6 +1881,29 @@ void region_layer(void *)
     ImGui::EndChild();
     ok_cancel_row();
     ImGui::End();
+}
+
+bool region_rules_wanted()
+{
+    zcui::Lock lock;
+
+    if(!g_re.want_rules)
+        return false;
+
+    g_re.want_rules = false;
+    g_s.busy = true;
+    return true;
+}
+
+// The game thread: the rules window over this one.
+void region_rules_window()
+{
+    zq_edit_region_rules();
+    const int left = zq_region_problem_rules();
+    zcui::Lock lock;
+    g_re.bad_rules = left;
+    g_s.busy = false;
+    g_s.focus = true;
 }
 
 bool region_commit()
@@ -1993,6 +2045,8 @@ bool zq_edit_regions(int map)
     if(!zcui::available() || map_count < 1)
         return false;
 
+    const int bad_rules = zq_region_problem_rules();
+
     {
         zcui::Lock lock;
 
@@ -2000,6 +2054,8 @@ bool zq_edit_regions(int map)
             return false;
 
         RegionEditor &e = g_re;
+        e.bad_rules = bad_rules;
+        e.want_rules = false;
         e.maps = map_count;
         e.map = clampi(map, 0, map_count - 1);
         e.cur_map = Map.getCurrMap();

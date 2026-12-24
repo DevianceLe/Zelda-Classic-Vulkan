@@ -851,6 +851,8 @@ struct Editor
     int zoom;
     bool grid, snap;
     int grid_x, grid_y, grid_xofs, grid_yofs;
+    int grid_color;                         // 0-15, ZQuest's system colors
+    bool grid_dots;                         // no: lines
     // the page as drawn (the game thread fills these)
     int canvas_h;
     std::vector<unsigned int> px;
@@ -888,7 +890,7 @@ struct Editor
     std::string note;           // what the last import or export did (shown when there is no error)
 
     Editor() : open(false), close(false), focus(false), busy(false), is30(false), v(0), sub(0), page(0), sel(-1),
-               add_type(W_TEXT), zoom(2), grid(false), snap(false), grid_x(8), grid_y(8), grid_xofs(0), grid_yofs(0), canvas_h(176),
+               add_type(W_TEXT), zoom(2), grid(false), snap(false), grid_x(8), grid_y(8), grid_xofs(0), grid_yofs(0), grid_color(7), grid_dots(false), canvas_h(176),
                px_dirty(false), boxes_for(-1), changes(0), tex(NULL), drag(DRAG_NONE), drag_x(0), drag_y(0), drag_undo(false),
                field_undo(false), clip_sub(-1), clip_page(-1), clip_v(0), has_page_clip(false), page_clip_v(0), ask_delete_page(false),
                fit(true), all_items(false), ask_close(false), keys_busy(false), placed(false), want_props(-1), want_ok(false) {}
@@ -1699,6 +1701,46 @@ int widget_at(float x, float y)
     return -1;
 }
 
+// ZQuest's 16 system colors, for the grid.
+const char *const grid_colour_names[16] =
+{
+    "Black", "Blue", "Green", "Cyan", "Red", "Magenta", "Brown", "Light Gray", "Dark Gray", "Light Blue", "Light Green", "Light Cyan",
+    "Light Red", "Light Magenta", "Yellow", "White"
+};
+
+ImU32 grid_colour(int c, int alpha)
+{
+    static const byte rgb[16][3] =
+    {
+        { 0, 0, 0 }, { 0, 0, 170 }, { 0, 170, 0 }, { 0, 170, 170 }, { 170, 0, 0 }, { 170, 0, 170 }, { 170, 85, 0 }, { 170, 170, 170 },
+        { 85, 85, 85 }, { 85, 85, 255 }, { 85, 255, 85 }, { 85, 255, 255 }, { 255, 85, 85 }, { 255, 85, 255 }, { 255, 255, 85 }, { 255, 255, 255 }
+    };
+    const byte *const p = rgb[c & 15];
+    return IM_COL32(p[0], p[1], p[2], alpha);
+}
+
+// View > Grid settings (upstream's Subscreen Grid window).
+void grid_settings()
+{
+    Editor &e = g_ed;
+    ImGui::PushItemWidth(120 * zcui::scale());
+    ImGui::InputInt("X Size", &e.grid_x);
+    ImGui::InputInt("Y Size", &e.grid_y);
+    ImGui::InputInt("X Offset", &e.grid_xofs);
+    ImGui::InputInt("Y Offset", &e.grid_yofs);
+    ImGui::Combo("Color", &e.grid_color, grid_colour_names, 16);
+    ImGui::PopItemWidth();
+
+    if(e.is30)                              // (2.55's are always dots)
+        ImGui::Checkbox("Draw as Dots", &e.grid_dots);
+
+    e.grid_x = (std::max)(1, (std::min)(256, e.grid_x));
+    e.grid_y = (std::max)(1, (std::min)(256, e.grid_y));
+    e.grid_xofs = (std::max)(0, (std::min)(256, e.grid_xofs));
+    e.grid_yofs = (std::max)(0, (std::min)(256, e.grid_yofs));
+    ImGui::TextDisabled("The quest keeps these. Shift with the arrow keys moves by a grid step.");
+}
+
 void canvas()
 {
     Editor &e = g_ed;
@@ -1928,12 +1970,18 @@ void canvas()
 
     if(e.grid && e.grid_x > 0 && e.grid_y > 0)
     {
-        const ImU32 gc = IM_COL32(128, 128, 128, 96);
+        const ImU32 gc = grid_colour(e.grid_color, e.grid_dots ? 255 : 150);
 
         for(int x = e.grid_xofs % e.grid_x; x < TEX_W; x += e.grid_x)
-            dl->AddLine(ImVec2(o.x + x * z, o.y), ImVec2(o.x + x * z, o.y + size.y), gc);
+        {
+            if(!e.grid_dots)
+                dl->AddLine(ImVec2(o.x + x * z, o.y), ImVec2(o.x + x * z, o.y + size.y), gc);
+            else
+                for(int y = e.grid_yofs % e.grid_y; y < e.canvas_h; y += e.grid_y)
+                    dl->AddRectFilled(ImVec2(o.x + x * z, o.y + y * z), ImVec2(o.x + (x + 1) * z, o.y + (y + 1) * z), gc);
+        }
 
-        for(int y = e.grid_yofs % e.grid_y; y < e.canvas_h; y += e.grid_y)
+        for(int y = e.grid_yofs % e.grid_y; y < e.canvas_h && !e.grid_dots; y += e.grid_y)
             dl->AddLine(ImVec2(o.x, o.y + y * z), ImVec2(o.x + size.x, o.y + y * z), gc);
     }
 
@@ -2374,6 +2422,14 @@ void menu_bar()
     {
         m_toggle("Show grid", &e.grid);
         m_toggle("Snap to grid", &e.snap);
+
+        if(ImGui::BeginMenu("Grid settings"))
+        {
+            grid_settings();
+            ImGui::EndMenu();
+        }
+
+        ui_mark("Grid settings");
         m_toggle("Show unowned items", &e.all_items);
         view_menu_more();
         ImGui::Separator();
@@ -2410,8 +2466,8 @@ void view_bar()
     ImGui::SameLine();
     ImGui::InputInt("Grid Y", &e.grid_y);
     ImGui::PopItemWidth();
-    e.grid_x = (std::max)(1, (std::min)(128, e.grid_x));
-    e.grid_y = (std::max)(1, (std::min)(128, e.grid_y));
+    e.grid_x = (std::max)(1, (std::min)(256, e.grid_x));
+    e.grid_y = (std::max)(1, (std::min)(256, e.grid_y));
     ImGui::SameLine();
     ImGui::SetNextItemWidth(70 * sc);
     ImGui::SliderInt("Zoom", &e.zoom, 1, 4);
@@ -3129,6 +3185,35 @@ void fit_kept(int v)
                   " left out of what Paste puts in.";
 }
 
+// The grid is the quest's (its init data): kept with OK, as set in the window.
+void keep_grid()
+{
+    Editor e;
+    {
+        zcui::Lock lock;
+        e.grid = g_ed.grid;
+        e.grid_dots = g_ed.grid_dots;
+        e.grid_color = g_ed.grid_color;
+        e.grid_x = g_ed.grid_x;
+        e.grid_y = g_ed.grid_y;
+        e.grid_xofs = g_ed.grid_xofs;
+        e.grid_yofs = g_ed.grid_yofs;
+    }
+    const int flags = (zinit.ss_flags & ~(ssflagSHOWGRID | ssflagGRIDLINES)) | (e.grid ? ssflagSHOWGRID : 0) | (e.grid_dots ? 0 : ssflagGRIDLINES);
+
+    if(flags == zinit.ss_flags && e.grid_color == (zinit.ss_grid_color & 15) && e.grid_x == (zinit.ss_grid_x > 0 ? zinit.ss_grid_x : 8) &&
+       e.grid_y == (zinit.ss_grid_y > 0 ? zinit.ss_grid_y : 8) && e.grid_xofs == zinit.ss_grid_xofs && e.grid_yofs == zinit.ss_grid_yofs)
+        return;
+
+    zinit.ss_flags = flags;
+    zinit.ss_grid_color = e.grid_color;
+    zinit.ss_grid_x = e.grid_x;
+    zinit.ss_grid_y = e.grid_y;
+    zinit.ss_grid_xofs = e.grid_xofs;
+    zinit.ss_grid_yofs = e.grid_yofs;
+    saved = false;
+}
+
 bool start(std::string &why)
 {
     Bytes body;
@@ -3164,6 +3249,8 @@ bool start(std::string &why)
     e.grid_xofs = zinit.ss_grid_xofs;
     e.grid_yofs = zinit.ss_grid_yofs;
     e.grid = (zinit.ss_flags & ssflagSHOWGRID) != 0;
+    e.grid_dots = !e.is30 || !(zinit.ss_flags & ssflagGRIDLINES);
+    e.grid_color = zinit.ss_grid_color & 15;
     e.boxes.clear();
     e.boxes_for = -1;
     e.fit = true;
@@ -3225,7 +3312,10 @@ bool zq_edit_subscreen_layout(std::string &why)
         }
 
         if(ok && commit())
+        {
+            keep_grid();
             break;
+        }
 
         if(done || !zcui::available())
             break;

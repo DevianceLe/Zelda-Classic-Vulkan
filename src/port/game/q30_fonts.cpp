@@ -112,6 +112,24 @@ extern FONT *nfont, *zfont, *z3font, *z3smallfont, *deffont, *lfont, *lfont_l, *
        *sfont3, *spfont, *ssfont1, *ssfont2, *ssfont3, *ssfont4, *gblafont, *goronfont, *zoranfont, *hylian1font,
        *hylian2font, *hylian3font, *hylian4font, *gboraclefont, *gboraclepfont, *dsphantomfont, *dsphantompfont;
 
+// Upstream's name for one of them (NULL: another number).
+const char *q30_font_name(int id)
+{
+    switch(id)
+    {
+    case 30: return "Allegro";
+    case 71: return "NFont";
+    case 72: return "Small 3";
+    case 75: return "NFont2";
+    }
+
+    for(size_t i = 0; i < sizeof(q30_font_defs) / sizeof(*q30_font_defs); ++i)
+        if(q30_font_defs[i].id == id)
+            return q30_font_defs[i].name;
+
+    return NULL;
+}
+
 // The fonts 3.0 numbers past 2.53's (upstream's core/fonts.h): font_nfont 71, font_sfont3 72
 // and font_nfont2 75 are in this engine's fonts.dat; the others (27-70, 73, 74, 76-100) are
 // built from upstream's font data above. NULL for every other id (2.53's own ids among them).

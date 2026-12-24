@@ -17,6 +17,7 @@
 
 #define ssflagSHOWGRID  1
 #define ssflagSHOWINVIS 2
+#define ssflagGRIDLINES 4       // (3.0: the subscreen editor's grid is lines, not dots)
 
 
 extern bool show_subscreen_dmap_dots;

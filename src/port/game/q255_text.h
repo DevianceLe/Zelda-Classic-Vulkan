@@ -14,6 +14,7 @@ struct Q255TextCode
     int code;                           // 0: no such code
     std::vector<std::string> args;      // as written
     bool valid;                         // no: it stays in the message as it is written
+    std::string why;                    // and that is why
 };
 
 void q255_text_codes(const std::string &text, std::vector<Q255TextCode> &out);

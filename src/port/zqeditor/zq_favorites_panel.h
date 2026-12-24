@@ -211,7 +211,10 @@ static bool fav_pick(int slot)
     }
     
     if(kind==dm_normal)
+    {
         Combo=id;
+        autobrush_single();
+    }
     else if(draw_mode==kind)            // (a mode this quest's version hasn't: not switched to)
     {
         alias_sel()=id;
