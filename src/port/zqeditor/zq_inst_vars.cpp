@@ -658,14 +658,16 @@ bool zq_script_field(const char *label, int type, int &slot)
 
 bool zq_named_field(const char *label, int list, int &n, int lo, int hi, float width)
 {
-    static const int kinds[] = { EX_SPRITE, EX_SFX, EX_ITEM, EX_ENEMY };
+    static const int kinds[] = { EX_SPRITE, EX_SFX, EX_ITEM, EX_ENEMY, EX_ITEM, EX_DROPSET, EX_COUNTER, EX_STRING, EX_WEAPON, EX_SAVE_MENU,
+                                 EX_COMBO_TYPE, EX_COMBO_FLAG };
     const int kind = kinds[list], was = n;
+    const bool none_is_0 = list == ZQN_ITEM_OR_0;
     int first, last;
     char l[200];
     engine_range(kind, first, last);
     first = (std::max)(first, lo);
     last = (std::min)(last, hi);
-    const std::string now = n >= first && n <= last ? engine_name(kind, n) : std::string();
+    const std::string now = none_is_0 && !n ? std::string("(None)") : n >= first && n <= last ? engine_name(kind, n) : std::string();
 
     if(now.empty())
         snprintf(l, sizeof(l), "%d", n);
@@ -681,7 +683,7 @@ bool zq_named_field(const char *label, int list, int &n, int lo, int hi, float w
 
     for(int k = first; k <= last; ++k)
     {
-        const std::string s = engine_name(kind, k);
+        const std::string s = none_is_0 && !k ? std::string("(None)") : engine_name(kind, k);
 
         if(s.empty())
             continue;

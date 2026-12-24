@@ -32,6 +32,7 @@
 #include "zcport/ui.h"
 #include "zq_q255_store.h"
 #include "zq_combo_names.h"
+#include "zq_combo_wizard.h"
 #include "zq_flags.h"
 #include "zq_imgui_fit.h"
 #include "zq_item_names.h"
@@ -76,7 +77,7 @@ struct Editor
     std::vector<unsigned int> px;   // the preview, RGBA
     bool px_dirty;
     ImTextureData *tex;
-    int weap;               // the weapon data window: 0 closed, 1 the lift weapon's, 2 the misc weapon's
+    int weap;               // the weapon data window: 0 closed, 1 the lift weapon's, 2 the misc weapon's, 3 the wizard's
     int weap_v;             // the format version its data is in
     bool weap_new;          // it had none of its own
     Q30WeaponData w, w_was; // what the window edits, and that as it opened
@@ -218,64 +219,23 @@ void sync_narrowed()
 
 void type_combo()
 {
-    const int n = q30_ctype_count(g_ed.is30);
-    char cur[300];
-    snprintf(cur, sizeof(cur), "%d: %s", g_ed.x.type, q30_ctype_name(g_ed.x.type));
-    ImGui::SetNextItemWidth(field_w() * 2.6f);
+    int t = g_ed.x.type;
 
-    if(ImGui::BeginCombo("Type", cur, ImGuiComboFlags_HeightLarge))
+    if(zq_named_field("Type", ZQN_COMBO_TYPE, t, 0, q30_ctype_count(g_ed.is30) - 1, field_w() * 2.6f))
     {
-        for(int t = 0; t < n; ++t)
-        {
-            const char *name = q30_ctype_name(t);
-
-            if(name[0] == '-' && t != g_ed.x.type)
-                continue;
-
-            char item[300];
-            snprintf(item, sizeof(item), "%d: %s", t, name);
-
-            if(ImGui::Selectable(item, t == g_ed.x.type))
-            {
-                g_ed.x.type = (byte)t;
-                sync_narrowed();
-            }
-
-            if(t == g_ed.x.type)
-                ImGui::SetItemDefaultFocus();
-        }
-
-        ImGui::EndCombo();
+        g_ed.x.type = (byte)t;
+        sync_narrowed();
     }
 }
 
 void flag_combo()
 {
-    const int n = q30_mflag_count(g_ed.is30);
-    char cur[300];
-    snprintf(cur, sizeof(cur), "%d: %s", g_ed.x.flag, q30_mflag_name(g_ed.x.flag));
-    ImGui::SetNextItemWidth(field_w() * 2.6f);
+    int f = g_ed.x.flag;
 
-    if(ImGui::BeginCombo("Inherent Flag", cur, ImGuiComboFlags_HeightLarge))
+    if(zq_named_field("Inherent Flag", ZQN_COMBO_FLAG, f, 0, (std::min)(q30_mflag_count(g_ed.is30), 256) - 1, field_w() * 2.6f))
     {
-        for(int f = 0; f < n && f < 256; ++f)
-        {
-            const char *name = q30_mflag_name(f);
-
-            if(name[0] == '-' && f != g_ed.x.flag)
-                continue;
-
-            char item[300];
-            snprintf(item, sizeof(item), "%d: %s", f, name);
-
-            if(ImGui::Selectable(item, f == g_ed.x.flag))
-            {
-                g_ed.x.flag = (byte)f;
-                sync_narrowed();
-            }
-        }
-
-        ImGui::EndCombo();
+        g_ed.x.flag = (byte)f;
+        sync_narrowed();
     }
 }
 
@@ -493,12 +453,17 @@ void tab_flags()
 
 // ---- weapon data ----------------------------------------------------------------------
 
-// Opens the weapon data window (upstream's WeaponDataDialog) on the lift (1) or misc (2) weapon's.
+Q30WeaponData &weapon_of(int which)
+{
+    return which == 1 ? g_ed.x.lift_weap : which == 2 ? g_ed.x.misc_weap : zq_combo_wizard_weapon();
+}
+
+// Opens the weapon data window (upstream's WeaponDataDialog) on the lift (1) or misc (2) weapon's, or the wizard's (3).
 void open_weapon(int which)
 {
     Editor &e = g_ed;
     e.weap = which;
-    e.w = which == 1 ? e.x.lift_weap : e.x.misc_weap;
+    e.w = weapon_of(which);
     e.weap_new = e.w.data_version < 0;
     e.weap_v = e.weap_new ? zq255_weapon_data_version() : e.w.data_version;
 
@@ -523,7 +488,7 @@ void close_weapon(bool keep)
 
     if(keep)
     {
-        Q30WeaponData &to = e.weap == 1 ? e.x.lift_weap : e.x.misc_weap;
+        Q30WeaponData &to = weapon_of(e.weap);
         Q30Combo a, b;
         a.lift_weap = e.w;
         b.lift_weap = e.w_was;
@@ -634,11 +599,12 @@ void size_field(const char *label, long &v, long &flags, unsigned bit, long lo, 
     ImGui::PopID();
 }
 
-void weapon_window()
+// in_wizard: called from the wizard's window, which has it to itself.
+void weapon_window(bool in_wizard = false)
 {
     Editor &e = g_ed;
 
-    if(!e.weap)
+    if(!e.weap || (e.weap == 3) != in_wizard)
         return;
 
     Q30WeaponData &w = e.w;
@@ -813,7 +779,7 @@ void weapon_window()
 
         if(ImGui::BeginTabItem("Script"))
         {
-            const int type = e.weap == 1 || zq_combo_misc_is_lweapon(e.x) ? ZQS_LWEAPON : ZQS_EWEAPON;
+            const int type = e.weap == 1 || zq_combo_misc_is_lweapon(in_wizard ? zq_combo_wizard_combo() : e.x) ? ZQS_LWEAPON : ZQS_EWEAPON;
             in_script(type == ZQS_LWEAPON ? "Player weapon script" : "Enemy weapon script", type, w.script);
 
             for(int q = 0; q < 8; ++q)
@@ -843,6 +809,15 @@ void weapon_window()
         close_weapon(false);
 
     ImGui::EndPopup();
+}
+
+// For the wizard: opens the window, and shows it.
+void wizard_weapon(bool open)
+{
+    if(open)
+        open_weapon(3);
+    else
+        weapon_window(true);
 }
 
 struct Rows
@@ -1040,8 +1015,23 @@ void editor_layer(void *)
                 e.c.flip = (byte)flip;
 
             in_int("Preview CSet", e.cs, 0, 15);
+            ImGui::SameLine();
+            {
+                // (it sets attributes and flags the first versions of 2.55's combos don't have)
+                Gate g(zq_combo_wizard_has(e.x.type) && (!flat() || at(17)));
+
+                if(ImGui::Button("Wizard..."))
+                {
+                    const size_t rule = 401;            // upstream's qr_OLD_SHALLOW_SFX
+                    zq_combo_wizard_open(e.x, e.c, rule / 8 < zq255.rules.size() && (zq255.rules[rule / 8] & (1 << rule % 8)), wizard_weapon);
+                }
+            }
+            help("Sets the combo up by what its type does (warps, chests, shooters, water...) in place of numbered attributes and flags.");
         }
         ImGui::EndGroup();
+
+        if(zq_combo_wizard_window(e.x, e.c))
+            sync_narrowed();
 
         const float bottom = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
 
@@ -1204,7 +1194,7 @@ bool zq_edit_combo_triggers(int id, int cs, int trigger)
     for(;;)
     {
         zcui::wait_frame(100);
-        bool done, want_tile, want_combo;
+        bool done, want_tile, want_combo, for_wizard;
         newcombo c;
         int pcs, picked = 0, picked_cs = 0;
         {
@@ -1212,7 +1202,8 @@ bool zq_edit_combo_triggers(int id, int cs, int trigger)
             done = g_ed.close;
             want_tile = g_ed.want_tile;
             g_ed.want_tile = false;
-            want_combo = zq_trigger_tab_picks(g_ed.x, picked, picked_cs);
+            for_wizard = zq_combo_wizard_picks(picked, picked_cs);
+            want_combo = for_wizard || zq_trigger_tab_picks(g_ed.x, picked, picked_cs);
             c = g_ed.c;
             pcs = g_ed.cs;
 
@@ -1231,7 +1222,12 @@ bool zq_edit_combo_triggers(int id, int cs, int trigger)
             const bool ok = select_combo_2(t, picked_cs) != 0;
             zcui::begin_session();
             zcui::Lock lock;
-            zq_trigger_tab_picked(g_ed.x, ok, t, picked_cs);
+
+            if(for_wizard)
+                zq_combo_wizard_picked(ok, t, picked_cs);
+            else
+                zq_trigger_tab_picked(g_ed.x, ok, t, picked_cs);
+
             g_ed.busy = false;
             g_ed.focus = true;
             continue;

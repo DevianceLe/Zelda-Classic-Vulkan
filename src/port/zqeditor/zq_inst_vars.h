@@ -28,9 +28,14 @@ bool zq_initd_field(const char *id, int type, int slot, int q, int32_t &v, const
 // one it has no word for stays.
 void zq_script_labels(int type, int slot, std::string *attr, std::string *attr_help, int attrs, std::string *flag, std::string *flag_help);
 
-// One of the quest's weapon sprites, sounds, items or enemies, picked by name (typing finds one, by its number too).
+// One of the quest's weapon sprites, sounds, items, enemies and so on, picked by name (typing finds one, by its number too).
 // lo, hi: the numbers offered. A number that isn't in the list stays until another is picked. True when it changed.
-enum ZqNamedList { ZQN_SPRITE, ZQN_SOUND, ZQN_ITEM, ZQN_ENEMY };
+// ZQN_ITEM_OR_0: items, where 0 means none.
+enum ZqNamedList
+{
+    ZQN_SPRITE, ZQN_SOUND, ZQN_ITEM, ZQN_ENEMY, ZQN_ITEM_OR_0, ZQN_DROPSET, ZQN_COUNTER, ZQN_STRING, ZQN_WEAPON, ZQN_SAVE_MENU,
+    ZQN_COMBO_TYPE, ZQN_COMBO_FLAG
+};
 bool zq_named_field(const char *label, int list, int &n, int lo, int hi, float width = 0);
 
 // A script's slot, picked by name from those of its type. A slot without a script stays as it is until another is

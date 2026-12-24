@@ -75,6 +75,7 @@ set(ZQEDITOR_SOURCES
 	${ZCPORT_DIR}/zqeditor/zq_tile_refs.cpp
 	${ZCPORT_DIR}/zqeditor/zq_combo_names.cpp
 	${ZCPORT_DIR}/zqeditor/zq_combo_editor.cpp
+	${ZCPORT_DIR}/zqeditor/zq_combo_wizard.cpp
 	${ZCPORT_DIR}/zqeditor/zq_tape.cpp
 	${ZCPORT_DIR}/zqeditor/zq_tape_misc.cpp
 	${ZCPORT_DIR}/zqeditor/zq_tape_strings.cpp
