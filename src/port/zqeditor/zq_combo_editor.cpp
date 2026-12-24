@@ -1030,6 +1030,8 @@ void editor_layer(void *)
         }
         ImGui::EndGroup();
 
+        const bool wizard = zq_combo_wizard_shown();        // (its Escape isn't this window's too)
+
         if(zq_combo_wizard_window(e.x, e.c))
             sync_narrowed();
 
@@ -1093,7 +1095,7 @@ void editor_layer(void *)
         if(ImGui::Button("Cancel", ImVec2(90 * sc, 0)))
             e.close = true;
 
-        if(!ImGui::IsAnyItemActive() && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup) &&
+        if(!wizard && !ImGui::IsAnyItemActive() && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup) &&
            ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
             e.close = true;
     }

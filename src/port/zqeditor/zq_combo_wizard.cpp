@@ -21,6 +21,7 @@
 #include "zq_combo_names.h"
 #include "zq_combo_wizard.h"
 #include "zq_inst_vars.h"
+#include "zq_imgui_fit.h"
 #include "zq_item_names.h"
 
 #include <imgui.h>
@@ -30,7 +31,7 @@ namespace
 
 struct Wizard
 {
-    bool shown, lock_prompt;
+    bool shown, lock_prompt, busy;
     int pick;                       // the prompt to pick a combo for: 1, or 2 while locked
     bool old_shallow;
     void (*weapon)(bool);
@@ -1594,6 +1595,9 @@ bool zq_combo_wizard_window(Q30Combo &x, newcombo &c)
 
         ImGui::EndPopup();
     }
+
+    if(zq_modal_escape(g_wz.busy))
+        open = false;
 
     if(!open)
     {

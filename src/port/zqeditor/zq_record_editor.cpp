@@ -577,6 +577,16 @@ const char *fixed_name(int list, int n)
 
 void enum_combo(const char *label, TapeField &f)
 {
+    if(f.list == TL_ITEMCLASS || f.list == TL_ENEMYCLASS)
+    {
+        int n = (int)f.value;
+
+        if(zq_named_field(label, f.list == TL_ITEMCLASS ? ZQN_ITEM_CLASS : ZQN_ENEMY_CLASS, n, 0, 32767, field_w() * 2.4f))
+            f.value = n;
+
+        return;
+    }
+
     char cur[300];
     const int64_t val = f.value;
     std::string name;
@@ -584,8 +594,6 @@ void enum_combo(const char *label, TapeField &f)
     switch(f.list)
     {
     case TL_BOTTLETYPE: name = bottle_type_name((int)val); break;
-    case TL_ITEMCLASS: name = q30_itemclass_name((int)val); break;
-    case TL_ENEMYCLASS: name = q30_enemyclass_name((int)val); break;
     case TL_COUNTER: name = q30_counter_name((int)val); break;
     case TL_ALIGN:
     case TL_SHADOW:
@@ -696,13 +704,11 @@ void enum_combo(const char *label, TapeField &f)
     else
     {
         const int first = f.list == TL_COUNTER ? -1 : 0;
-        const int n = f.list == TL_ITEMCLASS ? q30_itemclass_count(g_re.is30)
-                    : f.list == TL_ENEMYCLASS ? q30_enemyclass_count(g_re.is30) : q30_counter_count();
+        const int n = q30_counter_count();
 
         for(int k = first; k < n; ++k)
         {
-            const char *nm = f.list == TL_ITEMCLASS ? q30_itemclass_name(k)
-                           : f.list == TL_ENEMYCLASS ? q30_enemyclass_name(k) : q30_counter_name(k);
+            const char *nm = q30_counter_name(k);
 
             if((!nm[0] || nm[0] == '-') && k != val)
                 continue;
@@ -2155,6 +2161,8 @@ uint64_t flags_of(const Tape &t)
     return sum | 1;
 }
 
+#include "zq_item_wizard.h"
+
 void editor_layer(void *)
 {
     RecEditor &e = g_re;
@@ -2356,7 +2364,12 @@ void editor_layer(void *)
         if(ImGui::Button("Cancel", ImVec2(90 * sc, 0)))
             e.close = true;
 
-        if(!ImGui::IsAnyItemActive() && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup) &&
+        const bool wizard = e.kind == KIND_ITEM && g_iw.shown;      // (its Escape isn't this window's too)
+
+        if(e.kind == KIND_ITEM)
+            item_wizard();
+
+        if(!wizard && !ImGui::IsAnyItemActive() && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup) &&
            ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
             e.close = true;
     }

@@ -2411,6 +2411,152 @@ void wizard_tile_grid_ui()
     ImGui::SetItemTooltip("This cell and those right of and below it take the tiles that follow this one on the tile page, as one block.");
 }
 
+// The Map Tile Grid's fields as text on the clipboard, in 3.0's own form (JSON), and back from it.
+void tile_grid_copy()
+{
+    const Wizard &z = g_more.wiz;
+    const int w = (std::max)(1, (std::min)((int)GRID_W, z.tg_w)), h = (std::max)(1, (std::min)((int)GRID_H, z.tg_h));
+    std::string s;
+    char b[400];
+    snprintf(b, sizeof(b), "{\"connections\":%d,\"data_layers\":[", z.tg_conn);
+    s = b;
+
+    for(size_t i = 0; i < z.layers.size(); ++i)
+    {
+        const TileLayer &l = z.layers[i];
+        snprintf(b, sizeof(b), "%s{\"any_litem\":%s,\"any_lstate\":%s,\"any_scrstate\":%s,\"invert_litem\":%s,\"invert_lstate\":%s,"
+                 "\"invert_scrstate\":%s,\"req_ex_states\":%u,\"req_floor\":%d,\"req_level\":%d,\"req_litems\":%d,\"req_lstate\":%u,"
+                 "\"req_scr_states\":%u,\"tile_data\":[", i ? "," : "", l.any_litem ? "true" : "false", l.any_lstate ? "true" : "false",
+                 l.any_scr ? "true" : "false", l.inv_litem ? "true" : "false", l.inv_lstate ? "true" : "false", l.inv_scr ? "true" : "false",
+                 l.exstates, l.floor, l.level, l.litems, l.lstates, l.scrstates);
+        s += b;
+
+        for(int y = 0; y < h; ++y)
+        {
+            s += y ? ",[" : "[";
+
+            for(int x = 0; x < w; ++x)
+            {
+                const int c = y * GRID_W + x;
+                snprintf(b, sizeof(b), "%s{\"cset\":%d,\"flip\":%d,\"tile\":%d}", x ? "," : "", l.cset[c], l.flip[c], (int)l.tile[c]);
+                s += b;
+            }
+
+            s += "]";
+        }
+
+        s += std::string("],\"you_are_here\":") + (l.you_are_here ? "true" : "false") + "}";
+    }
+
+    snprintf(b, sizeof(b), "],\"h\":%d,\"level\":%d,\"map\":%d,\"overlay\":%s,\"screen\":%d,\"start_pos\":%d,\"transparent\":%s,"
+             "\"type\":\"Map Tile Grid\",\"w\":%d,\"x\":%d,\"xspace\":%d,\"y\":%d,\"yspace\":%d}", h, z.tg_level, z.tg_map,
+             z.tg_overlay ? "true" : "false", z.tg_scr, z.tg_first, z.tg_transp ? "true" : "false", w, z.tg_x, z.tg_dx, z.tg_y, z.tg_dy);
+    ImGui::SetClipboardText((s + b).c_str());
+}
+
+// A number of an object, within lo and hi. Without it, 'missing' gets its name.
+double json_number(const ZqJson &o, const char *key, double lo, double hi, std::string &missing)
+{
+    const ZqJson *const v = o.get(key);
+
+    if(!v || v->kind != ZqJson::NUMBER)
+    {
+        if(missing.empty())
+            missing = key;
+
+        return lo;
+    }
+
+    return v->number < lo ? lo : v->number > hi ? hi : v->number;
+}
+
+bool tile_grid_paste(std::string &why)
+{
+    const char *const text = ImGui::GetClipboardText();
+    ZqJson j;
+
+    if(!text || !text[0])
+    {
+        why = "There is no text on the clipboard.";
+        return false;
+    }
+
+    const ZqJson *type;
+
+    if(!ZqJsonReader(text).read(j) || !(type = j.get("type")))
+    {
+        why = "The text on the clipboard isn't a wizard's saved fields.";
+        return false;
+    }
+
+    if(type->text != "Map Tile Grid")
+    {
+        why = "The clipboard has the fields of another wizard (" + type->text.substr(0, 60) + ").";
+        return false;
+    }
+
+    Wizard z = g_more.wiz;
+    std::string no;
+    z.tg_conn = (int)json_number(j, "connections", 0, 3, no);
+    z.tg_first = (int)json_number(j, "start_pos", 0, 254, no);
+    z.tg_x = (int)json_number(j, "x", -15, 256, no);
+    z.tg_y = (int)json_number(j, "y", -15, 176, no);
+    z.tg_w = (int)json_number(j, "w", 1, GRID_W, no);
+    z.tg_h = (int)json_number(j, "h", 1, GRID_H, no);
+    z.tg_dx = (int)json_number(j, "xspace", 1, 32, no);
+    z.tg_dy = (int)json_number(j, "yspace", 1, 32, no);
+    z.tg_map = (int)json_number(j, "map", 1, 255, no);
+    z.tg_scr = (int)json_number(j, "screen", 0, 0x7F, no);
+    z.tg_level = (int)json_number(j, "level", -1, MAXLEVELS - 1, no);
+    z.tg_overlay = json_number(j, "overlay", 0, 1, no) != 0;
+    z.tg_transp = json_number(j, "transparent", 0, 1, no) != 0;
+    z.layers.clear();
+    z.tg_layer = z.tg_cell = 0;
+    const ZqJson *const layers = j.get("data_layers");
+
+    for(size_t i = 0; layers && i < layers->parts.size() && i < 64; ++i)
+    {
+        const ZqJson &p = layers->parts[i];
+        const double MOST = 4294967295.0;
+        TileLayer l;
+        l.you_are_here = json_number(p, "you_are_here", 0, 1, no) != 0;
+        l.litems = (int)json_number(p, "req_litems", 0, 65535, no);
+        l.scrstates = (unsigned)json_number(p, "req_scr_states", 0, MOST, no);
+        l.exstates = (unsigned)json_number(p, "req_ex_states", 0, MOST, no);
+        l.lstates = (unsigned)json_number(p, "req_lstate", 0, MOST, no);
+        l.floor = (int)json_number(p, "req_floor", -1, 255, no);
+        l.level = (int)json_number(p, "req_level", -1, MAXLEVELS - 1, no);
+        l.inv_litem = json_number(p, "invert_litem", 0, 1, no) != 0;
+        l.any_litem = json_number(p, "any_litem", 0, 1, no) != 0;
+        l.inv_scr = json_number(p, "invert_scrstate", 0, 1, no) != 0;
+        l.any_scr = json_number(p, "any_scrstate", 0, 1, no) != 0;
+        l.inv_lstate = json_number(p, "invert_lstate", 0, 1, no) != 0;
+        l.any_lstate = json_number(p, "any_lstate", 0, 1, no) != 0;
+        const ZqJson *const rows = p.get("tile_data");
+
+        for(size_t y = 0; rows && y < rows->parts.size() && y < GRID_H; ++y)
+            for(size_t x = 0; x < rows->parts[y].parts.size() && x < GRID_W; ++x)
+            {
+                const ZqJson &t = rows->parts[y].parts[x];
+                const size_t c = y * GRID_W + x;
+                l.tile[c] = (int)json_number(t, "tile", 0, NEWMAXTILES - 1, no);
+                l.cset[c] = (int)json_number(t, "cset", 0, 15, no);
+                l.flip[c] = (int)json_number(t, "flip", 0, 7, no);
+            }
+
+        z.layers.push_back(l);
+    }
+
+    if(!no.empty())
+    {
+        why = "The fields on the clipboard have no '" + no + "'.";
+        return false;
+    }
+
+    g_more.wiz = z;
+    return true;
+}
+
 void wizard_popup()
 {
     More &x = g_more;
@@ -2429,7 +2575,25 @@ void wizard_popup()
     else if(kind == WIZ_COUNTER_BLOCK)
         wizard_counter_block_ui();
     else
+    {
         wizard_tile_grid_ui();
+        ImGui::Separator();
+
+        if(m_button("Save to Clipboard"))
+        {
+            tile_grid_copy();
+            x.dlg_error.clear();
+        }
+
+        ImGui::SetItemTooltip("Puts these fields on the clipboard as text, to keep or to load again. 3.0's ZQuest reads them too.");
+        ImGui::SameLine();
+
+        if(m_button("Load from Clipboard"))
+        {
+            x.dlg_error.clear();
+            tile_grid_paste(x.dlg_error);
+        }
+    }
 
     dlg_error_line();
     ImGui::Separator();

@@ -69,4 +69,14 @@ inline void zq_keep_window_inside(float w, float h)
         ImGui::SetWindowPos(p);
 }
 
+// Escape in a modal window: true when it closes the window. Not while something in it is being typed in or a list is
+// open, nor on the press that ends that ('busy' keeps it, from one frame to the next).
+inline bool zq_modal_escape(bool &busy)
+{
+    const bool now = ImGui::IsAnyItemActive() || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+    const bool closes = !now && !busy && ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+    busy = now;
+    return closes;
+}
+
 #endif

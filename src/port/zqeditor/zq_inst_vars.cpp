@@ -139,7 +139,7 @@ enum
 {
     EX_NONE, EX_TILE, EX_TILE_CSET, EX_COMBO, EX_COMBO_CSET, EX_COLOR, EX_ITEM, EX_ENEMY, EX_COUNTER, EX_SPRITE, EX_SFX,
     EX_MIDI, EX_MUSIC, EX_SAVE_MENU, EX_STRING, EX_WEAPON, EX_LWEAPON, EX_EWEAPON, EX_DROPSET, EX_FONT, EX_BOTTLE,
-    EX_COMBO_TYPE, EX_COMBO_FLAG, EX_LEVEL_ITEM
+    EX_COMBO_TYPE, EX_COMBO_FLAG, EX_LEVEL_ITEM, EX_ITEM_CLASS, EX_ENEMY_CLASS
 };
 
 const char *engine_word(int e)
@@ -177,6 +177,8 @@ void engine_range(int e, int &lo, int &hi)
     case EX_STRING: lo = -17; hi = msg_count - 1; return;
     case EX_DROPSET: lo = -1; hi = MAXITEMDROPSETS - 1; return;
     case EX_BOTTLE: hi = 64; return;
+    case EX_ITEM_CLASS: hi = q30_itemclass_count(q255_header_version[0] >= 3) - 1; return;
+    case EX_ENEMY_CLASS: hi = q30_enemyclass_count(q255_header_version[0] >= 3) - 1; return;
     }
 
     hi = 255;
@@ -207,6 +209,8 @@ std::string engine_name(int e, int n)
     case EX_FONT: s = n < font_max ? msgfontlist(n, NULL) : NULL; break;
     case EX_COMBO_TYPE: s = n < q30_ctype_count(true) ? q30_ctype_name(n) : NULL; break;
     case EX_COMBO_FLAG: s = n < q30_mflag_count(true) ? q30_mflag_name(n) : NULL; break;
+    case EX_ITEM_CLASS: s = q30_itemclass_name(n); break;
+    case EX_ENEMY_CLASS: s = q30_enemyclass_name(n); break;
     case EX_DROPSET: s = n < 0 ? "(None)" : item_drop_sets[n].name; break;
 
     case EX_WEAPON: case EX_LWEAPON: case EX_EWEAPON:
@@ -659,7 +663,7 @@ bool zq_script_field(const char *label, int type, int &slot)
 bool zq_named_field(const char *label, int list, int &n, int lo, int hi, float width)
 {
     static const int kinds[] = { EX_SPRITE, EX_SFX, EX_ITEM, EX_ENEMY, EX_ITEM, EX_DROPSET, EX_COUNTER, EX_STRING, EX_WEAPON, EX_SAVE_MENU,
-                                 EX_COMBO_TYPE, EX_COMBO_FLAG };
+                                 EX_COMBO_TYPE, EX_COMBO_FLAG, EX_ITEM_CLASS, EX_ENEMY_CLASS };
     const int kind = kinds[list], was = n;
     const bool none_is_0 = list == ZQN_ITEM_OR_0;
     int first, last;

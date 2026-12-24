@@ -53,6 +53,7 @@
 #include "gamedata.h"
 #include "zcport/ui.h"
 #include "zq_q255_store.h"
+#include "zq_small_json.h"
 #include "zq_sounds.h"
 #include "zq_tape.h"
 #include "zq_writers.h"
