@@ -53,6 +53,8 @@ namespace zcport_sdl
    // Platform thread: the scaling for windowed / fullscreen windows, vsync.
    void set_scale_modes(zcport::ScaleMode windowed, zcport::ScaleMode fullscreen);
    void set_vsync(bool on);
+   void set_crt(int mode);          // zcdisplay::Crt
+   bool window_in_front();          // it has the keyboard, or has never had it
 
    // Any thread: the refresh rate the window's display runs at.
    int window_refresh_hz();

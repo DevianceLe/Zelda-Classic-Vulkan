@@ -69,6 +69,15 @@ enum TouchMode
     TOUCH_NEVER = 2
 };
 
+/* A picture tube's look for the game's picture: menus and dialogs stay sharp.
+ * Only Vulkan can curve it; other renderers draw the dark between the rows. */
+enum Crt
+{
+    CRT_NONE = 0,
+    CRT_FLAT = 1,
+    CRT_CURVED = 2
+};
+
 struct Settings
 {
     int mode;                // Mode now (or for the next window)
@@ -85,6 +94,7 @@ struct Settings
                              // monitors()); 0 = the primary display at
                              // start, then wherever the window is
     int scaling;             // Scaling
+    int crt;                 // Crt
     bool vsync;              // present on the display's refresh
     bool show_fps;           // frame-rate overlay
     float ui_scale;          // multiplies the display's own UI scale
@@ -143,6 +153,9 @@ void toggle_fullscreen();
 /* Where the window's picture is on the desktop. false: not known (no
  * window, fullscreen, or a desktop that doesn't tell: Wayland). */
 bool window_position(int *x, int *y);
+
+/* The window has the keyboard (or never had it, as at the start). Game thread. */
+bool window_in_front();
 
 /* The window is (being made) fullscreen. */
 bool is_fullscreen();

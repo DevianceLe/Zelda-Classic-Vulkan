@@ -47,6 +47,7 @@ public:
     bool ui_ready() const;
     void ui_new_frame();
 
+    void set_crt(int mode);     // no shader here: 1 and 2 are both dark lines between the rows
     void set_vsync(bool vsync);
     void notify_resized();
 

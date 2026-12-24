@@ -124,6 +124,12 @@ void load_settings(Settings *s)
     for (int i = 0; i < 4; i++)
         if (same_text(sc, kScalingKeys[i]))
             s->scaling = i;
+#ifndef ZC_ZQEDITOR
+    // (3.0's setting and numbers)
+    s->crt = get_config_int(kGameSection, "crt_filter", 0);
+    if (s->crt < zcdisplay::CRT_NONE || s->crt > zcdisplay::CRT_CURVED)
+        s->crt = zcdisplay::CRT_NONE;
+#endif
     s->vsync = get_config_int(kSection, "vsync", 0) != 0;
     s->show_fps = get_config_int(kSection, "show_fps", 0) != 0;
     s->ui_scale = get_config_int(kSection, "ui_scale", 100) / 100.0f;
@@ -610,6 +616,25 @@ void picture_section(VideoUi &u, const Settings &cur, float sc)
             commit(u, cur, n);
         }
     }
+#if !defined(ZC_ZQEDITOR) && !defined(__SWITCH__)
+    {
+        row("CRT filter");
+        std::vector<std::string> items, tips;
+        items.push_back("None");
+        tips.push_back("The game's pixels as they are.");
+        items.push_back("Flat");
+        tips.push_back("An old television: its rows, its red, green and blue stripes. Best at three times the size or more.");
+        items.push_back("Curved");
+        tips.push_back("The same with the glass bulging and rounded corners.\nNeeds the Vulkan renderer: others show flat rows.");
+        int v = cur.crt;
+        if (combo("##crt", &v, items, &tips))
+        {
+            Settings n = cur;
+            n.crt = v;
+            commit(u, cur, n);
+        }
+    }
+#endif
 #if !defined(__SWITCH__)   // the display always paces the picture there
     {
         row("VSync");
@@ -856,6 +881,7 @@ FILE *g_tlog = NULL;
 Clock::time_point g_t0 = Clock::now();
 void tlog(const char *fmt, ...)
 {
+    if (!getenv("ZPLAYER_VIDEO_TEST")) return;
     if (!g_tlog) g_tlog = fopen("video_test.log", "a");
     if (!g_tlog) return;
     time_t tt = time(NULL); struct tm *lt = localtime(&tt);
@@ -1137,6 +1163,9 @@ void zplayer_video_save_config()
     set_config_int(kSection, "fullscreen_height", s.exclusive_h);
     set_config_string(kSection, "fullscreen_refresh", hz);
     set_config_string(kSection, "scaling", kScalingKeys[s.scaling >= 0 && s.scaling < 4 ? s.scaling : 1]);
+#ifndef ZC_ZQEDITOR
+    set_config_int(kGameSection, "crt_filter", s.crt);
+#endif
     set_config_int(kSection, "vsync", s.vsync ? 1 : 0);
     set_config_int(kSection, "show_fps", s.show_fps ? 1 : 0);
     set_config_int(kSection, "ui_scale", (int)std::lround(s.ui_scale * 100.0f));

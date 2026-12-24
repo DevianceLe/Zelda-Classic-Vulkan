@@ -428,6 +428,8 @@ void apply_picture(const Settings &s, bool all)
    }
    if (all || s.vsync != g_applied.vsync)
       zcport_sdl::set_vsync(s.vsync);
+   if (all || s.crt != g_applied.crt)
+      zcport_sdl::set_crt(s.crt);
    if (all || s.ui_scale != g_applied.ui_scale)
       zcui::set_user_scale(s.ui_scale);
 }
@@ -683,6 +685,7 @@ Settings defaults()
    s.exclusive_hz = 0.0f;
    s.display = 0;
    s.scaling = SCALING_FIT;
+   s.crt = CRT_NONE;
    s.vsync = false;
    s.show_fps = false;
    s.ui_scale = 1.0f;
@@ -693,6 +696,11 @@ Settings defaults()
    s.placed = false;
    s.window_x = s.window_y = 0;
    return s;
+}
+
+bool window_in_front()
+{
+   return zcport_sdl::window_in_front();
 }
 
 bool window_position(int *x, int *y)

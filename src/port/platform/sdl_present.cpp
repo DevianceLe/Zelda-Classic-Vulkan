@@ -7,6 +7,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -82,6 +83,9 @@ struct SdlPresenter::Impl
     SDL_Renderer *renderer;
     SDL_Texture *picture;
     int pic_w, pic_h;
+    SDL_Texture *lines;               // the dark between the rows, one pixel wide
+    int lines_h, lines_rows;
+    int crt;
     bool vsync;
     bool ui;
     bool lost;
@@ -91,9 +95,46 @@ struct SdlPresenter::Impl
     std::vector<unsigned char> rgba;  // Alpha8 textures widened to RGBA
 
     Impl()
-        : window(NULL), renderer(NULL), picture(NULL), pic_w(0), pic_h(0),
+        : window(NULL), renderer(NULL), picture(NULL), pic_w(0), pic_h(0), lines(NULL), lines_h(0), lines_rows(0), crt(0),
           vsync(false), ui(false), lost(false)
     {
+    }
+
+    void drop_lines()
+    {
+        if(lines)
+            SDL_DestroyTexture(lines);
+        lines = NULL;
+        lines_h = lines_rows = 0;
+    }
+
+    // The picture's rows as beams with dark between them, over 'dst'. Rows of under two and a half
+    // pixels have no room for it.
+    void draw_lines(int rows, const SDL_FRect &dst)
+    {
+        const int h = (int)dst.h;
+        if(rows <= 0 || h < rows * 5 / 2)
+            return;
+        if(!lines || lines_h != h || lines_rows != rows)
+        {
+            drop_lines();
+            lines = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 1, h);
+            if(!lines)
+                return;
+            std::vector<uint32_t> px(h);
+            for(int y = 0; y < h; y++)
+            {
+                const float at = (y + 0.5f) * rows / h;
+                const float d = std::fabs(at - (int)at - 0.5f) * 2.0f;     // 0 in the row's middle, 1 between two
+                px[y] = (uint32_t)(150.0f * d * d) << 24;
+            }
+            SDL_UpdateTexture(lines, NULL, &px[0], 4);
+            SDL_SetTextureBlendMode(lines, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureScaleMode(lines, SDL_SCALEMODE_NEAREST);
+            lines_h = h;
+            lines_rows = rows;
+        }
+        SDL_RenderTexture(renderer, lines, NULL, &dst);
     }
 
     // ImGui's texture requests (ImGuiBackendFlags_RendererHasTextures): the
@@ -300,6 +341,7 @@ void SdlPresenter::shutdown()
         impl->picture = NULL;
     }
     impl->pic_w = impl->pic_h = 0;
+    impl->drop_lines();
     if(impl->renderer)
     {
         SDL_DestroyRenderer(impl->renderer);
@@ -346,6 +388,8 @@ bool SdlPresenter::present(const uint32_t *pixels, int w, int h, int pitch, Scal
     dest_rect(ow, oh, w, h, mode, &x0, &y0, &x1, &y1);
     SDL_FRect dst = { x0, y0, x1 - x0, y1 - y0 };
     SDL_RenderTexture(r, impl->picture, NULL, &dst);
+    if(impl->crt)
+        impl->draw_lines(h >= 480 ? h / (h / 240) : h, dst);
     if(ui && impl->ui)
         impl->draw_ui(ui, ow, oh);
     if(!SDL_RenderPresent(r))
@@ -398,6 +442,11 @@ void SdlPresenter::ui_new_frame()
 {
 }
 
+void SdlPresenter::set_crt(int mode)
+{
+    impl->crt = mode;
+}
+
 void SdlPresenter::set_vsync(bool vsync)
 {
     impl->vsync = vsync;
@@ -420,6 +469,7 @@ void SdlPresenter::device_reset()
         impl->picture = NULL;
     }
     impl->pic_w = impl->pic_h = 0;
+    impl->drop_lines();
     if(impl->ui)
     {
         ImGuiPlatformIO &pio = ImGui::GetPlatformIO();

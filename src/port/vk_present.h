@@ -52,6 +52,9 @@ public:
     bool ui_ready() const;
     void ui_new_frame();
 
+    // The picture tube filter: 0 none, 1 flat, 2 curved; from the next frame on.
+    void set_crt(int mode);
+
     // Vertical sync on/off; takes effect with the next frame.
     void set_vsync(bool vsync);
 

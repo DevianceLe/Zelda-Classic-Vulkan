@@ -236,6 +236,8 @@ END_OF_FUNCTION(update_script_counter)
 
 bool q30_quest_rule(int id);         // q30_triggers.cpp
 
+#include "port/game/player_options.h"
+
 void throttleFPS()
 {
 #ifdef _WIN32           // TEMPORARY!! -Trying to narrow down a win10 bug that affects performance.
@@ -264,6 +266,9 @@ void throttleFPS()
             vsync();
         }
     }
+    else
+        zc_limit_fast_forward();
+        
 #ifdef _WIN32
     timeEndPeriod(1);
 #endif
@@ -4821,6 +4826,9 @@ int main(int argc, char* argv[])
         if(used_switch(argc,argv,"-loadlast"))
             load_save = loadlast;
             
+    if(!load_save)
+        load_save = zc_quickload(argc, argv, loadlast);     // (Settings > More Options)
+            
     slot_arg = used_switch(argc,argv,"-slot");
     
     if(argc <= (slot_arg+1))
@@ -4840,7 +4848,7 @@ int main(int argc, char* argv[])
     }
     
     int fast_start = debug_enabled || used_switch(argc,argv,"-fast") || (!standalone_mode && (load_save || (slot_arg && (argc>(slot_arg+1)))));
-    skip_title = used_switch(argc, argv, "-notitle") > 0 || zc_test_mode;
+    skip_title = used_switch(argc, argv, "-notitle") > 0 || zc_test_mode || (zc_player_opt.skip_title && !standalone_mode);
     int save_arg = used_switch(argc,argv,"-savefile");
     
     //if ( !strcmp(get_config_string("zeldadx","debug",""),"") )
@@ -5070,7 +5078,7 @@ int main(int argc, char* argv[])
     
     Z_message("Initializing sound driver... ");
     
-    if(used_switch(argc,argv,"-s") || used_switch(argc,argv,"-nosound") ||
+    if(used_switch(argc,argv,"-s") || used_switch(argc,argv,"-nosound") || zc_player_opt.nosound ||
        (replay_active() && !used_switch(argc,argv,"-replay-sound")))  // sound stays off in a replay unless asked for
     {
         Z_message("skipped\n");

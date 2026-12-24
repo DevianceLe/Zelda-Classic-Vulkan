@@ -261,6 +261,7 @@ struct State
    bool vulkan_loaded;
    bool use_vulkan;
    bool vsync;
+   int crt;                         // zcdisplay::Crt
    std::string vk_device;           // the Vulkan presenter's GPU
    std::atomic<void *> hwnd;
    std::atomic<uint32_t> window_id;
@@ -332,7 +333,7 @@ struct State
         win_px_w(0), win_px_h(0), dst_x0(0), dst_y0(0), dst_x1(0), dst_y1(0),
         rel_acc_x(0), rel_acc_y(0), wheel_acc_y(0), wheel_acc_x(0), os_cursor(0), close_enabled(-1),
         cursor_hidden(false), mouse_inside(false), window_hz(60), primary_hz(60),
-        focused(false), switched_out(false), in_pause(false)
+        crt(0), focused(false), switched_out(false), in_pause(false)
    {
    }
 };
@@ -540,6 +541,7 @@ void present(const Frame &f)
       return;
    if (g->use_vulkan && g->vk) {
       ImDrawData *ui = NULL;
+      g->vk->set_crt(g->crt);
       if (g->vk->ui_ready()) {
          g->vk->ui_new_frame();
          ui = zcui_platform::build_frame();
@@ -554,6 +556,7 @@ void present(const Frame &f)
    }
    else if (g->sr) {
       ImDrawData *ui = NULL;
+      g->sr->set_crt(g->crt);
       if (g->sr->ui_ready()) {
          g->sr->ui_new_frame();
          ui = zcui_platform::build_frame();
@@ -897,8 +900,15 @@ void window_to_display(float wx, float wy, int *dx, int *dy)
       *dy = (int)std::floor(py);
       return;
    }
-   *dx = (int)std::floor((px - g->dst_x0) * w / sw);
-   *dy = (int)std::floor((py - g->dst_y0) * h / sh);
+   float u = (px - g->dst_x0) / sw, v = (py - g->dst_y0) / sh;
+   if (g->crt == zcdisplay::CRT_CURVED && g->use_vulkan && g->vk && u >= 0 && u <= 1 && v >= 0 && v <= 1) {
+      // the bulge of the glass, as shaders/crt.frag has it
+      const float cx = u * 2 - 1, cy = v * 2 - 1;
+      u = cx * (1 + 0.032f * cy * cy) * 0.5f + 0.5f;
+      v = cy * (1 + 0.042f * cx * cx) * 0.5f + 0.5f;
+   }
+   *dx = (int)std::floor(u * w);
+   *dy = (int)std::floor(v * h);
 }
 
 void handle_key(const SDL_KeyboardEvent &e)
@@ -1889,6 +1899,8 @@ void *hook_native_window(void)
    return g ? g->hwnd.load() : NULL;
 }
 
+void hook_exit(void);
+
 int hook_gfx_open(int w, int h, int color_depth, int windowed)
 {
    (void)color_depth;
@@ -1910,6 +1922,13 @@ int hook_gfx_open(int w, int h, int color_depth, int windowed)
       al_trace("Renderer: %s\n", rend.c_str());
       logged = rend;
    }
+#if !defined(__APPLE__) && !defined(__SWITCH__)
+   // The graphics driver's own exit functions, registered while it was loaded just now, run before the
+   // game's: the drawing has to have ended by then, so this one comes after them in the list.
+   static bool at_exit = false;
+   if (r == 0 && !at_exit)
+      at_exit = atexit(hook_exit) == 0;
+#endif
    return r;
 }
 
@@ -2383,6 +2402,19 @@ void set_scale_modes(zcport::ScaleMode windowed, zcport::ScaleMode fullscreen)
    g->scale_fullscreen = fullscreen;
    update_mapping();
    g->need_repaint = true;
+}
+
+void set_crt(int mode)
+{
+   if (!g)
+      return;
+   g->crt = mode;
+   g->need_repaint = true;
+}
+
+bool window_in_front()
+{
+   return !g || g->focused || !g->switched_out;
 }
 
 void set_vsync(bool on)

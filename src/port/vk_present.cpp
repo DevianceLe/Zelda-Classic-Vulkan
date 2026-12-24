@@ -15,6 +15,7 @@
 
 #include "shaders/present_vert.h"
 #include "shaders/present_frag.h"
+#include "shaders/crt_frag.h"
 
 namespace zcport
 {
@@ -95,6 +96,8 @@ struct VulkanPresenter::Impl
     VkDescriptorSetLayout set_layout;
     VkPipelineLayout pipeline_layout;
     VkPipeline pipeline;
+    VkPipeline crt_pipeline;        // the same with the picture tube filter
+    int crt;                        // 0 none, 1 flat, 2 curved
     VkSampler sampler_nearest;
     VkSampler sampler_linear;
     VkDescriptorPool desc_pool;
@@ -126,6 +129,8 @@ struct VulkanPresenter::Impl
         set_layout = VK_NULL_HANDLE;
         pipeline_layout = VK_NULL_HANDLE;
         pipeline = VK_NULL_HANDLE;
+        crt_pipeline = VK_NULL_HANDLE;
+        crt = 0;
         sampler_nearest = sampler_linear = VK_NULL_HANDLE;
         desc_pool = VK_NULL_HANDLE;
         cmd_pool = VK_NULL_HANDLE;
@@ -466,18 +471,22 @@ struct VulkanPresenter::Impl
         if(r != VK_SUCCESS)
             return fail(error, "vkCreateDescriptorSetLayout", r);
 
-        VkPushConstantRange pcr;
-        pcr.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
-        pcr.offset = 0;
-        pcr.size = sizeof(float) * 4;
+        // the vertex shader's rectangle, then what crt.frag asks for
+        VkPushConstantRange pcr[2];
+        pcr[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+        pcr[0].offset = 0;
+        pcr[0].size = sizeof(float) * 4;
+        pcr[1].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        pcr[1].offset = sizeof(float) * 4;
+        pcr[1].size = sizeof(float) * 4;
 
         VkPipelineLayoutCreateInfo pl;
         memset(&pl, 0, sizeof(pl));
         pl.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
         pl.setLayoutCount = 1;
         pl.pSetLayouts = &set_layout;
-        pl.pushConstantRangeCount = 1;
-        pl.pPushConstantRanges = &pcr;
+        pl.pushConstantRangeCount = 2;
+        pl.pPushConstantRanges = pcr;
         r = vkCreatePipelineLayout(device, &pl, NULL, &pipeline_layout);
         if(r != VK_SUCCESS)
             return fail(error, "vkCreatePipelineLayout", r);
@@ -488,9 +497,20 @@ struct VulkanPresenter::Impl
     // The graphics pipeline depends on the render pass (swapchain format).
     bool create_graphics_pipeline(std::string *error)
     {
+        // (without its pipeline the filter stays off)
+        std::string crt_error;
+
+        if(!crt_pipeline && !create_pipeline(crt_frag_spv, sizeof(crt_frag_spv), &crt_pipeline, &crt_error))
+            crt_pipeline = VK_NULL_HANDLE;
+
+        return create_pipeline(present_frag_spv, sizeof(present_frag_spv), &pipeline, error);
+    }
+
+    bool create_pipeline(const uint32_t *frag, size_t frag_bytes, VkPipeline *made, std::string *error)
+    {
         VkResult r;
         VkShaderModule vs = make_shader(present_vert_spv, sizeof(present_vert_spv));
-        VkShaderModule fs = make_shader(present_frag_spv, sizeof(present_frag_spv));
+        VkShaderModule fs = make_shader(frag, frag_bytes);
         if(!vs || !fs)
             return fail(error, "vkCreateShaderModule failed");
 
@@ -566,7 +586,7 @@ struct VulkanPresenter::Impl
         gp.renderPass = render_pass;
         gp.subpass = 0;
 
-        r = vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &gp, NULL, &pipeline);
+        r = vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &gp, NULL, made);
         vkDestroyShaderModule(device, vs, NULL);
         vkDestroyShaderModule(device, fs, NULL);
         if(r != VK_SUCCESS)
@@ -819,8 +839,11 @@ struct VulkanPresenter::Impl
         {
             // Pipeline objects depend on the render pass format.
             vkDestroyPipeline(device, pipeline, NULL);
+            if(crt_pipeline)
+                vkDestroyPipeline(device, crt_pipeline, NULL);
             vkDestroyRenderPass(device, render_pass, NULL);
             pipeline = VK_NULL_HANDLE;
+            crt_pipeline = VK_NULL_HANDLE;
             render_pass = VK_NULL_HANDLE;
         }
 
@@ -1099,6 +1122,7 @@ void VulkanPresenter::shutdown()
         if(d.sampler_nearest) vkDestroySampler(d.device, d.sampler_nearest, NULL);
         if(d.sampler_linear) vkDestroySampler(d.device, d.sampler_linear, NULL);
         if(d.pipeline) vkDestroyPipeline(d.device, d.pipeline, NULL);
+        if(d.crt_pipeline) vkDestroyPipeline(d.device, d.crt_pipeline, NULL);
         if(d.pipeline_layout) vkDestroyPipelineLayout(d.device, d.pipeline_layout, NULL);
         if(d.set_layout) vkDestroyDescriptorSetLayout(d.device, d.set_layout, NULL);
         if(d.render_pass) vkDestroyRenderPass(d.device, d.render_pass, NULL);
@@ -1162,6 +1186,11 @@ void VulkanPresenter::ui_new_frame()
 {
     if(impl->ui_ready)
         ImGui_ImplVulkan_NewFrame();
+}
+
+void VulkanPresenter::set_crt(int mode)
+{
+    impl->crt = mode;
 }
 
 void VulkanPresenter::set_vsync(bool vsync)
@@ -1330,9 +1359,23 @@ bool VulkanPresenter::present(const uint32_t *pixels, int w, int h, int pitch, S
     rect[2] = x1 / d.extent.width * 2.0f - 1.0f;
     rect[3] = y1 / d.extent.height * 2.0f - 1.0f;
 
-    vkCmdBindPipeline(f.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, d.pipeline);
+    const bool crt = d.crt && d.crt_pipeline;
+    vkCmdBindPipeline(f.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, crt ? d.crt_pipeline : d.pipeline);
     vkCmdBindDescriptorSets(f.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, d.pipeline_layout, 0, 1, &f.set, 0, NULL);
     vkCmdPushConstants(f.cmd, d.pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(rect), rect);
+
+    if(crt)
+    {
+        // (the game's screen is 320 x 240, drawn at a whole multiple of it)
+        const int k = h >= 480 ? h / 240 : 1;
+        float tube[4];
+        tube[0] = (float)w / k;
+        tube[1] = (float)h / k;
+        tube[2] = (y1 - y0) / tube[1];
+        tube[3] = d.crt == 2 ? 1.0f : 0.0f;
+        vkCmdPushConstants(f.cmd, d.pipeline_layout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(rect), sizeof(tube), tube);
+    }
+
     vkCmdDraw(f.cmd, 4, 1, 0, 0);
     if(ui && d.ui_ready)
         ImGui_ImplVulkan_RenderDrawData(ui, f.cmd);

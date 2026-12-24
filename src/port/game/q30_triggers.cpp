@@ -17317,12 +17317,19 @@ static bool compat_hide_bottom_pixels()
     return false;
 }
 
+#include "player_options.h"
+#include "replay.h"
+
 bool q30_show_bottom_8px()
 {
     enum { QR_HIDE_BOTTOM_8_PIXELS = 482 };
 
     if(quest_header_zelda_version < 0x255)
         return false;
+
+    // (Settings > More Options)
+    if(zc_player_opt.bottom_8_px && !replay_active())
+        return zc_player_opt.bottom_8_px == 1;
 
     return !q30_quest_rule(QR_HIDE_BOTTOM_8_PIXELS) && !compat_hide_bottom_pixels();
 }

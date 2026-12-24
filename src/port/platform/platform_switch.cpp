@@ -234,6 +234,7 @@ zcdisplay::Settings display_defaults()
    s.touch_mode = zcdisplay::TOUCH_NEVER;
    s.touch_size = 1.0f;
    s.touch_opacity = 0.6f;
+   s.crt = CRT_NONE;
    s.renderer = zcdisplay::RENDERER_AUTO;   // one renderer there (OpenGL ES)
    return s;
 }
@@ -1161,6 +1162,7 @@ Settings get() { return display_get(); }
 void set(const Settings &s) { display_set(s); }
 void toggle_fullscreen() {}
 bool is_fullscreen() { return true; }
+bool window_in_front() { return true; }
 bool fullscreen_changed() { return false; }
 unsigned hotkey_toggles() { return 0; }
 bool managed() { return true; }

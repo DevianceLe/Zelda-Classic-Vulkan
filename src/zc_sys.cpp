@@ -74,6 +74,7 @@ int q30_current_shield(bool require_active);    // link.cpp: upstream getCurrent
 #include "zcport/gamepad_setup.h"  // zplayer: Settings > Controls > Gamepad Setup
 #endif
 #include "port/game/ui_dialogs.h"
+#include "port/game/player_options.h"
 #include "zcport/platform.h"     // zcport_ticks_ms: the "Press a button" wait's hold-to-cancel
 #include "port/game/q30_audio.h" // 2.55/3.0 music and sound: empty and inert for 2.53 quests
 #else
@@ -366,6 +367,7 @@ void load_game_configs()
     SnapshotFormat = get_config_int(cfg_sect,"snapshot_format",3);
     NameEntryMode = get_config_int(cfg_sect,"name_entry_mode",0);
     ShowFPS = get_config_int(cfg_sect,"showfps",0)!=0;
+    zc_player_options_load();
     NESquit = get_config_int(cfg_sect,"fastquit",0)!=0;
     ClickToFreeze = get_config_int(cfg_sect,"clicktofreeze",1)!=0;
     title_version = get_config_int(cfg_sect,"title",2);
@@ -536,6 +538,7 @@ void save_game_configs()
     set_config_int(cfg_sect,"volkeys",(int)volkeys);
     set_config_int(cfg_sect,"vsync",zc_vsync);
     set_config_int(cfg_sect,"throttlefps", (int)Throttlefps);
+    zc_player_options_save();
     set_config_int(cfg_sect,"translayers",(int)TransLayers);
     set_config_int(cfg_sect,"snapshot_format",SnapshotFormat);
     set_config_int(cfg_sect,"name_entry_mode",NameEntryMode);
@@ -682,6 +685,28 @@ void show_paused(BITMAP *target)
     }
     else
         textout_ex(target,zfont,buf,scrx+40,scry+224,-1,-1);
+}
+
+// The time played (Settings > More Options), above the frame rate.
+static void show_time_played(BITMAP *target)
+{
+    char buf[24];
+    strcpy(buf, zc_player_opt.showtime==2 ? time_str_long(game->get_time()) : time_str_med(game->get_time()));
+    
+    int x = scrx+40, y = scry+(ShowFPS ? 208 : 216);
+    
+    if(sbig)
+    {
+        x -= (screen_scale-1)*120;
+        y += (screen_scale-1)*104;
+    }
+    
+    // (white with a black edge: readable on every screen)
+    for(int i=0; i<9; i++)
+        if(i!=4)
+            textout_ex(target,zfont,buf,x+i%3-1,y+i/3-1,BLACK,-1);
+            
+    textout_ex(target,zfont,buf,x,y,WHITE,-1);
 }
 
 void show_fps(BITMAP *target)
@@ -3964,6 +3989,9 @@ void updatescr(bool allowwavy)
     if(ShowFPS && (frame&1))
         show_fps(target);
         
+    if(zc_player_opt.showtime && Playing && !replay_active())
+        show_time_played(target);
+        
     if(Paused)
         show_paused(target);
         
@@ -4035,16 +4063,26 @@ int onNonGUISnapshot()
     
     BITMAP *panorama = create_bitmap_ex(8,256,zc_field_h());    // the playing field's rows shown
 
+    BITMAP *shot = framebuf;
+    
     if(tmpscr->flags3&fNOSUBSCR)
     {
         clear_to_color(panorama,0);
         blit(framebuf,panorama,0,playing_field_offset,0,0,256,zc_field_h());
-        save_bitmap(buf,panorama,realpal?temppal:RAMpal);
+        shot = panorama;
+    }
+    
+    const int scale = zc_player_opt.snapshot_scale;
+    BITMAP *big = scale>1 ? create_bitmap_ex(8,shot->w*scale,shot->h*scale) : NULL;
+    
+    if(big)
+    {
+        stretch_blit(shot,big,0,0,shot->w,shot->h,0,0,big->w,big->h);
+        save_bitmap(buf,big,realpal?temppal:RAMpal);
+        destroy_bitmap(big);
     }
     else
-    {
-        save_bitmap(buf,framebuf,realpal?temppal:RAMpal);
-    }
+        save_bitmap(buf,shot,realpal?temppal:RAMpal);
     
     destroy_bitmap(panorama);
     return D_O_K;
@@ -4429,6 +4467,26 @@ int input_idle(bool checkmouse)
 int onGoFast()
 {
     gofast=gofast?false:true;
+    return D_O_K;
+}
+
+// 2.55's and 3.0's "Trigger Secrets": the screen the hero is on, and for good.
+int onSecretsCheat()
+{
+    if(Playing && q30_active())
+        hidden_entrance(0,true,false,-6);
+        
+    return D_O_K;
+}
+
+int onSecretsCheatPerm()
+{
+    if(Playing && q30_active())
+    {
+        hidden_entrance(0,true,false,-6);
+        setmapflag(mSECRET);
+    }
+    
     return D_O_K;
 }
 
@@ -4968,6 +5026,8 @@ bool CheatModifierKeys()
 
 void advanceframe(bool allowwavy, bool sfxcleanup)
 {
+    zc_wait_in_background();
+    
     if(zcmusic!=NULL)
     {
         zcmusic_poll();
@@ -8026,7 +8086,14 @@ static int onVideoSettings()
 
 // "Video Settings..." comes before the Debug separator, so the entries
 // from there on are one further down.
-#define SETTINGS_MENU_PORT_ITEMS 2
+#define SETTINGS_MENU_PORT_ITEMS 3
+
+static int onMoreOptions()
+{
+    zc_player_options_window();
+    save_game_configs();
+    return D_O_K;
+}
 #else
 #define SETTINGS_MENU_PORT_ITEMS 0
 #endif
@@ -8051,6 +8118,7 @@ static MENU settings_menu[] =
 #ifdef ZC_PORT
     { (char *)"&Intro",                     NULL,                    intro_menu,                0, NULL },
     { (char *)"Vi&deo Settings...",         onVideoSettings,         NULL,                      0, NULL },
+    { (char *)"&More Options...",           onMoreOptions,           NULL,                      0, NULL },
 #endif
     { (char *)"",                           NULL,                    NULL,                      0, NULL },
     { (char *)"Debu&g",                     onDebug,                 NULL,                      0, NULL },
@@ -8574,6 +8642,9 @@ static MENU cheat_menu[] =
     { (char *)"Show/Hide Layer",            NULL,                    show_menu,                 0, NULL },
     { (char *)"Toggle Light\tL",            onLightSwitch,           NULL,                      0, NULL },
     { (char *)"&Goto Location...\tG",       onGoTo,                  NULL,                      0, NULL },
+    // (2.55's and 3.0's; the list ends before them in a 2.53 quest)
+    { NULL,                                 onSecretsCheat,          NULL,                      0, NULL },
+    { NULL,                                 onSecretsCheatPerm,      NULL,                      0, NULL },
     { NULL,                                 NULL,                    NULL,                      0, NULL }
 };
 
@@ -9581,7 +9652,8 @@ void System()
     
     DIALOG_PLAYER *p;
     
-    if(!Playing || (!zcheats.flags && !get_debug()))
+    // (3.0 also shows the cheats while ZQuest tests a quest; 2.53's test runs keep their menu)
+    if(!Playing || (!zcheats.flags && !get_debug() && !(zc_test_mode && q30_active())))
     {
         p = init_dialog(system_dlg2,-1);
     }
@@ -9695,6 +9767,8 @@ void System()
             show_menu[14].flags = show_hitboxes ? D_SELECTED : 0;
             // (the list ends before these in a 2.53 quest)
             show_menu[15].text = Playing && q30_active() ? (char *)"Effects" : NULL;
+            cheat_menu[18].text = Playing && q30_active() ? (char *)"Trigger &Secrets" : NULL;
+            cheat_menu[19].text = (char *)"Trigger Secrets Perm";
             show_menu[16].text = (char *)"Trigger Proximity";
             show_menu[17].text = (char *)"Trigger Log";
             show_menu[18].text = (char *)"Viewport Follow";
