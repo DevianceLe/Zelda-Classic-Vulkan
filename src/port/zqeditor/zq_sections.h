@@ -76,6 +76,10 @@ bool zq_part_rebase(dword id, const std::vector<byte> &bytes);
 // would. False when there is no 2.53 writer for that id.
 bool zq_write_253_section(PACKFILE *f, dword id);
 
+// Which MIDIs there are, noted in midi_flags as 2.53's own save does before it writes: the MIDI dialog
+// changes only the tunes, and every writer goes by these marks.
+void zq_note_midis();
+
 // Replaces a part's kept bytes with what writer writes for it now (the writer writes the
 // id too; only what follows it is kept). rc is the writer's result; false keeps the old bytes.
 bool zq_part_replace(ZqQuestPart &p, int (*writer)(PACKFILE *f, const ZqQuestPart &p), int *rc);

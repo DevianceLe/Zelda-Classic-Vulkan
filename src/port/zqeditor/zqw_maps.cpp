@@ -5189,6 +5189,25 @@ void zq255_maps_counted(int old_count, int new_count, int from_map)
         zq255.screen_fields.erase(zq255.screen_fields.lower_bound(first), zq255.screen_fields.end());
         zq255.screen_music.erase(zq255.screen_music.lower_bound(first), zq255.screen_music.end());
         g_new_maps.erase(g_new_maps.lower_bound(new_count), g_new_maps.end());
+
+        // and an edited DMap on one of them goes where setMapCount2 puts ZQuest's own next (a save is
+        // refused when the two differ)
+        const int v = zq255.dmap_records.empty() ? 0 : zq255_dmap_version();
+
+        for(std::map<int, std::vector<byte> >::iterator i = zq255.dmap_records.begin(); i != zq255.dmap_records.end(); ++i)
+        {
+            Tape t;
+            TapeParser p(i->second.empty() ? NULL : &i->second[0], i->second.size(), 0, &t);
+            TapeField *f = NULL;
+
+            if(!zq_tape_dmap(p, v) || p.pos != i->second.size() || !(f = t.find("map")) || f->value < new_count)
+                continue;
+
+            f->value = new_count - 1;
+            i->second.clear();
+            t.encode(i->second);
+        }
+
         return;
     }
 

@@ -560,6 +560,7 @@ PACKFILE *zq_open_vector_sink(std::vector<byte> *out)
 bool zq_own_part_bytes(const ZqQuestPart &p, std::vector<byte> &out)
 {
     out.clear();
+    zq_note_midis();
 
     if(g_stand_in && p.id == g_stand_in_id)
     {
@@ -707,6 +708,8 @@ bool zq_changed_since_save()
 
 int zq_save_own_format_ex(const char *filename, bool encode, bool all_parts, std::string &why)
 {
+    zq_note_midis();
+
     if(zq_quest_file.parts.empty())
     {
         why = "ZQuest has no copy of this quest's file to start from.";

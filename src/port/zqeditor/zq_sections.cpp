@@ -17,9 +17,13 @@
 #include "zdefs.h"
 #include "qst.h"
 #include "colors.h"
+#include "zsys.h"
 #include "zcport/pack_record.h"
 #include "zq_sections.h"
 #include "zq_tile_refs.h"
+
+extern byte midi_flags[MIDIFLAGS_SIZE];
+extern zctune *customtunes;
 
 void zq_hash_store(dword id, uint64_t *h);  // zq_writers.cpp: newer data ZQuest edits
 
@@ -435,6 +439,12 @@ const PACKFILE_VTABLE g_hash_vtable = { hs_fclose, hs_getc, hs_ungetc, hs_fread,
 
 } // namespace
 
+void zq_note_midis()
+{
+    for(int i = 0; i < MAXCUSTOMMIDIS; ++i)
+        set_bit(midi_flags, i, customtunes[i].data != NULL);
+}
+
 // Version arguments are 2.53's, as a 2.53 save passes them, so the result doesn't depend on
 // the version that was loaded.
 bool zq_write_253_section(PACKFILE *f, dword id)
@@ -533,6 +543,7 @@ bool misc_holds_colors()
 int fingerprint(dword id, uint64_t *out)
 {
     bool has_writer = false;
+    zq_note_midis();
 
     // Parts only 2.55 and 3.0 files have (the editor names, the music objects): 2.53's writers
     // hold none of their data, so only what ZQuest's store keeps of them tells a change.
