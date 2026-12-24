@@ -583,6 +583,30 @@ int main(int argc, char **argv)
 		cph->write(&syncthing, sizeof(int32_t));
 	}
 
+	// zscript255: not a compile: one ZASM file into a slot's record, or one slot's record into a
+	// ZASM file (ZQuest's Import and Export ZASM Script; zs255_assemble.h). -input is read,
+	// -assembled written.
+	const bool assemble_one = used_switch(argc, argv, "-assemble") > 0;
+	if(assemble_one || used_switch(argc, argv, "-disassemble"))
+	{
+		std::string err;
+		int32_t res = assembled_out.empty() ? 1 : 0;
+		if(res)
+			err = "Error: missing required flag: -assembled";
+		else if(!(assemble_one ? zs255_assemble_file(from_start(script_path), assembled_out, err)
+			: zs255_disassemble_file(from_start(script_path), assembled_out, err)))
+			res = 1;
+		if(res)
+			zconsole_error("%s", err.c_str());
+		if(linked)
+		{
+			int32_t errorcode = ZC_CONSOLE_TERM_CODE;
+			cph->write(&errorcode, sizeof(int32_t));
+			cph->write(&res, sizeof(int32_t));
+		}
+		return res;
+	}
+
 	int32_t include_paths_index = used_switch(argc, argv, "-include");
 	if (include_paths_index && include_paths_index + 1 < argc)
 	{

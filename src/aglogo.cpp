@@ -777,38 +777,60 @@ static void Zc3Show(BITMAP *frame, int resx, int resy)
 // height 0 gives the pictures as stored. Any other height gives them shrunk to it, each pixel
 // the average of the art it covers, in at most max_colours colours. Either way a pixel's value
 // is its entry in logo.pal, and 0 stays see-through. False if the file is missing or damaged.
+//
+// With a height, assets/logo.png stands for it where there is one, as in upstream: a quest package's
+// own logo (logo.own), of any size, with alpha; one picture, no sword.
+bool q30_load_image_rgba(const char *path, int &w, int &h, std::vector<unsigned char> &rgba);    // port/game/q30_image.cpp
+
 bool Zc3LogoLoad(Zc3Logo &logo, int height, int max_colours)
 {
     memset(&logo, 0, sizeof(logo));
 
     char exe[2048], path[2048];
     get_executable_name(exe, sizeof(exe));
-    replace_filename(path, exe, "assets/zc/intro_logo.dat", sizeof(path));
-
-    FILE *f = fopen(path, "rb");
-
-    if(!f)
-        return false;
 
     std::vector<byte> file;
-    byte chunk[4096];
+    int w = 0, h = 0, colours = 0;
+    size_t pixels = 0;
+    replace_filename(path, exe, "assets/logo.png", sizeof(path));
+    logo.own = height > 0 && q30_load_image_rgba(path, w, h, file) && w < 16384 && h < 16384;
 
-    for(size_t got; (got = fread(chunk, 1, sizeof(chunk), f)) > 0; )
-        file.insert(file.end(), chunk, chunk + got);
+    if(!logo.own)
+    {
+        replace_filename(path, exe, "assets/zc/intro_logo.dat", sizeof(path));
+        FILE *f = fopen(path, "rb");
 
-    fclose(f);
+        if(!f)
+            return false;
 
-    if(file.size() < 10 || memcmp(&file[0], "ZC3L", 4))
-        return false;
+        file.clear();
+        byte chunk[4096];
 
-    const int w = file[4] | (file[5] << 8), h = file[6] | (file[7] << 8), colours = file[8] | (file[9] << 8);
-    const size_t pixels = 10 + (size_t)colours * 3;
+        for(size_t got; (got = fread(chunk, 1, sizeof(chunk), f)) > 0; )
+            file.insert(file.end(), chunk, chunk + got);
 
-    if(w < 1 || h < 1 || colours < 1 || colours > 250 || file.size() < pixels + (size_t)w * h * 3)
-        return false;
+        fclose(f);
 
-    const bool shrink = height > 0 && height < h;
-    const int tw = shrink ? (w * height + h / 2) / h : w, th = shrink ? height : h;
+        if(file.size() < 10 || memcmp(&file[0], "ZC3L", 4))
+            return false;
+
+        w = file[4] | (file[5] << 8);
+        h = file[6] | (file[7] << 8);
+        colours = file[8] | (file[9] << 8);
+        pixels = 10 + (size_t)colours * 3;
+
+        if(w < 1 || h < 1 || colours < 1 || colours > 250 || file.size() < pixels + (size_t)w * h * 3)
+            return false;
+    }
+
+    const bool shrink = logo.own || (height > 0 && height < h);
+    int tw = shrink ? (w * height + h / 2) / h : w, th = shrink ? height : h;
+
+    if(logo.own && tw > 256)        // (a very wide one: as wide as the game's picture)
+    {
+        tw = 256;
+        th = MAX(1, (h * 256 + w / 2) / w);
+    }
 
     if(max_colours > 255)
         max_colours = 255;
@@ -850,7 +872,7 @@ bool Zc3LogoLoad(Zc3Logo &logo, int height, int max_colours)
     std::vector<int> shrunk((size_t)3 * tw * th, -1);
     std::vector<int> used, count;
 
-    for(int n = 0; n < 3; ++n)
+    for(int n = 0; n < (logo.own ? 1 : 3); ++n)
     {
         const byte *art = &file[pixels + (size_t)n * w * h];
 
@@ -864,6 +886,22 @@ bool Zc3LogoLoad(Zc3Logo &logo, int height, int max_colours)
                     {
                         const int sx = ((tx * GRID + i) * 2 + 1) * w / (tw * GRID * 2);
                         const int sy = ((ty * GRID + j) * 2 + 1) * h / (th * GRID * 2);
+
+                        if(logo.own)
+                        {
+                            const byte *p = &file[((size_t)sy * w + sx) * 4];
+
+                            if(p[3] >= 128)
+                            {
+                                r += p[0];
+                                g += p[1];
+                                b += p[2];
+                                ++solid;
+                            }
+
+                            continue;
+                        }
+
                         const int c = art[(size_t)sy * w + sx];
 
                         if(c > 0 && c <= colours)
@@ -895,6 +933,9 @@ bool Zc3LogoLoad(Zc3Logo &logo, int height, int max_colours)
                 ++count[k];
             }
     }
+
+    if(logo.own)        // the picture without its sword is the picture
+        memcpy(&shrunk[(size_t)tw * th], &shrunk[0], (size_t)tw * th * sizeof(int));
 
     // The averages make more colours than the palette has room for. The most used ones are
     // kept, and a colour within `reach` of a kept one shares it; reach grows until all fit.

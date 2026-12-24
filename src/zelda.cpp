@@ -138,6 +138,11 @@ std::string zc_test_init_file;
 static bool zc_test_auto_restart=false;
 static int zc_test_dmap=0, zc_test_screen=0, zc_test_square=0;
 
+// What a packaged quest starts with (entry/zplayer_main.cpp), upstream's switches of the same names.
+// -only quest.qst: every new file on the select screen is of that quest, there is none to choose.
+// -window-title name: the window is called that, whatever is played (UTF-8).
+std::string zc_only_quest, zc_window_title;
+
 // Restarts the test when ZQuest has saved the quest again (once the file has stopped changing).
 void zc_test_restart_tick()
 {
@@ -1458,6 +1463,12 @@ static std::string quest_built_with()
 // ZC version it was built with while one is being played.
 void set_quest_window_title(bool in_quest)
 {
+    if(!zc_window_title.empty())
+    {
+        set_window_title(zc_window_title.c_str());
+        return;
+    }
+
     std::string name;
 
     if(in_quest)
@@ -4341,7 +4352,11 @@ void q30_capture_last_shown();     // zc_sys.cpp: the picture last shown, for a 
 static const char *zc_instance_lock_name(int argc, char *argv[])
 {
     static char name[32];
-    const int arg = used_switch(argc, argv, "-savefile");
+    int arg = used_switch(argc, argv, "-savefile");
+
+    if(!arg)
+        arg = used_switch(argc, argv, "-only");     // (a packaged quest and the player itself run side by side)
+
     char full[4096];
 
     if(!arg || argc <= arg + 1 || !_fullpath(full, argv[arg + 1], sizeof(full)))
@@ -4420,6 +4435,28 @@ int main(int argc, char* argv[])
         zc_test_auto_restart = used_switch(argc, argv, "-test-auto-restart") > 0;
         zc_test_mode = true;
     }
+
+    if(const int only_arg = used_switch(argc, argv, "-only"))
+    {
+        const char *quest = only_arg+1 < argc ? argv[only_arg+1] : "";
+
+        if(stricmp(get_extension(quest), "qst") != 0 || !exists(quest))
+        {
+            Z_error("-only: \"%s\" isn't a quest file.\n", quest);
+            exit(1);
+        }
+
+        zc_only_quest = quest;
+    }
+
+    if(const int name_arg = used_switch(argc, argv, "-window-title"))
+        if(name_arg+1 < argc)
+        {
+            zc_window_title = argv[name_arg+1];
+#ifdef ZC_PORT
+            set_window_title(zc_window_title.c_str());
+#endif
+        }
 
     if(used_switch(argc, argv, "-standalone") || zc_test_mode)
     {
@@ -4551,6 +4588,12 @@ int main(int argc, char* argv[])
         load_game_configs();
         save_game_configs();
     }
+
+    if(!zc_only_quest.empty() && getcwd(qstdir, 2040))      // (its settings may be from where the package was before)
+    {
+        put_backslash(qstdir);
+        strcpy(qstpath, qstdir);
+    }
     
     
 #ifdef _WIN32
@@ -4615,8 +4658,8 @@ int main(int argc, char* argv[])
     
     Z_message("OK\n");
     
-    // check for the included quest files
-    if(!standalone_mode)
+    // check for the included quest files (a packaged quest comes without them)
+    if(!standalone_mode && zc_only_quest.empty())
     {
         Z_message("Checking Files... ");
         
@@ -4762,7 +4805,8 @@ int main(int argc, char* argv[])
     debug_enabled = used_switch(argc,argv,"-d") && !strcmp(get_config_string("zeldadx","debug",""),zeldapwd);
     set_debug(debug_enabled);
     
-    skipicon = standalone_mode || used_switch(argc,argv,"-quickload");
+    // (a quest that brings its own logo goes straight to the title that shows it)
+    skipicon = standalone_mode || used_switch(argc,argv,"-quickload") || exists("assets/logo.png");
 
     int load_save=0;
     

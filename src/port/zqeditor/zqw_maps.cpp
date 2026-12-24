@@ -5119,6 +5119,13 @@ bool zq255_screen_arrays_pasted()
     return g_data_undo.kind != 0;
 }
 
+// A map the file has that starts again as an empty one (File > Load Tileset): no auto layers, no palette.
+void zq255_map_as_new(int map)
+{
+    if(maps_at())
+        g_new_maps[map] = 0;
+}
+
 void zq255_maps_counted(int old_count, int new_count, int from_map)
 {
     const MapsAt *m = maps_at();

@@ -163,6 +163,8 @@ std::string zq_compile_compiler_path();     // the compiler program for the open
 
 // The current slot names (what the section's name tables will hold).
 std::map<int, std::string> &zq_slot_names(int t);
+// Every slot empty, no names and no script text, as in a new quest (File > Load Tileset).
+bool zq_compile_clear(std::string &why);
 
 // Runs the compiler on 'source' (blocking; call it off the UI thread). 'cancel' set to true
 // stops it. Messages are added to out.messages as they come (under zq_compile_lock()).
@@ -214,6 +216,23 @@ int zq_remap_test_set(const char *spec, std::string &why);
 // load (or the last save), the whole section as it is to be written now (its id first, with
 // the current script buffer and slot names). False when nothing was compiled.
 bool zq_compile_section(std::vector<byte> &out, std::string &why);
+
+// One script as ZASM text: 2.55's and 3.0's "Import ZASM Script" and "Export ZASM Script".
+struct ZqZasmScript
+{
+    int type;                       // the slot type its metadata names; -1: none
+    std::string name;               // and the script's name
+    std::vector<byte> record;       // the slot's bytes, in the layout of the quest's scripts section
+    std::vector<byte> code;         // from version 27 on: its commands, for the shared stream's end
+    dword count, base;              // how many, and how many stand before them
+    long serial;                    // the state of the quest's scripts it was made for
+    ZqZasmScript() : type(-1), count(0), base(0), serial(0) {}
+};
+bool zq_zasm_read(const std::string &file, ZqZasmScript &out, std::string &why);
+// Puts it into a slot under a name; every other script stays (id: as in the tables of names).
+bool zq_zasm_put(int type, int id, const std::string &name, const ZqZasmScript &a, std::string &why);
+bool zq_zasm_has(int type, int id);
+bool zq_zasm_text(int type, int id, const std::string &file, std::string &why);
 bool zq_compile_pending();
 
 // The compile dialog (Quest > Compile ZScript for 2.55/3.0 quests).

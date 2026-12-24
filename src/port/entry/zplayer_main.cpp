@@ -92,6 +92,8 @@ const PathSwitch path_switches[] =
     { "-qst-sections", "io" },
     // zplayer's (zelda.cpp main, replay.cpp replay_init)
     { "-standalone", "i" },
+    { "-only", "i" },
+    { "-window-title", "-" },
     { "-savefile", "i" },
     { "-quest-load-check", "io" },
     { "-q255-check", "io" },
@@ -237,6 +239,139 @@ static void zcport_find_data(int argc, char *argv[])
 }
 #endif
 
+// ---- a packaged quest (ZQuest's File > Export > Package) ----
+//
+// As upstream's, a package is a folder that plays one quest: the program, and beside it a folder "data" with
+// the quest, all the program's files and zc_args.txt, the switches it starts with
+// (-only "my.qst" -window-title "My Game"). A program with such a folder beside it works in there, as if it
+// were in it itself. -package does the same with the folder it is started in: that is upstream's way, whose
+// small launcher starts data/zplayer with it.
+#if !defined(ZC_ZQEDITOR) && !defined(__ANDROID__) && !defined(__SWITCH__)
+#define ZCPORT_PACKAGE 1
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <string>
+#include <vector>
+#if !defined(_WIN32)
+#include <unistd.h>
+#include <SDL3/SDL_filesystem.h>
+#endif
+
+extern "C" void zcport_set_program_folder(const char *folder);  // foundation_system.cpp
+
+// The words of zc_args.txt: white space between them, "in quotes" with \" and \\ inside.
+static bool package_words(std::vector<std::string> &words)
+{
+    FILE *f = fopen("zc_args.txt", "rb");
+    if(!f)
+        return false;
+
+    std::string text;
+    char b[1024];
+    for(size_t n; (n = fread(b, 1, sizeof(b), f)) > 0; )
+        text.append(b, n);
+    fclose(f);
+
+    for(size_t i = 0; i < text.size(); )
+    {
+        if((unsigned char)text[i] <= ' ')
+        {
+            ++i;
+            continue;
+        }
+
+        std::string w;
+
+        if(text[i] == '"')
+        {
+            for(++i; i < text.size() && text[i] != '"'; ++i)
+            {
+                if(text[i] == '\\' && i + 1 < text.size())
+                    ++i;
+                w += text[i];
+            }
+            ++i;
+        }
+        else
+            while(i < text.size() && (unsigned char)text[i] > ' ')
+                w += text[i++];
+
+        words.push_back(w);
+    }
+
+    return true;
+}
+
+static void package_start(int &argc, char **&argv)
+{
+    bool found = false, asked = false;
+
+    for(int i = 1; i < argc; ++i)
+        asked = asked || strcmp(argv[i], "-package") == 0;
+
+#if defined(_WIN32)
+    wchar_t dir[4096];
+    char dir_a[2048];
+    const DWORD n = GetModuleFileNameW(NULL, dir, 4000), na = GetModuleFileNameA(NULL, dir_a, 2000);
+    wchar_t *cut = n && n < 4000 ? wcsrchr(dir, L'\\') : NULL;
+    char *cut_a = na && na < 2000 ? strrchr(dir_a, '\\') : NULL;
+
+    if(cut && cut_a)
+    {
+        wcscpy(cut + 1, L"data\\zc_args.txt");
+        strcpy(cut_a + 1, "data\\");
+
+        if(GetFileAttributesW(dir) != INVALID_FILE_ATTRIBUTES)
+        {
+            wcscpy(cut + 1, L"data");
+            found = SetCurrentDirectoryW(dir) != 0;
+
+            if(found)
+                zcport_set_program_folder(dir_a);
+        }
+    }
+#else
+    if(const char *base = SDL_GetBasePath())
+    {
+        const std::string dir = std::string(base) + "data/";
+        found = access((dir + "zc_args.txt").c_str(), R_OK) == 0 && chdir(dir.c_str()) == 0;
+
+        if(found)
+            zcport_set_program_folder(dir.c_str());
+    }
+#endif
+
+    std::vector<std::string> words;
+
+    if((!found && !asked) || !package_words(words))
+    {
+        if(asked)
+            fprintf(stderr, "-package: there is no zc_args.txt here\n");
+        return;
+    }
+
+    // what it is started with goes first: the first of two equal switches counts
+    // (kept for the whole run, as argv itself)
+    char **all = (char **)calloc(argc + words.size() + 1, sizeof(char *));
+    int count = 0;
+
+    if(!all)
+        return;
+
+    for(int i = 0; i < argc; ++i)
+        if(!i || strcmp(argv[i], "-package") != 0)
+            all[count++] = argv[i];
+
+    for(size_t i = 0; i < words.size(); ++i)
+        if(char *copy = (char *)malloc(words[i].size() + 1))
+            all[count++] = strcpy(copy, words[i].c_str());
+
+    argc = count;
+    argv = all;
+}
+#endif
+
 // zcport (foundation_system.cpp); the platform keeps the title until the
 // window exists. Declared here because this file must not include <allegro.h>.
 extern "C" void set_window_title(const char *name);
@@ -272,7 +407,12 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     (void)hPrevInstance;
     (void)lpCmdLine;
     (void)nShowCmd;
-    return SDL_RunApp(__argc, __argv, zplayer_entry, NULL);
+    int argc = __argc;
+    char **argv = __argv;
+#if defined(ZCPORT_PACKAGE)
+    package_start(argc, argv);
+#endif
+    return SDL_RunApp(argc, argv, zplayer_entry, NULL);
 }
 
 #else
@@ -287,6 +427,9 @@ extern "C" int zcport_sdl_host_main(int (*game)(int, char **), int argc, char **
 // Android, called by SDL's own main() on the other systems.
 int main(int argc, char *argv[])
 {
+#if defined(ZCPORT_PACKAGE)
+    package_start(argc, argv);
+#endif
 #if defined(ZCPORT_FIND_DATA)
     zcport_find_data(argc, argv);   // before macOS starts the game's thread
 #endif

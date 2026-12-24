@@ -88,6 +88,11 @@ set(ZQEDITOR_SOURCES
 	${ZCPORT_DIR}/zqeditor/zq_ask.cpp
 	${ZCPORT_DIR}/zqeditor/zq_fix_tools.cpp
 	${ZCPORT_DIR}/zqeditor/zq_packs.cpp
+	${ZCPORT_DIR}/zqeditor/zq_package.cpp
+	${ZCPORT_DIR}/zqeditor/zq_package_files.cpp
+	${ZCPORT_DIR}/zqeditor/zq_log_window.cpp
+	${ZCPORT_DIR}/zqeditor/zq_load_tileset.cpp
+	${ZCPORT_DIR}/zqeditor/zq_zasm_files.cpp
 	${ZCPORT_DIR}/zqeditor/zq_screen_notes.cpp
 	${ZCPORT_DIR}/zqeditor/zq_test_quest.cpp
 	${ZCPORT_DIR}/zqeditor/zq_undo.cpp
@@ -229,8 +234,9 @@ if(NOT WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8)
 	# (nor the entry point, test driver and image decoder, which use no quest data: as in
 	# zplayer, the entry must not see <allegro.h>, whose ZCPORT_MAGIC_MAIN renames main)
 	# zq_compile_proc.cpp only starts the compiler and reads its pipes (system headers such as
-	# poll.h break under the 32-bit long of lp64.h) and touches no quest data.
-	list(FILTER _zq_lp64_sources EXCLUDE REGEX "zcmusic_decoders[.]cpp$|[.]c$|/entry/|autotest[.]cpp$|image_sdl[.]cpp$|zq_compile_proc[.]cpp$")
+	# poll.h break under the 32-bit long of lp64.h) and touches no quest data; likewise
+	# zq_package_files.cpp, which copies files.
+	list(FILTER _zq_lp64_sources EXCLUDE REGEX "zcmusic_decoders[.]cpp$|[.]c$|/entry/|autotest[.]cpp$|image_sdl[.]cpp$|zq_compile_proc[.]cpp$|zq_package_files[.]cpp$")
 	set_property(SOURCE ${_zq_lp64_sources} APPEND PROPERTY COMPILE_OPTIONS
 		-include "${ZCPORT_DIR}/include/zcport/lp64.h")
 endif()

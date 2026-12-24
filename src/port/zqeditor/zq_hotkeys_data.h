@@ -248,7 +248,7 @@ const command g_commands[] =
     { "ZQKEY_VIDEO_MODE", "Video Mode", "Adjust the resolution of the ZQ window", 13, "Etc/Video Settings...", "Etc/Video Settings...", 0x0, 0x0 },
     { "ZQKEY_SCREENSHOT", "Snapshot", "Take a screenshot", 13, "Etc/Take Snapshot", "Etc/Take Snapshot", 0x0, 0x0 },
     { "ZQKEY_SCREEN_SCREENSHOT", "Take Screen Snapshot", "Take a screenshot of just the screen area of the screen", 13, "@screen_snapshot", "@screen_snapshot", 0x0, 0x0 },
-    { "ZQKEY_DEBUG_CONSOLE", "ZQ Debug Console", "Toggle the ZQuest Debug Console", 13, "", "", 0x0, 0x0 },
+    { "ZQKEY_DEBUG_CONSOLE", "ZQ Debug Console", "Toggle the ZQuest Debug Console", 13, "@debug_console", "@debug_console", 0x0, 0x0 },
     { "ZQKEY_PLAY_MUSIC", "Play Music", "Play a music file in ZQ while you edit", 13, "Etc/Play music", "Etc/Play music", 0x0, 0x0 },
     { "ZQKEY_AMBIENT_MUSIC", "Ambient Music", "Play built-in ambient music", 13, "@zc_forever", "@zc_forever", 0x0, 0x0 },
     { "ZQKEY_CHANGE_TRACK", "Change track", "Change the track of the currently playing music", 13, "Etc/Change track", "Etc/Change track", 0x0, 0x0 },

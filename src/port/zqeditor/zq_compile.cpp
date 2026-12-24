@@ -127,6 +127,7 @@ struct Store
     long serial;
     std::vector<std::vector<byte> > records[ZQS_COUNT];     // by table slot; empty: an empty slot
     std::vector<byte> zasm, debug;
+    std::vector<byte> patched;          // or, after a ZASM script was imported: the section whole, in its own version
 
     Store() : active(false), is30(false), version(0), meta(0), last_compiled(-1), pending(false), serial(0) {}
 };
@@ -424,7 +425,16 @@ bool slot_info(const std::vector<byte> &rec, int v, int meta, ZqSlotInfo &out)
     return !r.bad;
 }
 
-void read_table(Rd &r, int v, int meta, int count, int type, Store *st)
+// Where things stand in a section's body: the shared command stream (from version 27 on), every
+// slot's record, the source and each type's table of names.
+struct Where
+{
+    typedef std::pair<size_t, size_t> Span;
+    std::vector<Span> slots[ZQS_COUNT];
+    Span names[ZQS_COUNT], source, stream;
+};
+
+void read_table(Rd &r, int v, int meta, int count, int type, Store *st, Where *w)
 {
     std::vector<LoadedSlot> *tab = NULL;
 
@@ -435,10 +445,16 @@ void read_table(Rd &r, int v, int meta, int count, int type, Store *st)
     }
 
     for(int i = 0; i < count && !r.bad; ++i)
+    {
+        const size_t at = r.pos;
         read_slot(r, v, meta, tab && i < (int)tab->size() ? &(*tab)[i] : NULL);
+
+        if(w && type >= 0)
+            w->slots[type].push_back(Where::Span(at, r.pos));
+    }
 }
 
-void read_names(Rd &r, int type, Store *st)
+void read_names_table(Rd &r, int type, Store *st)
 {
     long count = r.w();
 
@@ -475,8 +491,17 @@ void read_names(Rd &r, int type, Store *st)
     }
 }
 
+void read_names(Rd &r, int type, Store *st, Where *w)
+{
+    const size_t at = r.pos;
+    read_names_table(r, type, st);
+
+    if(w && type >= 0)
+        w->names[type] = Where::Span(at, r.pos);
+}
+
 // The whole body, as q255_read_ffscript walks it. False if it doesn't fit exactly.
-bool read_body(const byte *d, size_t n, int v, int meta, Store *st)
+bool read_body(const byte *d, size_t n, int v, int meta, Store *st, Where *w = NULL)
 {
     Rd r(d, n);
 
@@ -489,62 +514,69 @@ bool read_body(const byte *d, size_t n, int v, int meta, Store *st)
             r.skip(2 + 12);
             skip_literal(r);
         }
+
+        if(w)
+            w->stream = Where::Span(0, r.pos);
     }
 
-    read_table(r, v, meta, 512, ZQS_FFC, st);
-    read_table(r, v, meta, 256, ZQS_ITEM, st);
-    read_table(r, v, meta, 256, ZQS_NPC, st);
-    read_table(r, v, meta, 256, -1, st);
-    read_table(r, v, meta, 256, ZQS_SCREEN, st);
-    read_table(r, v, meta, v > 16 ? 8 : (v > 13 ? 7 : 4), ZQS_GLOBAL, st);
-    read_table(r, v, meta, v > 10 ? 5 : 3, ZQS_HERO, st);
+    read_table(r, v, meta, 512, ZQS_FFC, st, w);
+    read_table(r, v, meta, 256, ZQS_ITEM, st, w);
+    read_table(r, v, meta, 256, ZQS_NPC, st, w);
+    read_table(r, v, meta, 256, -1, st, w);
+    read_table(r, v, meta, 256, ZQS_SCREEN, st, w);
+    read_table(r, v, meta, v > 16 ? 8 : (v > 13 ? 7 : 4), ZQS_GLOBAL, st, w);
+    read_table(r, v, meta, v > 10 ? 5 : 3, ZQS_HERO, st, w);
 
     if(v == 9)
     {
-        read_table(r, v, meta, 256, ZQS_EWEAPON, st);
-        read_table(r, v, meta, 256, ZQS_DMAP, st);
+        read_table(r, v, meta, 256, ZQS_EWEAPON, st, w);
+        read_table(r, v, meta, 256, ZQS_DMAP, st, w);
     }
 
     if(v >= 10)
     {
-        read_table(r, v, meta, 256, ZQS_LWEAPON, st);
-        read_table(r, v, meta, 256, ZQS_EWEAPON, st);
-        read_table(r, v, meta, 256, ZQS_DMAP, st);
+        read_table(r, v, meta, 256, ZQS_LWEAPON, st, w);
+        read_table(r, v, meta, 256, ZQS_EWEAPON, st, w);
+        read_table(r, v, meta, 256, ZQS_DMAP, st, w);
     }
 
     if(v >= 12)
-        read_table(r, v, meta, 256, ZQS_ITEMSPRITE, st);
+        read_table(r, v, meta, 256, ZQS_ITEMSPRITE, st, w);
     if(v >= 15)
-        read_table(r, v, meta, 512, ZQS_COMBO, st);
+        read_table(r, v, meta, 512, ZQS_COMBO, st, w);
     if(v > 19)
-        read_table(r, v, meta, (int)r.w(), ZQS_GENERIC, st);
+        read_table(r, v, meta, (int)r.w(), ZQS_GENERIC, st, w);
     if(v > 21)
-        read_table(r, v, meta, (int)r.w(), ZQS_SUBSCREEN, st);
+        read_table(r, v, meta, (int)r.w(), ZQS_SUBSCREEN, st, w);
 
-    r.lstr();       // the source
+    const size_t source = r.pos;
+    r.lstr();
 
-    read_names(r, ZQS_FFC, st);
-    read_names(r, ZQS_GLOBAL, st);
-    read_names(r, ZQS_ITEM, st);
+    if(w)
+        w->source = Where::Span(source, r.pos);
+
+    read_names(r, ZQS_FFC, st, w);
+    read_names(r, ZQS_GLOBAL, st, w);
+    read_names(r, ZQS_ITEM, st, w);
 
     if(v > 8)
     {
-        read_names(r, ZQS_NPC, st);
-        read_names(r, ZQS_LWEAPON, st);
-        read_names(r, ZQS_EWEAPON, st);
-        read_names(r, ZQS_HERO, st);
-        read_names(r, ZQS_DMAP, st);
-        read_names(r, ZQS_SCREEN, st);
+        read_names(r, ZQS_NPC, st, w);
+        read_names(r, ZQS_LWEAPON, st, w);
+        read_names(r, ZQS_EWEAPON, st, w);
+        read_names(r, ZQS_HERO, st, w);
+        read_names(r, ZQS_DMAP, st, w);
+        read_names(r, ZQS_SCREEN, st, w);
     }
 
     if(v > 11)
-        read_names(r, ZQS_ITEMSPRITE, st);
+        read_names(r, ZQS_ITEMSPRITE, st, w);
     if(v >= 15)
-        read_names(r, ZQS_COMBO, st);
+        read_names(r, ZQS_COMBO, st, w);
     if(v > 19)
-        read_names(r, ZQS_GENERIC, st);
+        read_names(r, ZQS_GENERIC, st, w);
     if(v > 21)
-        read_names(r, ZQS_SUBSCREEN, st);
+        read_names(r, ZQS_SUBSCREEN, st, w);
 
     if(v >= 29)
     {
@@ -1156,7 +1188,7 @@ bool zq_slot_info(int type, int slot, ZqSlotInfo &out)
     if(!g_st.active || type < 0 || type >= ZQS_COUNT || slot < 0)
         return false;
 
-    if(g_st.pending)
+    if(g_st.pending && g_st.patched.empty())
         return (size_t)slot < g_st.records[type].size() &&
                slot_info(g_st.records[type][slot], g_st.is30 ? V_30 : V_255, g_st.is30 ? META_30 : META_255, out);
 
@@ -1643,9 +1675,12 @@ bool zq_compile_assign(const ZqCompileResult &r, std::map<int, std::string> name
     return true;
 }
 
+static bool commit_section(Store &st, const std::vector<byte> &sec, int version, int meta, std::string &why);
+
 static bool assign_slots(const ZqCompileResult &r, std::map<int, std::string> names[ZQS_COUNT], std::string &why)
 {
     Store st = g_st;
+    st.patched.clear();
     fill_maps(names);
 
     for(int t = 0; t < ZQS_COUNT; ++t)
@@ -1739,52 +1774,8 @@ static bool assign_slots(const ZqCompileResult &r, std::map<int, std::string> na
     if(!build_section(st, st.names, sec, why))
         return false;
 
-    if(!read_back(sec, false))
-    {
-        why = "the compiled scripts section doesn't read back";
+    if(!commit_section(st, sec, st.is30 ? V_30 : V_255, st.is30 ? META_30 : META_255, why))
         return false;
-    }
-
-    // the commit: ZQuest's tables as the reader fills them from the new section
-    for(std::map<int, std::pair<std::string, std::string> >::iterator it = ffcmap.begin(); it != ffcmap.end(); ++it)
-        it->second.second = "";
-    for(std::map<int, std::pair<std::string, std::string> >::iterator it = globalmap.begin(); it != globalmap.end(); ++it)
-        it->second.second = "";
-    for(std::map<int, std::pair<std::string, std::string> >::iterator it = itemmap.begin(); it != itemmap.end(); ++it)
-        it->second.second = "";
-
-    zasm30_reset();
-
-    if(!read_back(sec, true))
-    {
-        why = "the compiled scripts section doesn't read back";
-        return false;
-    }
-
-    // the slots as they are now: what the next compile in this session starts from
-    for(int t = 0; t < ZQS_COUNT; ++t)
-        st.loaded[t].clear();
-
-    st.loaded_debug.clear();
-    st.version = st.is30 ? V_30 : V_255;
-    st.meta = st.is30 ? META_30 : META_255;
-
-    if(!read_body(&sec[14], sec.size() - 14, st.version, st.meta, &st))
-    {
-        why = "the compiled scripts section doesn't read back";
-        return false;
-    }
-
-    for(int t = 0; t < ZQS_COUNT; ++t)
-        if(st.loaded[t].empty())
-            st.loaded[t].assign((size_t)g_types[t].table, LoadedSlot());
-
-    {
-        std::lock_guard<std::mutex> lock(g_mutex);
-        st.pending = true;
-        ++st.serial;
-        g_st = st;
-    }
 
     // MISC's "last compiled ZScript version", as upstream sets it after a compile
     const int now = st.is30 ? V_30 : V_255;
@@ -1818,12 +1809,585 @@ static bool assign_slots(const ZqCompileResult &r, std::map<int, std::string> na
     return true;
 }
 
+// A new scripts section, whole: into ZQuest's tables, and as what the next save writes.
+static bool commit_section(Store &st, const std::vector<byte> &sec, int version, int meta, std::string &why)
+{
+    if(!read_back(sec, false))
+    {
+        why = "the compiled scripts section doesn't read back";
+        return false;
+    }
+
+    // ZQuest's tables as the reader fills them from the new section
+    for(std::map<int, std::pair<std::string, std::string> >::iterator it = ffcmap.begin(); it != ffcmap.end(); ++it)
+        it->second.second = "";
+    for(std::map<int, std::pair<std::string, std::string> >::iterator it = globalmap.begin(); it != globalmap.end(); ++it)
+        it->second.second = "";
+    for(std::map<int, std::pair<std::string, std::string> >::iterator it = itemmap.begin(); it != itemmap.end(); ++it)
+        it->second.second = "";
+
+    zasm30_reset();
+
+    if(!read_back(sec, true))
+    {
+        why = "the compiled scripts section doesn't read back";
+        return false;
+    }
+
+    // the slots as they are now: what the next compile in this session starts from
+    for(int t = 0; t < ZQS_COUNT; ++t)
+        st.loaded[t].clear();
+
+    st.loaded_debug.clear();
+    st.version = version;
+    st.meta = meta;
+
+    if(!read_body(&sec[14], sec.size() - 14, st.version, st.meta, &st))
+    {
+        why = "the compiled scripts section doesn't read back";
+        return false;
+    }
+
+    for(int t = 0; t < ZQS_COUNT; ++t)
+        if(st.loaded[t].empty())
+            st.loaded[t].assign((size_t)g_types[t].table, LoadedSlot());
+
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        st.pending = true;
+        ++st.serial;
+        g_st = st;
+    }
+
+    saved = false;
+    return true;
+}
+
+bool zq_compile_clear(std::string &why)
+{
+    if(!g_st.active)
+    {
+        why = "this quest's scripts can't be taken away";
+        return false;
+    }
+
+    // a compile of nothing, assigned: also what the slots no name reaches hold goes
+    ZqCompileResult r;
+    std::map<int, std::string> names[ZQS_COUNT];
+    const Store was = g_st;
+    const std::string source = zScript;
+    r.is30 = g_st.is30;
+    r.code = 0;
+
+    if(r.is30)
+        put32(r.zasm, 0);       // (upstream's write_quest_zasm without scripts: no commands)
+
+    for(int t = 0; t < ZQS_COUNT; ++t)
+        for(size_t i = 0; i < g_st.loaded[t].size(); ++i)
+            g_st.loaded[t][i] = LoadedSlot();
+
+    zScript.clear();
+
+    if(zq_compile_assign(r, names, why))
+        return true;
+
+    g_st = was;
+    zScript = source;
+    return false;
+}
+
+// A section with a header of version 18 or later: the id, the version, the cversion, the metadata
+// version and the size, then the body.
+static const size_t SEC_BODY = 14;
+
+static void set_size(std::vector<byte> &sec)
+{
+    const dword size = (dword)(sec.size() - SEC_BODY);
+
+    for(int q = 0; q < 4; ++q)
+        sec[10 + q] = (byte)(size >> (8 * q));
+}
+
+typedef std::pair<Where::Span, std::vector<byte> > Change;
+
+static bool later_first(const Change &a, const Change &b)
+{
+    return a.first.first > b.first.first;
+}
+
+static void apply_changes(std::vector<byte> &sec, std::vector<Change> &list)
+{
+    std::sort(list.begin(), list.end(), later_first);
+
+    for(size_t i = 0; i < list.size(); ++i)
+    {
+        const std::vector<byte>::iterator b = sec.begin() + SEC_BODY;
+        const std::vector<byte>::iterator at = sec.erase(b + list[i].first.first, b + list[i].first.second);
+        sec.insert(at, list[i].second.begin(), list[i].second.end());
+    }
+
+    set_size(sec);
+}
+
 bool zq_compile_section(std::vector<byte> &out, std::string &why)
 {
     if(!g_st.pending)
         return false;
 
-    return build_section(g_st, g_st.names, out, why);
+    if(g_st.patched.empty())
+        return build_section(g_st, g_st.names, out, why);
+
+    // the section an import left, with the buffer as it is now
+    out = g_st.patched;
+    Where w;
+
+    if(!read_body(&out[SEC_BODY], out.size() - SEC_BODY, g_st.version, g_st.meta, NULL, &w))
+    {
+        why = "the scripts section with the imported ZASM script doesn't read back";
+        return false;
+    }
+
+    std::vector<Change> list(1, Change(w.source, std::vector<byte>()));
+    put32(list[0].second, (long)zScript.size());
+    list[0].second.insert(list[0].second.end(), zScript.begin(), zScript.end());
+    apply_changes(out, list);
+    return true;
+}
+
+// ---- one script as ZASM ------------------------------------------------------------------------
+//
+// 2.55's and 3.0's "Import ZASM Script" (up to 3.0.0-prerelease.101) and "Export ZASM Script"
+// (3.0's first five): the generation's own assembler, which its compiler program holds, turns the
+// text into a slot's record and back (zs255_assemble.cpp, zscript30's zq_assemble.cpp). A slot is
+// put into the section as it is, in its own version: a quest made before 3.0.0-prerelease.102 has
+// each script's commands in its slot, one of today's has them all in one stream, whose end the
+// new script's go to.
+
+// The scripts section as a save would write it now (the id first).
+static bool current_section(std::vector<byte> &sec, std::string &why)
+{
+    if(!g_st.active)
+    {
+        why = "this quest has no scripts of 2.55's or 3.0's kind";
+        return false;
+    }
+
+    if(g_st.pending)
+        return zq_compile_section(sec, why);
+
+    const ZqQuestPart *p = find_part(ID_FFSCRIPT);
+    std::vector<byte> b;
+
+    if(!p || !part_bytes(*p, b) || g_st.version < 18 || b.size() < SEC_BODY - 4)
+    {
+        why = "the quest's scripts can't be read";
+        return false;
+    }
+
+    static const byte id[4] = { 'F', 'F', 'S', 'C' };
+    sec.assign(id, id + 4);
+    sec.insert(sec.end(), b.begin(), b.end());
+    return true;
+}
+
+// How many commands the shared stream has (version 27 on; 0 before).
+static dword stream_count(const std::vector<byte> &sec)
+{
+    if(g_st.version < 27 || sec.size() < SEC_BODY + 4)
+        return 0;
+
+    return (dword)sec[SEC_BODY] | ((dword)sec[SEC_BODY + 1] << 8) | ((dword)sec[SEC_BODY + 2] << 16) | ((dword)sec[SEC_BODY + 3] << 24);
+}
+
+// The compiler program with one file in and one out. False: why it said it can't.
+static bool run_assembler(bool to_text, const std::string &in, const std::string &out, dword base, std::string &why)
+{
+    if(g_st.is30 ? (g_st.version < 22 || g_st.meta < 5) : (g_st.version != V_255 || g_st.meta != META_255))
+    {
+        why = "The quest's scripts are in an older layout of the scripts section.\nCompile them once, then try again.";
+        return false;
+    }
+
+    char pid[32], num[3][32];
+    snprintf(pid, sizeof(pid), "%ld", zq_process_id());
+    const std::string console = zq_temp_dir() + "zq_console_" + pid + ".txt";
+    std::vector<std::string> args;
+
+    if(!g_st.is30)
+    {
+        args.push_back("-chdir");
+        args.push_back(zq_program_dir() + "zscript255_files/");
+    }
+
+    args.push_back(to_text ? "-disassemble" : "-assemble");
+    args.push_back("-input");
+    args.push_back(in);
+    args.push_back("-console");
+    args.push_back(console);
+    args.push_back("-linked");
+    args.push_back("-assembled");
+    args.push_back(out);
+
+    if(g_st.is30 && !to_text)
+    {
+        snprintf(num[0], sizeof(num[0]), "%d", g_st.version);
+        snprintf(num[1], sizeof(num[1]), "%d", g_st.meta);
+        snprintf(num[2], sizeof(num[2]), "%u", (unsigned)base);
+        args.push_back("-layout");
+
+        for(int q = 0; q < 3; ++q)
+            args.push_back(num[q]);
+    }
+
+    remove(console.c_str());
+    remove(out.c_str());
+    std::string failed;
+    const std::string dir = zq_program_dir();
+    const int code = zq_run_linked_compiler(zq_compile_compiler_path(), args, g_st.is30 ? dir + "zscript30/" : dir,
+                                            get_config_int("Compiler", "compiler_timeout", 30), NULL, NULL, NULL, failed);
+    std::vector<byte> said;
+    read_file(console, said);
+    remove(console.c_str());
+
+    if(code == 0)
+        return true;
+
+    why.assign(said.begin(), said.end());
+
+    while(!why.empty() && (why[why.size() - 1] == '\n' || why[why.size() - 1] == '\r'))
+        why.erase(why.size() - 1);
+
+    if(why.empty())
+        why = failed.empty() ? std::string("The compiler couldn't read it.") : failed;
+
+    return false;
+}
+
+// ScriptType (the same numbers in both generations) as a slot type.
+static int slot_type_of_script(int script_type)
+{
+    switch(script_type)
+    {
+    case 1: return ZQS_GLOBAL;
+    case 2: return ZQS_FFC;
+    case 3: return ZQS_SCREEN;
+    case 4: return ZQS_HERO;
+    case 5: return ZQS_ITEM;
+    case 6: return ZQS_LWEAPON;
+    case 7: return ZQS_NPC;
+    case 8: case 18: return ZQS_SUBSCREEN;
+    case 9: return ZQS_EWEAPON;
+    case 10: case 12: case 13: case 15: return ZQS_DMAP;
+    case 11: return ZQS_ITEMSPRITE;
+    case 14: return ZQS_COMBO;
+    case 16: case 17: return ZQS_GENERIC;
+    }
+
+    return -1;
+}
+
+bool zq_zasm_read(const std::string &file, ZqZasmScript &out, std::string &why)
+{
+    std::vector<byte> sec, d;
+
+    if(!current_section(sec, why))
+        return false;
+
+    char pid[32];
+    snprintf(pid, sizeof(pid), "%ld", zq_process_id());
+    const std::string tmp = zq_temp_dir() + "zq_zasm_" + pid + ".bin";
+    const dword base = stream_count(sec);
+
+    if(!run_assembler(false, zq_full_path(file.c_str()), tmp, base, why))
+        return false;
+
+    const bool got = read_file(tmp, d);
+    remove(tmp.c_str());
+    size_t pos = 8;
+    bool ok = got && d.size() > 24 && memcmp(&d[0], "ZSONEASM", 8) == 0;
+    const dword format = ok ? get32(d, pos, ok) : 0, type = ok ? get32(d, pos, ok) : 0;
+    std::vector<byte> nm;
+
+    if(ok)
+    {
+        get_bytes(d, pos, nm, ok);
+        get_bytes(d, pos, out.record, ok);
+        out.count = get32(d, pos, ok);
+        get_bytes(d, pos, out.code, ok);
+    }
+
+    if(!ok || format != 1 || out.record.empty())
+    {
+        why = "The compiler's result couldn't be read.";
+        return false;
+    }
+
+    out.type = slot_type_of_script((int)type);
+    out.name.assign(nm.begin(), nm.end());
+    out.base = base;
+    out.serial = g_st.serial;
+    return true;
+}
+
+// Where a record's metadata has its flags.
+static size_t flags_at(const std::vector<byte> &rec, int v, int meta)
+{
+    Rd r(&rec[0], rec.size());
+    r.skip((v < 27 ? 4 : 1) + 7);
+
+    for(int i = 0; i < 8 && !r.bad; ++i)
+    {
+        if(meta < 3)
+            r.skip(33);
+        else
+            r.cstr();
+    }
+
+    r.skip(8);
+    return r.bad || !r.has(1) ? 0 : r.pos;
+}
+
+bool zq_zasm_put(int type, int id, const std::string &name, const ZqZasmScript &a, std::string &why)
+{
+    std::vector<byte> sec;
+
+    if(!current_section(sec, why))
+        return false;
+
+    const int slot = type < 0 || type >= ZQS_COUNT ? -1 : id + g_types[type].offset;
+    Where w;
+
+    if(a.serial != g_st.serial || a.record.empty() || a.base != stream_count(sec) || slot < 0 || id < 0
+       || !read_body(&sec[SEC_BODY], sec.size() - SEC_BODY, g_st.version, g_st.meta, NULL, &w))
+    {
+        why = "The quest's scripts can't take it.";
+        return false;
+    }
+
+    if(slot >= (int)w.slots[type].size())
+    {
+        why = std::string("This quest's layout has no such ") + g_types[type].name + " slot.";
+        return false;
+    }
+
+    if(name.empty() || name.size() > 1024)
+    {
+        why = "The script needs a name.";
+        return false;
+    }
+
+    std::vector<Change> list;
+
+    // the record, marked as an imported one: 2.55's next compile leaves it in its slot
+    list.push_back(Change(w.slots[type][slot], a.record));
+    const size_t flags = flags_at(a.record, g_st.version, g_st.meta);
+
+    if(flags)
+        list.back().second[flags] = (byte)((list.back().second[flags] & ~0x02) | ZMETA_IMPORTED_FLAG);
+
+    // its commands, after everyone's
+    if(g_st.version >= 27)
+    {
+        list.push_back(Change(Where::Span(w.stream.second, w.stream.second), a.code));
+        list.push_back(Change(Where::Span(0, 4), std::vector<byte>()));
+        put32(list.back().second, (long)(a.base + a.count));
+    }
+
+    // its name
+    {
+        std::map<int, std::string> names;
+        Rd r(&sec[SEC_BODY], w.names[type].second);
+        r.pos = w.names[type].first;
+        const long count = r.w();
+
+        for(long i = 0; i < count && !r.bad; ++i)
+        {
+            const long at = r.w();
+            names[(int)at] = r.lstr_get();
+        }
+
+        if(r.bad)
+        {
+            why = "The quest's script names can't be read.";
+            return false;
+        }
+
+        names[id] = name;
+        std::vector<byte> t;
+        put16(t, (long)names.size());
+
+        for(std::map<int, std::string>::const_iterator it = names.begin(); it != names.end(); ++it)
+        {
+            put16(t, it->first);
+            put32(t, (long)it->second.size());
+            t.insert(t.end(), it->second.begin(), it->second.end());
+        }
+
+        list.push_back(Change(w.names[type], t));
+    }
+
+    apply_changes(sec, list);
+    Store st = g_st;
+    st.patched = sec;
+
+    for(int t = 0; t < ZQS_COUNT; ++t)
+        st.records[t].clear();
+
+    st.zasm.clear();
+    st.debug.clear();
+
+    if(!read_body(&sec[SEC_BODY], sec.size() - SEC_BODY, g_st.version, g_st.meta, NULL))
+    {
+        why = "The scripts section with this script doesn't read back.";
+        return false;
+    }
+
+    return commit_section(st, sec, g_st.version, g_st.meta, why);
+}
+
+bool zq_zasm_text(int type, int id, const std::string &file, std::string &why)
+{
+    std::vector<byte> sec;
+
+    if(!current_section(sec, why))
+        return false;
+
+    const int slot = type < 0 || type >= ZQS_COUNT ? -1 : id + g_types[type].offset;
+    Where w;
+
+    if(slot < 0 || !read_body(&sec[SEC_BODY], sec.size() - SEC_BODY, g_st.version, g_st.meta, NULL, &w)
+       || slot >= (int)w.slots[type].size() || slot >= (int)g_st.loaded[type].size() || !g_st.loaded[type][slot].code)
+    {
+        why = "There is no script in this slot.";
+        return false;
+    }
+
+    // the slot's record, and the stream it points into
+    static const char magic[] = "ZSONEREC";
+    std::vector<byte> d(magic, magic + 8);
+    const std::vector<byte>::const_iterator b = sec.begin() + SEC_BODY;
+    const Where::Span s = w.slots[type][slot];
+    put32(d, g_st.version);
+    put32(d, g_st.meta);
+    put32(d, (long)(s.second - s.first));
+    d.insert(d.end(), b + s.first, b + s.second);
+    put32(d, (long)(w.stream.second - w.stream.first));
+    d.insert(d.end(), b + w.stream.first, b + w.stream.second);
+
+    char pid[32];
+    snprintf(pid, sizeof(pid), "%ld", zq_process_id());
+    const std::string tmp = zq_temp_dir() + "zq_zasm_" + pid + ".bin";
+    FILE *f = fopen(tmp.c_str(), "wb");
+    bool ok = f && fwrite(&d[0], 1, d.size(), f) == d.size();
+
+    if(f)
+        ok = fclose(f) == 0 && ok;
+
+    if(!ok)
+        why = "The script couldn't be written to " + tmp;
+    else
+        ok = run_assembler(true, tmp, zq_full_path(file.c_str()), 0, why);
+
+    remove(tmp.c_str());
+    return ok;
+}
+
+bool zq_zasm_has(int type, int id)
+{
+    const int slot = type < 0 || type >= ZQS_COUNT ? -1 : id + g_types[type].offset;
+    return g_st.active && slot >= 0 && slot < (int)g_st.loaded[type].size() && g_st.loaded[type][slot].code;
+}
+
+// -qst-zasm-test in.qst out.qst report.txt [scripts]: every script (or the first so many of each
+// type) out as text and in again: the same record, or for a shared stream the same text once more
+// from where it went. The last one read goes into its slot again, and the quest is saved.
+int zq_zasm_test(const char *report, int most)
+{
+    FILE *rep = fopen(report, "w");
+
+    if(!rep)
+        return 1;
+
+    if(!g_st.active)
+    {
+        fprintf(rep, "no 2.55/3.0 scripts\n");
+        fclose(rep);
+        return 2;
+    }
+
+    fprintf(rep, "generation %s, section v%d meta %d\n", g_st.is30 ? "3.0" : "2.55", g_st.version, g_st.meta);
+    const std::string a = std::string(report) + ".zasm", b = a + "2";
+    int done = 0, same = 0, bad = 0;
+
+    for(int t = 0; t < ZQS_COUNT; ++t)
+    {
+        int here = 0;
+
+        for(int id = 0; id < g_types[t].table - g_types[t].offset && here < most; ++id)
+        {
+            if(!zq_zasm_has(t, id))
+                continue;
+
+            ++here;
+            ++done;
+            std::string why;
+            const std::string name = g_st.names[t].count(id) ? g_st.names[t][id] : std::string();
+            ZqZasmScript z;
+            const std::vector<byte> was = g_st.loaded[t][id + g_types[t].offset].bytes;
+
+            if(!zq_zasm_text(t, id, a, why))
+            {
+                fprintf(rep, "%s %d %s: not written: %s\n", g_types[t].name, id, name.c_str(), why.c_str());
+                ++bad;
+                continue;
+            }
+
+            if(!zq_zasm_read(a, z, why))
+            {
+                fprintf(rep, "%s %d %s: not read: %s\n", g_types[t].name, id, name.c_str(), why.c_str());
+                ++bad;
+                continue;
+            }
+
+            bool ok = z.record == was;
+
+            if(g_st.version >= 27 || here == 1)
+            {
+                // (into its slot, from where it is written once more)
+                std::vector<byte> x, y;
+
+                if(!zq_zasm_put(t, id, name.empty() ? std::string("test") : name, z, why) || !zq_zasm_text(t, id, b, why)
+                   || !read_file(a, x) || !read_file(b, y))
+                {
+                    fprintf(rep, "%s %d %s: not put back: %s\n", g_types[t].name, id, name.c_str(), why.c_str());
+                    ++bad;
+                    continue;
+                }
+
+                if(g_st.version >= 27)
+                    ok = x == y;
+            }
+
+            if(ok)
+                ++same;
+            else
+            {
+                size_t at = 0;
+
+                while(at < was.size() && at < z.record.size() && was[at] == z.record[at])
+                    ++at;
+
+                fprintf(rep, "%s %d %s: DIFFERENT: %d and %d bytes, from byte %d\n", g_types[t].name, id, name.c_str(),
+                        (int)was.size(), (int)z.record.size(), (int)at);
+            }
+        }
+    }
+
+    remove(a.c_str());
+    remove(b.c_str());
+    fprintf(rep, "scripts %d, the same %d, failed %d\n", done, same, bad);
+    fclose(rep);
+    return same == done ? 0 : 3;
 }
 
 // ---- test switches ---------------------------------------------------------------------------------

@@ -348,6 +348,7 @@ zinitdata zinit;
 
 int onImport_ComboAlias();
 int onExport_ComboAlias();
+int onExport_Package();     // zq_package.cpp
 
 
 typedef struct map_and_screen
@@ -596,8 +597,11 @@ static MENU export_menu[] =
     { (char *)"&Graphics Pack",             onExport_ZGP,              NULL,                     0,            NULL   },
     { (char *)"&Quest Template",            onExport_ZQT,              NULL,                     0,            NULL   },
     { (char *)"&Unencoded Quest",           onExport_UnencodedQuest,   NULL,                     0,            NULL   },
+    { (char *)"Pac&kage",                   onExport_Package,          NULL,                     0,            NULL   },
     {  NULL,                                NULL,                      NULL,                     0,            NULL   }
 };
+
+int onLoadTileset();     // port/zqeditor/zq_load_tileset.cpp
 
 static MENU file_menu[] =
 {
@@ -607,6 +611,7 @@ static MENU file_menu[] =
     { (char *)"Save &as...",                onSaveAs,                  NULL,                     0,            NULL   },
     { (char *)"&Revert",                    onRevert,                  NULL,                     0,            NULL   },
     { (char *)"Quest &Templates...",        onQuestTemplates,          NULL,                     0,            NULL   },
+    { (char *)"&Load Tileset...",           onLoadTileset,             NULL,                     0,            NULL   },
     { (char *)"",                           NULL,                      NULL,                     0,            NULL   },
     { (char *)"&Import\t ",                 NULL,                      import_menu,              0,            NULL   },
     { (char *)"&Export\t ",                 NULL,                      export_menu,              0,            NULL   },
@@ -933,6 +938,9 @@ static MENU audio_menu[] =
     {  NULL,                                NULL,                      NULL,                     0,            NULL   }
 };
 
+int onImportZASM();      // port/zqeditor/zq_zasm_files.cpp
+int onExportZASM();
+
 static MENU script_menu[] =
 {
     { (char *)"Import ASM &FFC Script",     onImportFFScript,          NULL,                     0,            NULL   },
@@ -940,6 +948,8 @@ static MENU script_menu[] =
     { (char *)"Import ASM &Global Script",  onImportGScript,           NULL,                     0,            NULL   },
     { (char *)"Compile &ZScript...",        onCompileScript,           NULL,                     0,            NULL   },
     { (char *)"3.0 Global InitD...",       onGlobalInitD,             NULL,                     0,            NULL   },
+    { (char *)"I&mport ZASM Script...",     onImportZASM,              NULL,                     0,            NULL   },
+    { (char *)"&Export ZASM Script...",     onExportZASM,              NULL,                     0,            NULL   },
     {  NULL,                                NULL,                      NULL,                     0,            NULL   }
 };
 
@@ -1483,6 +1493,8 @@ bool zq_newer_view()
 }
 
 void zq_history_poll();                         // port/zqeditor/zq_undo.cpp
+void zq_log_start();                            // port/zqeditor/zq_log_window.cpp
+void zq_log_poll();
 
 int onToggleShowFFCs()
 {
@@ -3062,12 +3074,12 @@ int onIncreaseCSet()
     {
         if(draw_mode!=dm_alias)
         {
-            CSet=wrap(CSet+1,0,11);
+            CSet=wrap(CSet+1,0,zq_last_cset());
             refresh(rCOMBOS+rMENU+rCOMBO);
         }
         else
         {
-            alias_cset_mod=wrap(alias_cset_mod+1,0,11);
+            alias_cset_mod=wrap(alias_cset_mod+1,0,zq_last_cset());
         }
     }
     else if(key[KEY_LSHIFT] || key[KEY_RSHIFT])
@@ -3137,12 +3149,12 @@ int onDecreaseCSet()
     {
         if(draw_mode!=dm_alias)
         {
-            CSet=wrap(CSet-1,0,11);
+            CSet=wrap(CSet-1,0,zq_last_cset());
             refresh(rCOMBOS+rMENU+rCOMBO);
         }
         else
         {
-            alias_cset_mod=wrap(alias_cset_mod-1,0,11);
+            alias_cset_mod=wrap(alias_cset_mod-1,0,zq_last_cset());
         }
     }
     else if(key[KEY_LSHIFT] || key[KEY_RSHIFT])
@@ -5354,7 +5366,7 @@ void refresh(int flags)
             static BITMAP *combo_preview_bmp=create_bitmap_ex(8,32,32);
             static BITMAP *cycle_preview_bmp=create_bitmap_ex(8,32,32);
             // Combo
-            put_combo(combo_preview_bmp,0,0,(draw_mode==dm_alias)?combo_aliases[combo_apos].combos[0]:(draw_mode==dm_cpool||draw_mode==dm_auto)?cpool_preview_combo(NULL):Combo,(draw_mode==dm_alias)?wrap(combo_aliases[combo_apos].csets[0]+alias_cset_mod, 0, 11):(draw_mode==dm_cpool||draw_mode==dm_auto)?cpool_preview_cset():CSet,Flags&(cFLAGS|cWALK),0);
+            put_combo(combo_preview_bmp,0,0,(draw_mode==dm_alias)?combo_aliases[combo_apos].combos[0]:(draw_mode==dm_cpool||draw_mode==dm_auto)?cpool_preview_combo(NULL):Combo,(draw_mode==dm_alias)?wrap(combo_aliases[combo_apos].csets[0]+alias_cset_mod, 0, zq_last_cset()):(draw_mode==dm_cpool||draw_mode==dm_auto)?cpool_preview_cset():CSet,Flags&(cFLAGS|cWALK),0);
             jwin_draw_frame(menu1,combo_preview.x-2,combo_preview.y-2,combo_preview.w+4,combo_preview.h+4, FR_DEEP);
             stretch_blit(combo_preview_bmp, menu1, 0, 0, 16, 16, combo_preview.x, combo_preview.y, combo_preview.w, combo_preview.h);
             
@@ -5448,7 +5460,7 @@ void refresh(int flags)
         }
         else
         {
-            put_combo(menu1,combo_preview.x,combo_preview.y,(draw_mode==dm_alias)?combo_aliases[combo_apos].combos[0]:(draw_mode==dm_cpool||draw_mode==dm_auto)?cpool_preview_combo(NULL):Combo,(draw_mode==dm_alias)?wrap(combo_aliases[combo_apos].csets[0]+alias_cset_mod, 0, 11):(draw_mode==dm_cpool||draw_mode==dm_auto)?cpool_preview_cset():CSet,Flags&(cFLAGS|cWALK),0);
+            put_combo(menu1,combo_preview.x,combo_preview.y,(draw_mode==dm_alias)?combo_aliases[combo_apos].combos[0]:(draw_mode==dm_cpool||draw_mode==dm_auto)?cpool_preview_combo(NULL):Combo,(draw_mode==dm_alias)?wrap(combo_aliases[combo_apos].csets[0]+alias_cset_mod, 0, zq_last_cset()):(draw_mode==dm_cpool||draw_mode==dm_auto)?cpool_preview_cset():CSet,Flags&(cFLAGS|cWALK),0);
         }
     }
     
@@ -6329,11 +6341,11 @@ void update_combobrush()
                     {
                         if(z==0)
                         {
-                            putcombo(brushbmp,x<<4,y<<4,combo_aliases[combo_apos].combos[position],wrap(combo_aliases[combo_apos].csets[position]+alias_cset_mod, 0, 11));
+                            putcombo(brushbmp,x<<4,y<<4,combo_aliases[combo_apos].combos[position],wrap(combo_aliases[combo_apos].csets[position]+alias_cset_mod, 0, zq_last_cset()));
                         }
                         else
                         {
-                            overcombo(brushbmp,x<<4,y<<4,combo_aliases[combo_apos].combos[position],wrap(combo_aliases[combo_apos].csets[position]+alias_cset_mod, 0, 11));
+                            overcombo(brushbmp,x<<4,y<<4,combo_aliases[combo_apos].combos[position],wrap(combo_aliases[combo_apos].csets[position]+alias_cset_mod, 0, zq_last_cset()));
                         }
                     }
                 }
@@ -6870,7 +6882,7 @@ void draw(bool justcset)
                                 if(combo->combos[p])
                                 {
                                     Map.AbsoluteScr(drawmap, drawscr)->data[c]=combo->combos[p];
-                                    Map.AbsoluteScr(drawmap, drawscr)->cset[c]=wrap(combo->csets[p]+alias_cset_mod, 0, 11);
+                                    Map.AbsoluteScr(drawmap, drawscr)->cset[c]=wrap(combo->csets[p]+alias_cset_mod, 0, zq_last_cset());
                                 }
                             }
                         }
@@ -6941,7 +6953,7 @@ void draw(bool justcset)
                                             if((combo->combos[p])&&(amap>=0))
                                             {
                                                 Map.AbsoluteScr(amap, ascr)->data[c]=combo->combos[p];
-                                                Map.AbsoluteScr(amap, ascr)->cset[c]=wrap(combo->csets[p]+alias_cset_mod, 0, 11);
+                                                Map.AbsoluteScr(amap, ascr)->cset[c]=wrap(combo->csets[p]+alias_cset_mod, 0, zq_last_cset());
                                             }
                                         }
                                     }
@@ -8962,7 +8974,7 @@ void domouse()
             {
 		if ( !is_large )
 		{
-			CSet=wrap(CSet+1,0,11);
+			CSet=wrap(CSet+1,0,zq_last_cset());
 			refresh(rCOMBOS+rMENU+rCOMBO);
 		}
             }
@@ -9588,7 +9600,7 @@ void domouse()
         if((isinRect(x,y,panel[0].x+panel[0].w-28,panel[0].y+32,panel[0].x+panel[0].w-28+24,panel[0].y+32+5) && menutype==m_block && !mouse_down) ||
                 (isinRect(x,y,panel[6].x+panel[6].w-28,panel[6].y+36,panel[6].x+panel[6].w-28+24,panel[6].y+36+5) && menutype==m_layers && !mouse_down))
         {
-            CSet=wrap(CSet-1,0,11);
+            CSet=wrap(CSet-1,0,zq_last_cset());
             refresh(rCOMBOS+rMENU+rCOMBO);
         }
         
@@ -23456,6 +23468,9 @@ int main(int argc,char **argv)
     
     // Before anything else, let's register our custom trace handler:
     register_trace_handler(zc_trace_handler);
+#ifdef ZC_ZQEDITOR
+    zq_log_start();     // the Debug Console's lines
+#endif
     
     /*
     	// Initialize SDL
@@ -25013,6 +25028,102 @@ int main(int argc,char **argv)
             exit(ret == 0 ? 0 : 3);
         }
 
+        // -qst-package-test in.qst report.txt: File > Export > Package of that quest (zq_package.cpp)
+        int packagetest_arg = used_switch(argc,argv,"-qst-package-test");
+
+        if(packagetest_arg && argc>packagetest_arg+2)
+        {
+            extern bool skip_quest_password;
+            extern bool zq_batch_load;
+            extern bool zq_package_quest(const char *quest, std::string &where, std::string &why);
+            skip_quest_password = true;
+            zq_batch_load = true;
+            int ret = load_quest(argv[packagetest_arg+1],true,true);
+            std::string where, why;
+
+            if(ret == qe_OK && !zq_package_quest(argv[packagetest_arg+1], where, why))
+                ret = 8;
+
+            if(FILE *out = fopen(argv[packagetest_arg+2], "w"))
+            {
+                fprintf(out, "result %d %s\nfolder %s\n", ret, why.c_str(), where.c_str());
+                fclose(out);
+            }
+
+            exit(ret == 0 ? 0 : 3);
+        }
+
+        // -qst-tileset-test in.qst out.qst report.txt flags: that quest as File > Load Tileset makes a new one of it
+        // (zq_load_tileset.cpp; flags: 1 no maps, 2 no scripts, 4 no header, 8 and 16 the bug fix templates), saved in
+        // its own version, then opened again and looked at once more
+        int tilesettest_arg = used_switch(argc,argv,"-qst-tileset-test");
+
+        if(tilesettest_arg && argc>tilesettest_arg+4)
+        {
+            extern bool skip_quest_password;
+            extern bool zq_batch_load;
+            extern int zq_tileset_test(int flags, const char *report);
+            extern int zq_save_own_format_ex(const char *filename, bool encode, bool all_parts, std::string &why);
+            skip_quest_password = true;
+            zq_batch_load = true;
+            char **a = argv + tilesettest_arg;
+            int ret = load_quest(a[1],true,true);
+            std::string why;
+
+            if(ret == qe_OK)
+                ret = zq_tileset_test(atoi(a[4]), a[3]) ? 100 : 0;
+
+            if(ret == 0 && zq_save_own_format_ex(a[2], true, false, why) != 0)
+                ret = 101;
+
+            if(ret == 0)
+            {
+                ret = load_quest(a[2],true,true);
+                const std::string again = std::string(a[3]) + ".again.txt";
+
+                if(ret == qe_OK)
+                    ret = zq_tileset_test(0, again.c_str()) ? 102 : 0;
+            }
+
+            al_trace("-qst-tileset-test result: %d %s\n", ret, why.c_str());
+            exit(ret == 0 ? 0 : 3);
+        }
+
+        // -qst-zasm-test in.qst out.qst report.txt most: the first scripts of each type (that many) as ZASM text and
+        // back (zq_compile.cpp's zq_zasm_test), then a save in the quest's own version, opened again and looked at once more
+        int zasmtest_arg = used_switch(argc,argv,"-qst-zasm-test");
+
+        if(zasmtest_arg && argc>zasmtest_arg+4)
+        {
+            extern bool skip_quest_password;
+            extern bool zq_batch_load;
+            extern int zq_zasm_test(const char *report, int most);
+            extern int zq_save_own_format_ex(const char *filename, bool encode, bool all_parts, std::string &why);
+            skip_quest_password = true;
+            zq_batch_load = true;
+            char **a = argv + zasmtest_arg;
+            int ret = load_quest(a[1],true,true);
+            std::string why;
+
+            if(ret == qe_OK)
+                ret = zq_zasm_test(a[3], atoi(a[4])) ? 100 : 0;
+
+            if(ret == 0 && zq_save_own_format_ex(a[2], true, false, why) != 0)
+                ret = 101;
+
+            if(ret == 0)
+            {
+                ret = load_quest(a[2],true,true);
+                const std::string again = std::string(a[3]) + ".again.txt";
+
+                if(ret == qe_OK)
+                    ret = zq_zasm_test(again.c_str(), atoi(a[4])) ? 102 : 0;
+            }
+
+            al_trace("-qst-zasm-test result: %d %s\n", ret, why.c_str());
+            exit(ret == 0 ? 0 : 3);
+        }
+
         // -qst-packs-test in.qst folder report.txt [out.qst]: File > Import and Export's packs (zq_packs.cpp)
         // written, read back and written again in that folder, then a save in the quest's own version
         int packstest_arg = used_switch(argc,argv,"-qst-packs-test");
@@ -25761,6 +25872,7 @@ int main(int argc,char **argv)
         zq_history_poll();      // 3.0's Go Back and Go Forward
         zq_hotkeys_poll();      // 2.55's and 3.0's hotkeys on mouse buttons
         zq_view_poll();         // the quest's number of screens shown
+        zq_log_poll();          // the Debug Console, open since last time or closed by its X
 #endif
         
         

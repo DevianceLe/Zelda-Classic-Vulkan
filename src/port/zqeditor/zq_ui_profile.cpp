@@ -20,6 +20,7 @@
 #include "zcport/ui.h"
 #include "zq_builds.h"
 #include "zq_hotkeys.h"
+#include "zq_q255.h"
 #include "zq_ui_profile.h"
 
 extern PALETTE RAMpal;
@@ -299,6 +300,8 @@ int path_needs(const std::string &path)
         { "Quest/Audio/3.0 Music...", 0x300 },
         { "Quest/Misc Data/3.0 Save Menus...", 0x300 },
         { "Quest/Scripts/3.0 Global InitD...", 0x300 },
+        { "Quest/Scripts/Import ZASM Script...", 0x255 },
+        { "Quest/Scripts/Export ZASM Script...", 0x255 },
         { "Screen/2.55/3.0 Screen Data...", 0x255 },
         { "Screen/2.55/3.0 Combo Triggers...", 0x255 },
         { "Edit/Maps/Scrolling Regions...", 0x300 },
@@ -1185,6 +1188,12 @@ void zq_ui_capture_user_look()
 int zq_ui_profile_gen()
 {
     return g_shown ? g_shown->p->gen : 0x250;
+}
+
+// (combo aliases count in it too: a newer quest's hold CSets 12 and 13)
+int zq_last_cset()
+{
+    return zq_ui_profile_gen() >= 0x255 || zq255_quest_is_newer() ? 13 : 11;
 }
 
 const char *zq_ui_profile_name()

@@ -130,6 +130,9 @@ void zq_ui_add_action(const char *name, int (*proc)(), int needs, bool (*on)() =
 // row's), D_SELECTED.
 int (*zq_ui_action(const char *action, int needs, int *flags))();
 
+// The last CSet the keys and the mouse step to: 11 in 2.53's ZQuest, 13 from 2.55.0 on.
+int zq_last_cset();
+
 struct zq_ui_registrar
 {
     explicit zq_ui_registrar(void (*add)()) { add(); }

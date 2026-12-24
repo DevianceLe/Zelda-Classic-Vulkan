@@ -77,6 +77,7 @@ struct savedicon
 savedicon iconbuffer[15];
 
 static bool chosecustomquest = false;
+extern std::string zc_only_quest;   // zelda.cpp: -only, the one quest there is
 
 /********************************/
 /*****   NES title screen   *****/
@@ -888,9 +889,9 @@ static bool ZQC_titlescreen()
 
 #endif
 
-    // the woosh ends in the tick of the sword landing, 16 frames in
+    // the woosh ends in the tick of the sword landing, 16 frames in (a quest's own logo has no sword)
     replace_filename(path, exe, "assets/zc/ZC_Sword_Woosh.wav", sizeof(path));
-    SAMPLE *woosh = load_wav(path);
+    SAMPLE *woosh = logo.own ? NULL : load_wav(path);
 
     clear_to_color(screen,BLACK);
     clear_bitmap(framebuf);
@@ -923,7 +924,7 @@ static bool ZQC_titlescreen()
         y = start_y + (rest_y - start_y) * zc_min(1.0, (double)counter / CRAWL);
         clear_to_color(framebuf, BACKDROP);
 
-        if(counter == CRAWL)
+        if(counter == CRAWL && !logo.own)
         {
             if(woosh)
                 play_sample(woosh, zc_min(sfx_volume, 255), 128, 1000, 0);
@@ -932,7 +933,7 @@ static bool ZQC_titlescreen()
         }
 
         // the blade passes under the letters
-        if(counter >= CRAWL && counter < HIT)
+        if(counter >= CRAWL && counter < HIT && !logo.own)
         {
             const double from = -logo.w, r = (double)(counter - CRAWL + 1) / THRUST;
             draw_sprite(framebuf, logo.layer[2], (int)floor(from + (x - from) * r), (int)y);
@@ -941,7 +942,7 @@ static bool ZQC_titlescreen()
         draw_sprite(framebuf, logo.layer[counter >= HIT ? 0 : 1], x, (int)y);
 
         // the flash on impact lifts the picture toward white
-        if(counter >= HIT && counter <= HIT + FLASH && !epilepsyFlashReduction)
+        if(counter >= HIT && counter <= HIT + FLASH && !epilepsyFlashReduction && !logo.own)
         {
             const double flash = 0.85 * (1.0 - (double)(counter - HIT) / FLASH);
 
@@ -1777,7 +1778,7 @@ int load_savedgames()
 newdata:
     system_pal();
     
-    if(standalone_mode)
+    if(standalone_mode || !zc_only_quest.empty())       // (a packaged quest's first start, which 3.0 doesn't ask about either)
         goto init;
 
     if(jwin_alert("Can't Find Saved Game File",
@@ -2801,6 +2802,12 @@ static bool register_name()
 	if(!stricmp(buf,"OMNIUS") && quest_exists("6th.qst")) 
 			quest=6;
         
+        if(!zc_only_quest.empty())
+        {
+            quest = 0xFF;
+            snprintf(saves[s].qstpath, sizeof(saves[s].qstpath), "%s", zc_only_quest.c_str());
+        }
+
         saves[s].set_quest(quest);
         
 //	setPackfilePassword(datapwd);
@@ -3102,6 +3109,13 @@ bool load_custom_game(int file)
 
 int custom_game(int file)
 {
+    if(!zc_only_quest.empty())
+    {
+        snprintf(qstpath, 2048, "%s", zc_only_quest.c_str());
+        chosecustomquest = true;
+        return 1;
+    }
+
     zquestheader h;
     char infostr[200];
     char path[2048];
@@ -3582,6 +3596,10 @@ void titlescreen(int lsave)
             set_config_int("zeldadx", "title_random_last", title);     // kept across runs
             flush_config_file();
         }
+
+        // a logo of the quest's own (assets/logo.png) is for this title, as in upstream
+        if(exists("assets/logo.png"))
+            title = TITLE_ZQC;
 
         // without its logo file, the ZQuest Classic title gives way to the 2.50 one
         if(title == TITLE_ZQC && !ZQC_titlescreen())

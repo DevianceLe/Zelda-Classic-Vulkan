@@ -307,6 +307,8 @@ static void fill_result(ordered_json& data, int code, ZScript::ScriptsData* resu
 
 // zscript30: zq/zq_assemble.cpp
 bool zs30_write_assembled(ZScript::ZasmCompilerResult& result, std::string const& path, std::string const& old_debug_path);
+bool zs30_assemble_file(std::string const& in, std::string const& out, int v, int meta, int base);
+bool zs30_disassemble_file(std::string const& in, std::string const& out);
 
 bool delay_asserts = false, ignore_asserts = false, is_json_output = false, emit_inlined_functions = true, codegen = true;
 std::vector<std::filesystem::path> force_ignores;
@@ -481,6 +483,31 @@ int32_t main(int32_t argc, char **argv)
 		// this process exit.
 		ConsoleWrite = cph;
 		cph->write(&syncthing, sizeof(int32_t));
+	}
+
+	// zscript30: not a compile: -assemble turns one ZASM file (-input) into a slot's record, in
+	// the layout -layout <section version> <metadata version> <commands before it in the quest's
+	// stream> names; -disassemble one slot's record into a ZASM file (zq/zq_assemble.cpp, for our
+	// ZQuest's Import and Export ZASM Script). Both write -assembled.
+	const bool assemble_one = used_switch(argc, argv, "-assemble") > 0;
+	if(assemble_one || used_switch(argc, argv, "-disassemble") > 0)
+	{
+		const int32_t layout = used_switch(argc, argv, "-layout");
+		int32_t res = 1;
+		if(assembled_out.empty() || (assemble_one && (!layout || layout + 3 >= argc)))
+			zconsole_error("%s", "Error: missing required flag: -assembled or -layout");
+		else if(assemble_one)
+			res = zs30_assemble_file(script_path, assembled_out, atoi(argv[layout+1]), atoi(argv[layout+2]), atoi(argv[layout+3])) ? 0 : 1;
+		else
+			res = zs30_disassemble_file(script_path, assembled_out) ? 0 : 1;
+		if(linked)
+		{
+			int32_t errorcode = ZC_CONSOLE_TERM_CODE;
+			cph->write(&errorcode, sizeof(int32_t));
+			cph->write(&res, sizeof(int32_t));
+		}
+		if(cph) delete cph;
+		return res;
 	}
 
 	int32_t include_paths_index = used_switch(argc, argv, "-include");

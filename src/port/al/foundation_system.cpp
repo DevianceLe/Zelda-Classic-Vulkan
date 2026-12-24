@@ -435,10 +435,29 @@ static void zcport_get_executable_name_os(char *output, int size)
    }
 }
 
+/* A packaged quest (entry/zplayer_main.cpp): the program is in one folder, its files in the one named here
+   (with a separator at the end). Whoever looks for files beside the program finds them there. */
+static char g_program_folder[2048];
+
+extern "C" void zcport_set_program_folder(const char *folder)
+{
+   strncpy(g_program_folder, folder ? folder : "", sizeof(g_program_folder) - 1);
+}
+
 extern "C" void get_executable_name(char *output, int size)
 {
    if (!output || size <= 0)
       return;
+   if (g_program_folder[0]) {
+      char exe[2048];
+      zcport_get_executable_name_os(exe, sizeof(exe));
+      const char *name = exe;
+      for (const char *c = exe; *c; c++)
+         if (*c == '/' || *c == '\\')
+            name = c + 1;
+      snprintf(output, (size_t)size, "%s%s", g_program_folder, name);
+      return;
+   }
    if (g_platform && g_platform->get_executable_name &&
        g_platform->get_executable_name(output, size) == 0)
       return;

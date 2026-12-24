@@ -110,4 +110,17 @@ bool zs255_write_assembled(std::string const& path,
 	std::map<std::string, ZScript::disassembled_script_data>& scripts,
 	std::string& error);
 
+// ZQuest's "Import ZASM Script" (2.55.17's onImportZASM: parse_script_file, zq/ffasm.cpp): the
+// ZASM text in the file 'in' as the record of one slot. Little-endian:
+//   "ZSONEASM", u32 1, i32 the metadata's script type (ScriptType), u32 name length + the
+//   metadata's script name, u32 record length + record (write_record), u32 0, u32 0 (a 3.0
+//   quest's commands, which stand apart; zscript30 writes the same file)
+bool zs255_assemble_file(std::string const& in, std::string const& out, std::string& error);
+
+// and its "Export ZASM Script" (3.0's first prereleases: write_script, zq/ffasmexport.cpp): the
+// record in the file 'in' ("ZSONEREC", u32 section version, u32 metadata version, u32 record
+// length + record, u32 0) as a ZASM text that reads back into the same record. Upstream's text
+// doesn't: it writes jumps as numbers with decimals, and leaves out strings and lists.
+bool zs255_disassemble_file(std::string const& in, std::string const& out, std::string& error);
+
 #endif

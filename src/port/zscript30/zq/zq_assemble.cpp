@@ -42,6 +42,7 @@
 #include "components/zasm/cmp.h"
 #include "components/zasm/debug_data.h"
 #include "components/zasm/inst_var_remap.h"
+#include "components/zasm/serialize.h"
 #include "components/zasm/table.h"
 #include "core/zdefs.h"
 #include "parser/Compiler.h"
@@ -969,4 +970,599 @@ bool zs30_write_assembled(ZScript::ZasmCompilerResult& result, std::string const
 		remove(path.c_str());
 	}
 	return ok;
+}
+
+// ---- one slot's script from a ZASM file, and as one -----------------------------------------
+//
+// For our ZQuest's "Import ZASM Script", which 3.0's had up to prerelease 101 (onImportZASM:
+// zq/ffasm.cpp parse_script_file), and "Export ZASM Script", which its first prereleases had
+// (zq/ffasmexport.cpp write_script). A quest of those builds has its scripts section in version
+// 22 to 26, where every slot holds its own commands; from 27 on all scripts lie in one command
+// stream, and a slot only says where its script starts and ends.
+
+namespace
+{
+
+bool read_whole(string const& path, vector<uint8_t>& out)
+{
+	FILE* f = fopen(path.c_str(), "rb");
+	if(!f)
+		return false;
+	uint8_t chunk[65536];
+	size_t got;
+	while((got = fread(chunk, 1, sizeof(chunk), f)) > 0)
+		out.insert(out.end(), chunk, chunk + got);
+	bool ok = !ferror(f);
+	fclose(f);
+	return ok;
+}
+
+bool write_whole(string const& path, void const* data, size_t size)
+{
+	FILE* f = fopen(path.c_str(), "wb");
+	bool ok = f != nullptr;
+	if(f)
+	{
+		ok = fwrite(data, 1, size, f) == size;
+		ok = fclose(f) == 0 && ok;
+	}
+	if(!ok)
+		zconsole_error("Can't write '%s'", path.c_str());
+	return ok;
+}
+
+struct In
+{
+	vector<uint8_t> const& d;
+	size_t pos = 0;
+	bool bad = false;
+	explicit In(vector<uint8_t> const& data) : d(data) {}
+	uint32_t n(int bytes)
+	{
+		uint32_t v = 0;
+		if(d.size() - pos < size_t(bytes))
+		{
+			bad = true;
+			return 0;
+		}
+		for(int q = 0; q < bytes; ++q)
+			v |= uint32_t(d[pos++]) << (8*q);
+		return v;
+	}
+	string str(int size_bytes)
+	{
+		uint32_t len = n(size_bytes);
+		if(bad || d.size() - pos < len)
+		{
+			bad = true;
+			return "";
+		}
+		string s(d.begin() + pos, d.begin() + pos + len);
+		pos += len;
+		return s;
+	}
+};
+
+// put_meta, in the metadata layouts of sections older than this program's: 6 has no info and
+// setup texts, 5 has three lists of attributes (10, 8 and 8) for the one of 24 since.
+void put_meta_layout(Out& o, zasm_meta const& m, int layout)
+{
+	if(layout >= METADATA_V)
+	{
+		put_meta(o, m);
+		return;
+	}
+	o.w(m.zasm_v);
+	o.w(m.meta_v);
+	o.w(m.ffscript_v);
+	o.c(uint8_t((int)m.script_type));
+	for(int32_t q = 0; q < 8; ++q)
+		o.cstr(m.run_idens[q]);
+	for(int32_t q = 0; q < 8; ++q)
+		o.c(uint8_t(m.run_types[q]));
+	o.c(m.flags);
+	o.w(m.compiler_v1);
+	o.w(m.compiler_v2);
+	o.w(m.compiler_v3);
+	o.w(m.compiler_v4);
+	o.cstr(m.script_name);
+	o.cstr(m.author);
+	auto attribute = [&](int q, bool there = true)
+	{
+		o.cstr(there ? m.attributes[q] : string());
+		o.wstr(there ? m.attributes_help[q] : string());
+	};
+	if(layout >= 6)
+	{
+		o.w(NUM_ZMETA_ATTRIBUTES);
+		for(auto q = 0; q < NUM_ZMETA_ATTRIBUTES; ++q)
+			attribute(q);
+	}
+	else
+	{
+		for(auto q = 0; q < 10; ++q)
+			attribute(q);
+		// (the second list's first two are attributes 8 and 9 again)
+		for(auto q = 0; q < 8; ++q)
+			attribute(8+q, q >= 2);
+		for(auto q = 0; q < 8; ++q)
+			attribute(16+q);
+	}
+	for(auto q = 0; q < 16; ++q)
+	{
+		o.cstr(m.usrflags[q]);
+		o.wstr(m.usrflags_help[q]);
+	}
+	for(auto q = 0; q < 8; ++q)
+	{
+		o.cstr(m.initd_label[q]);
+		o.wstr(m.initd_help[q]);
+	}
+	for(auto q = 0; q < 8; ++q)
+		o.c(uint8_t(m.initd_type[q]));
+}
+
+void get_meta_layout(In& r, zasm_meta& m, int layout)
+{
+	m.zero();
+	m.zasm_v = word(r.n(2));
+	m.meta_v = word(r.n(2));
+	m.ffscript_v = word(r.n(2));
+	m.script_type = ScriptType(r.n(1));
+	for(int q = 0; q < 8; ++q)
+		m.run_idens[q] = r.str(1);
+	for(int q = 0; q < 8; ++q)
+		m.run_types[q] = byte(r.n(1));
+	m.flags = byte(r.n(1));
+	m.compiler_v1 = word(r.n(2));
+	m.compiler_v2 = word(r.n(2));
+	m.compiler_v3 = word(r.n(2));
+	m.compiler_v4 = word(r.n(2));
+	m.script_name = r.str(1);
+	m.author = r.str(1);
+	if(layout >= 7)
+	{
+		m.script_info = r.str(2);
+		m.script_setup = r.str(2);
+	}
+	if(layout >= 6)
+	{
+		uint32_t count = r.n(2);
+		if(count > NUM_ZMETA_ATTRIBUTES)
+			r.bad = true;
+		for(uint32_t q = 0; q < count && !r.bad; ++q)
+		{
+			m.attributes[q] = r.str(1);
+			m.attributes_help[q] = r.str(2);
+		}
+	}
+	else
+	{
+		for(int q = 0; q < 26 && !r.bad; ++q)
+		{
+			// 10 attributes, then 8 "attribytes" (8 to 15) and 8 "attrishorts" (16 to 23)
+			const int at = q < 10 ? q : q - 2;
+			string name = r.str(1), help = r.str(2);
+			if(q < 10 || at >= 10 || !name.empty())
+				m.attributes[at] = name;
+			if(q < 10 || at >= 10 || !help.empty())
+				m.attributes_help[at] = help;
+		}
+	}
+	for(int q = 0; q < 16; ++q)
+	{
+		m.usrflags[q] = r.str(1);
+		m.usrflags_help[q] = r.str(2);
+	}
+	for(int q = 0; q < 8; ++q)
+	{
+		m.initd_label[q] = r.str(1);
+		m.initd_help[q] = r.str(2);
+	}
+	for(int q = 0; q < 8; ++q)
+		m.initd_type[q] = int8_t(r.n(1));
+}
+
+bool is_jump(int command)
+{
+	switch(command)
+	{
+		case GOTO: case LOOP:
+		case GOTOTRUE: case GOTOFALSE: case GOTOLESS: case GOTOMORE: case GOTOCMP:
+			return true;
+	}
+	return false;
+}
+
+// Moves every place in the code a command names: to(pc) says where pc is now.
+template<typename F>
+void move_targets(vector<ffscript>& zasm, zasm_literals& literals, F to)
+{
+	// Before CALLFUNC a call was a GOTO, its way back a number pushed before it: the line two
+	// after the GOTO (upstream zc/zasm_utils.cpp zasm_construct_structured). The GOTO is followed
+	// by the POP that brings the stack frame back.
+	vector<std::pair<size_t, int32_t>> backs;
+	for(size_t i = 0; i + 1 < zasm.size(); ++i)
+	{
+		if(zasm[i].command != GOTO)
+			continue;
+		auto& next = zasm[i+1];
+		if((next.command != POP && next.command != PEEK) || next.arg1 != rSFRAME)
+			continue;
+		for(size_t j = i; j-- > 0; )
+		{
+			const int32_t v = zasm[j].command == PUSHV ? zasm[j].arg1 : zasm[j].command == SETV ? zasm[j].arg2 : 0;
+			if(v == int32_t(i + 2) * 10000)
+			{
+				backs.emplace_back(j, int32_t(i + 1));
+				break;
+			}
+		}
+	}
+	for(auto [j, pc] : backs)
+		(zasm[j].command == PUSHV ? zasm[j].arg1 : zasm[j].arg2) = (to(pc) + 1) * 10000;
+
+	for(auto& c : zasm)
+	{
+		if(is_jump(c.command) || c.command == CALLFUNC)
+			c.arg1 = to(c.arg1);
+		else if(c.command == GOTOTABLE || c.command == GOTORANGES)
+		{
+			auto* old = literals.vec(c);
+			if(!old)
+				continue;
+			zasm_literal lit;
+			lit.vec = *old;
+			if(auto* s = literals.str(c))
+				lit.str = *s;
+			auto& v = *lit.vec;
+			if(c.command == GOTOTABLE)
+				for(size_t q = 1; q < v.size(); ++q)
+					v[q] = to(v[q]);
+			else
+				for(size_t q = 0; q < v.size(); q += 3)
+					v[q] = to(v[q]);
+			literals.set(c, std::move(lit));
+		}
+	}
+}
+
+// The commands a script of a shared stream can reach, from pc on, in the stream's order with the
+// script's start first.
+bool reachable(vector<ffscript> const& all, zasm_literals const& literals, uint32_t start, vector<uint32_t>& order)
+{
+	vector<char> seen(all.size(), 0);
+	vector<uint32_t> todo(1, start);
+	while(!todo.empty())
+	{
+		uint32_t pc = todo.back();
+		todo.pop_back();
+		while(pc < all.size() && !seen[pc] && all[pc].command != 0xFFFF)
+		{
+			seen[pc] = 1;
+			auto& c = all[pc];
+			if(is_jump(c.command) || c.command == CALLFUNC)
+				todo.push_back(uint32_t(c.arg1));
+			for(int32_t t : zasm_jump_targets(c.command, literals.vec(c)))
+				todo.push_back(uint32_t(t));
+			bool ends = false;
+			switch(c.command)
+			{
+				case QUIT: case RETURN: case RETURNFUNC: case GOTOR: case GOTOTABLE: case GOTORANGES:
+					ends = true;
+					break;
+				case GOTO:
+					// (an old-style call comes back)
+					ends = pc + 1 >= all.size() || (all[pc+1].command != POP && all[pc+1].command != PEEK) || all[pc+1].arg1 != rSFRAME;
+					break;
+			}
+			if(ends)
+				break;
+			++pc;
+		}
+	}
+	for(uint32_t pc = start; pc < all.size(); ++pc)
+		if(seen[pc])
+			order.push_back(pc);
+	for(uint32_t pc = 0; pc < start && pc < all.size(); ++pc)
+		if(seen[pc])
+			order.push_back(pc);
+	return !order.empty() && order[0] == start;
+}
+
+string number_text(int32_t v)
+{
+	char buf[32];
+	int64_t a = v < 0 ? -int64_t(v) : int64_t(v);
+	if(a % 10000)
+		snprintf(buf, sizeof(buf), "%s%d.%04d", v < 0 ? "-" : "", int32_t(a / 10000), int32_t(a % 10000));
+	else
+		snprintf(buf, sizeof(buf), "%d", v / 10000);
+	return buf;
+}
+
+} // namespace
+
+// The ZASM text in the file 'in' as one slot's record in the layout v (section version) and meta
+// (metadata version). In a shared stream (v 27 and up) 'base' commands stand before the script's.
+// The file written:
+//   "ZSONEASM", u32 1, i32 the metadata's script type (ScriptType), str the metadata's script
+//   name, u32 size + record, u32 number of commands, u32 size + commands (as in write_quest_zasm,
+//   without the count; both 0 before version 27)
+bool zs30_assemble_file(string const& in, string const& out, int v, int meta, int base)
+{
+	vector<uint8_t> file;
+	if(!read_whole(in, file))
+	{
+		zconsole_error("Can't read '%s'", in.c_str());
+		return false;
+	}
+	if(v < 22 || v > V_FFSCRIPT || meta < 5 || meta > METADATA_V || base < 0)
+	{
+		zconsole_error("Scripts can't be written in this quest's layout (%d, %d)", v, meta);
+		return false;
+	}
+	string text(file.begin(), file.end());
+
+	// the metadata lines come first
+	zasm_meta tmeta;
+	tmeta.zero();
+	size_t pos = 0;
+	while(pos < text.size())
+	{
+		size_t end = text.find('\n', pos);
+		string line = text.substr(pos, end == string::npos ? string::npos : end - pos);
+		size_t first = line.find_first_not_of(" \t\r");
+		if(first != string::npos)
+		{
+			if(line[first] != '#')
+				break;
+			tmeta.parse_meta(line.c_str() + first);
+		}
+		pos = end == string::npos ? text.size() : end + 1;
+	}
+
+	vector<ffscript> zasm;
+	zasm_literals literals;
+	labels.clear();
+	if(!parse_script_string(zasm, literals, text.substr(pos)))
+		return false;
+	while(!zasm.empty() && zasm.back().command == 0xFFFF)
+		zasm.pop_back();
+	if(zasm.empty())
+	{
+		zconsole_error("There are no commands in this file.");
+		return false;
+	}
+
+	Out rec, code;
+	uint32_t count = 0;
+	if(v < 27)
+	{
+		rec.l(uint32_t(zasm.size() + 1));
+		put_meta_layout(rec, tmeta, meta);
+	}
+	else
+	{
+		// (what stands after it in the stream isn't this script's)
+		if(zasm.back().command != QUIT)
+			zasm.emplace_back().command = QUIT;
+		move_targets(zasm, literals, [base](int32_t pc) { return pc + base; });
+		count = uint32_t(zasm.size());
+		rec.c(1);
+		put_meta_layout(rec, tmeta, meta);
+		rec.l(uint32_t(base));
+		rec.l(uint32_t(base) + count);
+		if(v >= 30)
+		{
+			rec.w(0);
+			rec.w(0);
+		}
+	}
+
+	Out& o = v < 27 ? rec : code;
+	for(auto& zas : zasm)
+	{
+		o.w(zas.command);
+		o.l(uint32_t(zas.arg1));
+		o.l(uint32_t(zas.arg2));
+		if(v >= 24)
+			o.l(uint32_t(zas.arg3));
+		auto strptr = literals.str(zas);
+		auto vecptr = literals.vec(zas);
+		o.l(strptr ? uint32_t(strptr->size()) : 0);
+		if(strptr)
+			o.b.insert(o.b.end(), strptr->begin(), strptr->end());
+		o.l(vecptr ? uint32_t(vecptr->size()) : 0);
+		if(vecptr)
+			for(int32_t x : *vecptr)
+				o.l(uint32_t(x));
+	}
+	if(v < 27)
+		rec.w(0xFFFF);
+
+	Out all;
+	all.b.insert(all.b.end(), {'Z', 'S', 'O', 'N', 'E', 'A', 'S', 'M'});
+	all.l(1);
+	all.l(uint32_t(int32_t(tmeta.script_type)));
+	all.str(tmeta.script_name);
+	all.l(uint32_t(rec.b.size()));
+	all.put(rec.b);
+	all.l(count);
+	all.l(uint32_t(code.b.size()));
+	all.put(code.b);
+	return write_whole(out, all.b.data(), all.b.size());
+}
+
+// One slot's script as a ZASM text that reads back into the same commands. The file 'in':
+//   "ZSONEREC", u32 section version, u32 metadata version, u32 size + the slot's record, u32 size
+//   + the shared stream (version 27 and up; with its count)
+// Upstream's text doesn't read back: it writes jumps as numbers with decimals, and leaves out
+// strings and arrays.
+bool zs30_disassemble_file(string const& in, string const& out)
+{
+	vector<uint8_t> file;
+	if(!read_whole(in, file) || file.size() < 24 || memcmp(file.data(), "ZSONEREC", 8) != 0)
+	{
+		zconsole_error("Can't read '%s'", in.c_str());
+		return false;
+	}
+	In head(file);
+	head.pos = 8;
+	int v = int(head.n(4)), meta = int(head.n(4));
+	string a = head.str(4), b = head.str(4);
+	if(head.bad || v < 22 || v > V_FFSCRIPT || meta < 5 || meta > METADATA_V)
+	{
+		zconsole_error("This script's layout (%d, %d) can't be written as text", v, meta);
+		return false;
+	}
+
+	vector<uint8_t> recbytes(a.begin(), a.end()), stream(b.begin(), b.end());
+	In r(recbytes);
+	uint32_t count = r.n(v < 27 ? 4 : 1);
+	zasm_meta m;
+	get_meta_layout(r, m, meta);
+	uint32_t start = 0;
+	if(v >= 27)
+	{
+		start = r.n(4);
+		r.n(4);
+	}
+
+	In z(stream);
+	In& c = v < 27 ? r : z;
+	if(v >= 27)
+		count = z.n(4);
+	vector<ffscript> all;
+	zasm_literals literals;
+	for(uint32_t j = 0; j < count && !c.bad; ++j)
+	{
+		uint32_t command = c.n(2);
+		if(command == 0xFFFF && v < 27)
+			break;
+		ffscript& zas = all.emplace_back();
+		zas.command = word(command);
+		zas.arg1 = int32_t(c.n(4));
+		zas.arg2 = int32_t(c.n(4));
+		if(v >= 24)
+			zas.arg3 = int32_t(c.n(4));
+		zasm_literal lit;
+		string s = c.str(4);
+		uint32_t len = c.n(4);
+		if(c.bad || len > (c.d.size() - c.pos) / 4)
+		{
+			c.bad = true;
+			break;
+		}
+		if(!s.empty())
+			lit.str = s;
+		if(len)
+		{
+			vector<int32_t> list;
+			for(uint32_t q = 0; q < len; ++q)
+				list.push_back(int32_t(c.n(4)));
+			lit.vec = std::move(list);
+		}
+		if(!literals.set(zas, std::move(lit)))
+		{
+			zconsole_error("This quest's scripts have more strings and arrays than one script can");
+			return false;
+		}
+	}
+	if(r.bad || c.bad || all.empty())
+	{
+		zconsole_error("The script can't be read");
+		return false;
+	}
+
+	vector<ffscript> zasm;
+	if(v < 27)
+		zasm = std::move(all);
+	else
+	{
+		vector<uint32_t> order;
+		if(!reachable(all, literals, start, order))
+		{
+			zconsole_error("The script can't be read");
+			return false;
+		}
+		std::map<int32_t, int32_t> at;
+		// (what an old-style call pushed is a place in the whole stream: moved before the
+		// commands are taken out)
+		for(size_t q = 0; q < order.size(); ++q)
+			at[int32_t(order[q])] = int32_t(q);
+		move_targets(all, literals, [&at](int32_t pc) { auto it = at.find(pc); return it == at.end() ? -1 : it->second; });
+		for(uint32_t pc : order)
+			zasm.push_back(all[pc]);
+		// (a script that starts in the middle of its code falls through into its start)
+		for(size_t q = 0; q + 1 < order.size(); ++q)
+			if(order[q+1] < order[q] && all[order[q]].command != QUIT && order[q] + 1 < all.size() && at.count(int32_t(order[q] + 1)))
+			{
+				zconsole_error("The script's code can't be taken out of the quest's");
+				return false;
+			}
+	}
+
+	string text = m.get_meta();
+	for(size_t j = 0; j < zasm.size(); ++j)
+	{
+		auto& zas = zasm[j];
+		auto* sc = get_script_command(zas.command);
+		if(!sc)
+		{
+			zconsole_error("Command %d of the script isn't known (number %d)", int(j+1), int(zas.command));
+			return false;
+		}
+		text += " ";
+		text += sc->name;
+		const int32_t args[] = {zas.arg1, zas.arg2, zas.arg3};
+		for(int q = 0; q < sc->args; ++q)
+		{
+			string arg;
+			if(q == 0 && is_jump(zas.command))
+				arg = std::to_string(args[0] + 1);          // the line it goes to
+			else switch(sc->arg_type[q])
+			{
+				case ARGTY::LITERAL:
+					arg = number_text(args[q] + (q == 0 && zas.command == CALLFUNC ? 1 : 0));
+					break;
+				case ARGTY::COMPARE_OP:
+					arg = CMP_STR(args[q]);
+					break;
+				case ARGTY::LITERAL_REG:
+				default:
+				{
+					auto* var = get_script_variable(args[q]);
+					if(!var)
+					{
+						zconsole_error("Command %d of the script (%s) has an unknown register (number %d)", int(j+1), sc->name, args[q]);
+						return false;
+					}
+					arg = zasm_var_to_string(args[q]);
+					if(sc->arg_type[q] == ARGTY::LITERAL_REG)
+						arg = "@" + arg;
+					break;
+				}
+			}
+			text += (q ? "," : " ") + arg;
+		}
+		if(sc->arr_type & 0x1)
+			text += " " + escape_string(literals.str(zas) ? *literals.str(zas) : string());
+		if(sc->arr_type & 0x2)
+		{
+			vector<int32_t> list;
+			if(auto* p = literals.vec(zas))
+				list = *p;
+			// (written as the assembler reads them: a place in the code from 1 on)
+			if(zas.command == GOTOTABLE)
+				for(size_t q = 1; q < list.size(); ++q)
+					++list[q];
+			else if(zas.command == GOTORANGES)
+				for(size_t q = 0; q < list.size(); q += 3)
+					++list[q];
+			text += " " + stringify_vector(list, true);
+		}
+		text += "\n";
+	}
+	return write_whole(out, text.data(), text.size());
 }

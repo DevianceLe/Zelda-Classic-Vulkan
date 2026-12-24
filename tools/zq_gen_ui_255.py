@@ -86,6 +86,9 @@ PROC_ACTIONS = {
     'onExport_StringsTSV': ('@export_strings_tsv', 0x255),
     'onQMiscValues': ('@quest_misc', 0x255),
     'onZstringshelp': ('@strings_help', 0),
+    'toggleConsole': ('@debug_console', 0),
+    'onTileset': ('@load_tileset', 0),
+    'onImportZASM': ('@import_zasm', 0x255),
     'do_zq_hotkey_dialog': ('@hotkeys', 0),
     'do_zq_list_hotkeys_dialog': ('@list_hotkeys', 0),
     'onMapscrSnapshot': ('@screen_snapshot', 0),
@@ -98,7 +101,6 @@ PROC_ACTIONS = {
 # 2.55 procedures with no function in this ZQuest: shown disabled (listed so that a new one is
 # noticed: the generator prints procedures that are in neither list).
 NO_FUNCTION = set('''
-onTileset onExport_Package onImportZASM toggleConsole
 '''.split())
 
 LAYOUT_NOTE = ("2.55's screen is 912x684. Its expanded mode (2.53's Large one grown: the map, its page "

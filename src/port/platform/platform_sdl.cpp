@@ -723,6 +723,15 @@ bool create_window(int w, int h, std::string *error)
       start_sdl_renderer(want == zcdisplay::RENDERER_SOFTWARE ? "software" : NULL);
    if (!g->vk && !g->sr)
       SDL_Log("zcport: showing the game through the window surface (no menus or dialogs)");
+   // A picture of its own beside the program's files (a packaged quest's; upstream looks for
+   // icon.png, its guide says assets/icon.png) is the window's icon.
+   SDL_Surface *icon = SDL_GetPathInfo("icon.png", NULL) ? SDL_LoadPNG("icon.png") : NULL;
+   if (!icon && SDL_GetPathInfo("assets/icon.png", NULL))
+      icon = SDL_LoadPNG("assets/icon.png");
+   if (icon) {
+      SDL_SetWindowIcon(g->window, icon);
+      SDL_DestroySurface(icon);
+   }
    SDL_PropertiesID props = SDL_GetWindowProperties(g->window);
    g->hwnd = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
    g->window_id = SDL_GetWindowID(g->window);

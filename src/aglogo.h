@@ -24,6 +24,7 @@ int aglogo(BITMAP *frame, BITMAP *firebuf, int resx, int resy);
 struct Zc3Logo
 {
     int w, h, colours;
+    bool own;               // a quest's own logo: one picture, no sword
     RGB pal[256];
     BITMAP *layer[3];
 };

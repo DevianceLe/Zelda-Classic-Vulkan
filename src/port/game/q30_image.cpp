@@ -9,6 +9,7 @@
 #include <allegro.h>
 
 #include <cstring>
+#include <vector>
 
 #if defined(__has_include)
 #if __has_include(<SDL3/SDL.h>)
@@ -137,4 +138,33 @@ bool q30_load_image_palette(const char *path, RGB *pal, bool *indexed)
     *indexed = bitmap_color_depth(bmp) == 8;
     destroy_bitmap(bmp);
     return true;
+}
+
+// A picture's pixels, four bytes each (red, green, blue, alpha), for the title's logo (aglogo.cpp).
+// False: no such PNG or BMP.
+bool q30_load_image_rgba(const char *path, int &w, int &h, std::vector<unsigned char> &rgba)
+{
+#ifdef Q30_IMAGE_SDL
+    SDL_Surface *s = q30_image_ext(path, ".bmp") ? SDL_LoadBMP(path) : SDL_LoadPNG(path);
+    SDL_Surface *c = s ? SDL_ConvertSurface(s, SDL_PIXELFORMAT_RGBA32) : NULL;
+
+    if(s)
+        SDL_DestroySurface(s);
+
+    if(!c)
+        return false;
+
+    w = c->w;
+    h = c->h;
+    rgba.resize((size_t)w * h * 4);
+
+    for(int y = 0; y < h; ++y)
+        memcpy(&rgba[(size_t)y * w * 4], (const unsigned char *)c->pixels + (size_t)y * c->pitch, (size_t)w * 4);
+
+    SDL_DestroySurface(c);
+    return w > 0 && h > 0;
+#else
+    (void)path, (void)w, (void)h, (void)rgba;
+    return false;
+#endif
 }

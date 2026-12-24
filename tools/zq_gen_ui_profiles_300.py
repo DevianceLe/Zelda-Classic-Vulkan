@@ -30,7 +30,8 @@ MAP = {
     # File
     'do_NewQuest': 'File/New', 'onNew': 'File/New',
     'do_OpenQuest': 'File/Open', 'onOpen': 'File/Open', 'do_OpenQuestFile': 'File/Open',
-    'onTileset': '',
+    'onTileset': '@load_tileset',
+    'onImportZASM': '@import_zasm', 'onExportZASM': '@export_zasm',
     'onSave': 'File/Save', 'onSaveAs': 'File/Save as...', 'onRevert': 'File/Revert',
     'onQuestTemplates': 'File/Quest Templates...',
     'handle_quit': 'File/Exit', 'onExit': 'File/Exit',
@@ -152,6 +153,8 @@ MAP = {
     'onExport_Comboaliaspack': '@export_alias_pack',
     'onExport_Doorset': '@export_door_sets',
     'onExport_StringsTSV': '@export_strings_tsv',
+    'onExport_Package': 'File/Export/Package',
+    'toggleConsole': '@debug_console',
     'onQMiscValues': '@quest_misc', 'onZstringshelp': '@strings_help',
     'do_zq_hotkey_dialog': '@hotkeys', 'do_zq_list_hotkeys_dialog': '@list_hotkeys',
     'onMapscrSnapshot': '@screen_snapshot', 'playZCForever': '@zc_forever',
@@ -183,12 +186,12 @@ ACTION_NEEDS = {
     '@export_combo_pack': 0x255,
     '@export_strings_tsv': 0x255,
     '@quest_misc': 0x255,
-    '@combo_triggers': 0x255,
+    '@combo_triggers': 0x255, '@import_zasm': 0x255, '@export_zasm': 0x255,
     'Tools/Fix Tools/Effect Square Fix': 0x255, 'Tools/Fix Tools/Pit and Liquid Damage Fix': 0x255,
     'Tools/Fix Tools/Old Strings Fix': 0x255,
 }
 # known procedures with no editor here (so they aren't reported as unmapped)
-NONE = set('''onSlotAssign onImportZASM onExportZASM onExport_Package toggleConsole
+NONE = set('''onSlotAssign
 std
 onToggleHighQualityScreenRendering'''.split())
 

@@ -269,7 +269,7 @@ static void view_draw_alias(int gx, int gy)
                 
                 // (without layers it goes on the layer drawn on)
                 if(combo.combos[p])
-                    view_put(gx+cx-ox,gy+cy-oy,combo.layermask ? cz : CurrentLayer,combo.combos[p],wrap(combo.csets[p]+alias_cset_mod,0,11));
+                    view_put(gx+cx-ox,gy+cy-oy,combo.layermask ? cz : CurrentLayer,combo.combos[p],wrap(combo.csets[p]+alias_cset_mod,0,zq_last_cset()));
             }
     }
 }

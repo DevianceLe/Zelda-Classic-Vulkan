@@ -409,34 +409,43 @@ int onStrFix();     // zq_fix_tools.cpp
 namespace
 {
 
-void apply_to_quest(const char *title, int ruleset, int templates)
+// strings: the string fix is left to ask about
+bool put_rules(int ruleset, int templates, bool *strings, std::string &why)
 {
     ZqRuleSection s;
 
     if(!zq255_rules_get(s) || s.total != RULE_BYTES)
     {
-        zq_tell(title, "This quest's rules can't be set this way.");
-        return;
+        why = "this quest's rules can't be set this way";
+        return false;
     }
 
     const bool is30 = q255_header_version[0] >= 3;
     byte r[RULE_BYTES];
     loaded_rules(is30, s, r);
-    const bool strings = zq_apply_rules(r, ruleset, templates);
+    *strings = zq_apply_rules(r, ruleset, templates);
     memcpy(s.rules, r, RULE_BYTES);
 
     if(s.version >= 17)
         s.compat = zq_rules_latest_compat(is30);
 
-    std::string why;
-
     if(!zq255_rules_put(s, why))
+        return false;
+
+    saved = false;
+    return true;
+}
+
+void apply_to_quest(const char *title, int ruleset, int templates)
+{
+    std::string why;
+    bool strings = false;
+
+    if(!put_rules(ruleset, templates, &strings, why))
     {
         zq_tell(title, "Not done: " + why + ".");
         return;
     }
-
-    saved = false;
 
     if(strings)
         onStrFix();
@@ -507,3 +516,12 @@ void add_rule_actions()
 zq_ui_registrar rule_registrar(add_rule_actions);
 
 } // namespace
+
+int zq_pick_ruleset() { return pick_ruleset(); }
+int zq_pick_rule_templates() { return pick_rule_templates(); }
+
+bool zq_apply_rule_templates(int templates, std::string &why)
+{
+    bool strings = false;
+    return put_rules(0, templates, &strings, why);
+}

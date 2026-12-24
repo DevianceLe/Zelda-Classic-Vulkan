@@ -967,3 +967,252 @@ bool zs255_write_assembled(std::string const& path,
 		error = "Can't write '" + path + "'";
 	return ok;
 }
+
+// ---- one slot's script from a ZASM file, and as one ----------------------------------------
+
+namespace
+{
+	bool read_whole(std::string const& path, std::vector<uint8_t>& out)
+	{
+		FILE* f = fopen(path.c_str(), "rb");
+		if(!f)
+			return false;
+		uint8_t chunk[65536];
+		size_t got;
+		while((got = fread(chunk, 1, sizeof(chunk), f)) > 0)
+			out.insert(out.end(), chunk, chunk + got);
+		bool ok = !ferror(f);
+		fclose(f);
+		return ok;
+	}
+
+	bool write_whole(std::string const& path, void const* data, size_t size, std::string& error)
+	{
+		FILE* f = fopen(path.c_str(), "wb");
+		bool ok = f != nullptr;
+		if(f)
+		{
+			ok = fwrite(data, 1, size, f) == size;
+			ok = fclose(f) == 0 && ok;
+		}
+		if(!ok)
+			error = "Can't write '" + path + "'";
+		return ok;
+	}
+
+	// The bytes of a record, read back as write_record wrote them.
+	struct In
+	{
+		std::vector<uint8_t> const& d;
+		size_t pos = 0;
+		bool bad = false;
+		explicit In(std::vector<uint8_t> const& data) : d(data) {}
+		uint32_t n(int bytes)
+		{
+			uint32_t v = 0;
+			if(d.size() - pos < size_t(bytes))
+			{
+				bad = true;
+				return 0;
+			}
+			for(int q = 0; q < bytes; ++q)
+				v |= uint32_t(d[pos++]) << (8*q);
+			return v;
+		}
+		std::string str(int size_bytes)
+		{
+			uint32_t len = n(size_bytes);
+			if(bad || d.size() - pos < len)
+			{
+				bad = true;
+				return "";
+			}
+			std::string s(d.begin() + pos, d.begin() + pos + len);
+			pos += len;
+			return s;
+		}
+	};
+
+	// A number as the assembler reads it (ffparse): all four decimals if it has any.
+	std::string number(int32_t v)
+	{
+		char buf[32];
+		int64_t a = v < 0 ? -int64_t(v) : int64_t(v);
+		if(a % 10000)
+			snprintf(buf, sizeof(buf), "%s%d.%04d", v < 0 ? "-" : "", int32_t(a / 10000), int32_t(a % 10000));
+		else
+			snprintf(buf, sizeof(buf), "%d", v / 10000);
+		return buf;
+	}
+
+	// ffasmexport.cpp varToString
+	std::string variable(int32_t arg)
+	{
+		using zs255_asm::variable_list;
+		for(int32_t q = 0; variable_list[q].id != -1; ++q)
+		{
+			auto& v = variable_list[q];
+			if(v.maxcount > 0)
+			{
+				int32_t mult = v.multiple > 1 ? v.multiple : 1;
+				if(arg < v.id || arg >= v.id + v.maxcount*mult || (arg - v.id) % mult)
+					continue;
+				int32_t w = (arg - v.id) / mult;
+				return v.name + std::to_string(strcmp(v.name, "A") == 0 ? w+1 : w);
+			}
+			else if(v.id == arg)
+				return v.name;
+		}
+		return "";
+	}
+}
+
+bool zs255_assemble_file(std::string const& in, std::string const& out, std::string& error)
+{
+	std::vector<uint8_t> text;
+	if(!read_whole(in, text))
+	{
+		error = "Can't read '" + in + "'";
+		return false;
+	}
+	zs255_asm::script_record rec;
+	if(!zs255_asm::assemble(std::string(text.begin(), text.end()), rec, error))
+		return false;
+	if(rec.size < 2)
+	{
+		error = "There are no commands in this file.";
+		return false;
+	}
+
+	std::vector<uint8_t> bytes, o;
+	zs255_asm::write_record(rec, bytes);
+	auto put_l = [&o](uint32_t v)
+	{
+		for(int q = 0; q < 4; ++q)
+			o.push_back(uint8_t((v >> (8*q)) & 0xFF));
+	};
+	o.insert(o.end(), {'Z','S','O','N','E','A','S','M'});
+	put_l(1);
+	put_l(uint32_t(int32_t(rec.meta.script_type)));
+	put_l(uint32_t(rec.meta.script_name.size()));
+	o.insert(o.end(), rec.meta.script_name.begin(), rec.meta.script_name.end());
+	put_l(uint32_t(bytes.size()));
+	o.insert(o.end(), bytes.begin(), bytes.end());
+	put_l(0);
+	put_l(0);
+	return write_whole(out, o.data(), o.size(), error);
+}
+
+bool zs255_disassemble_file(std::string const& in, std::string const& out, std::string& error)
+{
+	std::vector<uint8_t> file;
+	if(!read_whole(in, file) || file.size() < 24 || memcmp(file.data(), "ZSONEREC", 8) != 0)
+	{
+		error = "Can't read '" + in + "'";
+		return false;
+	}
+	In head(file);
+	head.pos = 8;
+	uint32_t v = head.n(4), meta = head.n(4);
+	std::string bytes = head.str(4);
+	if(head.bad || v != V_FFSCRIPT || meta != METADATA_V)
+	{
+		error = "This script is in an older layout, which can't be written as text";
+		return false;
+	}
+
+	std::vector<uint8_t> recbytes(bytes.begin(), bytes.end());
+	In r(recbytes);
+	uint32_t count = r.n(4);
+	zasm_meta m;
+	m.zero();
+	m.zasm_v = word(r.n(2));
+	m.meta_v = word(r.n(2));
+	m.ffscript_v = word(r.n(2));
+	m.script_type = ScriptType(r.n(1));
+	for(int q = 0; q < 8; ++q)
+		m.run_idens[q] = r.str(1);
+	for(int q = 0; q < 8; ++q)
+		m.run_types[q] = byte(r.n(1));
+	m.flags = byte(r.n(1));
+	m.compiler_v1 = word(r.n(2));
+	m.compiler_v2 = word(r.n(2));
+	m.compiler_v3 = word(r.n(2));
+	m.compiler_v4 = word(r.n(2));
+	m.script_name = r.str(1);
+	m.author = r.str(1);
+	auto pairs = [&r](std::string* names, std::string* help, int n)
+	{
+		for(int q = 0; q < n; ++q)
+		{
+			names[q] = r.str(1);
+			help[q] = r.str(2);
+		}
+	};
+	pairs(m.attributes, m.attributes_help, 10);
+	pairs(m.attribytes, m.attribytes_help, 8);
+	pairs(m.attrishorts, m.attrishorts_help, 8);
+	pairs(m.usrflags, m.usrflags_help, 16);
+	pairs(m.initd, m.initd_help, 8);
+	for(int q = 0; q < 8; ++q)
+		m.initd_type[q] = int8_t(r.n(1));
+
+	std::string text = m.get_meta();
+	for(uint32_t j = 0; j < count && !r.bad; ++j)
+	{
+		uint32_t command = r.n(2);
+		if(command == 0xFFFF)
+			break;
+		int32_t arg[2];
+		arg[0] = int32_t(r.n(4));
+		arg[1] = int32_t(r.n(4));
+		std::string str = r.str(4);
+		std::vector<int32_t> list;
+		uint32_t len = r.n(4);
+		if(r.bad || len > (recbytes.size() - r.pos) / 4)
+		{
+			r.bad = true;
+			break;
+		}
+		for(uint32_t q = 0; q < len; ++q)
+			list.push_back(int32_t(r.n(4)));
+
+		if(int32_t(command) >= zs255_asm::num_commands)
+		{
+			error = "Command " + std::to_string(j+1) + " of the script isn't known (number " + std::to_string(command) + ")";
+			return false;
+		}
+		auto& c = zs255_asm::command_list[command];
+		std::string name = c.name;
+		text += " " + name;
+		const bool jump = (name.compare(0, 4, "GOTO") == 0 && name != "GOTOR") || name.compare(0, 4, "LOOP") == 0;
+		for(int q = 0; q < c.args && q < 2; ++q)
+		{
+			std::string a;
+			if(jump && q == 0)
+				a = std::to_string(arg[0] + 1);     // the line it goes to
+			else if((q ? c.arg2_type : c.arg1_type) == 1)
+				a = number(arg[q]);
+			else
+				a = variable(arg[q]);
+			if(a.empty())
+			{
+				error = "Command " + std::to_string(j+1) + " of the script (" + name + ") has an unknown register (number " +
+					std::to_string(arg[q]) + ")";
+				return false;
+			}
+			text += (q ? "," : " ") + a;
+		}
+		if(c.arr_type & 0x1)
+			text += " " + util::escape_string(str);
+		if(c.arr_type & 0x2)
+			text += " " + util::stringify_vector(list, true);
+		text += "\n";
+	}
+	if(r.bad)
+	{
+		error = "The script's record can't be read";
+		return false;
+	}
+	return write_whole(out, text.data(), text.size(), error);
+}

@@ -96,11 +96,11 @@ template<int BY> int key_cset()
 {
     if(draw_mode!=dm_alias)
     {
-        CSet=wrap(CSet+BY,0,11);
+        CSet=wrap(CSet+BY,0,zq_last_cset());
         refresh(rCOMBOS+rMENU+rCOMBO);
     }
     else
-        alias_cset_mod=wrap(alias_cset_mod+BY,0,11);
+        alias_cset_mod=wrap(alias_cset_mod+BY,0,zq_last_cset());
 
     return D_O_K;
 }
