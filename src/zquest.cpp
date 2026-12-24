@@ -610,6 +610,53 @@ fix LinkModifiedY()
 #include "port/zqeditor/zq_lists.h"          // their list windows (items, enemies, DMaps...)
 #include "port/zqeditor/zq_sounds.h"         // and their sounds and MIDIs
 #include "port/zqeditor/zq_color_names.h"    // and the names of colors
+
+// "Linked Scrolling" (2.55's and 3.0's interfaces): the lists show one stretch, each going on where the one before ends.
+static bool linked_scrolling=false;
+static void link_lists(int *first, const size_and_pos *list, int &current, int selected)
+{
+    if(!linked_scrolling || !zq_opt_on())
+        return;
+        
+    const int count=is_large ? zq_combo_columns : 1;
+    int from=vbound(current,0,count-1);
+    
+    for(int q=from-1; q>=0; --q)
+    {
+        first[q]=first[q+1]-list[q].w*list[q].h;
+        
+        if(first[q]<0)
+        {
+            from=0;
+            first[0]=0;
+            break;
+        }
+    }
+    
+    for(int q=from+1; q<count; ++q)
+        first[q]=first[q-1]+list[q-1].w*list[q-1].h;
+        
+    for(int q=0; q<count; ++q)
+        if(selected>=first[q] && selected<first[q]+list[q].w*list[q].h)
+        {
+            current=q;
+            break;
+        }
+}
+static MENU linked_scrolling_entry()
+{
+    MENU m;
+    memset(&m,0,sizeof(m));
+    m.text=(char *)"Linked Scrolling";
+    m.flags=linked_scrolling ? D_SELECTED : 0;
+    return m;
+}
+static void toggle_linked_scrolling()
+{
+    linked_scrolling=!linked_scrolling;
+    set_config_int("zquest","linked_comboscroll",linked_scrolling);
+    refresh(rALL);
+}
 bool zq255_screen_ffc_layer(int index, int ffc, int layer);     // port/zqeditor/zqw_maps.cpp
 void zq255_screen_ffc_script_new(int index, int ffc);           // port/zqeditor/zqw_maps.cpp
 bool zq_in_backups(const char *path);                           // zq_files.cpp
@@ -5501,6 +5548,8 @@ void refresh(int flags)
             drawmap=Map.CurrScr()->layermap[CurrentLayer-1]-1;
             drawscr=Map.CurrScr()->layerscreen[CurrentLayer-1];
             
+            link_lists(First,combolist,current_combolist,Combo);
+            
             for(int j=0; j<3; ++j)
             {
                 if(combo_list_shown(j))
@@ -5555,6 +5604,8 @@ void refresh(int flags)
             BITMAP *prv = create_bitmap_ex(8,64,64);
             clear_bitmap(prv);
             int scalefactor = 1;
+            
+            link_lists(alias_listpos(),comboaliaslist,current_comboalist,alias_sel());
             
             for(int j=0; j<3; ++j)
             {
@@ -8780,8 +8831,9 @@ static void list_object_menu(int x, int y)
     const char *const type=draw_mode==dm_cpool ? "Pool" : draw_mode==dm_auto ? "Autocombo" : "Alias";
     sprintf(edit,"Edit %s",type);
     sprintf(page,"Open %s Page",type);
-    MENU menu[5];
+    MENU menu[6];
     memset(menu,0,sizeof(menu));
+    menu[4]=linked_scrolling_entry();
     menu[0].text=edit;
     menu[1].text=page;
     menu[2].text=(char *)"";
@@ -8807,6 +8859,10 @@ static void list_object_menu(int x, int y)
             
         break;
     }
+    
+    case 4:
+        toggle_linked_scrolling();
+        break;
     }
 }
 
@@ -10058,7 +10114,14 @@ void domouse()
                         
                         if(isinRect(gui_mouse_x(),gui_mouse_y(),combolist[j].x,combolist[j].y,combolist[j].x+(combolist[j].w*16)-1,combolist[j].y+(combolist[j].h*16)-1))
                         {
-                            int m = popup_menu(combosel_rc_menu,x,y);
+                            MENU list_menu[8];
+                            memset(list_menu,0,sizeof(list_menu));
+                            memcpy(list_menu,combosel_rc_menu,6*sizeof(MENU));
+                            
+                            if(zq_opt_on())
+                                list_menu[6]=linked_scrolling_entry();
+                                
+                            int m = popup_menu(list_menu,x,y);
                             
                             switch(m)
                             {
@@ -10095,6 +10158,11 @@ void domouse()
                                 redraw|=rALL;
                                 break;
                             }
+                            
+                            case 6:
+                                toggle_linked_scrolling();
+                                break;
+                            
                             break;
                             }
                         }
@@ -24574,6 +24642,7 @@ int main(int argc,char **argv)
     ShowInfo                       = get_config_int("zquest","showinfo",1);
     InvalidStatic                  = vbound(get_config_int("zquest","invalid_bg",InvalidStatic ? 1 : 0),0,2);
     zq_options_load();
+    linked_scrolling=get_config_int("zquest","linked_comboscroll",0)!=0;
     
     OpenLastQuest                  = get_config_int("zquest","open_last_quest",0);
     ShowMisalignments              = get_config_int("zquest","show_misalignments",0);

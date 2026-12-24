@@ -26,6 +26,7 @@ extern BITMAP *hw_screen;
 //#endif
 
 extern bool is_zquest();
+bool zcui_dialogs_draw_aside();    // port/game/ui_dialogs_host.cpp
 
 void EditboxView::update()
 {
@@ -368,7 +369,7 @@ void BasicEditboxView::draw()
     set_clip_rect(screen, 0, 0,SCREEN_W,SCREEN_H);
     
     //	#ifdef _ZQUEST_SCALE_
-    if(is_zquest())
+    if(is_zquest() && !zcui_dialogs_draw_aside())
     {
         if(myvsync)
         {

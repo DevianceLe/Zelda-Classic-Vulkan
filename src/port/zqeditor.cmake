@@ -137,6 +137,7 @@ set(ZQEDITOR_SOURCES
 	${ZCPORT_DIR}/zqeditor/zq_cpool.cpp
 	${ZCPORT_DIR}/zqeditor/zq_cpool_editor.cpp
 	${ZCPORT_DIR}/zqeditor/zq_walk_overlay.cpp
+	${ZCPORT_DIR}/zqeditor/zq_door_window.cpp
 	${ZCPORT_DIR}/zqeditor/zq_autocombo_draw.cpp
 	${ZCPORT_DIR}/zqeditor/zq_engravings.cpp
 	${ZCPORT_DIR}/zqeditor/autocombo/autopattern_base.cpp

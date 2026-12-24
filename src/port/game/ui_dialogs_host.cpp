@@ -134,6 +134,12 @@ bool dialog_mouse_active()
     return g_canvases && g_states.size() > g_page_floor && !g_states.back()->overlay;
 }
 
+// 'screen' is the scratch bitmap, not what the window shows.
+bool dialog_draws_aside()
+{
+    return g_canvases && !g_states.empty() && !g_states.back()->overlay;
+}
+
 // ---------------------------------------------------------------------------
 // diagnostics: ZPLAYER_UI_LOG=1 writes what the host does to zplayer_ui.log
 // ---------------------------------------------------------------------------
@@ -1516,6 +1522,11 @@ void zcui_dlg::set_dialog_mouse(int x, int y, int buttons)
     g_dlg_mouse_x = x;
     g_dlg_mouse_y = y;
     g_dlg_mouse_b = buttons;
+}
+
+bool zcui_dialogs_draw_aside()
+{
+    return dialog_draws_aside();
 }
 
 void zcui_dialogs_enable_canvases(float text_scale)

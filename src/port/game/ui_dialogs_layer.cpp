@@ -1031,9 +1031,16 @@ void draw_canvas(HostDialog &hd, const Place &pl)
     if(x1 <= x0 || y1 <= y0)
         return;
     float tw = (float)tex->Width, th = (float)tex->Height;
-    ImVec2 uv0(x0 * (float)CANVAS_SCALE / tw, y0 * (float)CANVAS_SCALE / th);
-    ImVec2 uv1(x1 * (float)CANVAS_SCALE / tw, y1 * (float)CANVAS_SCALE / th);
-    ImGui::GetWindowDrawList()->AddImage(tex->GetTexRef(), pl.pos(x0, y0), pl.pos(x1, y1), uv0, uv1);
+    // In pieces: SDL's software renderer (no graphics card) leaves half or all of a picture this large out.
+    const int step = 64;
+    for(int y = y0; y < y1; y += step)
+        for(int x = x0; x < x1; x += step)
+        {
+            const int xe = std::min(x + step, x1), ye = std::min(y + step, y1);
+            ImVec2 uv0(x * (float)CANVAS_SCALE / tw, y * (float)CANVAS_SCALE / th);
+            ImVec2 uv1(xe * (float)CANVAS_SCALE / tw, ye * (float)CANVAS_SCALE / th);
+            ImGui::GetWindowDrawList()->AddImage(tex->GetTexRef(), pl.pos(x, y), pl.pos(xe, ye), uv0, uv1);
+        }
 }
 
 // A press goes to the last object under the mouse, as in the dialog manager;

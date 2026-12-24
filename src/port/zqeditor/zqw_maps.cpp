@@ -3736,6 +3736,67 @@ int zq255_screen_maze_wipe(int index, int wipe)
     return loaded;
 }
 
+// A side's door as the quest saves it: 16 (upstream's dNONE) for no dungeon door, which reads as a wall here and which the
+// writer keeps as long as TheMaps has a wall there; what differs from that is the screen's field "door0" to "door3".
+// door -1 only asks. -1: the quest's maps have no "none" (upstream reads it as a wall before version 29).
+int zq255_screen_door(int index, int side, int door)
+{
+    std::vector<byte> rec;
+    word v = 0;
+
+    if(index < 0 || (size_t)index >= TheMaps.size() || side < 0 || side > 3 || !screen_raw((size_t)index, rec, v) || v < 29)
+        return -1;
+
+    const char key[] = { 'd', 'o', 'o', 'r', (char)('0' + side), 0 };
+    Tape t;
+    TapeParser p(rec.empty() ? NULL : &rec[0], rec.size(), 0, &t);
+
+    if(!zq_tape_screen(p, v))
+        return -1;
+
+    const TapeField *f = t.find(key);
+    const int now = TheMaps[index].door[side];
+    // (what the writer puts there without a field)
+    const int kept = now == dWALL && f && f->value == 16 ? 16 : now;
+
+    if(door < 0)
+    {
+        std::map<int, std::map<std::string, TapeField> >::const_iterator it = zq255.screen_fields.find(index);
+
+        if(now == dWALL && it != zq255.screen_fields.end())
+        {
+            std::map<std::string, TapeField>::const_iterator e = it->second.find(key);
+
+            if(e != it->second.end())
+                return (int)e->second.value;
+        }
+
+        return kept;
+    }
+
+    if(door != kept)
+    {
+        TapeField e;
+
+        if(f)
+            e = *f;
+
+        e.key = key;
+        e.width = 1;
+        e.value = door;
+        zq255.screen_fields[index][key] = e;
+    }
+    else if(zq255.screen_fields.count(index))
+    {
+        zq255.screen_fields[index].erase(key);
+
+        if(zq255.screen_fields[index].empty())
+            zq255.screen_fields.erase(index);
+    }
+
+    return door;
+}
+
 // A new freeform combo's draw layer in a 3.0 quest (zquest.cpp's place_ffc), as the screen editor's
 // field. False when the quest's maps have none (before version 33).
 bool zq255_screen_ffc_layer(int index, int ffc, int layer)

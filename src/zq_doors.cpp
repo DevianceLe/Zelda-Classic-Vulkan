@@ -28,6 +28,7 @@
 #include "zq_class.h"
 #include "zq_tiles.h"
 #include "zquest.h"
+#include "port/zqeditor/zq_door_window.h"    // 3.0's window
 
 extern void large_dialog(DIALOG *d, float RESIZE_AMT);
 extern int d_dummy_proc(int msg,DIALOG *d,int c);
@@ -175,6 +176,9 @@ int onDoors()
         return D_O_K;
         
     if(Map.getCurrMap()>=Map.getMapCount())
+        return D_O_K;
+        
+    if(zq_door_window())
         return D_O_K;
         
     Map.Ugo();

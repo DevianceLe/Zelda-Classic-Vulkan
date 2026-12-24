@@ -16,6 +16,9 @@
 #include "zq_class.h"
 #include "zq_misc.h"
 #include "zquest.h"
+#include "port/zqeditor/zq_q255.h"
+#include "port/zqeditor/zq_flags.h"
+#include "port/zqeditor/zq_combo_names.h"
 
 extern int bie_cnt;
 extern std::map<int, pair<std::string,std::string> > ffcmap;
@@ -2443,6 +2446,71 @@ void zq_reports_test(FILE *f)
     quest_report_str="";
 }
 
+// The report of a 2.55 or 3.0 quest: its own combo types by their names, and every FFC of a screen.
+static bool newer_combo_type_report()
+{
+    struct Uses
+    {
+        int uses, secrets, ffcs;
+        bool under;
+        Uses() : uses(0), secrets(0), ffcs(0), under(false) {}
+    };
+    
+    std::map<int, std::string> lines;
+    
+    for(int m=0; m<Map.getMapCount(); ++m) for(int s=0; s<MAPSCRS; ++s)
+        {
+            const mapscr &ts=TheMaps[m*MAPSCRS+s];
+            
+            if(!(ts.valid&mVALID))
+                continue;
+                
+            std::map<int, Uses> found;
+            
+            for(int c=0; c<176; ++c)
+                ++found[zq_combo_type(ts.data[c])].uses;
+                
+            for(int c=0; c<128; ++c)
+                ++found[zq_combo_type(ts.secretcombo[c])].secrets;
+                
+            for(int c=0; c<ts.ffc_count(); ++c)
+                ++found[zq_combo_type(ts.ffdata[c])].ffcs;
+                
+            found[zq_combo_type(ts.undercombo)].under=true;
+            
+            for(std::map<int, Uses>::const_iterator f=found.begin(); f!=found.end(); ++f)
+            {
+                if(!f->first)   // Don't do the (None) type.
+                    continue;
+                    
+                const Uses &u=f->second;
+                char buf[255];
+                std::string &l=lines[f->first];
+                snprintf(buf, sizeof(buf), "%s %3d:%02X (%d uses", palname_spaced(ts.color), m+1, s, u.uses);
+                l+=buf;
+                
+                if(u.secrets>0)
+                {
+                    snprintf(buf, sizeof(buf), ", %d secret%s", u.secrets, u.secrets > 1 ? "s" : "");
+                    l+=buf;
+                }
+                
+                if(u.ffcs>0)
+                {
+                    snprintf(buf, sizeof(buf), ", %d FFC%s", u.ffcs, u.ffcs > 1 ? "s" : "");
+                    l+=buf;
+                }
+                
+                l+=u.under ? ", under combo)\n" : ")\n";
+            }
+        }
+        
+    for(std::map<int, std::string>::const_iterator l=lines.begin(); l!=lines.end(); ++l)
+        quest_report_str+=std::string("\n--- ")+q30_ctype_name(l->first)+" ---\n"+l->second;
+        
+    return !lines.empty();
+}
+
 typedef struct combotype_location_node
 {
     int map;
@@ -2462,6 +2530,12 @@ void ComboTypeLocationReport()
     
     bool type_found=false;
     quest_report_str+="The following combo types appear in the quest at the following locations:\n";
+    
+    if(zq255_quest_is_newer())
+    {
+        quest_report_str+=newer_combo_type_report() ? "\n" : "None\n\n";
+        return;
+    }
     
     combotype_location_node *combotype_location_grid;
     combotype_location_grid = new combotype_location_node[MAXCOMBOTYPES];
