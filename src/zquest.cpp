@@ -680,6 +680,8 @@ bool zq_cpool_quest_holds_pools();
 bool zq_cpool_quest_holds_autos();
 bool zq_region_quest_holds_regions();
 bool zq_edit_regions(int map);
+bool zq_edit_layers(int map, int screen);           // and 3.0's Layer Data and Undercombos windows
+bool zq_edit_undercombos(int map, int screen);
 bool zq_edit_cpools(int index, int *picked);
 bool zq_edit_autocombos(int index, int *picked);
 int onSaveAs();
@@ -717,7 +719,9 @@ int onMapRegions()
     if(!zq_region_quest_holds_regions())
         return newer_feature_refused("Scrolling Regions","scrolling regions",needs_30);
 
-    zq_edit_regions(Map.getCurrMap());
+    if(zq_edit_regions(Map.getCurrMap()))
+        loadlvlpal(Map.getcolor());         // (an unused screen can have another palette now)
+
     refresh(rALL);
     return D_O_K;
 }
@@ -11379,6 +11383,14 @@ static DIALOG under_dlg[] =
 
 int onUnderCombo()
 {
+    if(zq255_quest_is_newer())
+    {
+        restore_mouse();
+        zq_edit_undercombos(Map.getCurrMap(),Map.getCurrScr());
+        refresh(rALL);
+        return D_O_K;
+    }
+
     under_dlg[0].dp2 = lfont;
     
     under_dlg[3].d1=Map.CurrScr()->undercombo;
@@ -23173,6 +23185,20 @@ int findblankcombo()
 
 int onLayers()
 {
+    if(zq255_quest_is_newer())
+    {
+        restore_mouse();
+
+        if(zq_edit_layers(Map.getCurrMap(),Map.getCurrScr()))
+            Map.Ugo();
+
+        if(CurrentLayer>0 && Map.CurrScr()->layermap[CurrentLayer-1]==0)
+            CurrentLayer=0;
+
+        refresh(rALL);
+        return D_O_K;
+    }
+
     mapscr tempscr=*Map.CurrScr();
     int blankcombo=findblankcombo();
     int al[6][3];                                             //autolayer[layer][0=map, 1=overwrite current][go]

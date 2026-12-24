@@ -89,6 +89,7 @@ void Zq255Store::clear()
     fav_kinds.clear();
     screen_fields.clear();
     screen_records.clear();
+    map_defaults.clear();
     bottle_types.clear();
     bottle_shops.clear();
     init_bottle_slots.clear();

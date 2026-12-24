@@ -15,6 +15,18 @@
 #include "q30_triggers.h"
 #include "zq_tape.h"
 
+// What a map's screens that aren't in use have (3.0's Map Settings > Defaults): the map of each layer (0: none) and the
+// palette. For the map windows (zq_cpool_editor.cpp); zqw_maps.cpp has them.
+struct ZqMapDefaults
+{
+    word layers[6];
+    word palette;
+};
+
+int zq255_map_defaults_version();                               // the MAP section's version (0: it has none; from 36 palettes too)
+bool zq255_map_defaults(int map, ZqMapDefaults &d);             // false: the quest's format has none
+void zq255_map_defaults_set(int map, const ZqMapDefaults &d);   // and the unused screens take them
+
 struct Zq255Store
 {
     enum { GUY_DEFENSES = 41 };
@@ -109,6 +121,8 @@ struct Zq255Store
     // screens a .map import put in (zq_exports.cpp): screen index -> the whole record, in the MAP
     // section's own version; zqw_maps.cpp writes and reads it in place of the loaded one
     std::map<int, std::vector<byte> > screen_records;
+    // maps whose unused screens' layers and palette were edited (zq255_map_defaults_set)
+    std::map<int, ZqMapDefaults> map_defaults;
     // the MISC section's 2.55/3.0-only fields edited in the misc data editor: key -> the field
     // as edited; zqw_basic.cpp puts them into the section the writer makes
     std::map<std::string, TapeField> misc_fields;

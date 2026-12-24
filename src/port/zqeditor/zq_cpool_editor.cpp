@@ -31,6 +31,8 @@
 #include "zcport/ui.h"
 #include "zq_autocombo.h"
 #include "zq_engravings.h"
+#include "zq_imgui_fit.h"
+#include "zq_q255_store.h"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -39,6 +41,8 @@ extern bool saved;
 extern int CSet, Combo;
 extern newcombo *combobuf;
 extern word map_count;
+extern std::vector<mapscr> TheMaps;
+extern char palnames[MAXLEVELS][17];
 int select_combo_2(int &tile, int &cs);
 void putcombo(BITMAP *dest, int x, int y, int cmbdat, int cset);
 const char *zq_autocombo_type_name(int type);
@@ -269,7 +273,7 @@ void help_marker(const char *text)
 
 // ---- what every editor's session shares ------------------------------------------------
 
-enum { EK_NONE, EK_POOLS, EK_AUTOS, EK_REGIONS };
+enum { EK_NONE, EK_POOLS, EK_AUTOS, EK_REGIONS, EK_LAYERS, EK_UNDER };
 
 // What 2.53's combo picker is choosing for
 enum
@@ -280,7 +284,8 @@ enum
     PK_AUTO_SLOT,       // autocombo slot pick_arg
     PK_AUTO_ERASE,
     PK_AUTO_DISPLAY,
-    PK_AUTO_GENERATE    // Auto Generate from the picked combo (pick_shift: fill the empty slots)
+    PK_AUTO_GENERATE,   // Auto Generate from the picked combo (pick_shift: fill the empty slots)
+    PK_UNDER            // the undercombo of layer pick_arg (zq_map_windows.h)
 };
 
 struct Session
@@ -1585,8 +1590,10 @@ struct RegionEditor
     std::vector<byte> any_valid;                    // per map: has a screen in use
     std::vector<byte> shown;                        // per map: shown in the window (only those are written)
     int id;                                         // the id painted
+    std::vector<ZqMapDefaults> defs, defs_orig;     // per map: the Defaults tab (none: the format has none)
+    bool palettes;                                  // with a palette
 
-    RegionEditor() : map(0), maps(0), cur_map(0), cur_screen(0), id(1) {}
+    RegionEditor() : palettes(false), map(0), maps(0), cur_map(0), cur_screen(0), id(1) {}
 };
 
 RegionEditor g_re;
@@ -1625,15 +1632,67 @@ void pack_ids(const std::vector<byte> &ids, byte packed[64])
     }
 }
 
+// What the map's screens that aren't in use have.
+void defaults_tab(ZqMapDefaults &d, int maps, bool palettes)
+{
+    const float sc = zcui::scale();
+    ImGui::PushTextWrapPos(0);
+    ImGui::TextUnformatted("Screens of this map that aren't in use yet, or are deleted, start with these. A map keeps them once it has a screen in use.");
+    ImGui::PopTextWrapPos();
+    ImGui::SeparatorText("AutoLayer Maps");
+
+    for(int q = 0; q < 6; ++q)
+    {
+        char l[24];
+        snprintf(l, sizeof(l), "Layer %d", q + 1);
+        int v = d.layers[q];
+
+        if(q % 2)
+            ImGui::SameLine(220 * sc);
+
+        ImGui::SetNextItemWidth(110 * sc);
+
+        if(ImGui::InputInt(l, &v))
+            d.layers[q] = (word)clampi(v, 0, maps);
+    }
+
+    ImGui::TextDisabled("The map each layer is on (0: none), at the screen's own number.");
+
+    if(!palettes)
+        return;
+
+    ImGui::SeparatorText("Screen Palette");
+    char now[40];
+    snprintf(now, sizeof(now), "%03X - %.17s", d.palette, d.palette < MAXLEVELS ? palnames[d.palette] : "");
+    ImGui::SetNextItemWidth(260 * sc);
+
+    if(ImGui::BeginCombo("##pal", now, ImGuiComboFlags_HeightLarge))
+    {
+        for(int q = 0; q < MAXLEVELS; ++q)
+        {
+            char l[40];
+            snprintf(l, sizeof(l), "%03X - %.17s", q, palnames[q]);
+
+            if(ImGui::Selectable(l, q == d.palette))
+                d.palette = (word)q;
+
+            if(q == d.palette && ImGui::IsWindowAppearing())
+                ImGui::SetScrollHereY();
+        }
+
+        ImGui::EndCombo();
+    }
+}
+
 void region_layer(void *)
 {
     RegionEditor &e = g_re;
 
-    if(!begin_window("Scrolling Regions###zqregions", 640, 620))
+    if(!begin_window("Edit Map Settings###zqregions", 640, 620))
         return;
 
     const float sc = zcui::scale();
-    ImGui::Text("Edit Map Settings (%d): Regions", e.map + 1);
+    ImGui::TextUnformatted("Scrolling regions");
     ImGui::SameLine();
     help_marker("Screens with the same Region ID define a single Region\n"
                 "  of screens connected via free-scrolling\n\n"
@@ -1662,8 +1721,12 @@ void region_layer(void *)
 
     // the rest scrolls, above the OK and Cancel buttons
     ImGui::BeginChild("##body", ImVec2(0, -ImGui::GetFrameHeightWithSpacing() * 2.2f));
+    ImGui::BeginTabBar("##maptabs");
+    const bool on_regions = ImGui::BeginTabItem("Regions");
 
-    if(!e.any_valid[e.map])
+    if(!on_regions)
+        ;
+    else if(!e.any_valid[e.map])
     {
         ImGui::TextWrapped("There must be at least one valid screen in a map to configure regions.");
     }
@@ -1764,6 +1827,16 @@ void region_layer(void *)
         }
     }
 
+    if(on_regions)
+        ImGui::EndTabItem();
+
+    if((size_t)e.map < e.defs.size() && ImGui::BeginTabItem("Defaults"))
+    {
+        defaults_tab(e.defs[e.map], e.maps, e.palettes);
+        ImGui::EndTabItem();
+    }
+
+    ImGui::EndTabBar();
     ImGui::EndChild();
     ok_cancel_row();
     ImGui::End();
@@ -1774,10 +1847,12 @@ bool region_commit()
     RegionEditor &e = g_re;
     std::vector<std::vector<byte> > now;
     std::vector<byte> shown;
+    std::vector<ZqMapDefaults> defs;
     {
         zcui::Lock lock;
         now = e.ids;
         shown = e.shown;
+        defs = e.defs;
     }
 
     // Only maps shown in the window are written (upstream's dialog edits one map, the one it
@@ -1813,6 +1888,13 @@ bool region_commit()
         zq_region_set_ids((int)m, packed);
         changed = true;
     }
+
+    for(size_t m = 0; m < defs.size() && m < e.defs_orig.size(); ++m)
+        if(memcmp(&defs[m], &e.defs_orig[m], sizeof(ZqMapDefaults)))
+        {
+            zq255_map_defaults_set((int)m, defs[m]);
+            changed = true;
+        }
 
     if(changed)
         saved = false;
@@ -1934,7 +2016,16 @@ bool zq_edit_regions(int map)
 
         // as stored; region_layer clears a map's unused screens when it first shows it
         e.orig = e.ids;
+        e.palettes = zq255_map_defaults_version() >= 36;
+        e.defs.assign(zq255_map_defaults_version() ? map_count : 0, ZqMapDefaults());
+
+        for(size_t m = 0; m < e.defs.size(); ++m)
+            zq255_map_defaults((int)m, e.defs[m]);
+
+        e.defs_orig = e.defs;
     }
 
     return run_session(EK_REGIONS, region_layer, region_commit);
 }
+
+#include "zq_map_windows.h"

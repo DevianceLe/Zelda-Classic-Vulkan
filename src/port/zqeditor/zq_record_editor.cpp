@@ -3254,6 +3254,47 @@ int zq_set_fields(const char *list, const char *report)
             m.ffwidth[n] = m.ffheight[n] = 15;
             m.numff |= 1 << n;
         }
+        else if(w[0] == "mapdef" && (w.size() == 3 || w.size() == 9))
+        {
+            // mapdef <map> get, or the six layers' maps and the palette: what its unused screens have
+            ZqMapDefaults d;
+
+            if(!zq255_map_defaults(id, d))
+                why = "no map defaults";
+            else
+            {
+                if(w.size() == 9)
+                {
+                    for(int q = 0; q < 6; ++q)
+                        d.layers[q] = (word)atoi(w[2 + q].c_str());
+
+                    d.palette = (word)atoi(w[8].c_str());
+                    zq255_map_defaults_set(id, d);
+                    zq255_map_defaults(id, d);
+                }
+
+                int unused = 0, other = 0;
+
+                for(int j = 0; j < MAPSCRS; ++j)
+                {
+                    const mapscr &m = TheMaps[(size_t)id * MAPSCRS + j];
+
+                    if(m.valid & mVALID)
+                        continue;
+
+                    ++unused;
+                    bool same = m.color == d.palette || zq255_map_defaults_version() < 36;
+
+                    for(int q = 0; q < 6; ++q)
+                        same = same && m.layermap[q] == d.layers[q] && m.layerscreen[q] == (d.layers[q] ? j : 0);
+
+                    other += !same;
+                }
+
+                fprintf(out, "map %d (version %d): layers %d %d %d %d %d %d, palette %d; %d screens not in use, %d of them otherwise\n", id,
+                        zq255_map_defaults_version(), d.layers[0], d.layers[1], d.layers[2], d.layers[3], d.layers[4], d.layers[5], d.palette, unused, other);
+            }
+        }
         else if(w[0] == "inst" && w.size() == 5)
         {
             if(zq_remap_test_set((w[1] + "," + w[2] + "," + w[3] + "," + w[4]).c_str(), why) < 1 && why.empty())

@@ -2545,6 +2545,13 @@ int screen_out(size_t index, int j, word v, const mapscr &loaded, bool used, con
 // map the current one's).
 std::map<int, word> g_new_maps;
 
+// A map's layers and palette for unused screens where they were edited; NULL: as the file has them.
+const ZqMapDefaults *own_defaults(int map)
+{
+    std::map<int, ZqMapDefaults>::const_iterator it = zq255.map_defaults.find(map);
+    return it == zq255.map_defaults.end() ? NULL : &it->second;
+}
+
 // Whether every screen of map i is unused in ZQuest now.
 bool map_unused(int i)
 {
@@ -2703,6 +2710,7 @@ int write_maps_255(PACKFILE *f, const ZqPartContext &ctx)
 
         // the map's scrolling region ids as the region editor left them (zq_cpool.cpp); the
         // reader keeps every valid map's, so an unedited map's come out as they were
+        const ZqMapDefaults *own = own_defaults(i);     // (edited)
         const bool region_kept = v >= 31 && (size_t)i < q255_map_region_ids.size() && q255_map_region_ids[i].size() == 64;
 
         if(raw_map && (mh.valid || !any_changed))
@@ -2711,14 +2719,22 @@ int write_maps_255(PACKFILE *f, const ZqPartContext &ctx)
 
             if(region_kept && mh.valid)
                 memcpy(&o.b[o.b.size() - 64], &q255_map_region_ids[i][0], 64);
+
+            if(own && mh.valid && v > 25)
+            {
+                Out h;
+                for(int q = 0; q < 6; ++q) h.p16(own->layers[q]);
+                if(v >= 36) h.p16(own->palette);
+                memcpy(&o.b[o.b.size() - (head_end - head_at) + 1], &h.b[0], h.b.size());
+            }
         }
         else
         {
             if(v > 22) o.p8(1);
             if(v > 25)
             {
-                for(int q = 0; q < 6; ++q) o.p16(0);
-                if(v >= 36) o.p16(fresh ? mh.autopalette : 0);
+                for(int q = 0; q < 6; ++q) o.p16(own ? own->layers[q] : 0);
+                if(v >= 36) o.p16(own ? own->palette : fresh ? mh.autopalette : 0);
             }
             if(v >= 31) for(int q = 0; q < 64; ++q) o.p8(region_kept ? q255_map_region_ids[i][q] : 0);
         }
@@ -2728,8 +2744,8 @@ int write_maps_255(PACKFILE *f, const ZqPartContext &ctx)
 
         const bool screens_in_raw = raw_map && mh.valid;
         // what the map's unused screens read with: its head's, none for a map written anew
-        const word *layers = screens_in_raw ? mh.autolayers : no_layers;
-        const word palette = screens_in_raw || fresh ? mh.autopalette : 0;
+        const word *layers = own ? own->layers : screens_in_raw ? mh.autolayers : no_layers;
+        const word palette = own ? own->palette : screens_in_raw || fresh ? mh.autopalette : 0;
 
         for(int j = 0; j < MAPSCRS; ++j)
         {
@@ -3161,6 +3177,12 @@ void hash_screen_fields(uint64_t *h)
         }
 
     for(std::map<int, word>::const_iterator it = g_new_maps.begin(); it != g_new_maps.end(); ++it)
+    {
+        zq_hash_add(h, &it->first, sizeof(it->first));
+        zq_hash_add(h, &it->second, sizeof(it->second));
+    }
+
+    for(std::map<int, ZqMapDefaults>::const_iterator it = zq255.map_defaults.begin(); it != zq255.map_defaults.end(); ++it)
     {
         zq_hash_add(h, &it->first, sizeof(it->first));
         zq_hash_add(h, &it->second, sizeof(it->second));
@@ -4184,7 +4206,9 @@ bool zq255_map_take(int map, const std::vector<std::vector<byte> > &recs, std::s
     std::map<int, word>::const_iterator nm = g_new_maps.find(map);
     const bool head = mp.found && mp.screens && nm == g_new_maps.end();
     const word no_layers[6] = { 0, 0, 0, 0, 0, 0 };
-    const word palette = head ? mp.autopalette : nm != g_new_maps.end() && v >= 36 ? nm->second : 0;
+    const ZqMapDefaults *own = own_defaults(map);
+    const word *layers = own ? own->layers : head ? mp.autolayers : no_layers;
+    const word palette = own ? own->palette : head ? mp.autopalette : nm != g_new_maps.end() && v >= 36 ? nm->second : 0;
     std::vector<mapscr> got(MAPSCRS);
 
     for(int j = 0; j < MAPSCRS; ++j)
@@ -4195,7 +4219,7 @@ bool zq255_map_take(int map, const std::vector<std::vector<byte> > &recs, std::s
         const size_t index = (size_t)map * MAPSCRS + j;
         got[j].screen_midi = TheMaps[index].screen_midi;
 
-        if(read_screen_255(recs[j], 0, v, j, head ? mp.autolayers : no_layers, palette, got[j]) != recs[j].size())
+        if(read_screen_255(recs[j], 0, v, j, layers, palette, got[j]) != recs[j].size())
         {
             char b[96];
             snprintf(b, sizeof(b), "screen %X doesn't read in this quest's format %d", j, (int)v);
@@ -4361,6 +4385,12 @@ void screen_at(const MapsAt &m, size_t index, ScreenAt &s)
         s.palette = m.maps[i].autopalette;
         s.from = m.at[i][j];
         s.to = m.at[i][j + 1];
+    }
+
+    if(const ZqMapDefaults *own = own_defaults(i))
+    {
+        memcpy(s.layers, own->layers, sizeof(s.layers));
+        s.palette = own->palette;
     }
 }
 
@@ -5192,8 +5222,70 @@ bool zq255_screen_arrays_pasted()
 // A map the file has that starts again as an empty one (File > Load Tileset): no auto layers, no palette.
 void zq255_map_as_new(int map)
 {
+    zq255.map_defaults.erase(map);
+
     if(maps_at())
         g_new_maps[map] = 0;
+}
+
+int zq255_map_defaults_version()
+{
+    const MapsAt *m = maps_at();
+    return m && m->v > 25 ? m->v : 0;
+}
+
+bool zq255_map_defaults(int map, ZqMapDefaults &d)
+{
+    const MapsAt *m = maps_at();
+    memset(&d, 0, sizeof(d));
+
+    if(!m || m->v <= 25 || map < 0 || (size_t)(map + 1) * MAPSCRS > TheMaps.size())
+        return false;
+
+    ScreenAt s;
+    screen_at(*m, (size_t)map * MAPSCRS, s);
+    memcpy(d.layers, s.layers, sizeof(d.layers));
+    d.palette = s.palette;
+    return true;
+}
+
+void zq255_map_defaults_set(int map, const ZqMapDefaults &d)
+{
+    ZqMapDefaults now;
+
+    if(!zq255_map_defaults(map, now))
+        return;
+
+    const bool palettes = zq255_map_defaults_version() >= 36;
+
+    if(!memcmp(now.layers, d.layers, sizeof(d.layers)) && (now.palette == d.palette || !palettes))
+        return;
+
+    memcpy(now.layers, d.layers, sizeof(now.layers));
+
+    if(palettes)
+        now.palette = d.palette;
+
+    zq255.map_defaults[map] = now;
+
+    // as the reader has them for a screen that isn't in use
+    for(int j = 0; j < MAPSCRS; ++j)
+    {
+        mapscr &c = TheMaps[(size_t)map * MAPSCRS + j];
+
+        if(c.valid & mVALID)
+            continue;
+
+        for(int q = 0; q < 6; ++q)
+        {
+            const byte layer = now.layers[q] < 256 ? (byte)now.layers[q] : (byte)0;
+            c.layermap[q] = layer;
+            c.layerscreen[q] = layer ? (byte)j : 0;
+        }
+
+        if(palettes)
+            c.color = now.palette;
+    }
 }
 
 void zq255_maps_counted(int old_count, int new_count, int from_map)
@@ -5212,6 +5304,7 @@ void zq255_maps_counted(int old_count, int new_count, int from_map)
         zq255.screen_fields.erase(zq255.screen_fields.lower_bound(first), zq255.screen_fields.end());
         zq255.screen_music.erase(zq255.screen_music.lower_bound(first), zq255.screen_music.end());
         g_new_maps.erase(g_new_maps.lower_bound(new_count), g_new_maps.end());
+        zq255.map_defaults.erase(zq255.map_defaults.lower_bound(new_count), zq255.map_defaults.end());
 
         // and an edited DMap on one of them goes where setMapCount2 puts ZQuest's own next (a save is
         // refused when the two differ)
