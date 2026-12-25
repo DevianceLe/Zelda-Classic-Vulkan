@@ -30,6 +30,14 @@ The newer quest rules were compared with ZC 3.0's own player: the same test scri
 - Accented letters in a quest's file name are shown right when you choose a custom quest (Linux, macOS, Android and Nintendo Switch)
 - Quests made in 1.90: the last three screens of every map, which are never visited in play, no longer load with random secret combos. ZQuest saved those with the quest
 
+**Tested,** on Linux and, for the app, in the Android 15 emulator:
+
+- 2.53 quests are unchanged: four re-saves byte for byte, and the recorded 1st Quest run, all 2,478 frames
+- The 93 newer quests open and re-save unchanged in ZQuest. Of the deep sweep's 984 spots, 951 match 3.0 exactly, 30 differ only where the scene is random, and 3 still differ
+- Of the 50 test scripts for the newer rules, 35 give the same text as 3.0's own player. Why the others differ is on the [compatibility page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/blob/main/COMPATIBILITY.md)
+- The app hasn't been on a real phone yet. In the emulator, a 2.53 quest and the 3.0 quest Cambria were added and started, and it also ran with Vulkan turned off. That was before the fixes to the newer rules went in
+- This version was compiled for Windows, but not run there
+
 ## What's new in X.17
 
 3.0's script debugger, replays and control schemes in the player, and the last big pieces of 3.0's editor in ZQuest. 2.53 quests are unchanged.
@@ -544,10 +552,10 @@ The version is now named X.13: the "X" is the brand, and the quest format is unc
 
 - **2.53 quests are unchanged:** the 1st, 2nd and 5th Quests and Dream's Realm re-save byte for byte as before, and a recorded 1st Quest run plays exactly the same on all 2,478 frames.
 - All 93 2.55 and 3.0 Nightly quests in the PureZC collection load, and ZQuest re-saves each of them unchanged. ZQuest opens and saves every quest in the collection that loads (836) and reloads the same data.
-- 2.55 and 3.0 Nightly features are compared with ZC 3.0's own player on the same input: a sweep of 442 spots in those quests (441 match exactly, 1 still differs) and a deeper one of 984 spots (943 match exactly, 3 still differ, the rest only where the scene is random), Mystical Harps screen by screen, 3.0's mazes, screen scrolling and dark rooms frame by frame, and the feature test suite in `tests/feature_suite` (all 31 of its features that aren't random exactly as 3.0, 7 more differing only where the scene is random; 933 of 939 3.0 script commands behaving as 3.0's).
+- 2.55 and 3.0 Nightly features are compared with ZC 3.0's own player on the same input: a sweep of 442 spots in those quests (441 match exactly, 1 still differs) and a deeper one of 984 spots (951 match exactly, 3 still differ, the rest only where the scene is random), Mystical Harps screen by screen, 3.0's mazes, screen scrolling and dark rooms frame by frame, and the feature test suite in `tests/feature_suite` (all 31 of its features that aren't random exactly as 3.0, 7 more differing only where the scene is random; 933 of 939 3.0 script commands behaving as 3.0's).
 - The whole PureZC collection (837 quests) was last toured screen by screen on 2026-12-24, with X.16: no crash and no hang.
-- For X.15 these checks ran on Windows and on Linux (CachyOS) machines, and both gave the same results. Since X.15.1 they ran on Linux only, except the 2.53 checks and the start of ten newer quests, which ran on 64-bit Windows too for X.17.
-- Running without Vulkan was tried on Windows (32-bit and 64-bit, player and ZQuest), with Vulkan hidden from the game: both came up on Direct3D 11 with their menus. Software drawing works too. Linux, macOS and Android haven't been tried without Vulkan.
+- For X.15 these checks ran on Windows and on Linux (CachyOS) machines, and both gave the same results. Since X.15.1 they ran on Linux only, except the 2.53 checks and the start of ten newer quests, which ran on 64-bit Windows too for X.17. X.17.1 was checked on Linux only.
+- Running without Vulkan was tried on Windows (32-bit and 64-bit, player and ZQuest), with Vulkan hidden from the game: both came up on Direct3D 11 with their menus. Software drawing works too. The Android app ran without Vulkan in the emulator. Linux and macOS haven't been tried without it.
 - Every platform has been run on real hardware: Windows (32-bit, 64-bit and ARM64), Linux (x86_64 and ARM64), macOS (Apple Silicon and Intel) and the Nintendo Switch.
 - The changes for identical results on ARM (made in 2.53.444.12) were checked by reading the generated code; they haven't been run on ARM hardware yet.
 - Every test run is silent, so the enemies' own sounds that are new in X.15 haven't been listened to yet.
@@ -556,7 +564,7 @@ The version is now named X.13: the "X" is the brand, and the quest format is unc
 
 - 6 of 3.0's script values (values from the machine's own settings or clock, a stack write past the stack's end, one line 3.0's own test run prints); no quest in the collection uses them
 - A save made before 2.53.444.10, for a 2.55 or 3.0 quest whose hearts aren't 16 HP, gets the quest's own life amount when it loads. If it was saved again by 2.53.444.10 to X.13 and its old amount is itself a whole number of the quest's hearts (Kirby's Castle is one), it keeps the old amount; a new save is right
-- Android hasn't been tried with 2.55 or 3.0 Nightly quests
+- On Android, only one 3.0 quest has been tried (Cambria: Danger in the Darkworld), and the new app only in the emulator, not on a real phone
 
 The full list is on the [compatibility page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/blob/main/COMPATIBILITY.md#what-still-doesnt-work).
 

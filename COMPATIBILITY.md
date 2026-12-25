@@ -1,6 +1,6 @@
 # Quest compatibility
 
-Every quest in the PureZC collection, 843 quest files, run through the player twice: on Windows on ZC Vulkan 2.53.444.3, and on Linux on X.16 (December 2026). For each quest, the run that got further is listed. In the X.16 run no quest crashed or hung. X.17 hasn't been run through all of them.
+Every quest in the PureZC collection, 843 quest files, run through the player twice: on Windows on ZC Vulkan 2.53.444.3, and on Linux on X.16 (December 2026). For each quest, the run that got further is listed. In the X.16 run no quest crashed or hung. X.17 and X.17.1 haven't been run through all of them.
 
 **How to read this.** Each quest is loaded and started on a fresh save. A test then teleports Link to every screen the quest uses, stays about a second and a half on each, moves and presses buttons, and opens the subscreen now and then. Scripts, enemies and screen changes all run.
 

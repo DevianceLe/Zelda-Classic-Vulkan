@@ -1,9 +1,9 @@
-# ZC Vulkan X.17
+# ZC Vulkan X.17.1
 
 [![Build](https://github.com/DevianceLe/Zelda-Classic-Vulkan/actions/workflows/build.yml/badge.svg)](https://github.com/DevianceLe/Zelda-Classic-Vulkan/actions/workflows/build.yml)
 
 > [!NOTE]
-> **X.17 is the first stable release.** Take it from the [Releases page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest). Its updates will be X.17.1, X.17.2 and so on. New features go into X.18-PRE, the development version, which has [builds of its own](#x18-pre-the-development-version).
+> **X.17.1 is the newest stable release**, the first update to X.17. Take it from the [Releases page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest). The next updates will be X.17.2, X.17.3 and so on. New features go into X.18-PRE, the development version, which has [builds of its own](#x18-pre-the-development-version).
 >
 > Keep copies of your quests and saved games all the same: a quest saved in a newer build can't be opened by older versions of Zelda Classic.
 
@@ -46,26 +46,26 @@ Zelda Classic is a game engine and quest editor for making and playing custom ad
 
 ## Downloads
 
-### X.17, the stable release
+### X.17.1, the stable release
 
 | System | Download |
 |---|---|
-| Windows 10/11, 64-bit (most computers) | [ZCZQ-X.17-Vulkan-Windows-x64.zip](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17/ZCZQ-X.17-Vulkan-Windows-x64.zip) |
-| Windows 10, 32-bit | [ZCZQ-X.17-Vulkan-Windows-x86.zip](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17/ZCZQ-X.17-Vulkan-Windows-x86.zip) |
-| Windows on ARM | [ZCZQ-X.17-Vulkan-Windows-arm64.zip](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17/ZCZQ-X.17-Vulkan-Windows-arm64.zip) |
-| Linux, x86_64 (most computers) | [ZC-X.17-Vulkan-Linux-x86_64.tar.gz](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17/ZC-X.17-Vulkan-Linux-x86_64.tar.gz) |
-| Linux, ARM64 | [ZC-X.17-Vulkan-Linux-aarch64.tar.gz](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17/ZC-X.17-Vulkan-Linux-aarch64.tar.gz) |
-| macOS 11+, Apple Silicon and Intel | [ZC-X.17-Vulkan-macOS.tar.gz](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17/ZC-X.17-Vulkan-macOS.tar.gz) |
-| Nintendo Switch (homebrew) | [ZC-X.17-Vulkan-Switch.zip](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17/ZC-X.17-Vulkan-Switch.zip) |
-| Android 8.0+ (in progress) | [ZC-X.17-Vulkan-Android.apk](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17/ZC-X.17-Vulkan-Android.apk) |
+| Windows 10/11, 64-bit (most computers) | [ZCZQ-X.17.1-Vulkan-Windows-x64.zip](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17.1/ZCZQ-X.17.1-Vulkan-Windows-x64.zip) |
+| Windows 10, 32-bit | [ZCZQ-X.17.1-Vulkan-Windows-x86.zip](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17.1/ZCZQ-X.17.1-Vulkan-Windows-x86.zip) |
+| Windows on ARM | [ZCZQ-X.17.1-Vulkan-Windows-arm64.zip](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17.1/ZCZQ-X.17.1-Vulkan-Windows-arm64.zip) |
+| Linux, x86_64 (most computers) | [ZC-X.17.1-Vulkan-Linux-x86_64.tar.gz](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17.1/ZC-X.17.1-Vulkan-Linux-x86_64.tar.gz) |
+| Linux, ARM64 | [ZC-X.17.1-Vulkan-Linux-aarch64.tar.gz](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17.1/ZC-X.17.1-Vulkan-Linux-aarch64.tar.gz) |
+| macOS 11+, Apple Silicon and Intel | [ZC-X.17.1-Vulkan-macOS.tar.gz](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17.1/ZC-X.17.1-Vulkan-macOS.tar.gz) |
+| Nintendo Switch (homebrew) | [ZC-X.17.1-Vulkan-Switch.zip](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17.1/ZC-X.17.1-Vulkan-Switch.zip) |
+| Android 8.0+ (in progress) | [ZC-X.17.1-Vulkan-Android.apk](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17.1/ZC-X.17.1-Vulkan-Android.apk) |
 
-Once there is an update, such as X.17.1, it is on the [Releases page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest), together with the source code. The first builds of this port are in [`downloads/`](downloads/).
+Once there is an update, such as X.17.2, it is on the [Releases page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest), together with the source code. The first builds of this port are in [`downloads/`](downloads/).
 
 ### X.18-PRE, the development version
 
 GitHub builds it for every system after each change: **[X.18-PRE builds](https://github.com/DevianceLe/Zelda-Classic-Vulkan/actions/workflows/build.yml?query=branch%3Ax18-pre)**. Sign in to GitHub first, because it gives these files only to people who are signed in. Then open the newest build in the list that has finished and take the file for your system from **Artifacts** at the bottom of its page. The files are kept for 90 days.
 
-X.18-PRE can break. Keep copies of your quests and saved games, and use X.17 for a quest you care about.
+X.18-PRE can break. Keep copies of your quests and saved games, and use X.17.1 for a quest you care about.
 
 Want to know if a quest works? See the **[quest compatibility list](COMPATIBILITY.md)**.
 
@@ -74,8 +74,26 @@ Want to know if a quest works? See the **[quest compatibility list](COMPATIBILIT
 | Version | What it is | Where it is |
 |---|---|---|
 | **X.17** | The first stable release | [X.17 on the Releases page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/tag/vX.17) |
-| **X.17.1, X.17.2, ...** | Stable updates: fixes to X.17 | The `main` branch, and the Releases page once each is out |
+| **X.17.1** | The newest stable release: Android with your own quests, and fixes | [X.17.1 on the Releases page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/tag/vX.17.1) |
+| **X.17.2, X.17.3, ...** | The next stable updates | The `main` branch, and the Releases page once each is out |
 | **X.18-PRE** | The development version, where new features go. It can break, and it isn't on the Releases page | [X.18-PRE builds](https://github.com/DevianceLe/Zelda-Classic-Vulkan/actions/workflows/build.yml?query=branch%3Ax18-pre), from the [`x18-pre`](https://github.com/DevianceLe/Zelda-Classic-Vulkan/tree/x18-pre) branch |
+
+## New in X.17.1
+
+**Android**
+
+- Add your own quests: Browse > Add quests... opens Android's file picker, for `.qst` files or the `.zip` a quest was downloaded as. From another app, use Open with or Share
+- About three times faster, and runs on devices without Vulkan too
+- Every version until now was signed with a different key, so remove the old app before you install this one. That deletes its saved games
+
+**Playing 2.55 and 3.0 Nightly quests**
+
+- The newer quest rules were compared with ZC 3.0's own player, with the same test scripts in both, and what came out different is fixed: ice, the stepladder, the hookshot on moving freeform combos, lights in dark rooms, thrown pots and blocks, jumps in sideview, and how scripts read and set places
+
+**Fixes**
+
+- Accented letters in a quest's file name are shown right when you choose a custom quest
+- Quests made in 1.90 no longer load the last three screens of a map, never visited in play, with random secret combos
 
 ## New in X.17
 
