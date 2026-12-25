@@ -3,13 +3,16 @@ Windows, 32-bit
 
 The Zelda Classic 2.53 player and the ZQuest 2.53 quest editor, ported to SDL3
 and Vulkan, with no Allegro. Both work with existing 2.53 quests, and the player
-also plays quests made in 2.55 and the 3.0 Nightly builds. This is a new port,
-so keep backups of any quest you care about.
+also plays quests made in 2.55 and the 3.0 Nightly builds. Keep backups of any
+quest you care about.
 
   zplayer.exe        the game
   zqeditor.exe       ZQuest, the quest editor
-  zscript255.exe     the 2.55.18 ZScript compiler (headers in zscript255_files)
+  zscript255.exe     the 2.55.19 ZScript compiler (headers in zscript255_files)
   zscript30\         the 3.0 Nightly ZScript compiler and its headers
+
+New here? The beginner's guide shows every step with pictures:
+  https://deviancele.github.io/Zelda-Classic-Vulkan/
 
 What's new
 - Vulkan rendering, with window sizes, resolutions, scaling and fullscreen modes
@@ -25,23 +28,26 @@ What's new
 Running it
 1. Unzip this folder somewhere you can write to (not Program Files).
 2. Run zplayer.exe to play, or zqeditor.exe to edit quests.
-3. The first time you run the player, it offers to create a save file: choose OK.
+3. The first time you run the player, it says that no saved game file was found
+   and offers to create one: choose OK.
 
-You need Windows 10 or 11 and a graphics driver with Vulkan support. Without
-Vulkan the player still draws, but the new menus do not appear.
+You need Windows 10 or 11. Vulkan is used when your graphics driver has it;
+otherwise the programs run on Direct3D or OpenGL, or with software drawing as
+a last resort (Settings > Video Settings > Renderer lets you choose).
 
 Playing your own quests
 Put the .qst files in this folder. On the file select screen, register a name,
-press A on its slot, and choose Custom Quest.
+press A (the Z key) on its slot, and press A again for Custom Quest.
 
 Newer quests
 Quests made in 2.55 and the 3.0 Nightly builds play in zplayer.exe. This support
-is new, and most testing so far has covered each quest's opening areas. Z-heights,
-sideview swimming, slopes, lifting, the switch hook and the new dark rooms work,
-but each has been tried in only a few quests.
+is newer than the one for 2.53 quests. The compatibility list on GitHub says how
+each quest did in testing:
+  https://github.com/DevianceLe/Zelda-Classic-Vulkan/blob/main/COMPATIBILITY.md
 
-Keep a quest's music beside its .qst file or in a Music folder next to it. Quest
-scripts can only read and write files inside Files\<quest name> in this folder.
+Keep a quest's music beside its .qst file (quests made in 2.55 or 3.0 also find it
+in a Music folder next to it). Quest scripts can only read and write files inside
+Files\<quest name> in this folder.
 
 Editing quests
 In ZQuest, use File > Open and browse to a .qst file. Etc > Video Settings has

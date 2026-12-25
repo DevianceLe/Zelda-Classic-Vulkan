@@ -5,6 +5,9 @@ The Zelda Classic player for Switch homebrew. It plays 2.53 quests and quests
 made in 2.55 and the 3.0 Nightly builds. ZQuest, the quest editor, isn't part
 of this build.
 
+New here? The beginner's guide shows every step with pictures:
+  https://deviancele.github.io/Zelda-Classic-Vulkan/
+
 Installing
   Copy the "switch" folder from this zip to the root of your SD card, so the
   game ends up in sdmc:/switch/zplayer/. Start zplayer from the Homebrew Menu.
@@ -21,7 +24,8 @@ Controls
 
 Player settings are stored in zc.cfg and saved games in zc.sav.
 
-Tested so far in the Eden emulator only, not on a real Switch.
+Each release is built by GitHub without being tried on a Switch first: keep a
+copy of your saved games.
 
 Credits and licenses
 Zelda Classic is by Armageddon Games and its contributors, and is licensed under

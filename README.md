@@ -2,8 +2,12 @@
 
 [![Build](https://github.com/DevianceLe/Zelda-Classic-Vulkan/actions/workflows/build.yml/badge.svg)](https://github.com/DevianceLe/Zelda-Classic-Vulkan/actions/workflows/build.yml)
 
-> [!WARNING]
-> **Highly experimental.** This fork is a work in progress. Expect bugs and crashes, and back up your quests and save files before you use it. A quest saved in a newer build can't be opened by older versions of Zelda Classic.
+> [!NOTE]
+> **X.17 is the first stable release.** Take it from the [Releases page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest). Its updates will be X.17.1, X.17.2 and so on. New features go into X.18-PRE, the development version (see [Versions](#versions)).
+>
+> Keep copies of your quests and saved games all the same: a quest saved in a newer build can't be opened by older versions of Zelda Classic.
+
+**New to Zelda Classic?** The [beginner's guide](https://deviancele.github.io/Zelda-Classic-Vulkan/) goes from the download to your first game, and from an empty ZQuest to a small quest of your own, with a picture at every step.
 
 Zelda Classic is a game engine and quest editor for making and playing custom adventures in the style of the original *The Legend of Zelda*. This repository is a community fork of Zelda Classic 2.53, rebuilt to run on SDL3 and Vulkan.
 
@@ -47,6 +51,14 @@ Get the latest Windows zips (x86, x64, ARM64), Linux `.tar.gz` (x86_64, aarch64)
 The macOS download is one program for Apple Silicon and Intel. If the latest release has none, take the one from [X.15](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/tag/vX.15). The first builds of this port are in [`downloads/`](downloads/).
 
 Want to know if a quest works? See the **[quest compatibility list](COMPATIBILITY.md)**.
+
+## Versions
+
+| Version | What it is | Where it is |
+|---|---|---|
+| **X.17** | The first stable release | [Releases page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/tag/vX.17) |
+| **X.17.1, X.17.2, ...** | Stable updates: fixes to X.17 | The `main` branch, and the Releases page once each is out |
+| **X.18-PRE** | The development version, where new features go. It can break, and it has no downloads on the Releases page | The [`x18-pre`](https://github.com/DevianceLe/Zelda-Classic-Vulkan/tree/x18-pre) branch |
 
 ## New in X.17
 
@@ -171,15 +183,17 @@ The [compatibility page](COMPATIBILITY.md#what-still-doesnt-work) has the full l
 
 ## Getting started
 
+New here? Follow the [beginner's guide](https://deviancele.github.io/Zelda-Classic-Vulkan/): download, first game, gamepads, playing other quests, and four lessons that end with a quest of your own. The short version:
+
 Download the latest zip from the [Releases page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest), unzip it somewhere you can write to (not Program Files), and run `zplayer.exe` or `zqeditor.exe`. Vulkan is used when your graphics driver has it; otherwise the game runs on Direct3D or OpenGL. Video Settings > Renderer lets you pick those, or software drawing, yourself.
 
 To play a quest directly:
 
 ```bash
-zplayer -windowed -standalone "My Quest.qst"
+zplayer -windowed -standalone "My Quest.qst" -savefile "My Quest.sav"
 ```
 
-Put a quest's music next to the `.qst` file or in a `Music` folder beside it.
+Put a quest's music next to the `.qst` file. Quests made in 2.55 or 3.0 also find it in a `Music` folder beside it.
 
 Gamepads work as they are: the D-pad and left stick move, and the face buttons, Start and the shoulder buttons follow one layout on every pad. For a pad the game doesn't know (an old USB pad or a PlayStation adapter), use Settings > Controls > Gamepad Setup once.
 
@@ -278,7 +292,7 @@ Every change has to pass the 2.53 checks. Re-saved reference quests must match b
 | `packaging/` | Game data and notes that ship with each release |
 | `.github/workflows/` | Automatic builds and releases |
 | `downloads/` | Earlier builds |
-| `docs/` | Notes on the port |
+| `docs/` | The [beginner's guide](https://deviancele.github.io/Zelda-Classic-Vulkan/) (its pages' text is in `docs/_src/`; `tools/build_docs.py` puts them together) and notes on the port |
 
 The original Allegro `zelda` and `zquest` targets stay in the tree only as a reference build to measure the port against.
 
@@ -291,6 +305,8 @@ Every push to `main` builds Windows, Android, Linux, macOS and Nintendo Switch. 
 3. Commit and push.
 
 GitHub builds it and publishes a release for that version. If a release with that number already exists, nothing is published. If the macOS build fails or GitHub has no Mac free for it, the release goes out without a macOS file. A version ending in `-PRE` (for example `2.53.444.4-PRE`) is built on every push but never published, so work in progress can be pushed safely.
+
+Stable updates (X.17.1, X.17.2, ...) are made on `main`, the only branch GitHub publishes releases from. The `x18-pre` branch is built on every push too, but never published. Fixes made on `main` are merged into it.
 
 ## Credits
 

@@ -4,12 +4,15 @@ Linux, 64-bit
 The Zelda Classic player and the ZQuest quest editor, ported to SDL3 and
 Vulkan, with no Allegro. The player plays 2.53 quests and quests made in 2.55
 and the 3.0 Nightly builds. ZQuest opens quests of every version, saves each in
-the version it was made in, and can save older quests as 2.55.18 or 3.0
-Nightly. ZQuest on Linux is new: keep backups of your quests.
+the version it was made in, and can save older quests as 2.55.19 or 3.0
+Nightly. Keep backups of your quests.
+
+New here? The beginner's guide shows every step with pictures:
+  https://deviancele.github.io/Zelda-Classic-Vulkan/
 
   zplayer            the game
   zqeditor           ZQuest, the quest editor
-  zscript255         the 2.55.18 ZScript compiler (headers in zscript255_files)
+  zscript255         the 2.55.19 ZScript compiler (headers in zscript255_files)
   zscript30/         the 3.0 Nightly ZScript compiler and its headers
 
 What you need
@@ -29,7 +32,7 @@ Running it
   manager or another folder: they find their data in their own folder. To
   play a quest directly:
 
-    ./zplayer -windowed -standalone "My Quest.qst"
+    ./zplayer -windowed -standalone "My Quest.qst" -savefile "My Quest.sav"
 
   ZQuest's settings are stored in zquest.cfg in this folder; its file dialog
   lists your Desktop, Documents and Downloads folders and mounted drives
@@ -40,7 +43,8 @@ Running it
   zscript30: keep them, zscript255_files and the zscript30 folder beside
   zqeditor.
 
-  Put a quest's music next to the .qst file or in a Music folder beside it.
+  Put a quest's music next to the .qst file. Quests made in 2.55 or 3.0 also
+  find it in a Music folder beside the .qst.
 
 Keys
   Arrows    Move
@@ -53,9 +57,8 @@ Keys
 
 Player settings are stored in zc.cfg and saved games in zc.sav.
 
-Tested so far on Debian 13 and Arch Linux, with Mesa's software Vulkan driver
-in virtual machines. Real graphics cards and game controllers are untested on
-Linux.
+Tested on Debian 13, Arch Linux and CachyOS, on real graphics cards and with
+software drawing. Gamepads were tried with an emulated Xbox 360 pad.
 
 Credits and licenses
 Zelda Classic is by Armageddon Games and its contributors, and is licensed under

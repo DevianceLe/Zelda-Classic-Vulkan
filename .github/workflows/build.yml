@@ -1,16 +1,17 @@
 name: Build
 
-# Every push to main builds Windows (x86, x64, ARM64), Android, Linux (x86_64, aarch64), macOS (one universal
+# Every push to main or x18-pre builds Windows (x86, x64, ARM64), Android, Linux (x86_64, aarch64), macOS (one universal
 # program for Apple Silicon and Intel) and Nintendo Switch. When VERSION holds a number that has no release yet, the
-# builds are published as a new GitHub Release. Versions ending in -PRE are built but never published.
+# builds of main are published as a new GitHub Release. Versions ending in -PRE are built but never published.
 # Builds marked experimental (Windows ARM64, Linux aarch64, macOS) can fail without holding back a release; the
 # release then simply has no download for them.
 
 on:
   push:
-    branches: [main]
+    branches: [main, x18-pre]
     paths-ignore:
       - '**.md'
+      - 'docs/**'
       - 'downloads/**'
   pull_request:
   workflow_dispatch:

@@ -1,19 +1,21 @@
 ZC Vulkan X.17
 macOS, Apple Silicon and Intel (one universal program)
 
-HIGHLY EXPERIMENTAL. This macOS build is new and has only been built on
-GitHub's build machines, never run on a real Mac. Expect problems, and keep
+The macOS build has been tried less than the Windows and Linux ones: keep
 backups of your quests and saved games.
+
+New here? The beginner's guide shows every step with pictures:
+  https://deviancele.github.io/Zelda-Classic-Vulkan/
 
 The Zelda Classic player and the ZQuest quest editor, ported to SDL3 and
 Vulkan, with no Allegro. The player plays 2.53 quests and quests made in 2.55
 and the 3.0 Nightly builds. ZQuest opens quests of every version, saves each in
-the version it was made in, and can save older quests as 2.55.18 or 3.0
+the version it was made in, and can save older quests as 2.55.19 or 3.0
 Nightly.
 
   zplayer              the game
   zqeditor             ZQuest, the quest editor
-  zscript255           2.55.18 ZScript compiler (headers in zscript255_files)
+  zscript255           2.55.19 ZScript compiler (headers in zscript255_files)
   zscript30/           3.0 Nightly ZScript compiler and its headers
   libMoltenVK.dylib    Vulkan for macOS (MoltenVK, runs on Apple's Metal)
 
@@ -33,9 +35,10 @@ Running it
   not Applications. Double-click zplayer (or zqeditor to edit quests), or run
   it from Terminal inside the folder:
 
-    ./zplayer -windowed -standalone "My Quest.qst"
+    ./zplayer -windowed -standalone "My Quest.qst" -savefile "My Quest.sav"
 
-  Put a quest's music next to the .qst file or in a Music folder beside it.
+  Put a quest's music next to the .qst file. Quests made in 2.55 or 3.0 also
+  find it in a Music folder beside the .qst.
 
   ZQuest compiles 2.55 and 3.0 Nightly quests' scripts with zscript255 and
   zscript30: keep them, zscript255_files and the zscript30 folder beside
