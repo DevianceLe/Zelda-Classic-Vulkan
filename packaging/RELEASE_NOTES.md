@@ -28,6 +28,7 @@ The newer quest rules were compared with ZC 3.0's own player: the same test scri
 **Fixes**
 
 - Accented letters in a quest's file name are shown right when you choose a custom quest (Linux, macOS, Android and Nintendo Switch)
+- Quests made in 1.90: the last three screens of every map, which are never visited in play, no longer load with random secret combos. ZQuest saved those with the quest
 
 ## What's new in X.17
 

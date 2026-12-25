@@ -1694,6 +1694,7 @@ struct mapscr
         bosssfx=0;
         secretsfx=0;
         holdupsfx=0;
+        old_cpage=0;    // (a 1.90 quest's screens 133-135 are made up from it: random before)
         lens_layer=0;
 #if defined(ZC_PLAYER_BUILD) || defined(ZC_ZQEDITOR)
         q30_item=0;
