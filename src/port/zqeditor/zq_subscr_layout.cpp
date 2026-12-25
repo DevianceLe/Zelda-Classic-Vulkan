@@ -2918,12 +2918,8 @@ void to_rgba(BITMAP *b, std::vector<unsigned int> &px)
         for(int x = 0; x < TEX_W; ++x)
         {
             const int i = b->line[y][x];
-#ifdef ZC_ENGINE
-            const int r = pal[i].r, gg = pal[i].g, bl = pal[i].b;
-#else
             const int r = (pal[i].r << 2) | (pal[i].r >> 4), gg = (pal[i].g << 2) | (pal[i].g >> 4),
                       bl = (pal[i].b << 2) | (pal[i].b >> 4);
-#endif
             px[(size_t)y * TEX_W + x] = 0xFF000000u | ((unsigned)bl << 16) | ((unsigned)gg << 8) | (unsigned)r;
         }
 }

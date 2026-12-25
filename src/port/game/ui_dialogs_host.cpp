@@ -31,19 +31,6 @@
 #include "zcport/gui_host.h"
 #include "zcport/ui.h"
 
-#ifdef ZC_ENGINE
-// Tab panels of the unified engine's widget toolkit (src/port/engine/a5/dialog_support.cpp).
-int zcui_engine_tab_count(DIALOG *d);
-const char *zcui_engine_tab_name(DIALOG *d, int i);
-int zcui_engine_tab_current(DIALOG *d);
-void zcui_engine_tab_select(DIALOG *d, int i);
-// Its scrolling panes.
-bool zcui_engine_is_pane(DIALOG *d);
-void zcui_engine_pane_state(DIALOG *d, int *x, int *max_x, int *y, int *max_y);
-void zcui_engine_pane_scroll(DIALOG *d, int x, int y);
-// A widget's hover text, or an empty string.
-std::string zcui_engine_tooltip(DIALOG *d);
-#endif
 #include "ui_dialogs.h"
 #include "ui_dialogs_internal.h"
 #if defined(__SWITCH__)
@@ -347,12 +334,7 @@ void redraw_dirty(State &st)
 // The object framing a dialog: the toolkit keeps its own root object before it.
 int window_index(State &st)
 {
-#ifdef ZC_ENGINE
-    if(st.count > 1 && st.dialog[0].dp3 == &newGuiMarker)
-        return 1;
-#else
     (void)st;
-#endif
     return 0;
 }
 
@@ -591,14 +573,6 @@ void run_event(State &st, const Event &ev)
         break;
 
     case Event::SET:
-#ifdef ZC_ENGINE
-        if(d && usable(*d) && zcui_engine_is_pane(d))
-        {
-            zcui_engine_pane_scroll(d, ev.value2, ev.value);
-            changed(st);
-            break;
-        }
-#endif
         if(d && usable(*d))
         {
             {
@@ -620,14 +594,6 @@ void run_event(State &st, const Event &ev)
         break;
 
     case Event::TAB:
-#ifdef ZC_ENGINE
-        if(d && usable(*d) && d->dp && (d->flags & D_NEW_GUI) && kind_of(d) == K_TAB)
-        {
-            zcui_engine_tab_select(d, ev.value);
-            changed(st);
-            break;
-        }
-#endif
         if(d && usable(*d) && d->dp && kind_of(d) == K_TAB)
         {
             TABPANEL *panel = (TABPANEL *)d->dp;
@@ -703,19 +669,6 @@ void run_event(State &st, const Event &ev)
         // jwin_win_proc's close button (D_EXIT)
         if(d && (d->flags & D_EXIT))
         {
-#ifdef ZC_ENGINE
-            // a toolkit window asks its dialog, which decides whether to close
-            if(d->flags & D_NEW_GUI)
-            {
-                int r = new_gui_event(d - 1, geCLOSE);
-                if(r > 0)
-                {
-                    p->res |= r;
-                    p->obj = ev.obj;
-                }
-                break;
-            }
-#endif
             p->res |= D_CLOSE;
             p->obj = ev.obj;
         }
@@ -730,13 +683,8 @@ void run_event(State &st, const Event &ev)
 void list_items(DIALOG &d, std::vector<std::string> &items)
 {
     ListData *data = (ListData *)d.dp;
-#ifdef ZC_ENGINE
-    if(!data || !(data->unownedFunc || data->ownedFunc))
-        return;
-#else
     if(!data || !data->listFunc)
         return;
-#endif
     int n = 0;
     data->listFunc(-1, &n);
     if(n > 8192)
@@ -795,11 +743,7 @@ int add_menu(DialogView &v, MENU *m, int depth)
 }
 
 // A palette component as 0-255. The unified engine keeps full 8-bit palettes.
-#ifdef ZC_ENGINE
-#define PAL_8BIT(c) ((int)(c))
-#else
 #define PAL_8BIT(c) (((int)(c) << 2) | ((int)(c) >> 4))
-#endif
 
 unsigned int fnv(const std::vector<unsigned int> &px)
 {
@@ -990,12 +934,6 @@ void build_view(State &st, DialogView &v)
     {
         DIALOG &d = dlg[i];
         int kind = kind_of(&d);
-#ifdef ZC_ENGINE
-        if(!(d.flags & D_SCROLLING))
-            pane_view = -1;
-        if(zcui_engine_is_pane(&d))
-            kind = K_PANE;
-#endif
         // (a pane's mouse helper covers the whole screen and draws nothing)
         if(kind == K_NONE && g_canvases && !st.overlay && d.w > 1 && d.h > 1 && d.w < 2000 &&
            d.proc != d_dummy_proc && d.proc != d_keyboard_proc)
@@ -1033,32 +971,6 @@ void build_view(State &st, DialogView &v)
         w.d2 = d.d2;
         w.key = d.key;
         w.pane = pane_view;
-#ifdef ZC_ENGINE
-        if(d.flags & D_NEW_GUI)
-            w.tooltip = to_utf8(zcui_engine_tooltip(&d).c_str(), false);
-        if(pane_view >= 0)
-        {
-            // scrolled entirely out of its pane: nothing to show or press
-            const WidgetView &pn = v.widgets[pane_view];
-            if(w.y >= pn.y + pn.h || w.y + std::max(w.h, 1) <= pn.y || w.x >= pn.x + pn.w || w.x + std::max(w.w, 1) <= pn.x)
-                continue;
-        }
-        if(kind == K_TEXT)
-        {
-            // the toolkit's labels align their text inside their box
-            int align = object_message(&d, MSG_ZCUI_ALIGN, 0);
-            if(align == 2)
-            {
-                kind = w.kind = K_CTEXT;
-                w.x += w.w / 2;
-            }
-            else if(align == 3)
-            {
-                kind = w.kind = K_RTEXT;
-                w.x += w.w;
-            }
-        }
-#endif
 
         switch(kind)
         {
@@ -1103,21 +1015,7 @@ void build_view(State &st, DialogView &v)
             w.limit = d.d1;
             w.value = d.d2;
             break;
-#ifdef ZC_ENGINE
-        case K_PANE:
-            zcui_engine_pane_state(&d, &w.d1, &w.d2, &w.value, &w.limit);
-            break;
-#endif
         case K_TAB:
-#ifdef ZC_ENGINE
-            if(d.dp && (d.flags & D_NEW_GUI))
-            {
-                for(int p = 0; p < zcui_engine_tab_count(&d); ++p)
-                    w.items.push_back(to_utf8(zcui_engine_tab_name(&d, p), true));
-                w.value = zcui_engine_tab_current(&d);
-            }
-            else
-#endif
             if(d.dp)
             {
                 TABPANEL *panel = (TABPANEL *)d.dp;

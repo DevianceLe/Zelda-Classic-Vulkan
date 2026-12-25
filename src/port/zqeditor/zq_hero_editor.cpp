@@ -738,12 +738,8 @@ void draw_atlas(const std::vector<Sprite> &spr)
             for(int x = 0; x < CELL; ++x)
             {
                 const int c = b->line[y][x];
-#ifdef ZC_ENGINE
-                const int r = pal[c].r, gg = pal[c].g, bl = pal[c].b;
-#else
                 const int r = (pal[c].r << 2) | (pal[c].r >> 4), gg = (pal[c].g << 2) | (pal[c].g >> 4),
                           bl = (pal[c].b << 2) | (pal[c].b >> 4);
-#endif
                 px[(size_t)(oy + y) * W + ox + x] = 0xFF000000u | ((unsigned)bl << 16) | ((unsigned)gg << 8) | (unsigned)r;
             }
     }

@@ -4,6 +4,7 @@
 > code, is cancelled. Your port (`src/` and zcport) is the engine, and upstream's
 > features get backported into it. `engine/` is now only a place to take code from.
 > The first backport is 2.55 quests, described in the next section.
+> Its build files, `src/port/engine/`, left the repository in X.18.
 
 ## Backport: 2.55 quests (in progress)
 

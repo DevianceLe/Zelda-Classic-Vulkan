@@ -202,12 +202,8 @@ void atlas_service()
             for(int x = 0; x < 16; ++x)
             {
                 const int i = b->line[y][x];
-#ifdef ZC_ENGINE
-                const int r = pal[i].r, gg = pal[i].g, bl = pal[i].b;
-#else
                 const int r = (pal[i].r << 2) | (pal[i].r >> 4), gg = (pal[i].g << 2) | (pal[i].g >> 4),
                           bl = (pal[i].b << 2) | (pal[i].b >> 4);
-#endif
                 pics[k][y * 16 + x] = 0xFF000000u | ((unsigned)bl << 16) | ((unsigned)gg << 8) | (unsigned)r;
             }
     }

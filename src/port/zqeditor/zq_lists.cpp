@@ -81,11 +81,7 @@ struct Pic
 
 unsigned shown_colour(const PALETTE &pal, int i)
 {
-#ifdef ZC_ENGINE
-    const int r = pal[i].r, g = pal[i].g, b = pal[i].b;
-#else
     const int r = (pal[i].r << 2) | (pal[i].r >> 4), g = (pal[i].g << 2) | (pal[i].g >> 4), b = (pal[i].b << 2) | (pal[i].b >> 4);
-#endif
     return 0xFF000000u | (unsigned)b << 16 | (unsigned)g << 8 | (unsigned)r;
 }
 

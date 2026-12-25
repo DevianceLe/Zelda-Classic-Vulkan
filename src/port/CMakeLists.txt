@@ -204,11 +204,6 @@ if(NINTENDO_SWITCH)
     set_target_properties(zc_imgui PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
 endif()
 
-# The unified engine (src/port/engine) uses only the libraries above.
-if(ZC_PORT_LAYER_ONLY)
-    return()
-endif()
-
 # --- compile check of the player sources against the replacement headers ------
 # The game's source lists (modules/zelda/*.txt) plus the zcmusic sources, minus
 # the files that are replaced by src/port/game.

@@ -32,15 +32,9 @@ using namespace zcui_dlg;
 extern int zq_screen_w, zq_screen_h;
 
 // The unified engine's widgets also want to hear about what happens to them.
-#ifdef ZC_ENGINE
-#define ZC_EVENT(d, ev) GUI_EVENT(d, ev)
-#define ZC_EV(ev) (int)(ev)
-#define LIST_READY(data) ((data)->unownedFunc || (data)->ownedFunc)
-#else
 #define ZC_EVENT(d, ev) ((void)0)
 #define ZC_EV(ev) -1
 #define LIST_READY(data) ((data)->listFunc)
-#endif
 
 int zcui_dlg::alert_marker = 0;
 
@@ -65,9 +59,6 @@ void jwin_set_colors(int *colors)
     {
         int c = colors[i];
         scheme[i] = indexed ? c : makecol((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
-#ifdef ZC_ENGINE
-        jwin_pal[i] = scheme[i];
-#endif
     }
 }
 
@@ -132,14 +123,7 @@ int activate_toggle(DIALOG *d, int event = -1)
 {
     if(!(d->flags & D_EXIT))
         d->flags ^= D_SELECTED;
-#ifdef ZC_ENGINE
-    if(event >= 0)
-    {
-        GUI_EVENT(d, (guiEvent)event);
-    }
-#else
     (void)event;
-#endif
     return (d->flags & D_EXIT) ? D_CLOSE : D_O_K;
 }
 

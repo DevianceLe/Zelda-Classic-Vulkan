@@ -430,11 +430,7 @@ void draw_preview()
         for(int x = 0; x < w; ++x)
         {
             const RGB &c = pal[b->line[y][x]];
-#ifdef ZC_ENGINE
-            const unsigned r = c.r, g = c.g, bl = c.b;
-#else
             const unsigned r = (c.r << 2) | (c.r >> 4), g = (c.g << 2) | (c.g >> 4), bl = (c.b << 2) | (c.b >> 4);
-#endif
             g_e.px[(size_t)y * PV_W + x] = 0xFF000000u | (bl << 16) | (g << 8) | r;
         }
 
