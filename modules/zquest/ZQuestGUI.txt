@@ -19,7 +19,6 @@ src/zq_tiles.cpp
 src/zqscale.cpp
 src/zsys.cpp
 src/zq_rules.cpp
-src/jwin.cpp
 
 
 ## End of ZQuest GUI module

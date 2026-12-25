@@ -1,24 +1,13 @@
 # zqeditor: ZQuest without Allegro (SDL3 + Vulkan): Windows, Linux and macOS.
 #
-# Included from src/port/CMakeLists.txt, whose directory hides the real Allegro
-# headers. The sources are the same as the Allegro "zquest" target's, which
-# stays as the reference; the music code comes from src/port/game, as in
-# zplayer. The ZScript parser is generated here too: the top-level directory's
-# flex and bison steps can only feed targets of that directory.
-
-# It uses none of the prebuilt Allegro libraries, so it builds in a player-only (64-bit)
-# configuration too; as before it's built on request (--target zqeditor).
+# Included from src/port/CMakeLists.txt. The sources are 2.53's own (modules/zquest/*.txt)
+# with the port's; the music code comes from src/port/game, as in zplayer. The ZScript
+# parser is generated here too. It's built on request (--target zqeditor).
 option(ZC_BUILD_ZQEDITOR "Configure zqeditor, ZQuest on SDL3 and Vulkan" ON)
 if(ZC_PORT_SDL AND ZC_BUILD_ZQEDITOR AND NOT ANDROID)
 
-# The top-level directory looks for flex and bison only when it configures the Allegro
-# targets.
-if(NOT BISON_FOUND)
-	find_package(BISON QUIET)
-endif()
-if(NOT FLEX_FOUND)
-	find_package(FLEX QUIET)
-endif()
+find_package(BISON QUIET)
+find_package(FLEX QUIET)
 if(MSVC)
 	set(FLEXFLAGS "--wincompat")
 endif()
@@ -34,7 +23,6 @@ if(WIN32)
 	list(APPEND ZQEDITOR_RELATIVE_SOURCES zq_icon.rc)
 endif()
 list(REMOVE_DUPLICATES ZQEDITOR_RELATIVE_SOURCES)
-list(REMOVE_ITEM ZQEDITOR_RELATIVE_SOURCES src/zcmusic.cpp src/jwin.cpp src/jwinfsel.cpp)
 
 set(ZQEDITOR_SOURCES
 	${ZCPORT_DIR}/game/zcmusic_port.cpp
@@ -184,9 +172,8 @@ foreach(src ${ZQEDITOR_RELATIVE_SOURCES})
 	endif()
 endforeach()
 
-# (The parser's headers include "y.tab.hpp" by name. A tree that still holds the copies
-# the Allegro build generates into src/parser finds those first, so build Linux and macOS
-# from a clean checkout: src/parser/.gitignore keeps them out of the repository.)
+# (The parser's headers include "y.tab.hpp" by name. A tree that still holds copies from an
+# older build in src/parser finds those first: src/parser/.gitignore names them; delete them.)
 if(BISON_FOUND AND FLEX_FOUND AND WANT_ZSCRIPT)
 	set(ZQEDITOR_PARSER_DIR ${CMAKE_CURRENT_BINARY_DIR}/zqeditor_parser)
 	file(MAKE_DIRECTORY ${ZQEDITOR_PARSER_DIR})

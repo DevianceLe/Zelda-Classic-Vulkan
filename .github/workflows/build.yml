@@ -143,7 +143,7 @@ jobs:
         run: echo "VERSION=$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_ENV"
 
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DZC_ZPLAYER_ONLY=ON -DZC_PORT_SDL=ON
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DZC_PORT_SDL=ON
 
       - name: Build
         run: cmake --build build --target zplayer zqeditor zscript30 zscript255
@@ -222,7 +222,7 @@ jobs:
         # ZQuest's ZScript parser needs a current bison (macOS ships 2.3, from 2006).
         run: |
           brew install bison
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DZC_ZPLAYER_ONLY=ON -DZC_PORT_SDL=ON "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 "-DBISON_EXECUTABLE=$(brew --prefix bison)/bin/bison"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DZC_PORT_SDL=ON "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 "-DBISON_EXECUTABLE=$(brew --prefix bison)/bin/bison"
 
       - name: Build
         run: |
@@ -287,7 +287,7 @@ jobs:
         run: echo "VERSION=$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_ENV"
 
       - name: Configure
-        run: cmake -S . -B build-switch -G Ninja -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/Switch.cmake -DCMAKE_BUILD_TYPE=Release -DZC_ZPLAYER_ONLY=ON -DZC_BUILD_ZPLAYER=ON
+        run: cmake -S . -B build-switch -G Ninja -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/Switch.cmake -DCMAKE_BUILD_TYPE=Release -DZC_BUILD_ZPLAYER=ON
 
       - name: Build
         run: cmake --build build-switch --target zplayer_nro

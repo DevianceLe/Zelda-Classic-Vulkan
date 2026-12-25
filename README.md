@@ -228,7 +228,7 @@ For 64-bit Windows, use `-A x64` instead of `-A Win32` (and a separate build fol
 To build the player and ZQuest on macOS, for both Apple Silicon and Intel at once, you need Xcode's command line tools, CMake and Homebrew's `bison` (the one that comes with macOS is too old for ZQuest's ZScript compilers):
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DZC_ZPLAYER_ONLY=ON -DZC_PORT_SDL=ON "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 "-DBISON_EXECUTABLE=$(brew --prefix bison)/bin/bison"
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DZC_PORT_SDL=ON "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 "-DBISON_EXECUTABLE=$(brew --prefix bison)/bin/bison"
 ```
 
 ```bash
@@ -246,7 +246,7 @@ sudo apt install build-essential cmake ninja-build pkg-config flex bison libx11-
 ```
 
 ```bash
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DZC_ZPLAYER_ONLY=ON -DZC_PORT_SDL=ON
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DZC_PORT_SDL=ON
 ```
 
 ```bash
@@ -258,7 +258,7 @@ The programs are written to `build/`. They need the same game data beside them, 
 The Switch build uses devkitPro's `devkitpro/devkita64` container:
 
 ```bash
-cmake -S . -B build-switch -G Ninja -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/Switch.cmake -DCMAKE_BUILD_TYPE=Release -DZC_ZPLAYER_ONLY=ON -DZC_BUILD_ZPLAYER=ON
+cmake -S . -B build-switch -G Ninja -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/Switch.cmake -DCMAKE_BUILD_TYPE=Release -DZC_BUILD_ZPLAYER=ON
 ```
 
 ```bash
@@ -294,7 +294,7 @@ Every change has to pass the 2.53 checks. Re-saved reference quests must match b
 | `downloads/` | Earlier builds |
 | `docs/` | The [beginner's guide](https://deviancele.github.io/Zelda-Classic-Vulkan/) (its pages' text is in `docs/_src/`; `tools/build_docs.py` puts them together) and notes on the port |
 
-The original Allegro `zelda` and `zquest` targets stay in the tree only as a reference build to measure the port against.
+The original Allegro programs (`zelda`, `zquest`, ROMView) and their libraries were removed in X.18. They are still in X.17 and earlier, where the [conformance tests](tests/conformance/README.md) can take their reference side from.
 
 ## Releasing
 
@@ -381,7 +381,7 @@ These come from the ZQuestClassic project under its own terms, which are include
 | [DUMB](https://github.com/kode54/dumb) | Ben Davis and contributors |
 | [TinySoundFont](https://github.com/schellingb/TinySoundFont) | Bernhard Schelling |
 | GeneralUser GS SoundFont | S. Christian Collins |
-| [Allegro](https://liballeg.org/) | Shawn Hargreaves and the Allegro contributors, for the library Zelda Classic was built on and the reference build still uses |
+| [Allegro](https://liballeg.org/) | Shawn Hargreaves and the Allegro contributors, for the library Zelda Classic was built on |
 | MD5 implementation | Colin Plumb |
 | Flex and Bison (WinFlexBison) | Their respective authors |
 | antimicro | Travis Nickles |

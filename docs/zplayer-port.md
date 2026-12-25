@@ -22,8 +22,9 @@ Windows, later on Android. ZQuest keeps using Allegro.
 - **MIDI: the system synthesizer where there is one** (winmm's MIDI mapper on
   Windows, the device the reference build plays on), behind a small backend
   interface; Android (no system MIDI) will get a bundled SoundFont synth as a backend.
-- **Reference build.** The Allegro `zelda` target stays buildable. Both builds
-  have deterministic input playback plus per-frame hashes
+- **Reference build.** 2.53's Allegro `zelda`, which X.17 and earlier can still build
+  (it left the repository in X.18). Both have deterministic input playback plus
+  per-frame hashes
   ([zplayer-replay.md](zplayer-replay.md)); the port must produce the same
   frames as `tests/replay/*.framehash.txt`.
 
@@ -73,32 +74,25 @@ Windows, later on Android. ZQuest keeps using Allegro.
 ## Building
 
 Configure as usual (see the README); `ZC_BUILD_ZPLAYER` (default ON) adds
-`src/port`. The port's directory removes the project-wide `/SUBSYSTEM:WINDOWS`
-linker flag because it breaks SDL3's configure checks; port executables set
-`WIN32_EXECUTABLE` themselves.
+`src/port`, which is everything that is built. Executables set `WIN32_EXECUTABLE`
+themselves (a project-wide `/SUBSYSTEM:WINDOWS` breaks SDL3's configure checks).
 
 The `zplayer` target (only with `ZC_PORT_SDL`, the default) links the objects of
 `zplayer_compile_check` (so the game is compiled once for both), the entry point in
 `src/port/entry`, `zcport_sdl` and `zcport`, with the static C runtime and the same
-icon resource as `zelda.exe`. It is written to `<build>/<config>/zplayer.exe`, next to
-the Allegro `zelda.exe`:
+icon resource as 2.53's `zelda.exe`. It is written to `<build>/<config>/zplayer.exe`:
 
 ```
 cmake --build build-wt --config Release --target zplayer -- -m -v:minimal -nologo
 ```
 
-Until all modules are merged the link fails, so `zplayer` is not part of the default
-(ALL) build; turn on `ZPLAYER_IN_ALL` once it links.
+`zplayer` is part of the default (ALL) build; `ZPLAYER_IN_ALL=OFF` takes it out.
 
 ### 64-bit Windows (x64)
 
-The Allegro targets link the prebuilt 32-bit libraries in `libs/win32`, so a 64-bit
-build configures zplayer alone: `ZC_ZPLAYER_ONLY` (default ON when
-`CMAKE_SIZEOF_VOID_P` is 8, OFF otherwise) skips zcsound, romview, zelda, zquest
-and the ZScript parser (only ZQuest compiles scripts), and makes `zplayer` part of
-ALL. The conformance harness builds only its port programs there (the reference
-side needs the 32-bit `alleg44.lib`); compare them with the reference programs of
-a 32-bit build.
+The conformance harness builds only its port programs in a 64-bit build (the
+reference side needs the 32-bit `alleg44.lib`); compare them with the reference
+programs of a 32-bit build.
 
 ```
 cmake -S . -B build-x64 -G "Visual Studio 17 2022" -A x64

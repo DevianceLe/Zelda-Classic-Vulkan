@@ -1,7 +1,6 @@
 # Third-party libraries for zplayer
 
-These libraries let the player run without Allegro (SDL3 + Vulkan). ZQuest still uses
-the Allegro libraries under `libs/` and `allegro/`.
+These libraries let the player and ZQuest run without Allegro (SDL3 + Vulkan).
 
 | Library | Version | Source | Kept | License |
 |---|---|---|---|---|
@@ -20,4 +19,4 @@ Shaders are compiled to SPIR-V with glslang 16.6.0
 `82bf434e69b9bb4829de7e2b4bc2c5e7a7861e53d66cf75e5cc70f5f694a8d9b`). The compiled SPIR-V
 is checked in, so building the player does not need glslang.
 
-The music libraries are built by `src/port/audio_libs.cmake` (targets `zc_stb_vorbis`, `zc_minimp3`, `zc_gme`, `zc_dumb`, `zc_tsf`). They replace the Allegro add-ons the Allegro build uses for enhanced music (alogg, almp3, aldumb); Game_Music_Emu and DUMB are the same libraries the Allegro build links, in newer versions.
+The music libraries are built by `src/port/audio_libs.cmake` (targets `zc_stb_vorbis`, `zc_minimp3`, `zc_gme`, `zc_dumb`, `zc_tsf`). They replace the Allegro add-ons 2.53 used for enhanced music (alogg, almp3, aldumb); Game_Music_Emu and DUMB are the same libraries 2.53 linked, in newer versions.

@@ -15,11 +15,9 @@ src/EditboxView.cpp
 src/ending.cpp
 src/matrix.cpp
 src/pal.cpp
-src/jwinfsel.cpp
 src/tab_ctl.cpp
 src/title.cpp
 src/zc_custom.cpp
-src/jwin.cpp
 
 ## End of Zelda GUI module
 )

@@ -44,19 +44,6 @@ endif()
 # Match the rest of the project: static C runtime (/MT, /MTd).
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-# The top-level CMakeLists forces /SUBSYSTEM:WINDOWS on every executable. That
-# breaks CMake's feature checks here (their test programs have no WinMain), so
-# SDL3 would wrongly think XInput, DirectInput etc. are missing. Executables in
-# this directory choose their subsystem with WIN32_EXECUTABLE instead.
-if(MSVC)
-    string(REPLACE "/SUBSYSTEM:WINDOWS" "" CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS}")
-endif()
-
-# The top-level directory puts allegro/include (and the add-on library
-# headers) on every target's include path. Nothing in the port may see the
-# real Allegro headers: the replacement headers in src/port/include must win.
-set_property(DIRECTORY PROPERTY INCLUDE_DIRECTORIES "")
-
 # Music decoders (OGG, MP3, GME, DUMB) and the MIDI synth, all from third_party/.
 include(${CMAKE_CURRENT_LIST_DIR}/audio_libs.cmake)
 
@@ -223,8 +210,8 @@ if(ZC_PORT_LAYER_ONLY)
 endif()
 
 # --- compile check of the player sources against the replacement headers ------
-# Same source lists as the "zelda" target (modules/zelda/*.txt) plus the
-# zcmusic sources, minus the files that are replaced by src/port/game.
+# The game's source lists (modules/zelda/*.txt) plus the zcmusic sources, minus
+# the files that are replaced by src/port/game.
 set(ZPLAYER_GAME_SOURCES
     ${ZELDA_CORE_SOURCES}
     ${ZELDA_GUI_SOURCES}
@@ -233,24 +220,19 @@ set(ZPLAYER_GAME_SOURCES
     ${ZELDA_SCRIPTING_SOURCES}
     ${ZCSOUNDSOURCES}
     # load_gif()/save_gif() (registered as the "GIF" bitmap type, used for
-    # .gif screenshots): zelda gets them from the al_gif add-on library,
-    # zplayer compiles the game's own GIF code that ZQuest uses.
+    # .gif screenshots): the game's own GIF code, which ZQuest uses as well.
     src/load_gif.cpp
     src/save_gif.cpp
 )
-# zcmusic.cpp needs the Allegro add-on music libraries (DUMB, alogg, almp3,
-# GME); src/port/game/zcmusic_port.cpp replaces it, on the decoders under
-# third_party/ (src/port/game/zcmusic_decoders.cpp).
-# Replaced in zplayer: jwin.cpp (the old widget library) by Dear ImGui
-# (src/port/game/jwin_port.cpp keeps the jwin API the player uses, the
-# dialog host in src/port/game/ui_dialogs_*.cpp shows the dialogs),
-# jwinfsel.cpp (jwin's file selector) by the ImGui file browser
-# src/port/game/ui_filesel*.cpp (same functions, same results). The
-# editbox files are only used by ZQuest's dialogs.
+# What the port has in place of 2.53's own files (removed in X.18): zcmusic.cpp's
+# music by src/port/game/zcmusic_port.cpp, on the decoders under third_party/
+# (zcmusic_decoders.cpp); jwin.cpp, the old widget library, by Dear ImGui
+# (src/port/game/jwin_port.cpp keeps the jwin API the player uses, the dialog
+# host in src/port/game/ui_dialogs_*.cpp shows the dialogs); jwinfsel.cpp, its
+# file selector, by the ImGui file browser src/port/game/ui_filesel*.cpp (same
+# functions, same results).
+# The editbox files are only used by ZQuest's dialogs.
 set(ZPLAYER_REPLACED_SOURCES
-    src/zcmusic.cpp
-    src/jwin.cpp
-    src/jwinfsel.cpp
     src/editbox.cpp
     src/EditboxModel.cpp
     src/EditboxView.cpp
@@ -279,8 +261,8 @@ if(NINTENDO_SWITCH)
 endif()
 list(APPEND ZPLAYER_SOURCES ${ZPLAYER_PORT_GAME_SOURCES})
 # is_only_instance(): src/win32.cpp on Windows (part of the core sources),
-# src/port/game/single_instance_port.cpp on Android, the Allegro build's
-# Unix version on the other systems.
+# src/port/game/single_instance_port.cpp on Android, 2.53's Unix version on
+# the other systems.
 if(UNIX AND NOT ANDROID)
     list(APPEND ZPLAYER_SOURCES ${CMAKE_SOURCE_DIR}/src/single_instance_unix.cpp)
 endif()
@@ -368,8 +350,8 @@ if(NOT MSVC)
     set_property(SOURCE ${ZCPORT_DIR}/zqeditor/autotest.cpp APPEND PROPERTY COMPILE_OPTIONS -std=gnu++11)
 endif()
 if(MSVC)
-    # Same warning level as the zelda target (the default), keep the noise of
-    # the old code base out of the log.
+    # The default warning level, with the noise of the old code base kept out
+    # of the log.
     target_compile_options(zplayer_compile_check PRIVATE /wd4996 /wd4244 /wd4267 /wd4305 /wd4018)
 endif()
 
@@ -391,10 +373,10 @@ if(MSVC)
 endif()
 
 # --- zplayer: the player executable (SDL3 + Vulkan) ---------------------------
-# Output: <build>/<config>/zplayer.exe, next to the Allegro zelda.exe. The
-# player opens its data relative to the working directory, like zelda.exe:
-# set ZPLAYER_DATA_DIR to a folder holding the game data (the reference
-# build's output, for instance) and the data files are copied next to
+# Output: <build>/<config>/zplayer.exe. The player opens its data relative to
+# the working directory, like 2.53's zelda.exe: set ZPLAYER_DATA_DIR to a
+# folder holding the game data (a release's, for instance; packaging/windows
+# has the files) and the data files are copied next to
 # zplayer.exe after every build; then start zplayer.exe from that folder
 # (the Visual Studio debugger does). See docs/zplayer-port.md.
 if(ZC_PORT_SDL)
@@ -409,20 +391,11 @@ if(ZC_PORT_SDL)
     list(FILTER ZPLAYER_ENTRY_SOURCES EXCLUDE REGEX "_switch\\.cpp$")
     set(ZPLAYER_RESOURCES)
     if(MSVC)
-        # Same icon resource as zelda.exe ("allegro_icon").
+        # The icon resource ("allegro_icon", the name 2.53's zelda.exe has).
         set(ZPLAYER_RESOURCES ${CMAKE_SOURCE_DIR}/zc_icon.rc)
     endif()
 
-    # Until every zcport module is merged the link fails (docs/zplayer-link-gaps.md),
-    # so zplayer is built on request only (--target zplayer) unless this is ON.
-    # A zplayer-only configuration (ZC_ZPLAYER_ONLY, 64-bit builds) exists
-    # for zplayer, so there it is part of ALL by default.
-    if(ZC_ZPLAYER_ONLY)
-        set(_zplayer_in_all_default ON)
-    else()
-        set(_zplayer_in_all_default OFF)
-    endif()
-    option(ZPLAYER_IN_ALL "Build zplayer with the default (ALL) target; turn on once it links" ${_zplayer_in_all_default})
+    option(ZPLAYER_IN_ALL "Build zplayer with the default (ALL) target" ON)
 
     if(ANDROID)
         # libzplayer.so, loaded by the Java activity (android/); SDL3 is linked

@@ -10,6 +10,10 @@ that. Every test is compiled twice from the same source:
 | `conf_<name>_ref`  | `allegro/include`     | `libs/win32/alleg44.lib` (+ dll) |
 | `conf_<name>_port` | `src/port/include`    | `zcport` (+ `zcport_sdl` for `*_sdl*`) |
 
+Allegro is no longer in the repository since X.18. For the reference programs, check
+out X.17 (or an earlier version) into another folder and configure with
+`-DCONF_ALLEGRO_ROOT=<that folder>`; without it only the port programs are built.
+
 Both print one line per check, `test_name/case: value`, and
 `run_conformance.py` compares the two outputs line by line. **The reference
 build is the authority**: when it and the port disagree, the port is wrong (or the
@@ -44,7 +48,8 @@ side alone. Then, in your own build directory:
 
 ```
 cmake -S "<repo>" -B "<repo>/build-wf-<you>" -G "Visual Studio 17 2022" -A Win32 ^
-      -DZC_PORT_SDL=OFF -DBISON_EXECUTABLE=... -DFLEX_EXECUTABLE=...
+      -DZC_PORT_SDL=OFF -DCONF_ALLEGRO_ROOT=<a checkout of X.17> ^
+      -DBISON_EXECUTABLE=... -DFLEX_EXECUTABLE=...
 cmake --build "<repo>/build-wf-<you>" --config Release --target conf_all -- -m -v:minimal -nologo
 ```
 

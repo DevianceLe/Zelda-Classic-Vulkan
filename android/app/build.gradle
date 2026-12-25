@@ -28,7 +28,6 @@ android {
             cmake {
                 arguments "-DANDROID_PLATFORM=android-26",
                           "-DANDROID_STL=c++_static",
-                          "-DZC_ZPLAYER_ONLY=ON",
                           "-DZC_PORT_SDL=ON"
                 targets "zplayer"
                 // phones and tablets (arm64) and the emulator on this PC (x86_64)

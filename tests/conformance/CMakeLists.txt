@@ -1,5 +1,6 @@
 # Conformance harness: every tests/conformance/test_<name>.cpp becomes
 #   conf_<name>_ref   compiled against allegro/include, linked with alleg44.lib
+#                     (both of an older checkout: CONF_ALLEGRO_ROOT below)
 #   conf_<name>_port  compiled against src/port/include, linked with zcport
 # (*_portonly.cpp: port program only; *_sdl*: the port program also links
 # zcport_sdl, and both sides default to SYSTEM_AUTODETECT).
@@ -55,9 +56,8 @@ else()
     set(CONF_STANDALONE OFF)
 endif()
 
-# The game build adds allegro/include (and others) to every directory. The port
-# programs must see only src/port/include, so start this directory clean and
-# add include paths per target.
+# The port programs must see only src/port/include and the reference programs only
+# Allegro's, so start this directory clean and add include paths per target.
 set_property(DIRECTORY PROPERTY INCLUDE_DIRECTORIES "")
 
 # The top level forces /SUBSYSTEM:WINDOWS on executables; these are console
@@ -66,9 +66,12 @@ if(MSVC)
     string(REPLACE "/SUBSYSTEM:WINDOWS" "" CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS}")
 endif()
 
-set(CONF_ALLEGRO_INCLUDE "${CONF_ROOT}/allegro/include")
-set(CONF_ALLEGRO_LIB "${CONF_ROOT}/libs/win32/alleg44.lib")
-set(CONF_ALLEGRO_DLL "${CONF_ROOT}/bin/win32/alleg44.dll")
+# Allegro itself left the repository in X.18; X.17 and earlier have it.
+set(CONF_ALLEGRO_ROOT "" CACHE PATH
+    "A checkout of X.17 or earlier, for the reference side (allegro/include, libs/win32, bin/win32); empty = port programs only")
+set(CONF_ALLEGRO_INCLUDE "${CONF_ALLEGRO_ROOT}/allegro/include")
+set(CONF_ALLEGRO_LIB "${CONF_ALLEGRO_ROOT}/libs/win32/alleg44.lib")
+set(CONF_ALLEGRO_DLL "${CONF_ALLEGRO_ROOT}/bin/win32/alleg44.dll")
 set(CONF_DEFAULT_DATA_DIR "${CONF_ROOT}/build/Release" CACHE PATH
     "Default --data directory of the conformance programs")
 get_filename_component(conf_quests_default "${CONF_ROOT}/../quests" ABSOLUTE)
@@ -102,7 +105,7 @@ endif()
 # A 64-bit build gets the port programs, whose output can be compared with the
 # reference programs of a 32-bit build.
 set(CONF_HAVE_REF ON)
-if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+if(CMAKE_SIZEOF_VOID_P EQUAL 8 OR NOT EXISTS "${CONF_ALLEGRO_LIB}")
     set(CONF_HAVE_REF OFF)
 endif()
 
