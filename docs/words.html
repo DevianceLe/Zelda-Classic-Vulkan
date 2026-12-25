@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Words explained - Zelda Classic Vulkan guide</title>
+<meta name="description" content="The words ZQuest uses, from tile and combo to DMap and warp, each in a few plain sentences with an example.">
+<link rel="icon" href="assets/heart.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#text">Skip to the text</a>
+<header class="top"><div>
+<a class="name" href="index.html">Zelda Classic Vulkan guide</a>
+<nav class="links" aria-label="Project"><a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest">Download</a><a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan">GitHub</a></nav>
+<button id="pages" type="button" aria-expanded="false" aria-controls="side">All pages</button>
+</div></header>
+<div class="wrap">
+<nav class="side" id="side" aria-label="Pages"><div>
+<h2>Start here</h2>
+<ul>
+<li><a href="index.html">Welcome</a></li>
+<li><a href="download.html">Download and start</a></li>
+</ul>
+<h2>Play</h2>
+<ul>
+<li><a href="first-game.html">Your first game</a></li>
+<li><a href="controls.html">Keys and gamepads</a></li>
+<li><a href="more-quests.html">Play more quests</a></li>
+<li><a href="saving.html">Saving, replays, cheats</a></li>
+<li><a href="settings.html">Settings worth knowing</a></li>
+<li><a href="problems.html">Something is wrong</a></li>
+</ul>
+<h2>Make your own</h2>
+<ul>
+<li><a href="zquest.html">A tour of ZQuest</a></li>
+<li><a href="lesson-1.html">1. Change a screen</a></li>
+<li><a href="lesson-2.html">2. Your own map</a></li>
+<li><a href="lesson-3.html">3. A cave with a sword</a></li>
+<li><a href="lesson-4.html">4. Into a dungeon</a></li>
+<li><a href="what-next.html">What next</a></li>
+<li><a href="words.html" aria-current="page">Words explained</a></li>
+<li><a href="zquest-keys.html">ZQuest keys and menus</a></li>
+</ul>
+</div></nav>
+<main id="text">
+<h1>Words explained</h1>
+<p class="lead">ZQuest has its own words for things. Here is what they mean, each with an example. You don't need them all at once: the lessons send you here when one comes up.</p>
+
+<h2>What you draw with</h2>
+<dl class="words">
+<dt id="tile">Tile</dt>
+<dd>A small picture, 16 dots wide and 16 high. Everything you see is made of tiles: a bush, a sword, Link himself. You see them all with <kbd>T</kbd>.</dd>
+<dt id="combo">Combo</dt>
+<dd>A building block for screens: a tile, plus what it does. The combo of a bush looks like a bush and also stops Link. The list on the right of ZQuest's window is the list of combos, and you draw with them in <a href="lesson-1.html">lesson 1</a>.</dd>
+<dt id="combo-type">Combo type</dt>
+<dd>What a combo does, for example when Link steps on it. Most have none. The black cave entrance has the type "Cave (Walk Down) [A]": Link walks down into it, and <a href="#warp">warp</a> A of the screen says where it leads.</dd>
+<dt id="cset">CSet</dt>
+<dd>Short for color set: the 16 colors a tile is drawn in. The same mountain is green in CSet 2 and orange in CSet 3. The keys <kbd>-</kbd> and <kbd>=</kbd> change the CSet you draw with.</dd>
+<dt id="palette">Palette</dt>
+<dd>All the colors a place can use. The CSets are its parts. Give a dungeon another palette and its walls have other colors, without drawing anything new. In the game the DMap decides which one is used. <kbd>F4</kbd> chooses the one you see while you draw a screen.</dd>
+<dt id="layer">Layer</dt>
+<dd>An extra sheet that lies on top of a screen, like a drawing on clear film. Put the leaves of a tree on layer 3, and Link walks under them. A screen can have six. <kbd>F12</kbd> sets them up.</dd>
+<dt id="ffc">FFC</dt>
+<dd>Short for freeform combo: a combo that isn't tied to the squares of the screen. It can stand anywhere and move, for example a platform that glides over water. <kbd>F7</kbd> shows the ones on a screen.</dd>
+<dt id="tileset">Tileset</dt>
+<dd>A collection of tiles and combos in one style, to build a quest with. A new quest starts with the look of the first <i>Legend of Zelda</i>. <span class="menu">File <i>&gt;</i> Load Tileset...</span> starts a new quest with the look of another one.</dd>
+</dl>
+
+<h2>Where things are</h2>
+<dl class="words">
+<dt id="screen">Screen</dt>
+<dd>The part of the land you see at one time, 16 combos wide and 11 high. When Link walks out at the edge, the next screen follows.</dd>
+<dt id="screen-number">Screen number</dt>
+<dd>Says where a screen lies on its map: first the row, 0 to 7 from the top, then the column, 0 to 9 and on with A to F. So 77 is row 7, column 7, and the screen to the right of 79 is 7A. Numbers from 80 on are special screens: 80 is the inside of caves.</dd>
+<dt id="map">Map</dt>
+<dd>A sheet with room for 16 by 8 screens. A map is only the drawing. In a new quest, map 1 holds the whole overworld, the open land, and maps 2 and 3 hold the dungeons. You add your own in <a href="lesson-2.html">lesson 2</a>.</dd>
+<dt id="dmap">DMap</dt>
+<dd>A place in the game: it takes a map and adds a name, music, colors and a kind, such as overworld or dungeon. In a new quest, "0-Overworld" uses map 1, and "1-Lv. 1 Eagle" is the first dungeon. Several DMaps can use different parts of the same map.</dd>
+</dl>
+
+<h2>Getting from one place to another</h2>
+<dl class="words">
+<dt id="warp">Warp</dt>
+<dd>A way to somewhere else. A tile warp starts where Link steps on a certain combo, such as a cave entrance. A side warp starts when he leaves the screen at an edge, such as the door out of a dungeon. A warp goes one way only, so the way back is a second warp. You set both in <a href="lesson-4.html">lesson 4</a>.</dd>
+<dt id="warp-return">Warp return square</dt>
+<dd>The spot where Link arrives on a screen, shown as a blue frame. Put it right below a cave entrance, and he comes out of that entrance. Each screen has four, A to D.</dd>
+<dt id="door">Door</dt>
+<dd>A door in the wall of a dungeon room. <kbd>F6</kbd> gives each side one: open, locked (needs a key), shutter, bombable and others. The doors always sit in the middle of the walls, where the first quest's dungeon rooms have them.</dd>
+</dl>
+
+<h2>What happens on a screen</h2>
+<dl class="words">
+<dt id="enemy">Enemy</dt>
+<dd>A creature that Link fights, like the Octorok that spits stones. <kbd>E</kbd> chooses up to ten for a screen. They move by themselves, so you don't place them on a spot.</dd>
+<dt id="item">Item</dt>
+<dd>Something Link can pick up: a rupee, a key, a sword. <kbd>I</kbd> puts one on the screen. Items in caves are chosen another way, see <a href="#room-type">room type</a>.</dd>
+<dt id="room-type">Room type</dt>
+<dd>What goes on inside a cave or a special room: nothing, a shop, a gift, a game for money. For the cave with the sword it's "Special Item". <kbd>R</kbd> sets it, then <kbd>A</kbd> asks for what belongs to it, such as which item. See <a href="lesson-3.html">lesson 3</a>.</dd>
+<dt id="guy">Guy</dt>
+<dd>The person who stands in such a room. "Abei" is the old man, and there are also a merchant, a fairy and others. <kbd>G</kbd> chooses one.</dd>
+<dt id="string">String</dt>
+<dd>A text the game shows, such as "IT'S DANGEROUS TO GO ALONE! TAKE THIS." You write and change them in <span class="menu">Quest <i>&gt;</i> Strings</span>. <kbd>S</kbd> chooses which one the guy on this screen says.</dd>
+<dt id="flag">Flag</dt>
+<dd>An invisible mark on one square of a screen that says something special can happen there. With "Burn Trigger (Any)" on a bush, fire on that bush sets off the screen's <a href="#secret">secret</a>. <kbd>F8</kbd> places flags, <kbd>F</kbd> shows them.</dd>
+<dt id="secret">Secret</dt>
+<dd>A change on a screen that the player sets off: a bush burns and there is a staircase. A flag marks the spot, and <span class="menu">Screen <i>&gt;</i> Secret Combos</span> (<kbd>F5</kbd>) says which combo appears.</dd>
+</dl>
+
+<h2>The quest as a whole</h2>
+<dl class="words">
+<dt id="quest-file">Quest file</dt>
+<dd>Your whole quest in one file whose name ends in <code>.qst</code>, for example <code>my-first-quest.qst</code>. That's what you give to a friend. Music files, if you use any, go along with it. How to open one in the player is in <a href="more-quests.html">Play more quests</a>.</dd>
+<dt id="rules">Quest rules</dt>
+<dd>Switches for how the game behaves, such as whether Link can walk diagonally or drown in water. You choose a set of them when you start a new quest, for example "Zelda 3-esque". Single ones are in <span class="menu">Quest <i>&gt;</i> Rules</span>.</dd>
+<dt id="init-data">Init data</dt>
+<dd>What the player has when a new game begins: the hearts, the rupees, the items. If Link should start with a sword in his hand, set it in <span class="menu">Quest <i>&gt;</i> Init Data</span>.</dd>
+<dt id="subscreen">Subscreen</dt>
+<dd>The parts of the picture that aren't the land: the strip at the top with the hearts and rupees, and the inventory that <kbd>Enter</kbd> opens. You can design your own in <span class="menu">Quest <i>&gt;</i> Misc Data <i>&gt;</i> Subscreens</span>.</dd>
+<dt id="zscript">ZScript</dt>
+<dd>A small programming language for things that ZQuest has no setting for, such as a boss with moves of its own. You can make a whole quest without it. The manual is the file <code>zscript.txt</code> beside the program.</dd>
+</dl>
+
+<p>Looking for a key or a menu instead? See <a href="zquest-keys.html">ZQuest keys and menus</a>.</p>
+<nav class="next" aria-label="Next page"><a href="what-next.html"><span>Back</span>What next</a><a class="fwd" href="zquest-keys.html"><span>Next</span>ZQuest keys and menus</a></nav>
+</main>
+</div>
+<footer><div>
+<p>Written for version X.17. Something here wrong or unclear? <a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/issues">Tell us on GitHub</a>.</p>
+<p>Zelda Classic is a fan project, not affiliated with or endorsed by Nintendo.</p>
+</div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

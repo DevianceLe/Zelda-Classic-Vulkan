@@ -1,0 +1,110 @@
+A tour of ZQuest
+What ZQuest is, what the parts of its window do, and how to draw, undo and save, for people who open it for the first time.
+<h1>A tour of ZQuest</h1>
+<p class="lead">ZQuest is the program that makes quests. Everything the player walks through is drawn and set up here. Its window is full of buttons, but you need only a few of them to begin.</p>
+
+<p>You don't have to learn this page by heart. Read it once, look at the numbered picture, then do <a href="lesson-1.html">lesson 1</a> and come back when you wonder what something is.</p>
+
+<div class="box">
+<p class="t">The idea in four sentences</p>
+<ol>
+<li><a href="words.html#tile">Tiles</a>, small pictures, make <a href="words.html#combo">combos</a>, the building blocks you draw with: sand, a bush, a cave entrance.</li>
+<li>Combos make a <a href="words.html#screen">screen</a>, 16 across and 11 down: what you see at one time in the game.</li>
+<li>Screens make a <a href="words.html#map">map</a>, 16 across and 8 down.</li>
+<li>A <a href="words.html#dmap">DMap</a> puts a map in the game: it gives the place its name, its music and its kind, such as overworld, the open land, or dungeon.</li>
+</ol>
+</div>
+
+<p>A new quest isn't empty. It brings along the whole land and the dungeons of the first quest, with all their combos, items, enemies and texts. You can change those, or add your own beside them.</p>
+
+<h2>Open ZQuest</h2>
+<p>ZQuest is in the same folder as the player. On Windows, double click <code>zqeditor.exe</code>. On Linux and a Mac the file is called <code>zqeditor</code>. If you don't have the folder yet, see <a href="download.html">Download and start</a>.</p>
+<p>A window called "New Quest" asks for a set of <a href="words.html#rules">quest rules</a>, the switches for how the game behaves. Leave it on Zelda 3-esque and click OK. You then see a screen full of orange mountains. That's the top left corner of the first quest's land. If no window opens at all, see <a href="problems.html#wont-start">The program doesn't start</a>.</p>
+
+<h2>What is where in the window</h2>
+<figure><img src="assets/img/zq-window.png" width="800" height="600" alt="ZQuest's window with numbers from 1 to 11 on its parts: menus at the top, the drawn screen at the left, the list of combos at the right, tabs, layers, the small map, squares, enemies and favorites below."><figcaption>For the first lessons you need 1, 2, 3, 7 and 8.</figcaption></figure>
+
+<div class="scroll"><table>
+<thead><tr><th>No.</th><th>What it is</th><th>What you do with it</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>The menus</td><td>File opens and saves. Quest has what counts for the whole quest. Screen has what counts for the one screen you see.</td></tr>
+<tr><td>2</td><td>The screen you draw on</td><td>Click in it to place the combo you picked. The darker strips around it are the edges of the neighboring screens.</td></tr>
+<tr><td>3</td><td>The combo list</td><td>Click a combo to pick it. The three columns are three views of the same list, so you can keep each one at a different place.</td></tr>
+<tr><td>4</td><td>The combo picked now</td><td>This is what the next click draws. Beside it are its number and its <a href="words.html#cset">CSet</a>, the set of colors it's drawn in.</td></tr>
+<tr><td>5</td><td>Page tabs</td><td>Bookmarks. Each one remembers a map and a screen: <code>1:77</code> is map 1, screen 77. Click another tab to work somewhere else, and the first one to get back.</td></tr>
+<tr><td>6</td><td><a href="words.html#layer">Layers</a></td><td>Extra sheets on top of a screen. Leave it on 0 for now. The small boxes hide a layer while you work, not in the game.</td></tr>
+<tr><td>7</td><td>The small map</td><td>Every square is a screen. Click one to go there. Above it stand the map (M) and the <a href="words.html#screen-number">screen number</a> (S).</td></tr>
+<tr><td>8</td><td>The squares</td><td>They place one thing on the screen: click a square, then the spot. More about them below.</td></tr>
+<tr><td>9</td><td>The screen's <a href="words.html#enemy">enemies</a></td><td>It shows who waits on this screen. Click it to change them, or press <kbd>E</kbd>.</td></tr>
+<tr><td>10</td><td>Favorite commands</td><td>Click a button that says (None) and choose a command. From then on the button does that.</td></tr>
+<tr><td>11</td><td>Favorite combos</td><td>Click a free place to keep the combo you picked. Click it later to pick it again. <kbd>Ctrl</kbd> + click empties a place.</td></tr>
+</tbody></table></div>
+
+<h3>The eight squares (number 8)</h3>
+<ul>
+<li>The gem is the screen's <a href="words.html#item">item</a>, something lying there to pick up. A click opens the list of items first.</li>
+<li>The stairs mark where a hidden staircase appears when Link pushes the right block.</li>
+<li>The green square is from old versions. ZQuest says "Obsolete Square" when you click it. You don't need it.</li>
+<li>The flag places <a href="words.html#flag">flags</a>, invisible marks such as "this can be burned". A click opens the list of flags first, and a right click ends placing them.</li>
+<li>The blue squares A to D are <a href="words.html#warp-return">warp return squares</a>: the places where Link arrives. You'll use A in <a href="lesson-2.html">lesson 2</a>.</li>
+</ul>
+<p>Clicked one by mistake? Press <kbd>Esc</kbd> once and nothing is moved.</p>
+<div class="tip"><p><b>"Save changes to my-first-quest.qst?" or "Really want to quit?"</b> <kbd>Esc</kbd> also means leaving ZQuest when nothing else is going on. Click Cancel in the first box or No in the second, and you're back where you were.</p></div>
+
+<h2>Draw with the mouse</h2>
+<div class="scroll"><table>
+<thead><tr><th>Do this on the screen</th><th>And this happens</th></tr></thead>
+<tbody>
+<tr><td>Click</td><td>The picked combo is placed there.</td></tr>
+<tr><td>Hold the button and move</td><td>You draw a line of it.</td></tr>
+<tr><td><kbd>Ctrl</kbd> + click</td><td>The whole connected area is filled with it.</td></tr>
+<tr><td><kbd>Alt</kbd> + click</td><td>You pick up the combo under the mouse, so you don't have to look for it in the list. Hold <kbd>Shift</kbd> as well to take its colors along.</td></tr>
+<tr><td>Right click</td><td>A menu opens with more: replace all, bigger brushes, ways to fill.</td></tr>
+<tr><td>Drag an item</td><td>It moves to where you let go.</td></tr>
+<tr><td>Rest the mouse on a square</td><td>A small box tells you its combo, CSet, flags and <a href="words.html#combo-type">combo type</a>, which is what the combo does.</td></tr>
+</tbody></table></div>
+
+<figure><img src="assets/img/zq-right-click.png" width="800" height="600" alt="The menu of a right click on the screen, with Select Combo, Scroll to Combo, Edit Combo, Replace All, Draw Block, Set Brush Width, Set Brush Height and Set Fill Type." loading="lazy"><figcaption>The menu of a right click. Esc closes it.</figcaption></figure>
+
+<h3>Find a combo</h3>
+<p>The list is long. Click into one of its columns, then turn the mouse wheel over it, or click the small arrows above the column.</p>
+<p>To look around faster, press <kbd>K</kbd>. A large window shows a whole page of combos at once, and the arrows at its bottom right turn the pages. It doesn't pick a combo for you. Remember the page number beside "p:" and click Done. Then press <kbd>P</kbd>, type the number and click OK: the list jumps to that page.</p>
+<div class="warn"><p><b>Only look and turn pages in that window.</b> Combos are also changed there, and some letter keys do it without asking. If a window for a single combo opens, click Cancel.</p></div>
+<figure><img src="assets/img/zq-combo-pages.png" width="800" height="600" alt="A large window filled with bushes, statues, rocks, water and other combos. At its bottom right are Edit, Done and the page number." loading="lazy"><figcaption>Page 0 of the combos. The number is at the bottom right, beside "p:".</figcaption></figure>
+
+<div class="tip"><p><b>A click draws something strange, or nothing?</b> Look at the button to the right of the menus. It should say Normal. If it doesn't, click it until it does. Then check that layer 0 is the dark one of the layer buttons.</p></div>
+
+<h2>Move around</h2>
+<ul>
+<li>The arrow keys go to the next screen in that direction.</li>
+<li>A click in the small map goes to any screen of this map.</li>
+<li><kbd>.</kbd> goes to the next map and <kbd>,</kbd> to the one before. <span class="menu">Edit <i>&gt;</i> Maps <i>&gt;</i> Goto Map...</span> lists them all.</li>
+</ul>
+<div class="tip"><p><b>Suddenly somewhere else?</b> The mouse wheel over the small map changes the map. Look at M above it and go back with <kbd>,</kbd> or <kbd>.</kbd></p></div>
+
+<h2>Undo a mistake</h2>
+<p>Press <kbd>U</kbd>. It takes back the last thing you drew, and only that one. Press <kbd>U</kbd> again and it's there again. So look after every few clicks, and save when you like what you see.</p>
+<p>If a lot went wrong, <span class="menu">File <i>&gt;</i> Revert</span> goes back to the quest as you last saved it. It asks first, because everything since then is lost.</p>
+
+<h2>Save your work</h2>
+<p>The first time, choose <span class="menu">File <i>&gt;</i> Save as...</span> and give the quest a name. <a href="lesson-1.html">Lesson 1</a> goes through it. After that, <kbd>F2</kbd> saves. A small box says that it's saved: click OK. A quest is one file whose name ends in <code>.qst</code>.</p>
+<figure><img src="assets/img/zq-file-menu.png" width="800" height="600" alt="The File menu open, with New, Open, Save, Save as, Revert, Quest Templates, Load Tileset, Import, Export and Exit." loading="lazy"><figcaption>The File menu. Save is gray as long as nothing has changed.</figcaption></figure>
+<p>To go on another day, start ZQuest, click OK in the "New Quest" window, press <kbd>F3</kbd>, click your file and then OK.</p>
+<p>ZQuest also looks after your work by itself:</p>
+<ul>
+<li>When you save, the version before stays beside your quest, as <code>my-first-quest.qb0</code>. To open it, press <kbd>F3</kbd> and choose "Quest Auto-backups" at "Type". Then save it under a new name.</li>
+<li>Every few minutes it writes a copy, <code>my-first-quest.qt0</code>. If ZQuest was closed by a crash, the next start offers to load that copy. Click Yes, then save with <kbd>F2</kbd>.</li>
+<li>If you close ZQuest with unsaved changes, it asks whether to save them.</li>
+</ul>
+<p>How many copies are kept and how often is set in <span class="menu">Etc <i>&gt;</i> Options...</span></p>
+
+<h2>Looks wrong, but is normal</h2>
+<ul>
+<li>Gray flicker like an old TV without a picture means "nothing here yet". You see it in empty favorites and in the small map of an empty map.</li>
+<li>A screen that is all blue is an empty one.</li>
+<li>The lower half of the bottom row is darker because the game doesn't show that part.</li>
+<li>Text in the bottom right corner of the screen lists what is set up there, such as its cave and its message. It isn't part of the picture.</li>
+</ul>
+
+<h2>Now make something</h2>
+<p><a href="lesson-1.html">Lesson 1</a> changes a screen of the first quest and plays it. If a word stops you, look in <a href="words.html">Words explained</a>. All keys and menus are in <a href="zquest-keys.html">ZQuest keys and menus</a>.</p>

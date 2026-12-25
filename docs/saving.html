@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saving, replays, cheats - Zelda Classic Vulkan guide</title>
+<meta name="description" content="When the game is saved and when it isn&#x27;t, how to copy, delete, back up and move your saved games, and how replays and cheats work.">
+<link rel="icon" href="assets/heart.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#text">Skip to the text</a>
+<header class="top"><div>
+<a class="name" href="index.html">Zelda Classic Vulkan guide</a>
+<nav class="links" aria-label="Project"><a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest">Download</a><a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan">GitHub</a></nav>
+<button id="pages" type="button" aria-expanded="false" aria-controls="side">All pages</button>
+</div></header>
+<div class="wrap">
+<nav class="side" id="side" aria-label="Pages"><div>
+<h2>Start here</h2>
+<ul>
+<li><a href="index.html">Welcome</a></li>
+<li><a href="download.html">Download and start</a></li>
+</ul>
+<h2>Play</h2>
+<ul>
+<li><a href="first-game.html">Your first game</a></li>
+<li><a href="controls.html">Keys and gamepads</a></li>
+<li><a href="more-quests.html">Play more quests</a></li>
+<li><a href="saving.html" aria-current="page">Saving, replays, cheats</a></li>
+<li><a href="settings.html">Settings worth knowing</a></li>
+<li><a href="problems.html">Something is wrong</a></li>
+</ul>
+<h2>Make your own</h2>
+<ul>
+<li><a href="zquest.html">A tour of ZQuest</a></li>
+<li><a href="lesson-1.html">1. Change a screen</a></li>
+<li><a href="lesson-2.html">2. Your own map</a></li>
+<li><a href="lesson-3.html">3. A cave with a sword</a></li>
+<li><a href="lesson-4.html">4. Into a dungeon</a></li>
+<li><a href="what-next.html">What next</a></li>
+<li><a href="words.html">Words explained</a></li>
+<li><a href="zquest-keys.html">ZQuest keys and menus</a></li>
+</ul>
+</div></nav>
+<main id="text">
+<h1>Saving, replays, cheats</h1>
+<p class="lead">The game doesn't save while you walk around. You save by ending the game with <kbd>F6</kbd> and choosing SAVE. It takes a few seconds, and it's the one habit to pick up.</p>
+
+<div class="box"><p class="t">In short</p>
+<ul>
+<li><kbd>F6</kbd>, <b>Yes</b>, down arrow, <kbd>Enter</kbd>: saved.</li>
+<li>Closing the window, <kbd>F10</kbd> (Quit) and <kbd>F9</kbd> (Reset) don't save.</li>
+<li>Your saved games are in the file <code>zc.sav</code> in the player's folder. Copy it now and then.</li>
+</ul></div>
+
+<h2 id="save">Save your game</h2>
+<ol class="steps">
+<li><b>Press F6</b>
+<p>Or press <kbd>Esc</kbd> and choose <span class="menu">Game <i>&gt;</i> End Game</span>. On a laptop you may have to hold <kbd>Fn</kbd> as well. You can do this anywhere, also in the middle of a dungeon.</p>
+<figure><img src="assets/img/end-game.png" width="640" height="480" alt="A box asking End current game? with the buttons Yes and No, over the darkened game." loading="lazy"><figcaption>It sounds final, but nothing is lost yet.</figcaption></figure></li>
+<li><b>Click Yes</b>
+<p>The screen turns black and shows three lines: CONTINUE, SAVE and RETRY. A small heart on the left shows which one you're on.</p>
+<figure><img src="assets/img/save-screen.png" width="640" height="480" alt="A black screen with the lines CONTINUE, SAVE and RETRY. A small heart stands beside CONTINUE." loading="lazy"><figcaption>The heart starts on CONTINUE. SAVE is one line further down.</figcaption></figure></li>
+<li><b>Press the down arrow once, then Enter</b>
+<p>SAVE blinks for a second. Then you see the list of saved games again, and your game is saved. Press <kbd>Enter</kbd> to go on playing, or <kbd>F10</kbd> and <b>Yes</b> to close the player.</p></li>
+</ol>
+<div class="scroll"><table>
+<thead><tr><th>Line</th><th>What happens</th><th>Saved?</th></tr></thead>
+<tbody>
+<tr><td>CONTINUE</td><td>You go on playing from the last starting place.</td><td>No</td></tr>
+<tr><td>SAVE</td><td>Your game is saved, and you're back in the list of saved games.</td><td>Yes</td></tr>
+<tr><td>RETRY</td><td>You're back in the list, and everything since your last save is gone.</td><td>No</td></tr>
+</tbody></table></div>
+<p>The same three lines come up when Link dies. Dying doesn't take away what you've found, so it's a good moment to choose SAVE. In quests made with the versions 2.55 and 3.0 the lines are named CONTINUE, SAVE AND QUIT and QUIT WITHOUT SAVING.</p>
+<div class="warn"><p><b>Closing the window loses what you did since the last save.</b> The player asks "Quit Zelda Classic?" but doesn't warn you that something isn't saved. The same goes for <kbd>F9</kbd>, which asks "Reset system?" and takes you to the title picture.</p></div>
+
+<h3>Where you come back</h3>
+<p>You keep your items, your money and everything you've opened. You don't come back to the exact spot, though. The game puts you at a starting place, usually where the quest begins or at the entrance of the dungeon you were in, and often with only a few hearts filled. That's normal.</p>
+
+<h3>Quests that do it differently</h3>
+<ul>
+<li><b>There is no SAVE line, only CONTINUE and RETRY.</b> Then the quest has its own places for saving. Stand on one and press <kbd>Enter</kbd>: you can choose SAVE (or SAVE AND QUIT), DON'T SAVE or QUIT. QUIT leaves <b>without</b> saving.</li>
+<li><b>F6 does nothing.</b> The author has turned it off. Here too, look for places to save. <span class="menu">Game <i>&gt;</i> End Game</span> in the menu may still ask "End current game?". If the box also says that the continue screen is disabled, Yes takes you out <b>without</b> saving.</li>
+<li><b>You've finished the quest.</b> The game saves by itself at the end.</li>
+</ul>
+
+<h2 id="copy">Copy or delete a saved game</h2>
+<p>A copy is useful before a hard decision, or if someone else wants to go on from the same place. Both are done in the list of saved games.</p>
+<figure><img src="assets/img/select-ready.png" width="640" height="480" alt="The list of saved games with one entry, LINK. Below it are the lines REGISTER YOUR NAME, COPY FILE and DELETE FILE." loading="lazy"><figcaption>The two lines you need are at the bottom.</figcaption></figure>
+<ol class="steps">
+<li><b>Move the heart to COPY FILE or DELETE FILE and press Enter</b>
+<p>The line changes its color, and the heart jumps up to the saved games.</p></li>
+<li><b>Move the heart to the saved game you mean</b>
+<p>The list shows three at a time. With more than three, the left and right arrow keys turn the page. <kbd>X</kbd> takes you back without changing anything.</p></li>
+<li><b>Press Enter</b>
+<p>A copy appears at the end of the list, with the same name. A deleted game disappears.</p></li>
+</ol>
+<div class="warn"><p><b>Deleting doesn't ask again.</b> Look twice at where the heart is before you press <kbd>Enter</kbd>. If the wrong one is gone, <a href="#older">get an older save back</a>.</p></div>
+<p>There's room for 15 saved games. When all 15 are taken, COPY FILE does nothing until you delete one.</p>
+
+<h2 id="backup">Keep a backup</h2>
+<p>All your saved games are in one file, <code>zc.sav</code>. It's in the player's folder, beside <code>zplayer.exe</code>, unless you've chosen <a href="#folder">another folder</a>. On a Switch it's in <code>/switch/zplayer/</code> on the SD card.</p>
+<ol class="steps">
+<li><b>Save your game and close the player</b></li>
+<li><b>Copy <code>zc.sav</code> and <code>zc.icn</code> to another place</b>
+<p>A USB stick or an online folder is good. <code>zc.icn</code> only holds the small pictures in the list, but it belongs with the other file.</p></li>
+</ol>
+
+<h3 id="older">Get an older save back</h3>
+<p>The player also keeps copies by itself. Each time it writes your saved games, the file from before goes into the folder <code>backup</code>, and the last ten stay there. It also writes them when you close it, so ten copies can be used up in a few days.</p>
+<ol class="steps">
+<li><b>Close the player</b></li>
+<li><b>Copy the folder <code>backup</code> to your desktop</b>
+<p>Each time you close the player, it adds a file to its own <code>backup</code> and keeps only the last ten. In your copy they all stay.</p></li>
+<li><b>Rename <code>zc.sav</code> to <code>zc-now.sav</code></b>
+<p>That way you can go back if the older one isn't better.</p></li>
+<li><b>In your copy, open the folder <code>zc</code></b>
+<p>The files are named <code>zc-backup-001.sav</code> and so on. The highest number is the newest.</p></li>
+<li><b>Copy the newest into the player's folder and name it <code>zc.sav</code></b>
+<p>If your computer doesn't show the ending <code>.sav</code>, don't type it either: <code>zc</code> is enough.</p></li>
+<li><b>Start the player and look at the list</b>
+<p>Not the right one? Close the player, delete this <code>zc.sav</code> and do step 5 with the next lower number.</p></li>
+</ol>
+<p>All your saved games go back to that time together, not only the one you're missing. If the list is empty or the player says it can't find a saved game file, see <a href="problems.html#saves-gone">My saved games are gone</a>.</p>
+
+<h2 id="move">Move your saves to another computer</h2>
+<p>The same steps bring them into a newer download of the player.</p>
+<ol class="steps">
+<li><b>Set up the player on the other computer</b>
+<p>As in <a href="download.html">Download and start</a>. Don't start it yet.</p></li>
+<li><b>Copy <code>zc.sav</code> and <code>zc.icn</code> into its folder</b>
+<p>If the computer asks whether to replace <code>zc.icn</code>, say yes.</p></li>
+<li><b>Copy your quests too</b>
+<p>The saved games don't contain the quests. Put every <code>.qst</code> file you play, and its music, into the new player's folder under the same name as before.</p></li>
+<li><b>Start the player</b>
+<p>Your list is there. If you see "Can't Find Saved Game File", click <b>Cancel</b>, not OK. The player closes, and you can put <code>zc.sav</code> into the right folder.</p></li>
+</ol>
+<h3 id="folder">Keep the saves in another folder</h3>
+<p>This can be a folder that's copied to the internet by itself, for example.</p>
+<ol class="steps">
+<li><b>Save your game</b></li>
+<li><b>Open <span class="menu">Settings <i>&gt;</i> More Options...</span> and scroll down to "Saved games"</b>
+<p>Click <b>Choose...</b> and pick the folder.</p></li>
+<li><b>Click Copy</b>
+<p>The player asks this when the folder has no saved games yet. The ones you have now are copied there.</p></li>
+<li><b>Close the player and start it again</b>
+<p>Do this right away. The new folder is used from the next start, and what you save before that still goes to the old one.</p></li>
+</ol>
+
+<h2 id="replays">Record your game and watch it again</h2>
+<p>A replay is a recording of what you pressed. The player can play the game back from it, from the first step.</p>
+<ol class="steps">
+<li><b>Press Esc and choose <span class="menu">Misc <i>&gt;</i> Replay <i>&gt;</i> Record New Games</span></b>
+<p>A box says that games started from now on are recorded. Click <b>OK</b>. This stays on until you choose it again.</p></li>
+<li><b>Start a new game and play</b>
+<p>It has to be a saved game you haven't played yet. After that it's recorded each time you play it. The recordings are in the folder <code>replays</code> in the player's folder, named after the quest, your name and the time.</p></li>
+<li><b>To watch one, choose <span class="menu">Misc <i>&gt;</i> Replay <i>&gt;</i> Load Replay...</span></b>
+<p>Save first if you're in a game, because it ends for the replay. Pick the file and click <b>OK</b>. The word REPLAY and the time are shown at the top right.</p></li>
+</ol>
+<p>Watching doesn't change your saved games. At the end a box asks whether you want to play on yourself or go to the title screen. <span class="menu">Misc <i>&gt;</i> Replay <i>&gt;</i> Stop and Play On...</span> hands the game over to you earlier. Either way, nothing you do from there is saved.</p>
+<p>To show a replay to a friend, send the <code>.zcplay</code> file from the folder <code>replays</code>. Your friend needs the same quest and should use the same version of the player. With another version the game can go a different way.</p>
+
+<h2 id="cheats">Cheats</h2>
+<p>Cheats only work in quests whose author allows them, and you need the author's code. Look in the text file that came with the quest.</p>
+<ol class="steps">
+<li><b>Start the quest and press Esc</b>
+<p>If the bar on top has a menu named Cheat, this quest has codes. If it hasn't, there are no cheats in it.</p></li>
+<li><b>Choose <span class="menu">Cheat <i>&gt;</i> Enter code...</span></b>
+<p>Type the code and click <b>OK</b>. A box says "Cheat level 1 enabled", or a higher number up to 4. The higher the level, the more you can do. "Invalid cheat code" means that the code is wrong: check capital letters too.</p></li>
+<li><b>Open the Cheat menu again</b>
+<p>It now lists what you can use. Many of them have a key as well: hold <kbd>Ctrl</kbd> and <kbd>Shift</kbd> and press it. The code counts until you leave the game. Enter it again the next time you play.</p></li>
+</ol>
+<div class="scroll"><table>
+<thead><tr><th>Level</th><th>Hold Ctrl + Shift and press</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><kbd>H</kbd> fills your hearts, <kbd>M</kbd> your magic, <kbd>R</kbd> your money, <kbd>B</kbd> your bombs, <kbd>A</kbd> your arrows</td></tr>
+<tr><td>2</td><td><kbd>I</kbd> stops the enemies, and nothing can hurt you. In the menu you can also set your heart containers, your magic containers and how many bombs you can carry.</td></tr>
+<tr><td>3</td><td>Nothing on a key. In the menu, Link Data... changes what Link has.</td></tr>
+<tr><td>4</td><td><kbd>F11</kbd> lets you walk through walls, <kbd>K</kbd> beats the enemies on the screen, <kbd>L</kbd> turns the light on or off, <kbd>G</kbd> takes you to another screen, <kbd>Q</kbd> makes Link fast</td></tr>
+</tbody></table></div>
+<p>Each level includes the ones below it. When you save afterwards, the details of that saved game say "Used Cheats", and that stays. If you want a clean one, <a href="#copy">make a copy</a> first.</p>
+<p>In a quest of your own you set the codes yourself: <span class="menu">Quest <i>&gt;</i> Cheats</span> in ZQuest.</p>
+<nav class="next" aria-label="Next page"><a href="more-quests.html"><span>Back</span>Play more quests</a><a class="fwd" href="settings.html"><span>Next</span>Settings worth knowing</a></nav>
+</main>
+</div>
+<footer><div>
+<p>Written for version X.17. Something here wrong or unclear? <a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/issues">Tell us on GitHub</a>.</p>
+<p>Zelda Classic is a fan project, not affiliated with or endorsed by Nintendo.</p>
+</div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

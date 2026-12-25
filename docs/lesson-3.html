@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 3: a cave with a sword - Zelda Classic Vulkan guide</title>
+<meta name="description" content="Give your quest a cave where an old man says something and hands Link a sword, step by step with pictures.">
+<link rel="icon" href="assets/heart.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#text">Skip to the text</a>
+<header class="top"><div>
+<a class="name" href="index.html">Zelda Classic Vulkan guide</a>
+<nav class="links" aria-label="Project"><a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest">Download</a><a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan">GitHub</a></nav>
+<button id="pages" type="button" aria-expanded="false" aria-controls="side">All pages</button>
+</div></header>
+<div class="wrap">
+<nav class="side" id="side" aria-label="Pages"><div>
+<h2>Start here</h2>
+<ul>
+<li><a href="index.html">Welcome</a></li>
+<li><a href="download.html">Download and start</a></li>
+</ul>
+<h2>Play</h2>
+<ul>
+<li><a href="first-game.html">Your first game</a></li>
+<li><a href="controls.html">Keys and gamepads</a></li>
+<li><a href="more-quests.html">Play more quests</a></li>
+<li><a href="saving.html">Saving, replays, cheats</a></li>
+<li><a href="settings.html">Settings worth knowing</a></li>
+<li><a href="problems.html">Something is wrong</a></li>
+</ul>
+<h2>Make your own</h2>
+<ul>
+<li><a href="zquest.html">A tour of ZQuest</a></li>
+<li><a href="lesson-1.html">1. Change a screen</a></li>
+<li><a href="lesson-2.html">2. Your own map</a></li>
+<li><a href="lesson-3.html" aria-current="page">3. A cave with a sword</a></li>
+<li><a href="lesson-4.html">4. Into a dungeon</a></li>
+<li><a href="what-next.html">What next</a></li>
+<li><a href="words.html">Words explained</a></li>
+<li><a href="zquest-keys.html">ZQuest keys and menus</a></li>
+</ul>
+</div></nav>
+<main id="text">
+<h1>Lesson 3: a cave with a sword</h1>
+<p class="lead">Your first screen gets a cave. An old man stands in it, says his famous line, and Link leaves with a sword.</p>
+
+<div class="box">
+<p class="t">You need</p>
+<ul>
+<li>The quest from <a href="lesson-2.html">lesson 2</a>, open in ZQuest</li>
+<li>If you closed ZQuest: start it, click OK in the "New Quest" window, press <kbd>F3</kbd> and pick <code>my-first-quest.qst</code></li>
+</ul>
+</div>
+
+<h2>Borrow a cave entrance</h2>
+<p>The first quest's land is still on map 1, and it has a cave on its first screen. You pick up the entrance there and put it down on your own screen.</p>
+<ol class="steps">
+<li><b>Choose <span class="menu">Edit <i>&gt;</i> Maps <i>&gt;</i> Goto Map...</span></b>
+<p>Click 1, then OK. You see the old land again.</p></li>
+<li><b>Go to screen 77</b>
+<p>If M 1 and S 77 stand above the small map at the bottom left, you're there already. If not, click the last full row in the small map, eighth square from the left.</p></li>
+<li><b>Rest the mouse on the black doorway</b>
+<p>A small box appears. Its last line says "Combo type: Cave (Walk Down) [A]". That is the <a href="words.html#combo-type">combo type</a>: it tells the game what a <a href="words.html#combo">combo</a>, a building block of the screen, does. This one lets Link walk down into a cave.</p></li>
+<li><b>Hold <kbd>Alt</kbd> and click the doorway</b>
+<p>Nothing changes on the screen, but the box above the combo list is black now. You're drawing with the cave entrance.</p>
+<figure><img src="assets/img/zq-cave-tooltip.png" width="800" height="600" alt="The first quest's first screen. A red frame is around the black doorway at the top left, and a small box below it says Combo type: Cave (Walk Down)." loading="lazy"><figcaption>The small box tells you what is under the mouse.</figcaption></figure>
+<div class="tip"><p><b>The doorway changed into a bush?</b> Then Alt wasn't held down, and you drew over it. Press <kbd>U</kbd> to take it back and try again.</p>
+<p><b>The window moves, or nothing happens?</b> Some computers use Alt + click for themselves. Click the doorway with the right mouse button and choose Select Combo. That does the same.</p></div></li>
+</ol>
+
+<h2>Put the entrance on your screen</h2>
+<ol class="steps">
+<li><b>Go back to map 4, screen 77</b>
+<p><span class="menu">Edit <i>&gt;</i> Maps <i>&gt;</i> Goto Map...</span>, click 4, then OK. If S 77 doesn't stand above the small map, click that square again.</p></li>
+<li><b>Click a bush in the top row</b>
+<p>The bush turns into a black entrance. Take one near the middle, not a corner.</p></li>
+<li><b>Click the blue square A at the bottom, then the sand right below the entrance</b>
+<p>The blue frame moves there. This is the <a href="words.html#warp-return">warp return square</a>, which tells the game where Link comes out of the cave. He also starts the game there.</p>
+<figure><img src="assets/img/zq-cave-placed.png" width="800" height="600" alt="Your sandy screen with bushes around it. In the top row is a black entrance in a red frame, and right below it the blue frame, marked as well." loading="lazy"><figcaption>The entrance in the row of bushes, and the blue frame right below it.</figcaption></figure></li>
+<li><b>Choose <span class="menu">Screen <i>&gt;</i> Tile Warp</span></b>
+<p>Or press <kbd>F10</kbd>. A <a href="words.html#warp">warp</a> is what carries Link from one place to another. On the tab A, the type is already Cave/Item Cellar, and that's the right one. You don't change anything here. Click OK.</p>
+<figure><img src="assets/img/zq-tile-warp-cave.png" width="800" height="600" alt="The Tile Warp window with the tab A in front. The type is Cave/Item Cellar." loading="lazy"><figcaption>A cave needs no other settings. The DMap and the screen don't matter for this type.</figcaption></figure></li>
+</ol>
+<p>You don't have to draw the inside of the cave. ZQuest has a black room for all caves, and you only say who and what is in it. That is set on the screen with the entrance, so stay on it.</p>
+
+<h2>Say who and what is inside</h2>
+<ol class="steps">
+<li><b>Press <kbd>R</kbd>, click Special Item, then OK</b>
+<p>R is the <a href="words.html#room-type">room type</a>: what happens in the cave. Special Item means that someone gives Link a thing. Type <kbd>S</kbd> to jump to a line with that letter, and again for the next one.</p>
+<figure><img src="assets/img/zq-room-type.png" width="800" height="600" alt="The Select Room Type window. Special Item is marked, with red frames around it and around OK." loading="lazy"><figcaption>Others in this list are Shop, Secret Money and Gamble.</figcaption></figure></li>
+<li><b>Press <kbd>A</kbd>, click Sword 1 (Wooden), then OK</b>
+<p>A asks for what the room type needs, here the <a href="words.html#item">item</a>. Type <kbd>S</kbd> and scroll down a little.</p>
+<figure><img src="assets/img/zq-cave-item.png" width="800" height="600" alt="The Select Special Item window with Sword 1 (Wooden) marked and a picture of the sword beside the list." loading="lazy"><figcaption>The picture on the right shows what you picked.</figcaption></figure>
+<div class="tip"><p><b>Don't skip this one.</b> Without it, the old man hands out a single rupee.</p></div></li>
+<li><b>Press <kbd>G</kbd>, click Abei, then OK</b>
+<p>G is the <a href="words.html#guy">guy</a>, the person in the cave. Abei is the old man.</p>
+<figure><img src="assets/img/zq-guy.png" width="800" height="600" alt="The Select Guy window: None, Abei, Abei 2, Ama, Empty, Fairy, Fire, Goriya, Merchant, Moblin, Zelda. Abei is marked." loading="lazy"><figcaption>Ama is the old woman, Merchant sells things.</figcaption></figure></li>
+<li><b>Press <kbd>S</kbd>, click the line "1: IT'S DANGEROUS TO GO ALONE! TAKE THIS.", then OK</b>
+<p>S is the message, in ZQuest called a <a href="words.html#string">string</a>. These are the texts of the first quest. How to write your own is on <a href="what-next.html#talk">What next</a>.</p>
+<figure><img src="assets/img/zq-string.png" width="800" height="600" alt="The Select Message String window, a numbered list of texts. Number 1 is marked." loading="lazy"><figcaption>Every text has a number.</figcaption></figure></li>
+<li><b>Look at the bottom right corner of the screen</b>
+<p>It now lists the warp, the item and the message. The old man has no line there.</p>
+<figure><img src="assets/img/zq-cave-done.png" width="800" height="600" alt="Your screen. At the bottom right, in a red frame, stand three lines: Tile Warp A: Cave/Item Cellar, Special Item is Sword 1 (Wooden), and String 1 with its text." loading="lazy"><figcaption>If one of the lines is missing, do its step again. If all three are missing, press <kbd>N</kbd>: that key shows and hides them.</figcaption></figure></li>
+</ol>
+
+<h2>Fetch the sword</h2>
+<ol class="steps">
+<li><b>Press <kbd>F2</kbd> and click OK</b>
+<p>Your quest is saved.</p></li>
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Test...</span> and click Test</b>
+<p>Link stands below the entrance.</p></li>
+<li><b>Walk up into the black entrance</b>
+<p>The screen goes black, then the old man is there and the text appears letter by letter. Link can't move until it's done.</p>
+<figure><img src="assets/img/cave.png" width="640" height="480" alt="A black room with an old man between two fires. Above him the text IT'S DANGEROUS TO GO ALONE! TAKE THIS. In front of him a sword, and Link at the bottom." loading="lazy"><figcaption>This is your cave.</figcaption></figure></li>
+<li><b>Press <kbd>Z</kbd> when the text is done</b>
+<p>Z is the game's A button. The text goes away and Link can walk. If nothing happens, wait a second and press it again.</p></li>
+<li><b>Take one small step to the right, then walk up onto the sword</b>
+<p>Link comes in a little to the left of the middle. He has to be straight below the sword, so tap the <kbd>Right arrow</kbd> key once before you walk up. He holds the sword over his head when he has it.</p>
+<figure><img src="assets/img/cave-sword.png" width="640" height="480" alt="Link holds the sword over his head, right below the old man. At the top the sword is in the field A." loading="lazy"><figcaption>Link has the sword. He stands exactly below the old man.</figcaption></figure>
+<div class="tip"><p><b>Link walks past it?</b> He's a little too far to one side. Walk back down, take a small step towards the middle and walk up again. The old man shows you where the middle is.</p></div></li>
+<li><b>Walk out at the bottom and press <kbd>Z</kbd></b>
+<p>Link swings his sword. It stands in the field A at the top of the picture.</p></li>
+<li><b>Close the player's window</b>
+<p>Or press <kbd>F10</kbd>. Click Yes when it asks "Quit Zelda Classic?".</p></li>
+</ol>
+
+<div class="tip"><p><b>Link can't get in, or nothing happens at the entrance?</b> Rest the mouse on it in ZQuest. The box has to say "Cave (Walk Down)". If it doesn't, fetch the entrance from map 1 once more.</p>
+<p><b>The cave is empty?</b> The room type, the item, the guy and the message belong to the screen you're on when you set them. Check that you're on M 4, S 77, and look at the lines at the bottom right. If only the old man is missing, press <kbd>G</kbd> and choose Abei again.</p></div>
+
+<div class="box">
+<p class="t">You can do this now</p>
+<ul>
+<li>Pick up any combo with <kbd>Alt</kbd> + click and use it somewhere else</li>
+<li>Build a cave: entrance, blue square A, then <kbd>R</kbd>, <kbd>A</kbd>, <kbd>G</kbd> and <kbd>S</kbd></li>
+</ul>
+</div>
+<p>Link has a sword, so now he needs something to use it on. In <a href="lesson-4.html">lesson 4</a> the second screen gets enemies and the way into a dungeon.</p>
+<nav class="next" aria-label="Next page"><a href="lesson-2.html"><span>Back</span>2. Your own map</a><a class="fwd" href="lesson-4.html"><span>Next</span>4. Into a dungeon</a></nav>
+</main>
+</div>
+<footer><div>
+<p>Written for version X.17. Something here wrong or unclear? <a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/issues">Tell us on GitHub</a>.</p>
+<p>Zelda Classic is a fan project, not affiliated with or endorsed by Nintendo.</p>
+</div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,119 @@
+Something is wrong
+The usual problems when you start, play or save, in plain words, each with what to do about it.
+<h1>Something is wrong</h1>
+<p class="lead">Find the line that sounds like your problem and click it. What to do is written below it. No step here deletes a saved game without saying so.</p>
+
+<h2>Starting</h2>
+<details id="no-save"><summary>A box says "The save file could not be found"</summary>
+<p>On the very first start that's normal: you haven't saved a game yet. Click <b>OK</b>.</p>
+<p>If you already had saved games, click <b>Cancel</b>. The program closes and nothing is changed. Then read <a href="#saves-gone">My saved games are gone</a>.</p>
+</details>
+<details id="wont-start"><summary>The program doesn't start, or closes at once</summary>
+<ul>
+<li><b>It closes at once and says nothing.</b> Then it usually can't find the files that belong to it. On Windows this happens when it's started from inside the zip. Unpack the whole zip first, then start <code>zplayer.exe</code> in the new folder. Don't move the program out of its folder either. If it still closes, open the file <code>allegro.log</code> beside the program with a text editor, such as Notepad. Its last lines often name what's missing, for example <code>"1st.qst" not found</code>.</li>
+<li><b>A blue window says "Windows protected your PC".</b> Click <b>More info</b>, then <b>Run anyway</b>.</li>
+<li><b>The Mac won't open it.</b> Take the download mark off the folder: <a href="download.html#mac">the steps for Mac</a>.</li>
+<li><b>On Linux nothing happens after a double click.</b> Start it <a href="download.html#linux">from a terminal</a>. If your system lacks something it needs, the terminal says what. If the terminal says nothing, look at the end of <code>allegro.log</code> in the folder.</li>
+<li><b>The wrong file.</b> Compare yours with <a href="download.html">the table of files</a>. A file for ARM doesn't run on a normal PC.</li>
+</ul>
+</details>
+<details><summary>It says "Another instance of ZC is already running"</summary>
+<p>The player is already open, perhaps behind another window. Click <b>No</b> and look for it. Two players at once can cost you your saved games, because both write to the same file. If you can't find the other one, restart the computer.</p>
+</details>
+<details id="black-screen"><summary>The window stays black, or the picture looks broken</summary>
+<p>First press <kbd>Enter</kbd> once or twice: you may be between two logos. Some rooms in quests are dark on purpose, too, until you light them.</p>
+<p>If you can see the menu bar after pressing <kbd>Esc</kbd>, open <span class="menu">Settings <i>&gt;</i> Video Settings...</span> and set <b>Renderer</b> to the entry with OpenGL in its name. The renderer is the part that draws the picture. Close the player and start it again. If that doesn't help, try <b>Software</b>: it's slow but doesn't need the graphics card.</p>
+<p>If you can't see the menu either:</p>
+<ol>
+<li>Close the player.</li>
+<li>Open the file <code>zc.cfg</code> in the player's folder with a text editor. If Windows asks which program to use, choose Notepad.</li>
+<li>Find the line <code>[zplayer]</code>. Below it, look for a line that starts with <code>renderer</code>. Change it to <code>renderer = sdl</code>, or add that line right under <code>[zplayer]</code> if there is none. If <code>[zplayer]</code> is missing too, write both lines at the end of the file.</li>
+<li>Save the file and start the player. If it's still black, close it and use <code>renderer = software</code>.</li>
+</ol>
+<p>You can also install the newest driver for your graphics card and set Renderer back to Automatic.</p>
+</details>
+
+<h2>Playing</h2>
+<details><summary>The game stands still</summary>
+<ul>
+<li><b>There's a menu bar at the top.</b> You pressed <kbd>Esc</kbd> or clicked in the picture. Press <kbd>Esc</kbd>, once or twice, until the bar is gone. If the clicks bother you, turn off <span class="menu">Settings <i>&gt;</i> Click to Freeze</span>.</li>
+<li><b>There's no menu bar.</b> Press <kbd>F3</kbd>, the pause key. You may have hit it by accident.</li>
+<li><b>Someone is talking.</b> Link can't move until the text is finished. Some texts then wait for the A button, <kbd>Z</kbd>.</li>
+</ul>
+</details>
+<details><summary>Everything runs much too fast</summary>
+<p>Press <kbd>F1</kbd> once. It puts the speed limit back that keeps the game at its normal pace.</p>
+</details>
+<details><summary>I press A and nothing happens</summary>
+<p>The game's A button is the <kbd>Z</kbd> key, and B is <kbd>X</kbd>. At the start of the first quest you also have nothing to use yet: <a href="first-game.html">get the sword</a> first. If the keys were changed, look in <span class="menu">Settings <i>&gt;</i> Controls <i>&gt;</i> Key Buttons...</span></p>
+</details>
+<details id="no-sound"><summary>There's no sound, or no music</summary>
+<ol>
+<li>Check that the computer plays sound in another program.</li>
+<li>Press <kbd>Esc</kbd> and open <span class="menu">Settings <i>&gt;</i> Sound...</span> Move the four sliders with "Volume" in their name to the right and click OK.</li>
+<li>Open <span class="menu">Settings <i>&gt;</i> More Options...</span> and make sure <b>No sound</b> isn't ticked. A change there counts from the next start.</li>
+</ol>
+<p>Is only the music missing, and only in one quest? Some quests come with music files of their own. Put them in the same folder as the quest, right beside its file.</p>
+</details>
+<details id="gamepad"><summary>My gamepad does nothing, or the buttons are mixed up</summary>
+<p>Open <span class="menu">Settings <i>&gt;</i> Controls <i>&gt;</i> Gamepad Setup...</span> and press a button on the pad.</p>
+<ul>
+<li><b>The pad isn't listed.</b> The computer doesn't see it. Try another cable or USB port, or connect it again. A Switch Pro Controller on a cable, an adapter for GameCube pads and the Steam Controller also need a check mark at <span class="menu">Settings <i>&gt;</i> Controls <i>&gt;</i> Extra Pad Support</span>. It counts from the next start.</li>
+<li><b>It says "Not set up".</b> Click <b>Set up this pad</b> and press what it asks for. <a href="controls.html#setup">Keys and gamepads</a> has the steps.</li>
+<li><b>It says "Ready", but sword and item are swapped.</b> The sword is on the right face button, which is B on an Xbox pad. You can <a href="controls.html#change">change that</a>.</li>
+</ul>
+</details>
+<details><summary>The window is too small, or I'm stuck in full screen</summary>
+<p><kbd>Alt</kbd> + <kbd>Enter</kbd> switches between the window and full screen at any time. A window gets bigger when you drag its edge. For fixed sizes, open <span class="menu">Settings <i>&gt;</i> Video Settings...</span></p>
+<p>After some changes there, a box asks "Keep these settings?". Click <b>Keep</b> within ten seconds. If you don't, the old picture comes back, so you can't lock yourself out.</p>
+</details>
+
+<h2>Saved games</h2>
+<details id="saves-gone"><summary>My saved games are gone</summary>
+<p>They are in a file named <code>zc.sav</code> in the player's folder. When the list is empty, the player is usually looking in another folder than before.</p>
+<ul>
+<li><b>You downloaded a new version.</b> It has its own folder, without your saved games. Close the player and copy <code>zc.sav</code> and <code>zc.icn</code> from the old folder into the new one. If you already started the new one and clicked OK, it made an empty <code>zc.sav</code>, which you can replace. Copy the quests you added as well, the files that end in <code>.qst</code>, and their music.</li>
+<li><b>You chose another folder for them</b> in <span class="menu">Settings <i>&gt;</i> More Options...</span>, on a drive that isn't connected now. The player says so when it starts: the folder "can't be opened or written to". Close it, connect the drive and start again.</li>
+<li><b>The file itself is damaged or was replaced.</b> The player keeps the last ten versions. Close it, open the folder <code>backup</code>, then <code>zc</code>. Copy the file with the highest number, such as <code>zc-backup-012.sav</code>, into the player's folder and rename the copy to <code>zc.sav</code>. If your games aren't in it, take the next lower number.</li>
+</ul>
+<div class="warn"><p><b>Before you replace a <code>zc.sav</code>,</b> copy it somewhere else. Then you can always go back.</p></div>
+</details>
+<details><summary>I played for an hour and none of it was saved</summary>
+<p>Closing the window doesn't save, and neither do RETRY and QUIT WITHOUT SAVING. Press <kbd>F6</kbd>, click <b>Yes</b> and choose <b>SAVE</b>: <a href="first-game.html#save">Save your game and stop</a>. What wasn't saved can't be brought back.</p>
+</details>
+<details><summary>F6 does nothing</summary>
+<p>Some quests turn it off and have their own way to save, for example a certain place or the inventory. Look in the text file that came with the quest. <span class="menu">Game <i>&gt;</i> End Game</span> may still work, but if the box then says "The continue screen is disabled", you leave <b>without</b> saving. Click <b>No</b> to stay.</p>
+<p><kbd>F6</kbd> also does nothing while a replay is playing, and before you've started a game.</p>
+</details>
+
+<h2>Quests from the internet</h2>
+<details id="quest-wont-load"><summary>A quest doesn't load</summary>
+<p>First check that you unpacked it, if it came as a zip. The player needs the file inside that ends in <code>.qst</code>. Then look for your message. In a box named File error it's the line after "Error loading":</p>
+<div class="scroll"><table>
+<thead><tr><th>The message</th><th>What it means</th></tr></thead>
+<tbody>
+<tr><td>Invalid quest file</td><td>The file is damaged or isn't a quest. Download it again.</td></tr>
+<tr><td>Error: Not a custom quest!</td><td>You picked one of the built-in quests. They are started <a href="more-quests.html#built-in">another way</a>.</td></tr>
+<tr><td>File not found</td><td>The quest was moved, renamed or deleted after you chose it. Put it back where it was, or into the player's folder under its old name.</td></tr>
+<tr><td>Doesn't match saved game</td><td>The file is a different quest from the one this saved game was started with, or its author changed the title. Use the old file, or start a new saved game.</td></tr>
+<tr><td>New quest version; please restart game</td><td>The author has changed the quest so much that older saved games don't fit. Start a new saved game, or use the old file.</td></tr>
+<tr><td>Version not supported, or Invalid version</td><td>The quest was made with a newer version than your player knows. Get the <a href="download.html">newest player</a>.</td></tr>
+</tbody></table></div>
+<p>The steps from the start are in <a href="more-quests.html">Play more quests</a>.</p>
+</details>
+<details><summary>The line CUSTOM QUEST isn't there</summary>
+<p>It shows only for a saved game that hasn't been played yet. Once you've played, that saved game stays with its quest. Choose REGISTER YOUR NAME, make a new one, and press A (<kbd>Z</kbd>) on it before you play. <a href="more-quests.html#custom">Play more quests</a> shows it in pictures.</p>
+</details>
+<details><summary>The OK button is gray in "Select Custom Quest"</summary>
+<p>No quest is picked yet, or the one you picked can't be used. Click <b>Browse</b> and choose a file that ends in <code>.qst</code>. When its title and author appear in the window, OK works. If a line starting with "Error" appears instead, look it up <a href="#quest-wont-load">above</a>.</p>
+</details>
+
+<h2>None of this helps</h2>
+<p>Tell the people who make the program: open a <a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/issues">new issue on GitHub</a>. You need a free account there. Write down:</p>
+<ul>
+<li>what you did, and what happened instead of what you expected</li>
+<li>which file you downloaded, and your system, for example Windows 11</li>
+<li>the name of the quest and where you got it, if it happens in only one</li>
+<li>the exact words of the message, or a picture of it</li>
+</ul>
+<p>In the file <code>allegro.log</code> in the player's folder the program notes what it does. Copy it before you start the player again, because every start begins a new one. Have a look inside before you share it: it can contain folder names from your computer.</p>

@@ -1,0 +1,107 @@
+Download and start
+Which file to download for your computer, console or phone, and every step from there to the first window.
+<h1>Download and start</h1>
+<p class="lead">You pick one file, unpack it into a folder of its own and start the program inside. On a computer nothing gets installed: that folder is all there is.</p>
+
+<h2>Pick your file</h2>
+<p>There are two programs. The player runs quests: a quest is a whole adventure, and the first one is included. ZQuest is for making quests of your own. For a computer you get both in one file.</p>
+<p>Open the <a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest">download page</a> and scroll down to <b>Assets</b>. If no files are listed there, click the word Assets to open the list. Then take the one file for your device:</p>
+<div class="scroll"><table>
+<thead><tr><th>Your device</th><th>The file</th><th>What's in it</th></tr></thead>
+<tbody>
+<tr><td><a href="#windows">Windows 10 or 11</a>, most PCs</td><td><code>ZCZQ-X.17-Vulkan-Windows-x64.zip</code></td><td>Player and ZQuest</td></tr>
+<tr><td>Windows on an ARM processor</td><td><code>ZCZQ-X.17-Vulkan-Windows-arm64.zip</code></td><td>Player and ZQuest</td></tr>
+<tr><td>Windows, 32-bit</td><td><code>ZCZQ-X.17-Vulkan-Windows-x86.zip</code></td><td>Player and ZQuest</td></tr>
+<tr><td><a href="#linux">Linux</a>, most PCs</td><td><code>ZC-X.17-Vulkan-Linux-x86_64.tar.gz</code></td><td>Player and ZQuest</td></tr>
+<tr><td>Linux on an ARM processor</td><td><code>ZC-X.17-Vulkan-Linux-aarch64.tar.gz</code></td><td>Player and ZQuest</td></tr>
+<tr><td><a href="#mac">Mac</a>, Apple Silicon or Intel</td><td><code>ZC-X.17-Vulkan-macOS.tar.gz</code></td><td>Player and ZQuest</td></tr>
+<tr><td><a href="#switch">Nintendo Switch</a> with homebrew</td><td><code>ZC-X.17-Vulkan-Switch.zip</code></td><td>Player</td></tr>
+<tr><td><a href="#android">Android</a> phone or tablet</td><td><code>ZC-X.17-Vulkan-Android.apk</code></td><td>Player</td></tr>
+</tbody></table></div>
+<p>X.17 is the version. If there's a newer one, its number stands there instead. The files with "Source" in their name are for programmers and don't contain a game you can start.</p>
+<div class="tip"><p><b>Not sure which Windows you have?</b> Open the Windows settings, then <span class="menu">System <i>&gt;</i> About</span>, and read the line "System type". "x64-based processor" means the x64 file, "ARM-based processor" the arm64 file. If it says "32-bit operating system", take x86.</p></div>
+
+<h2 id="windows">Windows</h2>
+<ol class="steps">
+<li><b>Download the zip file</b>
+<p>Click its name in the list. Your browser may say that the file isn't commonly downloaded. That happens with programs few people have. Choose to keep it.</p></li>
+<li><b>Unpack it</b>
+<p>Open your Downloads folder, right click the file and choose <b>Extract All...</b>, then <b>Extract</b>. A normal folder opens, with a folder named <code>ZC-X.17-Vulkan</code> in it.</p></li>
+<li><b>Move that folder to a place that's yours</b>
+<p>Documents or the desktop are fine. Don't use <code>Program Files</code>: Windows doesn't let programs write there, and your saved games are kept in this folder.</p></li>
+<li><b>Open the folder and double click <code>zplayer.exe</code></b>
+<p>Windows may hide the ending and show only <code>zplayer</code>.</p></li>
+<li><b>If a blue window says "Windows protected your PC"</b>
+<p>Click <b>More info</b>, then <b>Run anyway</b>. Windows shows this for programs without a paid signature, and this one has none. Do it only with the file from the download page above.</p></li>
+</ol>
+<div class="warn"><p><b>Don't start it from inside the zip.</b> If you double click the zip and then the program, Windows unpacks only the program and not the files it needs. The program then closes again without saying why. Do step 2 first.</p></div>
+<p>A box about a saved game file appears. That's the first window, and it's normal: go on with <a href="#started">It's running</a>.</p>
+
+<h2 id="linux">Linux</h2>
+<p>You need a 64-bit Linux with glibc 2.30 or newer. That's a basic part of the system, and nearly every current distribution has it. To see yours, type <code>ldd --version</code> in a terminal.</p>
+<ol class="steps">
+<li><b>Download the file and unpack it</b>
+<p>In most file managers: right click it and choose the entry for extracting. Or in a terminal:</p>
+<pre><code>cd ~/Downloads
+tar -xzf ZC-X.17-Vulkan-Linux-x86_64.tar.gz</code></pre>
+<p>For an ARM processor, write <code>aarch64</code> in place of <code>x86_64</code>. You get a folder named <code>ZC-X.17-Vulkan-Linux</code>. Keep it somewhere in your home folder, because your saved games go in it.</p></li>
+<li><b>Start <code>zplayer</code></b>
+<p>Double click it in the folder. If your file manager doesn't start programs that way, use the terminal:</p>
+<pre><code>cd ~/Downloads/ZC-X.17-Vulkan-Linux
+./zplayer</code></pre>
+<p>If you keep the folder somewhere else, write that place after <code>cd</code>.</p></li>
+</ol>
+<p>A box about a saved game file appears. That's the first window, and it's normal: go on with <a href="#started">It's running</a>.</p>
+<p>The game uses Vulkan, a way of talking to the graphics card, when your system has it, and OpenGL otherwise. You don't have to choose. If you want Vulkan and it's missing, install its loader and driver. On Debian and Ubuntu:</p>
+<pre><code>sudo apt install libvulkan1 mesa-vulkan-drivers</code></pre>
+
+<h2 id="mac">Mac</h2>
+<p>You need macOS 11 or newer. The same file works on Apple Silicon and Intel. The Mac version has been tried less than the ones for Windows and Linux, so keep copies of your quests and saved games. If the newest version has no file for the Mac, take the one from an older version in the <a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases">list of all versions</a>.</p>
+<ol class="steps">
+<li><b>Download the file and double click it</b>
+<p>It unpacks into a folder named <code>ZC-X.17-Vulkan-macOS</code>.</p></li>
+<li><b>Move the folder to Documents</b>
+<p>Not to Applications: the program writes your saved games into its own folder.</p></li>
+<li><b>Open Terminal</b>
+<p>Press <kbd>Cmd</kbd> + <kbd>Space</kbd>, type Terminal and press <kbd>Return</kbd>.</p></li>
+<li><b>Take the download mark off the folder</b>
+<p>macOS marks everything you download and stops programs that Apple hasn't signed. This program isn't signed. Type the line below with a space at the end, drag the folder from Finder into the Terminal window, which fills in where it is, and press <kbd>Return</kbd>:</p>
+<pre><code>xattr -dr com.apple.quarantine </code></pre>
+<p>If nothing is printed, it worked. Do this only with the file from the download page above. You need it once per download.</p></li>
+<li><b>Double click <code>zplayer</code></b>
+<p>A Terminal window may open along with the game. Leave it open while you play. Then a box about a saved game file appears. It's normal: go on with <a href="#started">It's running</a>.</p></li>
+</ol>
+<div class="tip"><p><b>macOS won't open "zplayer"?</b> Then the mark is still there. Close the message and do step 4 again, and check that the folder's name stands behind the command.</p></div>
+
+<h2 id="switch">Nintendo Switch</h2>
+<p>This works only on a Switch that can already run homebrew, which means programs that don't come from Nintendo. This guide doesn't cover setting that up. New versions come out without being tried on a Switch first, so keep a copy of your saved games.</p>
+<ol class="steps">
+<li><b>Unpack the zip on your computer</b>
+<p>Inside is a folder named <code>switch</code>.</p></li>
+<li><b>Copy the <code>switch</code> folder to the SD card</b>
+<p>Put it at the top level of the card, not inside another folder. If the card already has a <code>switch</code> folder, don't replace it: open the one you unpacked and copy only the folder <code>zplayer</code> from it into the one on the card. Either way the game is then in <code>/switch/zplayer/</code>.</p></li>
+<li><b>Put the card back and open the Homebrew Menu</b></li>
+<li><b>Start zplayer</b>
+<p>A box about a saved game file appears. It's normal: see <a href="#started">It's running</a>. In boxes and menus, A picks and B goes back.</p></li>
+</ol>
+<p>When you make a saved game, the letters for your name are on the screen. Choose one with the D-pad and press A. Plus finishes the name. The other buttons are in <a href="controls.html#switch">Keys and gamepads</a>. Quests you download later go in the same folder, <code>/switch/zplayer/</code>.</p>
+
+<h2 id="android">Android</h2>
+<p>You need Android 8 or newer and a device whose graphics chip can use Vulkan. The Android version is still being worked on.</p>
+<ol class="steps">
+<li><b>Download the <code>.apk</code> file on the phone or tablet</b>
+<p>Your browser may warn that this kind of file can be harmful. It says so for every app that doesn't come from the store.</p></li>
+<li><b>Tap the finished download</b>
+<p>Android asks whether your browser may install unknown apps. Allow it, go back and tap <b>Install</b>. You can take the permission away again afterwards.</p></li>
+<li><b>Open the app</b>
+<p>The picture is always sideways. A box about a saved game file comes first: tap <b>OK</b>. After that the game's buttons are on the screen. If you don't see them, tap the screen once.</p></li>
+</ol>
+<p>To type a name, tap <b>ABC</b> on the screen: it opens the keyboard. <b>MENU</b> opens the game's menu. The app plays the quests that are built into it. It can't open quests you download yourself yet.</p>
+<div class="warn"><p><b>Don't uninstall the app if you want to keep your saved games.</b> They are stored inside it and go with it.</p></div>
+
+<h2 id="started">It's running</h2>
+<figure><img src="assets/img/no-save-yet.png" width="640" height="480" alt="A box titled Can't Find Saved Game File. It asks whether to create a new file from scratch and has the buttons OK and Cancel." loading="lazy"><figcaption>The first window on every system. With no saved games yet, OK is right.</figcaption></figure>
+<p>The program looked for your saved games and found none, because you haven't played yet. Click <b>OK</b>. If you have played before and miss your saved games, click <b>Cancel</b> and read <a href="problems.html#saves-gone">My saved games are gone</a>.</p>
+<p>The next page, <a href="first-game.html">Your first game</a>, goes on from here.</p>
+<p>To make quests, start the other program in the same folder: <code>zqeditor.exe</code> on Windows, <code>zqeditor</code> on Linux and Mac. <a href="zquest.html">A tour of ZQuest</a> shows you around. If Windows warned you about the player, it may do the same here.</p>
+<p>Nothing opened at all? See <a href="problems.html#wont-start">The program doesn't start</a>.</p>

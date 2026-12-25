@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 2: your own map - Zelda Classic Vulkan guide</title>
+<meta name="description" content="Add an empty map to your quest, draw two screens on it that belong together, and make the game start there.">
+<link rel="icon" href="assets/heart.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#text">Skip to the text</a>
+<header class="top"><div>
+<a class="name" href="index.html">Zelda Classic Vulkan guide</a>
+<nav class="links" aria-label="Project"><a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest">Download</a><a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan">GitHub</a></nav>
+<button id="pages" type="button" aria-expanded="false" aria-controls="side">All pages</button>
+</div></header>
+<div class="wrap">
+<nav class="side" id="side" aria-label="Pages"><div>
+<h2>Start here</h2>
+<ul>
+<li><a href="index.html">Welcome</a></li>
+<li><a href="download.html">Download and start</a></li>
+</ul>
+<h2>Play</h2>
+<ul>
+<li><a href="first-game.html">Your first game</a></li>
+<li><a href="controls.html">Keys and gamepads</a></li>
+<li><a href="more-quests.html">Play more quests</a></li>
+<li><a href="saving.html">Saving, replays, cheats</a></li>
+<li><a href="settings.html">Settings worth knowing</a></li>
+<li><a href="problems.html">Something is wrong</a></li>
+</ul>
+<h2>Make your own</h2>
+<ul>
+<li><a href="zquest.html">A tour of ZQuest</a></li>
+<li><a href="lesson-1.html">1. Change a screen</a></li>
+<li><a href="lesson-2.html" aria-current="page">2. Your own map</a></li>
+<li><a href="lesson-3.html">3. A cave with a sword</a></li>
+<li><a href="lesson-4.html">4. Into a dungeon</a></li>
+<li><a href="what-next.html">What next</a></li>
+<li><a href="words.html">Words explained</a></li>
+<li><a href="zquest-keys.html">ZQuest keys and menus</a></li>
+</ul>
+</div></nav>
+<main id="text">
+<h1>Lesson 2: your own map</h1>
+<p class="lead">You add an empty map to your quest and draw two screens on it. Then you tell the game to start there, and walk from one screen to the other.</p>
+
+<div class="box">
+<p class="t">You need</p>
+<ul>
+<li>The quest from <a href="lesson-1.html">lesson 1</a>, open in ZQuest</li>
+<li>If you closed ZQuest: start it, click OK in the "New Quest" window, press <kbd>F3</kbd>, click <code>my-first-quest.qst</code> and then OK</li>
+</ul>
+</div>
+
+<h2>Add an empty map</h2>
+<p>A <a href="words.html#map">map</a> is a sheet with room for 16 by 8 <a href="words.html#screen">screens</a>. Your quest has three: the first quest's land and its dungeons. You make a fourth.</p>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Map Count</span></b>
+<p>The window is called "Number of Maps". The number says how many maps the quest has.</p></li>
+<li><b>Click 4, then OK</b>
+<figure><img src="assets/img/zq-map-count.png" width="800" height="600" alt="The window Number of Maps, a list of numbers with a red frame around 4." loading="lazy"><figcaption>One more than before. The new map is empty.</figcaption></figure>
+<div class="warn"><p><b>Never choose a smaller number than the quest has.</b> The maps above it would be cut off, with everything on them.</p></div></li>
+<li><b>Choose <span class="menu">Edit <i>&gt;</i> Maps <i>&gt;</i> Goto Map...</span></b>
+<p>Click 4 in the list, then OK. ZQuest goes to the new map.</p>
+<figure><img src="assets/img/zq-goto-menu.png" width="800" height="600" alt="The Edit menu open, with the menu Maps beside it and a red frame around Goto Map." loading="lazy"><figcaption>This is how you change to another map.</figcaption></figure></li>
+<li><b>Look above the small map: it has to say M 4 and S 77</b>
+<p>That means map 4, screen 77. The large picture is all blue: that's what an empty screen looks like.</p>
+<figure><img src="assets/img/zq-empty-map.png" width="800" height="600" alt="A completely blue screen. The small map at the bottom left is filled with gray flicker, and above it stands M 4, S 77." loading="lazy"><figcaption>The gray flicker in the small map means that nothing is drawn there yet.</figcaption></figure>
+<div class="tip"><p><b>Another number behind S?</b> Click in the small map where you clicked in lesson 1. The flicker hides the squares, so go the rest of the way with the arrow keys: each press goes one screen further. Up and down change the first digit, left and right the second.</p></div></li>
+</ol>
+
+<h2>Draw the first screen</h2>
+<ol class="steps">
+<li><b>Click the plain sand in the list on the right</b>
+<p>It's the first <a href="words.html#combo">combo</a>, or building block, in the row under the black title. The next picture marks it. No black title there? Click in the list and turn the mouse wheel up until it comes.</p></li>
+<li><b>Hold <kbd>Ctrl</kbd> and click on the blue screen</b>
+<p>The whole screen turns to sand at once.</p>
+<figure><img src="assets/img/zq-filled.png" width="800" height="600" alt="The whole screen is sand. A red frame marks the plain sand in the list on the right." loading="lazy"><figcaption>Ctrl + click fills. The small box beside the mouse tells you what is under it.</figcaption></figure>
+<div class="tip"><p><b>Only one square changed?</b> Then Ctrl wasn't held down. Hold it and click again on the blue.</p></div></li>
+<li><b>Click the small green bush in the list</b>
+<p>It's the one from lesson 1.</p></li>
+<li><b>Draw bushes along all four edges, but leave a gap on the right</b>
+<p>Hold the mouse button and move along the edge. The gap on the right side is the way out. Make it two squares high. A bush too many? Draw sand over it.</p>
+<figure><img src="assets/img/zq-bushes.png" width="800" height="600" alt="The sand is framed by small bushes. There is a gap in the middle of the right side." loading="lazy"><figcaption>The way out is on the right. Everywhere else the bushes leave no hole.</figcaption></figure>
+<div class="tip"><p><b>The bottom row looks cut off?</b> That's normal. The game shows only the upper half of that row.</p></div></li>
+</ol>
+
+<h2>Draw the screen next to it</h2>
+<ol class="steps">
+<li><b>Press the <kbd>Right arrow</kbd> key</b>
+<p>You're one screen further to the right, S 78. It's blue again. At its left edge you see a dark strip with the bushes of the screen you came from.</p></li>
+<li><b>Fill it with sand and draw bushes along the edges again</b>
+<p>Sand, <kbd>Ctrl</kbd> + click, then the bush. This time leave the gap on the <b>left</b> side, at the same height as the gap on the first screen. The dark strip shows you where it is.</p>
+<figure><img src="assets/img/zq-second-screen.png" width="800" height="600" alt="The second screen: sand framed by bushes with a gap in the left side, beside the gap in the dark strip of the first screen." loading="lazy"><figcaption>Both gaps have to be at the same height, or Link walks into a bush.</figcaption></figure></li>
+</ol>
+<p>You don't have to connect the two. Screens that lie side by side on a map belong together: when Link walks out on the right, the next one follows.</p>
+
+<h2>Choose where Link stands at the start</h2>
+<ol class="steps">
+<li><b>Press the <kbd>Left arrow</kbd> key</b>
+<p>You're back on S 77.</p></li>
+<li><b>Click the blue square A at the bottom</b>
+<p>It's the first one in the lower row of small pictures. A is the first of four <a href="words.html#warp-return">warp return squares</a>: they say where Link arrives.</p></li>
+<li><b>Click on the sand where Link should start</b>
+<p>A blue frame shows the place.</p>
+<figure><img src="assets/img/zq-return-square.png" width="800" height="600" alt="A blue frame on the sand of the first screen. A red frame marks the blue square A at the bottom." loading="lazy"><figcaption>The blue frame is only there in ZQuest. You won't see it in the game.</figcaption></figure>
+<div class="tip"><p><b>"Obsolete Square"?</b> You clicked the green square in the row above. It's left over from old versions. Click OK, press <kbd>Esc</kbd> once, and take the blue A.</p></div></li>
+</ol>
+
+<h2>Make the game start on your map</h2>
+<p>The game still begins on map 1. Which map is used is written in a <a href="words.html#dmap">DMap</a>. A DMap takes a map and says what it is in the game: its name, its music, and whether it's an overworld, which is the open land, or a dungeon.</p>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> DMaps</span></b>
+<p>A list opens. 0-Overworld is marked already. That's the one the game starts with.</p></li>
+<li><b>Click Edit</b>
+<p>A large window opens. You need one field of it.</p></li>
+<li><b>Choose 4 at "Map"</b>
+<p>Click the field, then 4 in the list that opens. Leave the rest. "Continue: 0x 77" at the bottom right is the screen the game starts on, and that's yours.</p>
+<figure><img src="assets/img/zq-dmap.png" width="800" height="600" alt="The Edit DMap window. A red frame is around Map, set to 4. Below, your two screens show up as a small light bar." loading="lazy"><figcaption>The light bar on the black field is your two screens.</figcaption></figure></li>
+<li><b>Click OK, then Done</b></li>
+</ol>
+
+<h2>Play it</h2>
+<ol class="steps">
+<li><b>Press <kbd>F2</kbd> and click OK</b>
+<p>Your quest is saved.</p></li>
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Test...</span> and click Test</b>
+<p>Link stands where you put the blue frame.</p></li>
+<li><b>Walk out through the gap on the right</b>
+<p>The picture slides over, and your second screen is there. Walk back the same way.</p>
+<figure><img src="assets/img/own-map-start.png" width="640" height="480" alt="Link on a sandy screen framed by bushes, with a gap on the right side." loading="lazy"><figcaption>This is how it looks in the game.</figcaption></figure></li>
+<li><b>Close the player's window</b>
+<p>Or press <kbd>F10</kbd>. Click Yes when it asks "Quit Zelda Classic?".</p></li>
+</ol>
+
+<div class="tip"><p><b>You're still in the old land with the trees?</b> Then the DMap still uses map 1. Open <span class="menu">Quest <i>&gt;</i> DMaps</span> again, Edit, and look at "Map".</p>
+<p><b>Link can't get through?</b> The gaps aren't at the same height. Draw sand over the bush that is in the way.</p></div>
+
+<p>You have a land of your own now, even if it's a small one. In <a href="lesson-3.html">lesson 3</a> it gets a cave with an old man and a sword.</p>
+<nav class="next" aria-label="Next page"><a href="lesson-1.html"><span>Back</span>1. Change a screen</a><a class="fwd" href="lesson-3.html"><span>Next</span>3. A cave with a sword</a></nav>
+</main>
+</div>
+<footer><div>
+<p>Written for version X.17. Something here wrong or unclear? <a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/issues">Tell us on GitHub</a>.</p>
+<p>Zelda Classic is a fan project, not affiliated with or endorsed by Nintendo.</p>
+</div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

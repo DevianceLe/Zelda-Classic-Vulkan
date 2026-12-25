@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What next - Zelda Classic Vulkan guide</title>
+<meta name="description" content="Short guides for the things people want after the lessons: a shop, people who talk, a locked door, a secret, starting items, music, graphics, scripts, sharing and cheats.">
+<link rel="icon" href="assets/heart.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#text">Skip to the text</a>
+<header class="top"><div>
+<a class="name" href="index.html">Zelda Classic Vulkan guide</a>
+<nav class="links" aria-label="Project"><a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest">Download</a><a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan">GitHub</a></nav>
+<button id="pages" type="button" aria-expanded="false" aria-controls="side">All pages</button>
+</div></header>
+<div class="wrap">
+<nav class="side" id="side" aria-label="Pages"><div>
+<h2>Start here</h2>
+<ul>
+<li><a href="index.html">Welcome</a></li>
+<li><a href="download.html">Download and start</a></li>
+</ul>
+<h2>Play</h2>
+<ul>
+<li><a href="first-game.html">Your first game</a></li>
+<li><a href="controls.html">Keys and gamepads</a></li>
+<li><a href="more-quests.html">Play more quests</a></li>
+<li><a href="saving.html">Saving, replays, cheats</a></li>
+<li><a href="settings.html">Settings worth knowing</a></li>
+<li><a href="problems.html">Something is wrong</a></li>
+</ul>
+<h2>Make your own</h2>
+<ul>
+<li><a href="zquest.html">A tour of ZQuest</a></li>
+<li><a href="lesson-1.html">1. Change a screen</a></li>
+<li><a href="lesson-2.html">2. Your own map</a></li>
+<li><a href="lesson-3.html">3. A cave with a sword</a></li>
+<li><a href="lesson-4.html">4. Into a dungeon</a></li>
+<li><a href="what-next.html" aria-current="page">What next</a></li>
+<li><a href="words.html">Words explained</a></li>
+<li><a href="zquest-keys.html">ZQuest keys and menus</a></li>
+</ul>
+</div></nav>
+<main id="text">
+<h1>What next</h1>
+<p class="lead">You have a quest with a cave and a dungeon. Here are the things most people want after that. Each one stands on its own, so pick what you like.</p>
+
+<ul>
+<li><a href="#shop">A shop</a></li>
+<li><a href="#talk">Somebody else who talks</a></li>
+<li><a href="#door">A locked door and its key</a></li>
+<li><a href="#bush">A bush that burns and hides a secret</a></li>
+<li><a href="#start">What Link has at the start</a></li>
+<li><a href="#music">Other music</a></li>
+<li><a href="#graphics">Your own graphics</a></li>
+<li><a href="#scripts">Scripts</a></li>
+<li><a href="#share">Give your quest to others</a></li>
+<li><a href="#cheats">Cheats in your quest</a></li>
+</ul>
+
+<div class="box">
+<p class="t">First: a free screen for each cave</p>
+<p>A <a href="words.html#screen">screen</a> holds one person, one message and one room type. So a shop, a talking person and a secret need a screen each. You know all the steps from the lessons:</p>
+<ul>
+<li>Leave a gap in the bushes of your last screen, on the side where you want to go on</li>
+<li>Go to the next screen with an arrow key, fill it with sand, and draw bushes with a gap at the same height (<a href="lesson-2.html">lesson 2</a>)</li>
+<li>Put a cave entrance into the top row and the blue square A right below it (<a href="lesson-3.html">lesson 3</a>)</li>
+</ul>
+</div>
+
+<h2 id="shop">A shop</h2>
+<p>Go to a free screen with a cave entrance.</p>
+<ol class="steps">
+<li><b>Press <kbd>R</kbd>, click Shop, then OK</b>
+<p>That's the <a href="words.html#room-type">room type</a>, what happens in the cave.</p></li>
+<li><b>Press <kbd>A</kbd> and choose what is sold</b>
+<p>The window is called "Select Shop Type". The first lines are the shops of the first quest, such as "0: Shield, Key, Candle". Pick one and click OK.</p></li>
+<li><b>Press <kbd>G</kbd>, click Merchant, then OK</b>
+<p>He's the <a href="words.html#guy">guy</a>, the person in the cave.</p></li>
+<li><b>Press <kbd>S</kbd>, click "2: BUY SOMETHIN' WILL YA!", then OK</b></li>
+</ol>
+<h3>Sell your own things</h3>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Misc Data <i>&gt;</i> Shop Types</span></b></li>
+<li><b>Click line 6, the first one without a name, then Edit</b></li>
+<li><b>Type a name, and choose up to three items with a price each</b>
+<p>The name is only for you, so that you find the shop again in the list. Players don't see it. Delete the 0 in a price field before you type your price.</p></li>
+<li><b>Click OK, then Done</b>
+<p>Now press <kbd>A</kbd> on your shop's screen and pick the new line.</p></li>
+</ol>
+<div class="tip"><p><b>No money to try it out?</b> Give Link some for the start: <a href="#start">What Link has at the start</a>.</p></div>
+
+<h2 id="talk">Somebody else who talks</h2>
+<p>First write the text. In ZQuest a text is called a <a href="words.html#string">string</a>.</p>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Strings</span></b></li>
+<li><b>Click &lt;New String&gt; at the very end of the list, then Edit</b></li>
+<li><b>Click into the line at the top and type your text</b>
+<p>The box in the middle shows how it will look. There's room for three lines of 24 letters.</p></li>
+<li><b>Click the tab Attributes and tick "Text wraps around bounding box"</b>
+<p>Then a long word goes to the next line. Without the tick it's cut in two at the end of the line.</p></li>
+<li><b>Click OK, then Done</b></li>
+</ol>
+<p>Then put somebody there who says it. Go to a free screen with a cave entrance.</p>
+<ol class="steps">
+<li><b>Press <kbd>G</kbd> and pick a person</b>
+<p>Ama is the old woman, Abei 2 another old man, Goriya and Moblin are monsters who talk.</p></li>
+<li><b>Press <kbd>S</kbd> and pick your text</b>
+<p>It's near the end of the list. Leave the room type on (None): this person only talks.</p></li>
+</ol>
+<div class="tip"><p><b>More to say than fits?</b> Write the second part as a string of its own. Then edit the first one and choose the second at "Next string:".</p></div>
+
+<h2 id="door">A locked door and its key</h2>
+<p>The dungeon from <a href="lesson-4.html">lesson 4</a> has one already: the door at the top of its first room is locked, and the rooms to the left and right have a key each.</p>
+<figure><img src="assets/img/in-the-dungeon.png" width="640" height="480" alt="The entrance room of the dungeon. The door at the top has a keyhole, the doors at the left, the right and the bottom are open." loading="lazy"><figcaption>The keyhole at the top is a locked door. The other three are open.</figcaption></figure>
+<p>Here you lock the door on the right as well. Doors like this work in dungeon rooms only, not on your land with the sand.</p>
+<ol class="steps">
+<li><b>Go to map 2, screen 73</b>
+<p><span class="menu">Edit <i>&gt;</i> Maps <i>&gt;</i> Goto Map...</span>, 2, OK. Then the last full row of the small map, fourth square from the left.</p></li>
+<li><b>Choose <span class="menu">Screen <i>&gt;</i> Doors</span></b>
+<p>Or press <kbd>F6</kbd>. The window has four buttons, one for each side of the room. Each says what is there now: Wall, Open, Locked and so on.</p></li>
+<li><b>Click the button on the right, click Locked, then OK</b>
+<p>Click OK in the first window too. The room now has a keyhole on the right.</p></li>
+<li><b>Go one screen to the right and lock the door on the left there</b>
+<p>It's the same door seen from the other side, so both have to say Locked. When Link opens it from one side, it's open on the other side too.</p></li>
+</ol>
+<p>Each locked door takes one key. The key of the room on the left now opens the right door, and the key behind that opens the top one.</p>
+<div class="tip"><p><b>Your dungeon is one key short now.</b> It had six locked doors and six keys. You made a seventh locked door, so somebody who opens the wrong doors first can get stuck. Put in one more key, as shown next.</p></div>
+<h3>Put a key somewhere</h3>
+<ol class="steps">
+<li><b>Go to the room that should have the key</b>
+<p>For the extra key, take the room behind the door at the top: from screen 73, press the <kbd>Up arrow</kbd> key. S 63 stands above the small map.</p></li>
+<li><b>Press <kbd>I</kbd>, click Key (Normal), then OK</b>
+<p>The key lands in the top left corner. Drag it to a place where Link can get it.</p></li>
+<li><b>If it should only show up after a fight, press <kbd>E</kbd> and click Flags</b>
+<p>Tick "Enemies-&gt;Item": the key appears when all enemies in the room are beaten. Or tick "First Enemy Carries Item": then one of them walks around with it. Click OK in both windows.</p></li>
+</ol>
+<div class="tip"><p><b>Count your keys.</b> Link has to find a key before he needs it. If the only key is behind the door it opens, nobody can finish the quest.</p></div>
+
+<h2 id="bush">A bush that burns and hides a secret</h2>
+<p>Link burns a bush with his candle, and stairs appear. The first quest does this on the screen right of its start. You copy the stairs from there and say which bush it is.</p>
+<p>Take a free screen with some bushes on it. It needs no cave entrance: the stairs are the entrance.</p>
+<ol class="steps">
+<li><b>Go to map 1, screen 78, and press <kbd>C</kbd></b>
+<p>C copies the whole screen, with everything that is set on it. You don't see anything happen.</p></li>
+<li><b>Go back to your own screen</b></li>
+<li><b>Choose <span class="menu">Edit <i>&gt;</i> Paste Spec. <i>&gt;</i> Secret Combos</span></b>
+<p>That takes only one thing from the copy: which <a href="words.html#combo">combo</a> appears when a secret is found. For a burned bush, it's the stairs. Your screen looks the same as before.</p>
+<div class="tip"><p><b>Your screen suddenly looks like the old one?</b> Then you pasted the picture, with <kbd>V</kbd> or Paste. Press <kbd>U</kbd> to get yours back.</p></div></li>
+<li><b>Choose <span class="menu">Tools <i>&gt;</i> Combo Flags</span></b>
+<p>Or press <kbd>F8</kbd>. A <a href="words.html#flag">flag</a> is an invisible mark on one square of the screen. Click "4 Burn Trigger (Any)", then OK. The mouse pointer turns into a flag.</p></li>
+<li><b>Click the bush that should burn</b>
+<p>A colored square with a 4 covers it. You only see that in ZQuest. Click the right mouse button to stop placing flags, and the bush looks normal again.</p>
+<div class="tip"><p><b>Marked the wrong square?</b> Press <kbd>F8</kbd> again, choose "0 (None)" at the top of the list and click that square.</p></div></li>
+<li><b>Click the blue square A at the bottom, then a free spot beside the bush</b>
+<p>Link stands there when he comes back up the stairs.</p></li>
+<li><b>Say what is down there</b>
+<p>As in any cave. For a gift of money like in the first quest: <kbd>R</kbd>, Secret Money. <kbd>A</kbd>, type how many rupees. <kbd>G</kbd>, Moblin. <kbd>S</kbd>, "8: IT'S A SECRET TO EVERYBODY."</p></li>
+</ol>
+<p>To try it, Link needs a candle. Give him one <a href="#start">for the start</a>. In the game, open the inventory with <kbd>Enter</kbd>, move the frame to the candle and close it again. Stand in front of the bush, look at it and press <kbd>X</kbd>.</p>
+<div class="tip"><p><b>The second try doesn't make a fire?</b> The blue candle burns once each time Link comes to a screen. Leave the screen and come back.</p></div>
+
+<h2 id="start">What Link has at the start</h2>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Init Data</span></b>
+<p>The <a href="words.html#init-data">init data</a> is what a new game begins with.</p></li>
+<li><b>Click the tab Items</b>
+<p>On the left are groups, on the right the items of the group you clicked. Click Candles, then tick Candle 1 (Blue). Swords and shields work the same way.</p></li>
+<li><b>Click the tab Equipment for things you count</b>
+<p>Rupees, bombs, arrows and keys have a number for the start and one for the most Link can carry.</p></li>
+<li><b>Click the tab Misc for hearts</b>
+<p>"Heart Containers" is how many Link has. "Starting HP (hearts)" is how many of them are full. Set both.</p></li>
+<li><b>Click OK</b></li>
+</ol>
+<div class="tip"><p><b>Nothing changed in your saved game?</b> This counts for new games. A game that has already begun keeps what it has. <span class="menu">Quest <i>&gt;</i> Test...</span> always begins a new one.</p></div>
+
+<h2 id="music">Other music</h2>
+<p>Which music plays is written in the <a href="words.html#dmap">DMap</a>, so your land and your dungeon can sound different.</p>
+<ol class="steps">
+<li><b>Put your music file beside your quest</b>
+<p>In the same folder as the <code>.qst</code>. <code>.mp3</code>, <code>.ogg</code>, <code>.nsf</code> and several others work. The file's name can have up to 55 letters.</p></li>
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> DMaps</span>, click 0-Overworld, then Edit</b></li>
+<li><b>Click the tab Music</b></li>
+<li><b>Under "Enhanced Music" click Load and pick your file</b></li>
+<li><b>Click OK, then Done</b></li>
+</ol>
+<p>The file doesn't go into the quest. Whoever plays it needs the music file too. If it's missing, the game plays the tune chosen at "Midi:" on the same tab.</p>
+<h3>Music that is inside the quest</h3>
+<p>A MIDI, a small file with only the notes, is stored in the <code>.qst</code> itself.</p>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Audio <i>&gt;</i> MIDIs</span>, click a line that says (Empty), then Edit</b></li>
+<li><b>Click Load and pick a <code>.mid</code> file</b>
+<p>The buttons beside Load play it. Click OK, then Done.</p></li>
+<li><b>Choose it at "Midi:" on the DMap's tab Music</b></li>
+</ol>
+
+<h2 id="graphics">Your own graphics</h2>
+<h3>Start from somebody else's</h3>
+<p>This is the quicker way. It begins a new quest with the pictures of another one. Fans offer such sets, called <a href="words.html#tileset">tilesets</a>, for example on <a href="https://www.purezc.net">PureZC</a>.</p>
+<ol class="steps">
+<li><b>Save your quest, then choose <span class="menu">File <i>&gt;</i> Load Tileset...</span></b></li>
+<li><b>Tick "Clear tileset maps" if you want to begin with an empty map</b>
+<p>Leave the other boxes as they are.</p></li>
+<li><b>Click "Choose the quest..." and pick the tileset's file</b>
+<p>The next window has buttons for the title and the rules. All of that can wait: click OK.</p></li>
+<li><b>Save it under a new name with <span class="menu">File <i>&gt;</i> Save as...</span></b></li>
+</ol>
+<h3>Add a picture of your own</h3>
+<p>A <a href="words.html#tile">tile</a> is a picture of 16 by 16 dots. Draw it in any paint program and save it as <code>.png</code>, <code>.bmp</code> or <code>.gif</code>. Then bring it into ZQuest and make a combo from it, because you draw screens with combos.</p>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Graphics <i>&gt;</i> Tiles</span></b>
+<p>Or press <kbd>T</kbd>. Turn the pages with the small arrows at the bottom right until you find an empty place. Click it.</p></li>
+<li><b>Click Grab</b>
+<p>In the window "Grab Tile(s)", click File and pick your picture. Click the part of it you want, then OK.</p>
+<div class="tip"><p><b>The colors are wrong?</b> A combo is shown in one <a href="words.html#cset">CSet</a>, a set of 16 colors. Click Recolor in that window: ZQuest then uses the closest colors it has.</p></div></li>
+<li><b>Click Done</b></li>
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Graphics <i>&gt;</i> Combos</span></b>
+<p>Or press <kbd>K</kbd>. Go to an empty place in the same way, click it, then click Edit. Remember the page number that stands beside the small arrows.</p></li>
+<li><b>Click the first small square at the top and pick your tile</b></li>
+<li><b>Say where Link can't walk</b>
+<p>The square beside it has four quarters. Click a quarter to color it: that part is solid. For a rock, color all four.</p></li>
+<li><b>Click OK, then Done</b>
+<p>Your combo is in the list on the right now. To get there, press <kbd>P</kbd>, type the page number and click OK. Then draw with it.</p></li>
+</ol>
+
+<h2 id="scripts">Scripts</h2>
+<p>Scripts are small programs that teach a quest something new, such as a boss of its own or an item that does something special. They are written in <a href="words.html#zscript">ZScript</a>. You don't need them for a good quest, and you don't have to write them yourself: many people share theirs, with a description of how to use them.</p>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Scripts <i>&gt;</i> Compile ZScript...</span></b>
+<p>To compile means to turn the text into something the game can run.</p></li>
+<li><b>Click Import and pick the script's file</b>
+<p>If you only have the text, from a website for example, paste it into a text editor and save it with a name that ends in <code>.z</code>. In Windows' Notepad, choose "All files" at "Save as type" for that. ZQuest's own text window, behind the button Edit, can't paste from other programs.</p>
+<div class="warn"><p><b>Import replaces the script text that is already in the quest.</b> ZQuest asks before it does that. If you have a script in there, click Export first to save it as a file, add the new one below it in the text editor, and import that file.</p></div></li>
+<li><b>Click Compile!</b>
+<p>If there are errors, nothing is changed. Read the script's description: many need other files or a certain version of ZC.</p></li>
+<li><b>Put the script into a slot</b>
+<p>The window "Assign Compiled Script" has the tabs FFC, Global and Item. Go to the one the description names, click a free slot on the left and the script on the right, then the button &lt;&lt;. Click OK.</p></li>
+</ol>
+<p>After that, do what the script's description says, for example choose it for an item. If you want to write scripts yourself, <code>zscript.txt</code> beside ZQuest lists all commands.</p>
+
+<h2 id="share">Give your quest to others</h2>
+<p>A quest is one file, the <code>.qst</code>. Whoever has the player can play it.</p>
+<ol class="steps">
+<li><b>Play it from the beginning to the end yourself</b>
+<p>With a new saved game, not as a test: <a href="more-quests.html#custom">Play more quests</a>.</p></li>
+<li><b>Look at <span class="menu">Quest <i>&gt;</i> Header</span></b>
+<p>Title and author are what people see first.</p></li>
+<li><b>Send the <code>.qst</code>, together with its music files</b>
+<p>If there's more than one file, put them in a zip. <a href="https://www.purezc.net">PureZC</a> is the fan site where most quests are.</p></li>
+</ol>
+<h3>For people who don't have the player</h3>
+<p>Choose <span class="menu">File <i>&gt;</i> Export <i>&gt;</i> Package</span>. ZQuest makes a folder with the player and your quest in it, called <code>packages</code> and then your quest's title, beside ZQuest. The player in it starts nothing but your quest. Zip the whole folder and send it.</p>
+<p>Music files aren't copied by themselves. If your quest has some, make a second folder beside the first one, with the same name and <code>_extra</code> at the end, such as <code>My First Quest_extra</code>. Put the music files in it and choose Package again.</p>
+<div class="tip"><p><b>It runs on the kind of computer it was made on.</b> A package made on Windows is for Windows.</p></div>
+
+<h2 id="cheats">Cheats in your quest</h2>
+<p>Cheats are off unless you switch them on. They help you too: with them you can walk through walls and look at a far corner of your quest without playing up to it.</p>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Cheats</span></b></li>
+<li><b>Tick "Enable Cheats"</b></li>
+<li><b>Type a code for each level, then click OK</b>
+<p>Level 1 allows the least, level 4 everything. Use a different word for each.</p></li>
+</ol>
+<p>In the game you type the code at <span class="menu">Cheat <i>&gt;</i> Enter code...</span> What each level can do is on <a href="saving.html#cheats">Saving, replays, cheats</a>.</p>
+<p>If you don't want players to cheat, take the tick out again before you give the quest away.</p>
+<nav class="next" aria-label="Next page"><a href="lesson-4.html"><span>Back</span>4. Into a dungeon</a><a class="fwd" href="words.html"><span>Next</span>Words explained</a></nav>
+</main>
+</div>
+<footer><div>
+<p>Written for version X.17. Something here wrong or unclear? <a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/issues">Tell us on GitHub</a>.</p>
+<p>Zelda Classic is a fan project, not affiliated with or endorsed by Nintendo.</p>
+</div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

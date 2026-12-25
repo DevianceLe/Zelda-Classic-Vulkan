@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings worth knowing - Zelda Classic Vulkan guide</title>
+<meta name="description" content="Full screen, a sharp picture, the size of the window, the volume, less flashing: which setting to change for what you want.">
+<link rel="icon" href="assets/heart.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#text">Skip to the text</a>
+<header class="top"><div>
+<a class="name" href="index.html">Zelda Classic Vulkan guide</a>
+<nav class="links" aria-label="Project"><a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest">Download</a><a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan">GitHub</a></nav>
+<button id="pages" type="button" aria-expanded="false" aria-controls="side">All pages</button>
+</div></header>
+<div class="wrap">
+<nav class="side" id="side" aria-label="Pages"><div>
+<h2>Start here</h2>
+<ul>
+<li><a href="index.html">Welcome</a></li>
+<li><a href="download.html">Download and start</a></li>
+</ul>
+<h2>Play</h2>
+<ul>
+<li><a href="first-game.html">Your first game</a></li>
+<li><a href="controls.html">Keys and gamepads</a></li>
+<li><a href="more-quests.html">Play more quests</a></li>
+<li><a href="saving.html">Saving, replays, cheats</a></li>
+<li><a href="settings.html" aria-current="page">Settings worth knowing</a></li>
+<li><a href="problems.html">Something is wrong</a></li>
+</ul>
+<h2>Make your own</h2>
+<ul>
+<li><a href="zquest.html">A tour of ZQuest</a></li>
+<li><a href="lesson-1.html">1. Change a screen</a></li>
+<li><a href="lesson-2.html">2. Your own map</a></li>
+<li><a href="lesson-3.html">3. A cave with a sword</a></li>
+<li><a href="lesson-4.html">4. Into a dungeon</a></li>
+<li><a href="what-next.html">What next</a></li>
+<li><a href="words.html">Words explained</a></li>
+<li><a href="zquest-keys.html">ZQuest keys and menus</a></li>
+</ul>
+</div></nav>
+<main id="text">
+<h1>Settings worth knowing</h1>
+<p class="lead">You can play without changing anything. If something bothers you, look for the sentence below that sounds like you, and do what it says.</p>
+
+<div class="box"><p class="t">Where the settings are</p>
+<ul>
+<li>Press <kbd>Esc</kbd>. The game stops, and a bar with menus appears at the top. Click <b>Settings</b>.</li>
+<li>The picture has its own window: <span class="menu">Settings <i>&gt;</i> Video Settings...</span></li>
+<li>Press <kbd>Esc</kbd> to close a window. The game goes on when the bar with the menus is gone. If it's still there, press <kbd>Esc</kbd> once more.</li>
+</ul></div>
+
+<figure><img src="assets/img/settings-menu.png" width="640" height="480" alt="The menu Settings, open over the game. Among its lines are Controls, Sound, Epilepsy Flash Reduction, Video Settings and More Options." loading="lazy"><figcaption>A check mark means that the setting is on. Choose the line again to turn it off.</figcaption></figure>
+
+<h2 id="fullscreen">"I want it to fill the screen"</h2>
+<p>Hold <kbd>Alt</kbd> and press <kbd>Enter</kbd>. The same keys bring the window back. On a Mac it's <kbd>Option</kbd> + <kbd>Return</kbd>. From the menu it's <span class="menu">Misc <i>&gt;</i> Fullscreen</span>.</p>
+<p>The empty bars on the left and right are normal. The game has the shape of an old television, and today's screens are wider. If you'd rather have no bars, open <span class="menu">Settings <i>&gt;</i> Video Settings...</span> and set <b>Scaling</b> to <b>Stretch</b>. Everything gets wider then, Link too.</p>
+
+<h2 id="window-size">"The window is too small"</h2>
+<ol class="steps">
+<li><b>Open <span class="menu">Settings <i>&gt;</i> Video Settings...</span></b>
+<figure><img src="assets/img/video-settings.png" width="640" height="480" alt="The window Video Settings. At the top are Display mode, Monitor and Window size, below them Scaling, CRT filter, VSync, Frame rate and Renderer." loading="lazy"><figcaption>Everything about the picture is here. There's more further down.</figcaption></figure></li>
+<li><b>Click the line beside Window size and pick a bigger one</b>
+<p>The list only has sizes that fit your screen. If there is no Window size, <b>Display mode</b> is set to full screen. Set it to <b>Windowed</b>.</p></li>
+<li><b>Click Keep</b>
+<p>The player asks "Keep these settings?" and counts down from 10. If you don't click anything, the old size comes back. It asks the same after a change of the display mode or the monitor. So if the picture disappears after one of these, wait ten seconds.</p></li>
+</ol>
+<p>You can also drag the edge of the window with the mouse. With <b>Keep its shape</b> turned on, no bars appear beside the picture when you do.</p>
+
+<h2 id="sharp">"The picture is blurry"</h2>
+<p>In <span class="menu">Settings <i>&gt;</i> Video Settings...</span>, look at <b>Scaling</b>. It says how the small picture of the game is made big:</p>
+<div class="scroll"><table>
+<thead><tr><th>Scaling</th><th>What you get</th></tr></thead>
+<tbody>
+<tr><td>Fit (sharp)</td><td>As big as possible, with hard edges. This is the normal setting.</td></tr>
+<tr><td>Pixel-perfect (integer)</td><td>The cleanest picture: every dot is exactly the same size. It can be a bit smaller, with a border around it.</td></tr>
+<tr><td>Fit (smooth)</td><td>Soft edges. If the picture looks blurry to you, this one is probably on.</td></tr>
+<tr><td>Stretch</td><td>Fills everything, but pulls the picture out of shape.</td></tr>
+</tbody></table></div>
+<p>Also check that <b>CRT filter</b> is set to <b>None</b>. The other two choices make the picture look like an old television on purpose.</p>
+
+<h2 id="tv">"I want it to look like an old television"</h2>
+<p>In <span class="menu">Settings <i>&gt;</i> Video Settings...</span>, set <b>CRT filter</b> to <b>Flat</b> or <b>Curved</b>. It looks best in a big window or on the full screen. If Curved looks the same as Flat, your computer isn't using Vulkan, which Curved needs.</p>
+
+<h2 id="tearing">"The picture tears when the screen moves"</h2>
+<p>Turn on <b>VSync</b> in <span class="menu">Settings <i>&gt;</i> Video Settings...</span>. The speed of the game stays the same.</p>
+
+<h2 id="menus">"I can't read the menus"</h2>
+<p>In <span class="menu">Settings <i>&gt;</i> Video Settings...</span>, scroll down to <b>UI scale</b> and pick more than 100 %. It changes the menus and windows, not the game.</p>
+
+<h2 id="volume">"The music is too loud"</h2>
+<ol class="steps">
+<li><b>Open <span class="menu">Settings <i>&gt;</i> Sound...</span></b></li>
+<li><b>Move the slider for what bothers you</b>
+<p>To the left is quieter. All the way to the left is silent. The table below says which slider is which.</p></li>
+<li><b>Click OK</b>
+<p>Cancel puts everything back.</p></li>
+</ol>
+<div class="scroll"><table>
+<thead><tr><th>Slider</th><th>What it changes</th></tr></thead>
+<tbody>
+<tr><td>Master MIDI Volume</td><td>The music that's inside the quest file</td></tr>
+<tr><td>Master Digi Volume</td><td>The effects and the music from separate files together</td></tr>
+<tr><td>Enhanced Music Volume</td><td>Only the music from separate files, such as <code>.mp3</code> or <code>.ogg</code></td></tr>
+<tr><td>SFX Volume</td><td>Only the effects: sword, bombs, doors</td></tr>
+</tbody></table></div>
+<p>You can leave the other two, Enhanced Music Buffer and SFX Pan, as they are.</p>
+<p>The beeping when you're low on hearts goes on until you find one. Turn off <span class="menu">Settings <i>&gt;</i> Cont. Heart Beep</span>, and it stops after about a second. If you hear nothing at all, see <a href="problems.html#no-sound">There's no sound, or no music</a>.</p>
+
+<h2 id="flashing">"Flashing lights are bad for me"</h2>
+<ol class="steps">
+<li><b>Choose <span class="menu">Settings <i>&gt;</i> Epilepsy Flash Reduction</span></b>
+<p>You can do this in the title picture, before you start a game.</p></li>
+<li><b>Click Yes</b>
+<p>A box explains the setting and asks "Proceed?". Next time you open the menu, the line has a check mark.</p></li>
+</ol>
+<div class="warn"><p><b>It makes flashing less, but doesn't remove all of it.</b> Bombs and the Triforce, the treasure at the end of a dungeon, flash less or not at all. Quests can have flashing effects of their own that this setting doesn't reach. If flashing can make you ill, let someone else turn this on for you and look at each new quest first.</p></div>
+
+<h2 id="speed">"The game runs much too fast"</h2>
+<p>Press <kbd>F1</kbd>. It switches <b>Cap FPS</b>, the speed limit that keeps the game at its normal pace. You may have hit the key by accident. In the menu Settings, Cap FPS must have a check mark.</p>
+
+<h2 id="click">"It stops every time I click"</h2>
+<p>A click in the picture opens the menu. To play on, press <kbd>Esc</kbd>. If you don't want that, turn off <span class="menu">Settings <i>&gt;</i> Click to Freeze</span>. <kbd>Esc</kbd> still opens the menu.</p>
+
+<h2 id="more">More Options</h2>
+<p>These are in <span class="menu">Settings <i>&gt;</i> More Options...</span>:</p>
+<div class="scroll"><table>
+<thead><tr><th>You want</th><th>Turn on or choose</th></tr></thead>
+<tbody>
+<tr><td>The game to wait while you use another window</td><td>Pause in background</td></tr>
+<tr><td>To see how long you've been playing</td><td>Time played: Shown</td></tr>
+<tr><td>To go straight on with your last game</td><td>Start with the game played last</td></tr>
+<tr><td>To see the list of saved games without the title picture</td><td>Skip the title screen</td></tr>
+<tr><td>Your saved games in another folder</td><td>Saved games: Choose... (<a href="saving.html#folder">the steps</a>)</td></tr>
+</tbody></table></div>
+<p>Keys and gamepads have <a href="controls.html">a page of their own</a>.</p>
+
+<h2 id="reset">Put it back as it was</h2>
+<p>For the picture, there's <b>Reset to defaults</b> at the bottom of <span class="menu">Settings <i>&gt;</i> Video Settings...</span>. It gives you the small window and the sharp picture back. If the box "Keep these settings?" appears, click <b>Keep</b>.</p>
+<p>For everything together, close the player and replace the file <code>zc.cfg</code> in its folder with the one from the file you downloaded. Your saved games aren't in it, so they stay. If you keep them in another folder, choose that folder again afterwards, or the list is empty. Don't only delete <code>zc.cfg</code>: without it the player starts with different keys.</p>
+<p>The window stays black, or the menus look wrong? See <a href="problems.html#black-screen">The window stays black, or the picture looks broken</a>.</p>
+<nav class="next" aria-label="Next page"><a href="saving.html"><span>Back</span>Saving, replays, cheats</a><a class="fwd" href="problems.html"><span>Next</span>Something is wrong</a></nav>
+</main>
+</div>
+<footer><div>
+<p>Written for version X.17. Something here wrong or unclear? <a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/issues">Tell us on GitHub</a>.</p>
+<p>Zelda Classic is a fan project, not affiliated with or endorsed by Nintendo.</p>
+</div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 4: into a dungeon - Zelda Classic Vulkan guide</title>
+<meta name="description" content="Put enemies on your second screen, connect it with a dungeon and back again, and give your quest a title.">
+<link rel="icon" href="assets/heart.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#text">Skip to the text</a>
+<header class="top"><div>
+<a class="name" href="index.html">Zelda Classic Vulkan guide</a>
+<nav class="links" aria-label="Project"><a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest">Download</a><a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan">GitHub</a></nav>
+<button id="pages" type="button" aria-expanded="false" aria-controls="side">All pages</button>
+</div></header>
+<div class="wrap">
+<nav class="side" id="side" aria-label="Pages"><div>
+<h2>Start here</h2>
+<ul>
+<li><a href="index.html">Welcome</a></li>
+<li><a href="download.html">Download and start</a></li>
+</ul>
+<h2>Play</h2>
+<ul>
+<li><a href="first-game.html">Your first game</a></li>
+<li><a href="controls.html">Keys and gamepads</a></li>
+<li><a href="more-quests.html">Play more quests</a></li>
+<li><a href="saving.html">Saving, replays, cheats</a></li>
+<li><a href="settings.html">Settings worth knowing</a></li>
+<li><a href="problems.html">Something is wrong</a></li>
+</ul>
+<h2>Make your own</h2>
+<ul>
+<li><a href="zquest.html">A tour of ZQuest</a></li>
+<li><a href="lesson-1.html">1. Change a screen</a></li>
+<li><a href="lesson-2.html">2. Your own map</a></li>
+<li><a href="lesson-3.html">3. A cave with a sword</a></li>
+<li><a href="lesson-4.html" aria-current="page">4. Into a dungeon</a></li>
+<li><a href="what-next.html">What next</a></li>
+<li><a href="words.html">Words explained</a></li>
+<li><a href="zquest-keys.html">ZQuest keys and menus</a></li>
+</ul>
+</div></nav>
+<main id="text">
+<h1>Lesson 4: into a dungeon</h1>
+<p class="lead">Your second screen gets two enemies and an entrance that leads into a real dungeon. Then you build the way back out, and your quest gets its title.</p>
+
+<div class="box">
+<p class="t">You need</p>
+<ul>
+<li>The quest from <a href="lesson-3.html">lesson 3</a>, open in ZQuest</li>
+<li>If you closed ZQuest: start it, click OK in the "New Quest" window, press <kbd>F3</kbd> and pick <code>my-first-quest.qst</code></li>
+</ul>
+</div>
+
+<h2>Enemies for the second screen</h2>
+<ol class="steps">
+<li><b>Go to map 4, screen 78</b>
+<p>That's the screen to the right of the cave. From 77, press the <kbd>Right arrow</kbd> key. Above the small map stands M 4 and S 78.</p></li>
+<li><b>Press <kbd>E</kbd> and add two Octoroks</b>
+<p>As in lesson 1: double click the first line, type <kbd>O</kbd>, click an Octorok, OK. Do the same with the second line, then click OK. The two <a href="words.html#enemy">enemies</a> show up in the black box at the bottom.</p></li>
+</ol>
+
+<h2>The entrance</h2>
+<ol class="steps">
+<li><b>Pick up the cave entrance from screen 77</b>
+<p>Press the <kbd>Left arrow</kbd> key, hold <kbd>Alt</kbd> and click the black entrance. Then press the <kbd>Right arrow</kbd> key to come back to 78.</p></li>
+<li><b>Click a bush in the top row</b>
+<p>It turns into the entrance.</p></li>
+<li><b>Click the blue square A at the bottom, then the sand right below the entrance</b>
+<p>It tells the game where Link comes out of the dungeon.</p></li>
+<li><b>Choose <span class="menu">Screen <i>&gt;</i> Tile Warp</span></b>
+<p>Or press <kbd>F10</kbd>. In lesson 3 you left this window as it was. This time the entrance leads somewhere else.</p></li>
+<li><b>Open the list "Type" and choose Entrance/Exit</b>
+<p>This <a href="words.html#warp">warp</a> type is the one for dungeons. Cave/Item Cellar always leads into the black cave. Entrance/Exit leads to the place you choose in the next two steps.</p>
+<figure><img src="assets/img/zq-warp-types.png" width="800" height="600" alt="The Tile Warp window with the list of types open. A red frame is around Entrance/Exit, the third line." loading="lazy"><figcaption>The third line of the list.</figcaption></figure></li>
+<li><b>At "DMap" choose 1-Lv. 1 Eagle</b>
+<p>That's the first quest's first dungeon. It came with your new quest, with rooms, keys and a boss. A <a href="words.html#dmap">DMap</a> is a map with a name, music and a kind. This one's kind is a dungeon.</p></li>
+<li><b>Double click the number at "Screen", type 73, then click OK</b>
+<p>The double click marks the old number, so that yours replaces it. 73 is the dungeon's first room, the one at the front door.</p>
+<figure><img src="assets/img/zq-tile-warp-dungeon.png" width="800" height="600" alt="The Tile Warp window, filled in: type Entrance/Exit, DMap 1-Lv. 1 Eagle, screen 73. At the right a small map of the dungeon." loading="lazy"><figcaption>The small picture at the right shows the dungeon's map. The green dot in it is room 73.</figcaption></figure>
+<div class="tip"><p><b>The number doesn't change when you type?</b> The field has room for two characters only. Click into it, delete the old number with <kbd>Backspace</kbd> and type yours.</p></div></li>
+</ol>
+<figure><img src="assets/img/zq-dungeon-entrance.png" width="800" height="600" alt="Screen 78 with a black entrance in the top row, in a red frame, and the blue frame below it. At the bottom right stands Tile Warp A: 1-Lv. 1 Eagle, 73." loading="lazy"><figcaption>The line at the bottom right says where the entrance leads.</figcaption></figure>
+
+<h2>The way back out</h2>
+<p>A warp goes one way only. Link gets into the dungeon now, but its front door still leads to the place where the first quest had it. So every door needs a second warp that leads back.</p>
+<ol class="steps">
+<li><b>Choose <span class="menu">Edit <i>&gt;</i> Maps <i>&gt;</i> Goto Map...</span></b>
+<p>Click 2, then OK. Map 2 holds the first dungeons.</p></li>
+<li><b>Go to screen 73</b>
+<p>In the small map, click the last full row, fourth square from the left. You see a blue-green room with statues. The combo list has changed its colors too. That's normal: a dungeon has its own <a href="words.html#palette">palette</a>, its set of colors.</p>
+<figure><img src="assets/img/zq-dungeon-room.png" width="800" height="600" alt="The dungeon's entrance room in blue-green, with statues and four doors. Above the small map stands M 2, S 73." loading="lazy"><figcaption>The front door is at the bottom of the room. The door at the top has a keyhole: it's locked. The line at the bottom right ends with 37: that's where the front door leads. You change that now.</figcaption></figure></li>
+<li><b>Choose <span class="menu">Screen <i>&gt;</i> Side Warp</span></b>
+<p>Or press <kbd>F11</kbd>. A side warp takes Link away when he walks off an edge of the screen. The red A at the bottom of the small drawing says that it's the bottom edge.</p></li>
+<li><b>Double click the 37 at "Screen", type 78, then click OK</b>
+<p>Leave the DMap on 0-Overworld. That's your own map since lesson 2, and 78 is your screen with the entrance.</p>
+<figure><img src="assets/img/zq-side-warp.png" width="800" height="600" alt="The Side Warp window: type Entrance/Exit, DMap 0-Overworld, and a red frame around the screen number 78." loading="lazy"><figcaption>"Use Warp Return: A" means: Link arrives at the blue square A of screen 78.</figcaption></figure></li>
+</ol>
+
+<h2>Give your quest a title</h2>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Header</span></b></li>
+<li><b>Fill in Title and Author, then click OK</b>
+<p>Players see both when they choose your quest. Leave the other fields empty.</p>
+<figure><img src="assets/img/zq-header.png" width="800" height="600" alt="The Quest Header window with the title My First Quest and the author Your Name." loading="lazy"><figcaption>The boxes below the lines show how it will look.</figcaption></figure></li>
+</ol>
+
+<h2>Play the whole thing</h2>
+<ol class="steps">
+<li><b>Go back to map 4, screen 77</b>
+<p>A test begins on the screen you're looking at, and you want to start at the beginning.</p></li>
+<li><b>Press <kbd>F2</kbd> and click OK</b></li>
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Test...</span> and click Test</b></li>
+<li><b>Get the sword and walk out to the right</b>
+<p>The two Octoroks are waiting. <kbd>Z</kbd> swings the sword.</p>
+<figure><img src="assets/img/own-quest-enemies.png" width="640" height="480" alt="Link on the second screen with two red Octoroks and the black entrance at the top." loading="lazy"><figcaption>Your second screen in the game.</figcaption></figure></li>
+<li><b>Walk into the entrance</b>
+<p>You're in the dungeon. LEVEL-1 stands at the top left.</p>
+<figure><img src="assets/img/in-the-dungeon.png" width="640" height="480" alt="Link in the blue-green entrance room of the dungeon. At the top left stands LEVEL-1, and the sword is in the field A." loading="lazy"><figcaption>The rooms to the left and right have a key each. The door at the top needs one.</figcaption></figure></li>
+<li><b>Walk out through the door at the bottom</b>
+<p>Link comes out of the entrance on your own screen again.</p></li>
+</ol>
+
+<div class="tip"><p><b>You come out in the old land?</b> Then the way back still leads to screen 37. Go to map 2, screen 73, press <kbd>F11</kbd> and look at "Screen": it has to be 78.</p>
+<p><b>You end up in a black cave and not in the dungeon?</b> Go to map 4, screen 78 and press <kbd>F10</kbd>. The type has to be Entrance/Exit.</p></div>
+
+<h2>Play it like any other quest</h2>
+<p>A test forgets everything when you close it. To play with a saved game, start the player, register a new name and choose your quest for it: <a href="more-quests.html#custom">Play more quests</a> shows how. Your title and your name are there.</p>
+<figure><img src="assets/img/custom-quest-ready.png" width="640" height="480" alt="The player's window Select Custom Quest with my-first-quest.qst, the title My First Quest and the author Your Name. A red frame is around OK." loading="lazy"><figcaption>What you typed into the header shows up here.</figcaption></figure>
+
+<div class="box">
+<p class="t">What you have made</p>
+<ul>
+<li>A land of your own with two screens that belong together</li>
+<li>A cave with an old man and a sword</li>
+<li>Enemies, and a dungeon with a way in and a way out</li>
+<li>A quest file you can play and give away</li>
+</ul>
+</div>
+<p>These steps are most of what a quest is made of: draw a screen, put something in it, connect it. Go on with more screens, or change the dungeon's rooms on map 2. <a href="what-next.html">What next</a> has short guides for a shop, a locked door, a secret and more.</p>
+<nav class="next" aria-label="Next page"><a href="lesson-3.html"><span>Back</span>3. A cave with a sword</a><a class="fwd" href="what-next.html"><span>Next</span>What next</a></nav>
+</main>
+</div>
+<footer><div>
+<p>Written for version X.17. Something here wrong or unclear? <a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/issues">Tell us on GitHub</a>.</p>
+<p>Zelda Classic is a fan project, not affiliated with or endorsed by Nintendo.</p>
+</div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>
