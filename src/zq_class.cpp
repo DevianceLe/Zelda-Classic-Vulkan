@@ -144,6 +144,14 @@ bool zmap::CanUndo()
 #endif
     return can_undo;
 }
+bool zmap::CanRedo()
+{
+#ifdef ZC_ZQEDITOR
+    if(zq_undo_in_steps())
+        return CanRedoStep();
+#endif
+    return can_undo;    // (Undo pressed again makes the change again)
+}
 bool zmap::CanPaste()
 {
     return can_paste;

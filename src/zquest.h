@@ -670,6 +670,7 @@ enum
     cmdIntegrityCheck,
     cmdSaveZQuestSettings,
     cmdOnClearQuestFilepath,
+    cmdRedo,
     cmdMAX
 };
 

@@ -70,7 +70,8 @@ known as Maps. In addition to combos, they each have an Enemy List, Layers, Scre
     ZQuest is loaded with "hot keys". Once you become familiar with them, you will be able to work faster. Many hot keys are listed in the main menus. Here are some important ones: 
 
 Main Editor View: 
- - u: undo
+ - u, control + z: undo, one step at a time
+ - shift + u, control + y: redo what was undone
  - w: toggle 'Show Walkability', highlighting solid areas of the screen
  - f: toggle 'Show Flags', showing where Combo Flags are placed
  - arrow keys: change the current screen 
@@ -2005,7 +2006,8 @@ A brief note: while you could load an entire music file (in WAV format) into a s
 
   This menu contains standard copy and paste options for editing screens.
 
- - Undo (U): Undoes your last action. Will not undo multiple actions. 
+ - Undo (U): Undoes your last action. Pressed again, it undoes the one before it, and so on. An action on another screen shows that screen first; the next press undoes it. With "Undo in Steps" turned off (Etc->Options, page 2), it only goes back one action, and pressing it again brings that action back.
+ - Redo (Shift+U): Brings back what Undo took back, one step at a time, until you change something else.
  - Copy (C): Copies the screen. 
  - Paste (V): Pastes the screen. This only pastes combos, and leaves the more advanced screen options alone.
  - Paste All: will paste all information about the screen you have copied to the new screen, including enemies, screen flags, warps, etc. 

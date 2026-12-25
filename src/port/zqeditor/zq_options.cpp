@@ -77,7 +77,8 @@ const Key kKeys[] =
     { "Compiler", "compile_audio_volume", &ZqOptions::sfx_volume, 100, 0, 255 },
     { "zquest", "ttip_timer", &ZqOptions::tip_timer, 30, 0, 3600 },
     { "ZQ_GUI", "bottom_8_pixels", &ZqOptions::bottom8, 0, 0, 2 },
-    { "zquest", "snapshot_scale", &ZqOptions::snapshot_scale, 2, 1, 5 }
+    { "zquest", "snapshot_scale", &ZqOptions::snapshot_scale, 2, 1, 5 },
+    { "zquest", "undo_steps", &ZqOptions::undo_steps, 1, 0, 1 }
 };
 
 ZqOptions g_read;           // as in the file: only what has changed is written (2.53's own defaults differ)

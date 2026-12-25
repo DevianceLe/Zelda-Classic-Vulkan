@@ -1,6 +1,6 @@
-// ZQuest's undo in steps, and Edit > Redo, for the interfaces of 2.55 and 3.0 (upstream's
-// zmap::UndoCommand and RedoCommand, src/zq/zq_class.cpp). 2.53's U key takes back the last change
-// and, pressed again, makes it again; its interfaces keep that.
+// ZQuest's undo in steps, and Edit > Redo (upstream's zmap::UndoCommand and RedoCommand,
+// src/zq/zq_class.cpp). 2.53's own U key takes back the last change and, pressed again, makes it
+// again; its interface does that when "Undo in Steps" is off in its options.
 //
 // zmap::Ugo keeps the map as it is before each change, so a step is made from it once the change is
 // over (at the next one, or when the view goes to another screen): the screens that came out
@@ -26,6 +26,7 @@
 #include "zq_misc.h"
 #include "zq_q255.h"
 #include "zq_ui_profile.h"
+#include "zq_options.h"
 
 int zq_ui_profile_gen();                                    // zq_ui_profile.cpp
 uint64_t zq255_screen_hash(const mapscr &m);                // zqw_maps.cpp
@@ -179,7 +180,7 @@ int zq_undo_test_on = 0;
 
 bool zq_undo_in_steps()
 {
-    return zq_undo_test_on || zq_ui_profile_gen() >= 0x255;
+    return zq_undo_test_on || zq_opt.undo_steps || zq_ui_profile_gen() >= 0x255;
 }
 
 // The combo page has moved combos: the screens kept here name them where they are now, too, or an undo

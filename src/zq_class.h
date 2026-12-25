@@ -50,6 +50,7 @@ public:
     zmap();
     ~zmap();
     bool CanUndo();
+    bool CanRedo();
     bool CanPaste();
     int  CopyScr();
     int  getCopyFFC();

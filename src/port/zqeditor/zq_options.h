@@ -40,6 +40,7 @@ struct ZqOptions
     int tip_timer;                          // frames until a tooltip shows
     int bottom8;                            // the map's last 8 lines: 0 shown, 1 coarsely and 2 finely dithered
     int snapshot_scale;                     // 1-5
+    int undo_steps;                         // 2.53's interface: undo in steps (the newer ones always have it)
 };
 
 extern ZqOptions zq_opt;

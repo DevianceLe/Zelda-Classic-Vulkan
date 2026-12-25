@@ -1226,9 +1226,12 @@ static MENU paste_item_menu[] =
     {  NULL,                                NULL,                      NULL,                     0,            NULL   }
 };
 
+int onRedo();
+
 static MENU edit_menu[] =
 {
     { (char *)"&Undo\tU",                   onUndo,                    NULL,                     0,            NULL   },
+    { (char *)"&Redo\tShift+U",             onRedo,                    NULL,                     0,            NULL   },
     { (char *)"&Copy\tC",                   onCopy,                    NULL,                     0,            NULL   },
     { (char *)"&Paste\tV",                  onPaste,                   NULL,                     0,            NULL   },
     { (char *)"Paste A&ll",                 onPasteAll,                NULL,                     0,            NULL   },
@@ -1795,6 +1798,30 @@ static int onOpenBrace()
 
 int onEscape();                     // port/zqeditor/zq_minimap_zoom.h
 
+// 2.53's own keys: U undo and Shift+U redo, and what other programs use for them, Ctrl+Z, and
+// Ctrl+Y or Ctrl+Shift+Z (with Ctrl held these took a snapshot and opened the script compiler).
+// 2.55's and 3.0's interfaces have keys of their own (port/zqeditor/zq_hotkeys.cpp).
+static int onUKey()
+{
+    return key[KEY_LSHIFT] || key[KEY_RSHIFT] ? onRedo() : onUndo();
+}
+
+static int onZKey()
+{
+    if(key[KEY_ZC_LCONTROL] || key[KEY_ZC_RCONTROL])
+        return onUKey();
+        
+    return onSnapshot();
+}
+
+static int onYKey()
+{
+    if(key[KEY_ZC_LCONTROL] || key[KEY_ZC_RCONTROL])
+        return onRedo();
+        
+    return onCompileScript();
+}
+
 static DIALOG dialogs[] =
 {
     // still unused:  jm
@@ -1849,12 +1876,12 @@ static DIALOG dialogs[] =
     { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    0,       0,       KEY_R,          0, (void *) onRType, NULL, NULL },
     { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    0,       0,       KEY_S,          0, (void *) onSKey, NULL, NULL },
     { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    0,       0,       KEY_T,          0, (void *) onTiles, NULL, NULL },
-    { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    0,       0,       KEY_U,          0, (void *) onUndo, NULL, NULL },
+    { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    0,       0,       KEY_U,          0, (void *) onUKey, NULL, NULL },
     { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    0,       0,       KEY_V,          0, (void *) onPaste, NULL, NULL },
     { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    0,       0,       KEY_W,          0, (void *) onShowWalkability, NULL, NULL },
     { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    0,       0,       KEY_X,          0, (void *) onPreviewMode, NULL, NULL },
-    { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    0,       0,       KEY_Y,          0, (void *) onCompileScript, NULL, NULL },
-    { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    0,       0,       KEY_Z,          0, (void *) onSnapshot, NULL, NULL },
+    { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    0,       0,       KEY_Y,          0, (void *) onYKey, NULL, NULL },
+    { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    0,       0,       KEY_Z,          0, (void *) onZKey, NULL, NULL },
     { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    '0',     0,       0,              0, (void *) on0, NULL, NULL },
     { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    '1',     0,       0,              0, (void *) on1, NULL, NULL },
     { d_keyboard_proc,   0,    0,    0,    0,    0,    0,    '2',     0,       0,              0, (void *) on2, NULL, NULL },
@@ -2225,7 +2252,7 @@ static DIALOG options_dlg[] =
     { jwin_edit_proc,         121,    144,     36,     16,    0,          0,           0,    0,          5,    0,  NULL,                                                                   NULL,   NULL                },
     { jwin_text_proc,          12,    166,    129,      9,    0,          0,           0,    0,          0,    0, (void *) "Keyboard Repeat Rate:",                                       NULL,   NULL                },
     { jwin_edit_proc,         121,    162,     36,     16,    0,          0,           0,    0,          5,    0,  NULL,                                                                   NULL,   NULL                },
-    { d_dummy_proc,             0,      0,      0,      0,    vc(14),     vc(1),       0,    0,          0,    0,  NULL,                                                                   NULL,   NULL                },
+    { jwin_check_proc,         12,    184,    129,      9,    vc(14),     vc(1),       0,    0,          1,    0, (void *) "Undo in Steps",                                               NULL,   NULL                },
     { d_dummy_proc,             0,      0,      0,      0,    vc(14),     vc(1),       0,    0,          0,    0,  NULL,                                                                   NULL,   NULL                },
     { d_dummy_proc,             0,      0,      0,      0,    vc(14),     vc(1),       0,    0,          0,    0,  NULL,                                                                   NULL,   NULL                },
     { d_dummy_proc,             0,      0,      0,      0,    vc(14),     vc(1),       0,    0,          0,    0,  NULL,                                                                   NULL,   NULL                },
@@ -2305,6 +2332,9 @@ int onOptions()
     options_dlg[41].d1 = SnapshotFormat;
     options_dlg[43].dp = kbdelay;
     options_dlg[45].dp = kbrate;
+#ifdef ZC_PORT
+    options_dlg[46].flags = zq_opt.undo_steps ? D_SELECTED : 0;
+#endif
     
     if(is_large)
         large_dialog(options_dlg);
@@ -2340,6 +2370,16 @@ int onOptions()
         SnapshotFormat             = options_dlg[41].d1;
         KeyboardRepeatDelay        = atoi(kbdelay);
         KeyboardRepeatRate         = atoi(kbrate);
+        
+#ifdef ZC_PORT
+        const int undo_steps = options_dlg[46].flags & D_SELECTED ? 1 : 0;
+        
+        if(undo_steps!=zq_opt.undo_steps)
+        {
+            zq_opt.undo_steps = undo_steps;
+            Map.setCanPaste(false);         // (what was kept for the other way; it's undo's, whatever its name)
+        }
+#endif
         
         set_keyboard_rate(KeyboardRepeatDelay,KeyboardRepeatRate);
     }
@@ -2614,8 +2654,8 @@ int onUndo()
     return D_O_K;
 }
 
-// Edit > Redo (2.55 and 3.0's interfaces). In 2.53's, where Undo pressed again makes the change
-// again, that.
+// Edit > Redo. With undo in steps turned off (Etc > Options in 2.53's interface), where Undo pressed
+// again makes the change again, that.
 int onRedo()
 {
     if(!zq_undo_in_steps())
@@ -26899,10 +26939,13 @@ int main(int argc,char **argv)
         edit_menu[0].flags =
             commands[cmdUndo].flags = Map.CanUndo() ? 0 : D_DISABLED;
             
-        edit_menu[2].flags =
-            edit_menu[3].flags =
-                edit_menu[4].flags =
-                    edit_menu[5].flags =
+        edit_menu[1].flags =
+            commands[cmdRedo].flags = Map.CanRedo() ? 0 : D_DISABLED;
+            
+        edit_menu[3].flags =
+            edit_menu[4].flags =
+                edit_menu[5].flags =
+                    edit_menu[6].flags =
                         paste_menu[0].flags =
                             paste_menu[1].flags =
                                 paste_item_menu[0].flags =
@@ -26932,8 +26975,8 @@ int main(int argc,char **argv)
                                                                                                                                                                                                                 commands[cmdPasteDoors].flags =
                                                                                                                                                                                                                         commands[cmdPasteLayers].flags = Map.CanPaste() ? 0 : D_DISABLED;
                                                                                                                                                                                                                         
-        edit_menu[1].flags =
-            edit_menu[6].flags =
+        edit_menu[2].flags =
+            edit_menu[7].flags =
                 commands[cmdCopy].flags =
                     commands[cmdDelete].flags = (Map.CurrScr()->valid&mVALID) ? 0 : D_DISABLED;
                     
@@ -28414,6 +28457,7 @@ command_pair commands[cmdMAX]=
     { "Report: Integrity Check",              0, (intF) onIntegrityCheckAll                                    },
     { "Save ZQuest Settings",              0, (intF) onSaveZQuestSettings                                    },
     { "Clear Quest Filepath",              0, (intF) onClearQuestFilepath                                    },
+    { "Redo",                               0, (intF) onRedo                                           },
     
 
 };
