@@ -1744,8 +1744,7 @@ void enemy::move(fix dx,fix dy)
 {
     if(!watch && (!(q30_sideview_gravity(tmpscr)) || ON_SIDEPLATFORM || !canfall(id)))
     {
-        x+=dx;
-        y+=dy;
+        sprite::move(dx, dy);
     }
 }
 
@@ -3772,7 +3771,7 @@ void enemy::q30_sv_fall()
             return;
         }
 
-        y += fall/100;
+        y = fix((q30_zf(y) + q30_zf(fall) / 100) / 10000.0);
 
         if(fall <= termv)
             fall += grav;
@@ -3806,7 +3805,9 @@ void enemy::q30_sv_fall()
     if(amount > 0)
         y += amount;
     else if(amount < 0 && !(q30_version_rule(563) && (q30_npc_moveflags(this) & 0x01)))
-        hit = !q30_npc_jump_step(this, double(amount));     // (with the rule upstream's movexy doesn't go up)
+        hit = !q30_npc_jump_step(this, (q30_zf(fall) / 100) / 10000.0);     // (with the rule upstream's movexy doesn't go up)
+
+    y = fix(q30_zf(y) / 10000.0);
 
     if(hit)
         fall = 0;

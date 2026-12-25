@@ -5262,7 +5262,10 @@ void loadscr(int tmp,int destdmap, int scr,int ldir,bool overlay=false)
         q30_region_screen_loaded(destdmap); // 3.0 scrolling regions: which one this screen is in
 
         if(!handoff && q30_active())
+        {
+            q30_dark_decide();          // ... whether sprites give light here
             q30_portals_loadscr();      // 2.55/3.0 scripts' portals
+        }
 
         q30_screen_change_events(true); // 2.55+ generic scripts: CHANGE_SCREEN
 

@@ -2368,6 +2368,7 @@ bool weapon::animate(int index)
     {
         if(dead == 0)
         {
+            q30_weapon_fall(this);      // (upstream's falls on in it: what it leaves lies there)
             q30_weapon_death_fx(this);
             return true;
         }

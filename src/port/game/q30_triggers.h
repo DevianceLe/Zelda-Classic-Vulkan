@@ -92,7 +92,7 @@ enum Q30TrigFlag
 
 // upstream's combo types past the numbering this engine shares (cSCRIPT5 = last shared)
 // the thrown-object weapon upstream calls wThrown; free in this engine's id range
-enum { Q30W_THROWN = 120 };
+enum { Q30W_THROWN = 44 };
 // Link's attack while he swings the bug net: upstream's wBugNet (free in this engine's range)
 enum { Q30W_BUGNET = 52 };
 // upstream's wIce (the ice rod's), and what enemies' arrows and fire become when a shield or mirror
@@ -734,6 +734,8 @@ long *q30_sideswim_generic(int index);
 long *q30_triggers_generic(int index);
 int q255_hero_lift_frames(int dir);          // liftingspr's frame count, 1-255
 void q30_dark_screen_loaded();      // loadscr: a new screen clears a "toggle darkness" (2.55/3.0)
+void q30_dark_decide();             // loadscr's end: whether sprites give light here (upstream's is_any_room_dark)
+bool q30_any_room_dark();
 bool q30_get_lights();              // Screen->Lit (2.55/3.0): upstream's get_lights
 void q30_set_lights(bool state);    // and set_lights
 // late: the call after the passive subscreen (drawn there without qr_NEWDARK_L6, as upstream)
@@ -784,7 +786,8 @@ void q30_solid_hero_moved();                            // Link's frame is over
 int q30_pit_check_slide(bool ignore_hover = false);     // upstream's check_pitslide
 void q30_ffc_push_damage(int i, int cid);               // a damage combo's FFC has pushed Link
 bool q30_ice_sliding();                     // he is sliding on ice
-int q30_ice_move(bool u, bool d, bool l, bool r);    // 0: not on ice; else Link's move was handled here
+bool q30_ice_slide(double &dx, double &dy, double walk_step);   // on icy floor his step becomes the slide's (false: he isn't)
+void q30_ice_stop();                        // (upstream's clear_ice)
 int q30_link_gravity();
 int q30_sprite_gravity(sprite *s);      // ... with the gravity a script gave this sprite (upstream's get_grav_fall)
 int q30_sprite_terminalv(sprite *s);

@@ -7021,6 +7021,9 @@ bool LinkClass::animate(int)
     else // Topdown gravity
     {
         z-=fall/(spins && fall>0 ? 200:100);
+
+        if(q30_active())    // (upstream's zfix keeps four decimals: he lands the frame his height comes to 0)
+            z = fix(floor(double(z) * 10000 + 0.5) / 10000);
         
         if(z>0)
         {
@@ -10380,33 +10383,46 @@ skip:
     }
 }
 
-// 2.55/3.0: Link's frame on icy floor, true when that was his move. `walks` is false in a frame he only
-// slides on in (an attack's; upstream's movehero(false)), which qr_PAUSE_ICE_SLIDING_WHILE_ATTACKING stops.
-bool LinkClass::q30_slide_on(bool walks)
+// 2.55/3.0 (upstream's newmove_slide): his step of dx, dy (0 and 0 with no way held) on icy floor, which it
+// changes to the slide's. False: he isn't on ice, or hasn't qr_NEW_HERO_MOVEMENT2's walk, the only one that slides.
+bool LinkClass::q30_ice_step(double dx, double dy, int push)
 {
-    const bool idle = action==none || action==walking;
-
-    if(!q30_active() || !(idle || action==attacking) || (!walks && (!q30_ice_sliding() || q30_quest_rule(573))))
+    if(!q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT2) || !q30_ice_slide(dx, dy, (q30_steprate + q30_step_boost) / 100.0))
         return false;
 
-    const bool u = walks && DrunkUp(), d = walks && DrunkDown(), l = walks && DrunkLeft(), r = walks && DrunkRight();
-    const int ice = q30_ice_move(u, d, l, r);
+    if(!dx && !dy)
+        return true;
 
-    if(!ice)
-        return false;
-
-    if(ice==2)
+    if(action != swimming)
     {
-        if(charging==0 && spins==0)
-            dir = u ? up : d ? down : l ? left : right;
-
         linkstep();
+
+        if(charging == 0 && spins == 0 && q30_hz() == 0 && action == none && !(isSideview() && !ON_SIDEPLATFORM && !q30_on_svladder))
+            action = walking;
+
+        if(++link_count > (16 * link_animation_speed))
+            link_count = 0;
     }
+    else if(!(frame & 1))
+        linkstep();
 
-    if(idle)
-        action = ice==2 ? walking : none;
+    if(charging != 0 && attack == wHammer)
+        return true;
 
+    if(!q30_move_xy(dx, dy, true))
+        pushing = push + 1;
+
+    x = fix(floor(double(x) * 10000 + 0.5) / 10000);
+    y = fix(floor(double(y) * 10000 + 0.5) / 10000);
     return true;
+}
+
+// ... in a frame he can't walk in, an attack's or a stunned one (upstream's movehero(false)): he slides on, unless
+// qr_PAUSE_ICE_SLIDING_WHILE_ATTACKING holds him while he attacks
+void LinkClass::q30_slide_on(int push)
+{
+    if(q30_active() && q30_ice_sliding() && action != rafting && !(action == attacking && q30_quest_rule(573)))
+        q30_ice_step(0, 0, push);
 }
 
 // Where Link got off the raft last (upstream's raftwarpx and raftwarpy; -1: he has left it since): a dock there
@@ -10426,14 +10442,20 @@ void LinkClass::movelink()
     int oldladderx=-1000, oldladdery=-1000; // moved here because linux complains "init crosses goto ~Koopa
     pushing=0;
 
-    if(q30_autowalk_frame())    // (3.0: a "Cutscene Effects" combo walks him)
-        return;
+    if(q30_active() && !q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT2))
+        q30_ice_stop();
 
-    if(q30_conv_walk())     // (2.55/3.0: a flag 6 conveyor walks him)
+    if(q30_autowalk_frame() || q30_conv_walk())     // (3.0: a "Cutscene Effects" combo walks him; 2.55/3.0: a flag 6 conveyor)
+    {
+        q30_ice_stop();
         return;
+    }
 
     if(q30_link_stunned())
+    {
+        q30_slide_on(push);
         return;
+    }
 
     if(q30_pit_slide())     // 2.55/3.0 pits: the fall, or a pull he can't fight (upstream's pitslide)
         return;
@@ -10730,7 +10752,7 @@ void LinkClass::movelink()
         
         if(attacked && (charging==0 && spins<=5) && jumping<1 && !q30_is_side_swim())
         {
-            q30_slide_on(false);
+            q30_slide_on(push);
             return;
         }
         else if(!(attacked))
@@ -10770,7 +10792,7 @@ void LinkClass::movelink()
                     break;
                 }
                 
-                q30_slide_on(false);
+                q30_slide_on(push);
                 return;
             }
             else
@@ -10784,15 +10806,16 @@ void LinkClass::movelink()
         }
     }
 
-    if(q30_slide_on(true))      // 2.55/3.0 ice: he slides instead
-        return;
-
     if(action==walking) //still walking
     {
         if(!DrunkUp() && !DrunkDown() && !DrunkLeft() && !DrunkRight() && !autostep)
         {
             action=(attackclk>0 ? attacking : none);
             link_count=-1;
+
+            if(q30_active())    // 2.55/3.0 ice: he slides on
+                q30_ice_step(0, 0, push);
+
             return;
         }
         
@@ -13219,6 +13242,12 @@ bool LinkClass::q30_autowalk_frame()
     return true;
 }
 
+// upstream's zfix::getInt: the nearest whole pixel, halves away from 0
+static inline int q30_near(double v)
+{
+    return (int)(v < 0 ? ceil(v - 0.5) : floor(v + 0.5));
+}
+
 void LinkClass::q30_free_walk(int push)
 {
     bool du = DrunkUp(), dd = DrunkDown(), dl = DrunkLeft(), dr = DrunkRight();
@@ -13276,7 +13305,10 @@ void LinkClass::q30_free_walk(int push)
     }
 
     if(movedir < 0 || inlikelike)
+    {
+        q30_ice_step(0, 0, push);
         return;
+    }
 
     if(diagonalMovement && q30_new_hero_movement())    // (the way a sideview swim will face)
     {
@@ -13330,14 +13362,15 @@ void LinkClass::q30_free_walk(int push)
     // which puts the ladder out)
     if(q30_active() && !q30_quest_rule(Q30_QR_NEW_HERO_MOVEMENT2) && !swim && !sv_block && !(ladderx + laddery) && can_deploy_ladder())
     {
-        const int feet = int(y) + (bigHitbox ? 0 : 8), ahead = zc_max(1, (int)ceil(step));
+        // (upstream's walkflag takes the nearest pixel)
+        const double lx = double(x), ly = double(y), feet = ly + (bigHitbox ? 0 : 8);
 
         switch(movedir)
         {
-        case up: walkflag(int(x), feet - ahead, 2, up); break;
-        case down: walkflag(int(x), int(y) + 15 + ahead, 2, down); break;
-        case left: walkflag(int(x) - ahead, feet, 1, left); break;
-        default: walkflag(int(x) + 15 + ahead, feet, 1, right); break;
+        case up: walkflag(q30_near(lx), q30_near(feet - step), 2, up); break;
+        case down: walkflag(q30_near(lx), q30_near(ly + 15 + step), 2, down); break;
+        case left: walkflag(q30_near(lx - step), q30_near(feet), 1, left); break;
+        default: walkflag(q30_near(lx + 15 + step), q30_near(feet), 1, right); break;
         }
     }
 
@@ -13413,6 +13446,9 @@ void LinkClass::q30_free_walk(int push)
         else if(shiftdir == down) dy = side;
     }
 
+    if(q30_ice_step(dx, dy, push))      // (ice: he slides instead)
+        return;
+
     // a step of 0 (Hero->Step = 0, or a combo that stops him) isn't walking: Link stands as he is
     // (upstream's new_engine_move and moveOld2 return at once)
     if(new_movement && !still && dx == 0 && dy == 0)
@@ -13476,6 +13512,9 @@ void LinkClass::q30_free_walk(int push)
         x = fix(double(x) + dx);
         y = fix(double(y) + dy);
         moved = !q30_old_unwalkable;
+
+        // (moveOld2 then looks 4 pixels up from there, whichever way he went: he may hop in, or the ladder comes out)
+        execute(walkflag(q30_near(double(x)), q30_near(double(y)) + (bigHitbox ? 0 : 8) - 4, 2, up));
     }
     else
         moved = q30_move_xy(dx, dy, !q30_old_diag) && !(q30_old_unwalkable && q30_active());   // (moveheroOld: !walkable)

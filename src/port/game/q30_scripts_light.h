@@ -824,7 +824,8 @@ void q30_script_lights(BITMAP *mask, int vx, int vy)
         z30_add_light(mask, l.shape, l.x + ox, l.y + oy, l.rad, l.dir, l.dith_perc, l.trans_perc, l.dith_type, l.dith_arg);
     }
 
-    for(std::map<long, Zasm30SpriteState>::const_iterator it = zasm30_sprite_states.begin(); it != zasm30_sprite_states.end(); ++it)
+    // (sprites: only where a screen was dark as it loaded, upstream's handle_sprlighting)
+    for(std::map<long, Zasm30SpriteState>::const_iterator it = zasm30_sprite_states.begin(); q30_any_room_dark() && it != zasm30_sprite_states.end(); ++it)
     {
         const Zasm30SpriteState &st = it->second;
 

@@ -597,6 +597,9 @@ bool q30_item_sideview_fall(item *it)
         fall = 0;
     }
 
+    if(!q30_quest_rule(463) && fall > termv)    // (handle_termv again)
+        fall = termv;
+
     it->y = z30_wfix(y);
     it->fall = z30_wfix(fall);
     return true;

@@ -2822,6 +2822,10 @@ bool screen_dark(const mapscr *s, bool old_scroll_screen = false)
     return (old_scroll_screen ? g_scroll_region_lit : g_region_lit) ? !dark : dark;
 }
 
+// upstream's is_any_room_dark: whether a screen here was dark as Link came, or as the lights were
+// last switched. Sprites give light only then, so not in a room a script darkens by its flags.
+bool g_any_dark = false;
+
 // upstream's rule numbers, from qrs.h
 enum
 {
@@ -3766,6 +3770,8 @@ void results(const H &h, const Q30Trigger &t, size_t idx, bool &hasitem, bool &u
             naturaldark = !naturaldark;
             lighting(false, false);
         }
+
+        q30_dark_decide();
     }
 
     if(t.flags.get(Q30TF_SECRETS))
@@ -5224,7 +5230,7 @@ bool trigger_shooter(const Q30Combo *c, int wx, int wy)
                 case wBait: case wMagic: case wBrang:
                 case wScript1: case wScript2: case wScript3: case wScript4: case wScript5:
                 case wScript6: case wScript7: case wScript8: case wScript9: case wScript10:
-                case 41: case 44: case 53: case 54: case 55:    // upstream's wIce, wThrown, wRefArrow, wRefFire, wRefFire2
+                case Q30W_ICE: case Q30W_THROWN: case 53: case 54: case 55:    // upstream's wIce, wThrown, wRefArrow, wRefFire, wRefFire2
                     break;
 
                 default:
@@ -9910,7 +9916,8 @@ bool q30_player_drown_end(int *damage, int *inv_timer, bool *warped)
         al_trace("q30: drowning ends on combo %d (type %d): damage %d, invincible %d frames\n", water,
                  c ? (int)c->type : -1, *damage, *inv_timer);
 
-    if(found)
+    // (with a rule for water on layer 1 or 2 on, upstream's iswaterex names the square there, not the FFC)
+    if(found && !(at.is_ffc() && (rule(qr30_WATER_ON_LAYER_1) || rule(qr30_WATER_ON_LAYER_2))))
         execute(at, cond_flag, (void *)(intptr_t)Q30TF_CMBTYPECAUSES);
 
     return true;
@@ -10636,7 +10643,7 @@ void q30_run_generic_script(word id)
 // ---- ice ---------------------------------------------------------------------------
 
 static int g_script_ice = 0, g_ice_combo = 0, g_sliding = 0, g_ice_entry = 0, g_ice_mentry = 0;
-static double g_ice_vx = 0, g_ice_vy = 0, g_ice_ax = 0, g_ice_ay = 0;
+static double g_ice_vx = 0, g_ice_vy = 0;
 
 static bool icy_player(int cid)
 {
@@ -10683,7 +10690,7 @@ int q30_icy_block_at(int x, int y)
 
 static void clear_ice()
 {
-    g_ice_vx = g_ice_vy = g_ice_ax = g_ice_ay = 0;
+    g_ice_vx = g_ice_vy = 0;
     g_sliding = g_ice_entry = g_ice_mentry = g_ice_combo = 0;
 }
 
@@ -10721,20 +10728,6 @@ void q30_force_ice_velocity(bool setx, long vx, bool sety, long vy)
         g_ice_vy = clamp_abs(vy / 10000.0, cap);
 }
 
-static bool slide_blocked(int nx, int ny, bool horizontal, int sign)
-{
-    bool big = get_bit(quest_rules, qr_LTTPCOLLISION) != 0;
-
-    if(horizontal)
-    {
-        int px = nx + (sign > 0 ? 15 : 0);
-        return q30_hero_walkflag(px, ny + (big ? 0 : 8), 1) || q30_hero_walkflag(px, ny + 15, 1);
-    }
-
-    int py = sign > 0 ? ny + 15 : ny + (big ? 0 : 8);
-    return q30_hero_walkflag(nx, py, 1) || q30_hero_walkflag(nx + 8, py, 1) || q30_hero_walkflag(nx + 15, py, 1);
-}
-
 // A solid FFC with a damage combo has pushed Link (upstream's ffcdata::doContactDamage)
 void q30_ffc_push_damage(int, int cid)
 {
@@ -10749,25 +10742,67 @@ bool q30_ice_sliding()
     return g_sliding != 0;
 }
 
-// Returns 0 if Link isn't on ice, 1 sliding with no direction held, 2 with one held.
-int q30_ice_move(bool u, bool d, bool l, bool r)
+// upstream's zfix product: four decimals, the rest cut off
+static double ice_mul(double a, double b)
+{
+    const double v = a * b * 10000;
+    return (v < 0 ? ceil(v - 1e-6) : floor(v + 1e-6)) / 10000;
+}
+
+// a frame's push of the slide's speed v in the air, a hundredth of his step od (0 then: he may slow down)
+static void ice_air_push(double &v, double &od)
+{
+    const double accel = ice_mul(fabs(od), 0.01);
+
+    if(!accel)
+        return;
+
+    const int s = od < 0 ? -1 : 1;
+
+    if((v + s * accel - od) * s <= 0)
+        v += s * accel;
+    else if((v - od) * s < 0)
+        v = od;
+    else
+        od = 0;
+}
+
+static void ice_slow(double &v, double od, double decel)
+{
+    if(!v)
+        return;
+
+    if(!od && fabs(v) < decel)
+        v = 0;
+    else if(v > 0 && od <= 0)
+        v -= decel;
+    else if(v < 0 && od >= 0)
+        v += decel;
+}
+
+static double ice_grid(double v) { return floor(v * 10000 + 0.5) / 10000; }
+
+// upstream's newmove_slide and handle_slide (qr_NEW_HERO_MOVEMENT2's walk; no other slides): on icy floor
+// Link's step of this frame, 0 and 0 with no way held, becomes the slide's. False: he isn't on ice.
+bool q30_ice_slide(double &dx, double &dy, double walk_step)
 {
     if(!q30_active())
-        return 0;
+        return false;
 
-    int x = int(Link.getX()), y = int(Link.getY());
+    // (upstream's zfix look-ups: the nearest pixel)
+    const int x = (int)floor(double(Link.x) + 0.5), y = (int)floor(double(Link.y) + 0.5);
+    const bool high = Link.z > 0 || Link.fakez > 0;
     // (qr_BROKEN_ICY_FLOOR_SIDEVIEW off: in sideview the ice is what he stands on)
     const bool below = q30_sideview_gravity(tmpscr) && !q30_version_rule(449);
-    bool inair = int(Link.getZ()) > 0 || Link.q30_fz_px() > 0 || (below && !Link.q30_is_standing());
     int ic = g_ice_combo;
 
-    if(!inair)
+    if(!high && !(below && !Link.q30_is_standing()))    // (in the air he goes on as he was)
     {
         const int sens = 2;
-        bool big = get_bit(quest_rules, qr_LTTPCOLLISION) != 0;
-        int ty = y + (big ? 0 : 8);
-        int xs[5] = {x + 7, x + sens, x + sens, x + 15 - sens, x + 15 - sens};
-        int ys[5] = {y + (big ? 8 : 12), ty + sens, y + 15 - sens, ty + sens, y + 15 - sens};
+        const bool big = get_bit(quest_rules, qr_LTTPCOLLISION) != 0;
+        const int ty = y + (big ? 0 : 8);
+        const int xs[5] = {x + 7, x + sens, x + sens, x + 15 - sens, x + 15 - sens};
+        const int ys[5] = {y + (big ? 8 : 12), ty + sens, y + 15 - sens, ty + sens, y + 15 - sens};
         ic = 0;
 
         if(below)
@@ -10792,146 +10827,80 @@ int q30_ice_move(bool u, bool d, bool l, bool r)
     if(!c)
     {
         clear_ice();
-        return 0;
+        return false;
     }
 
-    double odx = (r ? 1.5 : 0) - (l ? 1.5 : 0), ody = (d ? 1.5 : 0) - (u ? 1.5 : 0);
+    double odx = dx, ody = dy;
 
-    if(g_sliding == 2 && !inair)
+    if(g_sliding == 2 && !high)     // landed from sliding on in the air
     {
-        if((g_ice_vx + odx) * g_ice_vx < 0)
+        if((g_ice_vx + odx) * g_ice_vx <= 0)
             g_ice_vx = 0;
 
-        if((g_ice_vy + ody) * g_ice_vy < 0)
+        if((g_ice_vy + ody) * g_ice_vy <= 0)
             g_ice_vy = 0;
 
         g_sliding = 1;
     }
 
-    if(!g_sliding)
+    if(!g_sliding)      // just on the ice
     {
-        if(inair)
-            return 0;
+        if(high)
+            return true;
 
         g_sliding = 1;
-        double start = c->attributes[8] / 10000.0 / 100.0;
-        g_ice_vx = odx * start;
-        g_ice_vy = ody * start;
+        const double start = ice_mul(c->attributes[8] / 10000.0, 0.01);
+        g_ice_vx = ice_mul(dx, start);
+        g_ice_vy = ice_mul(dy, start);
         g_ice_entry = g_ice_mentry = a_int(c->attributes[9]);
     }
     else
     {
-        if(inair)
+        if(high)
             g_sliding = 2;
 
-        double accel = zc_max(0.0001, c->attributes[0] / 10000.0);
+        const double accel = zc_max(0.0001, c->attributes[0] / 10000.0);
         double decel = zc_max(0.0001, c->attributes[1] / 10000.0);
 
         if(g_ice_entry && --g_ice_entry)
         {
-            double perc = (double)g_ice_entry / g_ice_mentry;
-            perc *= perc;
-            decel = perc * 0.75 + (1 - perc) * decel;
+            double perc = ice_mul((double)g_ice_entry / g_ice_mentry, 1);
+            perc = ice_mul(perc, perc);
+            decel = ice_mul(perc, ice_mul(walk_step, 0.5)) + ice_mul(1 - perc, decel);
         }
 
-        if(inair)
+        if(high)
         {
-            accel = fabs(odx) / 100.0;
-
-            if(accel)
-                g_ice_vx += odx < 0 ? -accel : accel;
-
-            accel = fabs(ody) / 100.0;
-
-            if(accel)
-                g_ice_vy += ody < 0 ? -accel : accel;
-
-            decel = 0;      // 2.53's init data has no air drag
+            ice_air_push(g_ice_vx, odx);
+            ice_air_push(g_ice_vy, ody);
+            decel = q30_init_air_drag() / 10000.0;
         }
         else
         {
-            if(odx < 0)
-                g_ice_vx = g_ice_vx - accel < odx ? zc_min(g_ice_vx, odx) : g_ice_vx - accel;
-            else if(odx > 0)
-                g_ice_vx = g_ice_vx + accel > odx ? zc_max(g_ice_vx, odx) : g_ice_vx + accel;
-
-            if(ody < 0)
-                g_ice_vy = g_ice_vy - accel < ody ? zc_min(g_ice_vy, ody) : g_ice_vy - accel;
-            else if(ody > 0)
-                g_ice_vy = g_ice_vy + accel > ody ? zc_max(g_ice_vy, ody) : g_ice_vy + accel;
+            g_ice_vx += odx > 0 ? accel : odx < 0 ? -accel : 0;
+            g_ice_vy += ody > 0 ? accel : ody < 0 ? -accel : 0;
         }
 
         if(decel > 0)
         {
-            if(g_ice_vx)
-            {
-                if(!odx && fabs(g_ice_vx) < decel)
-                    g_ice_vx = 0;
-                else if(g_ice_vx > 0 && odx <= 0)
-                    g_ice_vx -= decel;
-                else if(g_ice_vx < 0 && odx >= 0)
-                    g_ice_vx += decel;
-            }
-
-            if(g_ice_vy)
-            {
-                if(!ody && fabs(g_ice_vy) < decel)
-                    g_ice_vy = 0;
-                else if(g_ice_vy > 0 && ody <= 0)
-                    g_ice_vy -= decel;
-                else if(g_ice_vy < 0 && ody >= 0)
-                    g_ice_vy += decel;
-            }
+            ice_slow(g_ice_vx, odx, decel);
+            ice_slow(g_ice_vy, ody, decel);
         }
     }
 
-    double cap = zc_max(0.0001, fabs(c->attributes[2] / 10000.0));
-    g_ice_vx = clamp_abs(g_ice_vx, cap);
-    g_ice_vy = clamp_abs(g_ice_vy, cap);
+    const double cap = zc_max(0.0001, fabs(c->attributes[2] / 10000.0));
+    dx = g_ice_vx = ice_grid(clamp_abs(g_ice_vx, cap));
+    dy = g_ice_vy = ice_grid(clamp_abs(g_ice_vy, cap));
 
-    if(!g_ice_vx && !g_ice_vy)
+    if(!dx && !dy)
         g_ice_entry = 0;
 
-    // whole pixels only, so 2.53's grid-based checks stay valid: the nearest one to the exact
-    // position, a half going up, which is where upstream's sprite draws (zfix's getInt)
-    g_ice_ax += g_ice_vx;
-    g_ice_ay += g_ice_vy;
-    int sx = (int)floor(g_ice_ax + 0.5), sy = (int)floor(g_ice_ay + 0.5);
-    g_ice_ax -= sx;
-    g_ice_ay -= sy;
-    int sign = sx < 0 ? -1 : 1;
+    return true;
+}
 
-    for(int q = 0; q < (sx < 0 ? -sx : sx); ++q)
-    {
-        if(slide_blocked(x + sign, y, true, sign))
-        {
-            g_ice_vx = g_ice_ax = 0;
-            break;
-        }
-
-        x += sign;
-    }
-
-    sign = sy < 0 ? -1 : 1;
-
-    for(int q = 0; q < (sy < 0 ? -sy : sy); ++q)
-    {
-        if(slide_blocked(x, y + sign, false, sign))
-        {
-            g_ice_vy = g_ice_ay = 0;
-            break;
-        }
-
-        y += sign;
-    }
-
-    if(x != int(Link.getX()))
-        Link.setX(x);
-
-    if(y != int(Link.getY()))
-        Link.setY(y);
-
-    return (u || d || l || r) ? 2 : 1;
+void q30_ice_stop()
+{
+    clear_ice();
 }
 
 // ---- tint and gravity set by triggers -----------------------------------------------
@@ -12794,7 +12763,7 @@ static bool lift_combo(const H &base, int glove)
         w->xofs = 0;
         w->yofs = playing_field_offset - 2;     // (upstream leaves the weapon's own offset: 2 pixels up)
         w->hxofs = w->hyofs = 0;
-        w->hxsz = w->hysz = 16;
+        w->hxsz = w->hysz = 15;                 // (upstream's weapons are 15 x 15)
         w->hzsz = 8;
         w->txsz = w->tysz = 1;
     }
@@ -13931,6 +13900,15 @@ static void draw_darkness_view(BITMAP *dest, const Q30ViewScreen *view, int n, c
         }
     }
 
+    // a torch being pushed (upstream's movingblock::handle_sprlighting)
+    if(q30_any_room_dark() && mblock2.clk > 0)
+    {
+        const Q30Combo *c = q30_combo(mblock2.bcombo);
+
+        if(c && c->type == Q30C_TORCH)
+            torch_light(c, int(mblock2.x) + 8 - vx, int(mblock2.y) + 8 - vy);
+    }
+
     int lamp = q30_current_item_paid(Q30_ITYPE_LANTERN);
 
     if(lamp >= 0)
@@ -13986,6 +13964,26 @@ void q30_set_lights(bool state)
     {
         naturaldark = !state;
         lighting(false, false);
+    }
+
+    q30_dark_decide();
+}
+
+bool q30_any_room_dark()
+{
+    return g_any_dark;
+}
+
+// (loadscr's end, and each switching of the lights)
+void q30_dark_decide()
+{
+    g_any_dark = screen_dark(&tmpscr[0]);
+
+    for(int i = q30_region_on() ? q30_region_screens_wide() * q30_region_screens_high() : 0; i-- > 0 && !g_any_dark; )
+    {
+        const int scr = q30_region_index_screen(i);
+        const mapscr *s = scr < 0 || scr == currscr ? NULL : q30_region_ffc_table(scr);
+        g_any_dark = s && screen_dark(s);
     }
 }
 
@@ -15800,8 +15798,8 @@ long q30_live_state(int what, bool write, long v)
     case 1:  if(write) g_pit_pullclk = (int)v; return g_pit_pullclk;
     case 2:  if(write) g_ice_combo = (int)v; return g_ice_combo;
     case 3:  if(write) g_script_ice = (int)v; return g_script_ice;
-    case 4:  if(write) g_ice_vx = v / 10000.0; return (long)(g_ice_vx * 10000.0);
-    case 5:  if(write) g_ice_vy = v / 10000.0; return (long)(g_ice_vy * 10000.0);
+    case 4:  if(write) g_ice_vx = v / 10000.0; return (long)floor(g_ice_vx * 10000.0 + 0.5);
+    case 5:  if(write) g_ice_vy = v / 10000.0; return (long)floor(g_ice_vy * 10000.0 + 0.5);
     case 6:  if(write) g_ice_entry = (int)v; return g_ice_entry;
     case 7:  if(write) g_ice_mentry = (int)v; return g_ice_mentry;
     case 8:  if(write) g_sliding = (int)v; return g_sliding;
@@ -16985,7 +16983,7 @@ int q30_weapon_defense_slot(int id)
     case wSword: return edefSWORD;
     case 41: return 30;     // wIce
     case 43: return 34;     // wSound: Sonic
-    case 44: return 37;     // wThrown
+    case Q30W_THROWN: return 37;
     case 53: return 38;     // wRefArrow
     case 54: return 39;     // wRefFire
     case 55: return 40;     // wRefFire2

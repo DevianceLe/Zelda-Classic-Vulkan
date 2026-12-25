@@ -603,8 +603,12 @@ void q30_ffc_moved(int i, bool push)
         }
         else if(q30_hookshot_on_ffc(i))     // (nothing stops him, as upstream)
         {
-            Link.x += fix(dx / double(Q30_PX));
-            Link.y += fix(dy / double(Q30_PX));
+            // (setXfix takes the hook, its handle and the chain along)
+            if(dx)
+                Link.setXfix(Link.x + fix(dx / double(Q30_PX)));
+
+            if(dy)
+                Link.setYfix(Link.y + fix(dy / double(Q30_PX)));
         }
 
         if(q30_ffc_solid(m, i))

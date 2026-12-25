@@ -4171,17 +4171,11 @@ long get_register(const long arg)
 //Link's Variables
     // (positions in a 3.0 scrolling region are region pixels: q30_region_origin_x/y, else 0)
     case LINKX:
-        if(q30_link_xy_float())
-            ret = q30_link_zlong(Link.getX()) + q30_region_origin_x() * 10000L;
-        else
-            ret = (long(Link.getX()) + q30_region_origin_x()) * 10000;
+        ret = q30_sprite_get(Link.getX(), q30_region_origin_x());
         break;
         
     case LINKY:
-        if(q30_link_xy_float())
-            ret = q30_link_zlong(Link.getY()) + q30_region_origin_y() * 10000L;
-        else
-            ret = (long(Link.getY()) + q30_region_origin_y()) * 10000;
+        ret = q30_sprite_get(Link.getY(), q30_region_origin_y());
         break;
         
     case LINKZ:
@@ -13756,11 +13750,14 @@ static void zasm30_screen_script_ended()
     zasm30_screen_script_to_set(currmap * MAPSCRS + currscr, true).script = 0;
 }
 
+static void z30d_extras_load();     // q30_scripts_data.h: what the loaded screens' hidden layers and the like were set to
+
 // loadscr: the screens' scripts are the quest's again, and the current screen's starts (upstream
 // clears every screen script's state there)
 void zasm30_screens_load()
 {
     zasm30_loaded_scripts.clear();
+    z30d_extras_load();
     zasm30_screen_index = -1;
     zasm30_screen_waitdraw = false;
 }

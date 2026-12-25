@@ -185,14 +185,28 @@ static int z30_ffc_hit_h(int i) { return (tmpscr->ffheight[i] & 0x3F) + 1; }
 static int z30_ffc_tile_w(int i) { return (tmpscr->ffwidth[i] >> 6) + 1; }
 static int z30_ffc_tile_h(int i) { return (tmpscr->ffheight[i] >> 6) + 1; }
 
-// The fractional part of a sprite position is kept only under qr_SPRITEXY_IS_FLOAT (644), and so
-// far only for the Hero (as ffscript.cpp's Link->X/Y/Z); other sprites report whole pixels.
-static long z30_fixreg(fix f, bool as_float)
+// A sprite's X, Y or Z as the sprite registers read it (upstream's as_float): with its fraction under
+// qr_SPRITEXY_IS_FLOAT (644), else the nearest whole pixel (q30_sprite_get). A portal's keeps it always.
+static long z30_posreg(fix f, bool portal, int origin)
 {
-    return as_float ? (long)floor(double(f) * 10000.0 + 0.5) : long(int(f)) * 10000;
+    return portal ? q30_link_zlong(f) + origin * 10000L : q30_sprite_get(f, origin);
 }
 
-static long z30_fl(fix f) { return (long)(double(f) * 10000.0); }
+// ... and as they set it
+static fix z30_posval(long value, bool portal, int origin)
+{
+    return portal ? fix(value / 10000.0 - origin) : q30_sprite_set(value, origin);
+}
+
+// (to the nearest 1/10000, which is all upstream's zfix keeps: 1.234 reads 1.234, not 1.2339)
+static long z30_fl(fix f) { return q30_link_zlong(f); }
+
+// A script has moved an item: a fairy flies on from there (upstream moves its fairy enemy as well)
+static void z30_fairy_moved(item *i)
+{
+    if(i->id >= 0 && i->id < q30_items_end() && itemsbuf[i->id].family == itype_fairy && itemsbuf[i->id].misc3)
+        movefairy2(i->x, i->y, i->misc);
+}
 
 // FakeJump and FakeZ are kept as the script's own numbers; the stored jump is in the scale Jump uses inside.
 static long z30_fake_jump_read(long raw) { return raw / -100; }
@@ -405,18 +419,18 @@ static bool zasm30_sprite_read(const long arg, long &ret, const Z30Sprite &r)
     // FFCs keep theirs as they are here (see the FFC position code).
     case Z30R_SPRITE_X:
         if(isffc) ret = tmpscr->ffx[f];
-        else ret = z30_fixreg(s->x, r.kind == Z30S_PORTAL || (r.kind == Z30S_HERO && q30_quest_rule(644))) + q30_region_origin_x() * 10000L;
+        else ret = z30_posreg(s->x, r.kind == Z30S_PORTAL, q30_region_origin_x());
         return true;
     case Z30R_SPRITE_Y:
         if(isffc) ret = tmpscr->ffy[f];
-        else ret = z30_fixreg(s->y, r.kind == Z30S_PORTAL || (r.kind == Z30S_HERO && q30_quest_rule(644))) + q30_region_origin_y() * 10000L;
+        else ret = z30_posreg(s->y, r.kind == Z30S_PORTAL, q30_region_origin_y());
         return true;
     case Z30R_SPRITE_Z:
         if(isffc) ret = 0;
-        else ret = z30_fixreg(s->z, r.kind == Z30S_HERO && q30_quest_rule(644));
+        else ret = z30_posreg(s->z, false, 0);
         return true;
     case Z30R_SPRITE_FAKE_Z:
-        ret = s ? ((r.kind == Z30S_LWPN || r.kind == Z30S_EWPN) ? z30_wpn_fakez_read(s->fakez) : s->fakez) : st ? st->ffc_fakez : 0;
+        ret = s ? z30_wpn_fakez_read(s->fakez) : st ? st->ffc_fakez : 0;
         return true;
     case Z30R_SPRITE_X_OFFSET: ret = s ? long(int(s->xofs)) * 10000 : st ? st->ffc_xofs * 10000 : 0; return true;
     case Z30R_SPRITE_Y_OFFSET: ret = s ? (int(s->yofs) - playing_field_offset) * 10000 : st ? st->ffc_yofs * 10000 : 0; return true;
@@ -448,7 +462,12 @@ static bool zasm30_sprite_read(const long arg, long &ret, const Z30Sprite &r)
         if(r.kind == Z30S_HERO) { ret = z30_fl(Link.getFall()) / -100; return true; }
         ret = s ? z30_fl(s->fall) / -100 : 0;
         return true;
-    case Z30R_SPRITE_FAKE_JUMP: ret = s ? z30_fake_jump_read(s->fakefall) : st ? z30_fake_jump_read(st->ffc_fakefall) : 0; return true;
+    case Z30R_SPRITE_FAKE_JUMP:
+        ret = s ? z30_fake_jump_read(s->fakefall) : st ? z30_fake_jump_read(st->ffc_fakefall) : 0;
+
+        if(r.kind == Z30S_HERO)     // (upstream divides Link's by -100 twice; these registers are 3.0's alone)
+            ret /= -100;
+        return true;
     case Z30R_SPRITE_GRAVITY:   // (upstream: the move_obeys_grav move flag)
         if(r.kind == Z30S_HERO) ret = (z30_hero_moveflags() & 1) ? 10000 : 0;
         else ret = (st && (st->move_flags & 1)) ? 10000 : 0;
@@ -595,17 +614,23 @@ static bool zasm30_sprite_write(const long arg, const long value, const Z30Sprit
         if(isffc) tmpscr->ffx[f] = value;
         else if(ishero && q30_quest_rule(644)) Link.setXfix(fix(value / 10000.0 - q30_region_origin_x()));
         else if(ishero) Link.setX(value / 10000 - q30_region_origin_x());
-        else if(r.kind == Z30S_PORTAL) s->x = fix(value / 10000.0 - q30_region_origin_x());
-        else s->x = fix(value / 10000 - q30_region_origin_x());
+        else
+        {
+            s->x = z30_posval(value, r.kind == Z30S_PORTAL, q30_region_origin_x());
+
+            if(r.kind == Z30S_NPC && z30_npc_has_hero((enemy *)s))
+                Link.setXfix(s->x);
+            else if(r.kind == Z30S_ITEM)
+                z30_fairy_moved((item *)s);
+        }
         return true;
     case Z30R_SPRITE_Y:
         if(isffc) tmpscr->ffy[f] = value;
         else if(ishero && q30_quest_rule(644)) Link.setYfix(fix(value / 10000.0 - q30_region_origin_y()));
         else if(ishero) Link.setY(value / 10000 - q30_region_origin_y());
-        else if(r.kind == Z30S_PORTAL) s->y = fix(value / 10000.0 - q30_region_origin_y());
         else
         {
-            const fix ny = fix(value / 10000 - q30_region_origin_y());
+            const fix ny = z30_posval(value, r.kind == Z30S_PORTAL, q30_region_origin_y());
 
             if(r.kind == Z30S_NPC)
             {
@@ -615,6 +640,11 @@ static bool zasm30_sprite_write(const long arg, const long value, const Z30Sprit
                 ((enemy *)s)->floor_y += ny - s->y;
             }
             s->y = ny;
+
+            if(r.kind == Z30S_NPC && z30_npc_has_hero((enemy *)s))
+                Link.setYfix(s->y);
+            else if(r.kind == Z30S_ITEM)
+                z30_fairy_moved((item *)s);
         }
         return true;
     case Z30R_SPRITE_Z:
@@ -622,12 +652,17 @@ static bool zasm30_sprite_write(const long arg, const long value, const Z30Sprit
         if(ishero && q30_quest_rule(644)) { Link.setZfix(fix(value / 10000.0)); return true; }
         if(ishero) { Link.setZ(value / 10000); return true; }
         if(r.kind == Z30S_NPC && never_in_air(s->id)) return true;
-        s->z = fix(value / 10000);
+        s->z = z30_posval(value, false, 0);
         if(s->z < 0) s->z = 0;
+        if(r.kind == Z30S_NPC && z30_npc_has_hero((enemy *)s)) Link.setZfix(s->z);
         return true;
     case Z30R_SPRITE_FAKE_Z:
-        if(s) s->fakez = (r.kind == Z30S_LWPN || r.kind == Z30S_EWPN) ? z30_wpn_fakez_write(value) : value;
-        else if(st) st->ffc_fakez = value;
+        if(ishero) { Link.q30_set_fakez(q30_quest_rule(644) ? value : value / 10000 * 10000); return true; }
+        if(r.kind == Z30S_NPC && never_in_air(s->id)) return true;
+        if(s) s->fakez = z30_wpn_fakez_write(value);
+        if(r.kind == Z30S_NPC && z30_npc_has_hero((enemy *)s)) Link.q30_set_fakez(s->fakez);
+        if(s) return true;
+        if(st) st->ffc_fakez = value;
         return true;
     case Z30R_SPRITE_X_OFFSET: if(s) s->xofs = value / 10000; else st->ffc_xofs = value / 10000; return true;
     case Z30R_SPRITE_Y_OFFSET: if(s) s->yofs = value / 10000 + playing_field_offset; else st->ffc_yofs = value / 10000; return true;
@@ -3335,7 +3370,7 @@ static bool zasm30_get_register_inner(const long arg, long &ret)
     case Z30R_NPCFLASHINGCSET: { enemy *e = z30_npc_ref(); ret = e ? z30_flashing_cset(e) * 10000 : -10000; return true; }
     case Z30R_NPCRANDOM: { enemy *e = z30_npc_ref(); ret = e ? e->rate * 10000 : -10000; return true; }
     case Z30R_NPCMOVEFLAGS: { enemy *e = z30_npc_ref(); Zasm30SpriteState *st = e ? zasm30_npc_state(e) : NULL; ret = (st && z30_flag_get(st->move_flags, Z30_INDEX, 16)) ? 10000 : 0; return true; }
-    case Z30R_NPCFAKEZ: { enemy *e = z30_npc_ref(); ret = e ? e->fakez : -10000; return true; }
+    case Z30R_NPCFAKEZ: { enemy *e = z30_npc_ref(); ret = e ? z30_wpn_fakez_read(e->fakez) : -10000; return true; }
     case Z30R_NPCFAKEJUMP: { enemy *e = z30_npc_ref(); ret = e ? z30_fake_jump_read(e->fakefall) : -10000; return true; }
     case Z30R_NPCROTATION: { Zasm30SpriteState *st = z30_state_of(z30_npc_ref()); ret = st ? st->rotation * 10000 : -10000; return true; }
     case Z30R_NPCSCALE: { Zasm30SpriteState *st = z30_state_of(z30_npc_ref()); ret = st ? st->scale * 100 : -10000; return true; }
@@ -4462,7 +4497,19 @@ static bool zasm30_set_register_inner(const long arg, const long value)
     case Z30R_NPCMOVEFLAGS: { enemy *e = z30_npc_ref(); if(e) z30_flag_set(zasm30_npc_state(e)->move_flags, Z30_INDEX, 16, value != 0); return true; }
     case Z30R_NPCSCRIPTTILE: { Zasm30SpriteState *st = z30_state_of(z30_npc_ref()); if(st) st->script_tile = vbound(value / 10000, -1, NEWMAXTILES - 1); return true; }
     case Z30R_NPCSCRIPTFLIP: { Zasm30SpriteState *st = z30_state_of(z30_npc_ref()); if(st) st->script_flip = vbound(value / 10000, -1, 127); return true; }
-    case Z30R_NPCFAKEZ: { enemy *e = z30_npc_ref(); if(e) e->fakez = zc_max(value, 0L); return true; }
+    case Z30R_NPCFAKEZ:
+    {
+        enemy *e = z30_npc_ref();
+
+        if(e && !never_in_air(e->id))
+        {
+            e->fakez = z30_wpn_fakez_write(value);
+
+            if(z30_npc_has_hero(e))
+                Link.q30_set_fakez(e->fakez);
+        }
+        return true;
+    }
     case Z30R_NPCFAKEJUMP:
     {
         enemy *e = z30_npc_ref();
