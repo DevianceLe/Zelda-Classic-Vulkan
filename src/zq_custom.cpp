@@ -127,7 +127,6 @@ int d_cstile_proc(int msg,DIALOG *d,int c)
     return D_O_K;
 }
 
-#ifdef ZC_PORT
 // ZQuest switches between its layouts while it runs (zq_switch_layout), but
 // opening a dialog in the Large layout changes it for good. These are the
 // dialogs as they were before that, to go back to.
@@ -192,7 +191,6 @@ void zq_restore_dialogs()
         d[0].d1 = p.d1;
     }
 }
-#endif
 
 void large_dialog(DIALOG *d)
 {
@@ -201,9 +199,7 @@ void large_dialog(DIALOG *d)
 
 void large_dialog(DIALOG *d, float RESIZE_AMT)
 {
-#ifdef ZC_PORT
     zq_remember_dialog(d);
-#endif
     if(d[0].d1 == 0)
     {
         d[0].d1 = 1;

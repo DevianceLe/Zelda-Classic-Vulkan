@@ -689,11 +689,7 @@ bool qst_open_compressed = false;
 
 // A failed load used to stop on "-- press a key --" before saying anything else. In the port
 // ZQuest and the player show the error themselves right after, so the box just closes.
-#ifdef ZC_PORT
 #define LOAD_ERROR_PAUSE false
-#else
-#define LOAD_ERROR_PAUSE true
-#endif
 
 PACKFILE *open_quest_file(int *open_error, const char *filename, char *deletefilename, bool compressed,bool encrypted, bool show_progress)
 {
@@ -811,7 +807,6 @@ PACKFILE *open_quest_file(int *open_error, const char *filename, char *deletefil
     box_out("Opening...");
     f = pack_fopen_password(oldquest ? filename : tmpfilename, compressed ? F_READ_PACKED : F_READ, passwd);
     
-#ifdef ZC_PORT
     // Export Quest Template compresses with the data password (see
     // save_unencoded_quest) but Import asks for no password, so it could never
     // read its own files back.
@@ -820,7 +815,6 @@ PACKFILE *open_quest_file(int *open_error, const char *filename, char *deletefil
         f = pack_fopen_password(filename, F_READ_PACKED, datapwd);
     }
 
-#endif
     if(!f)
     {
         if((compressed==1)&&(errno==EDOM))

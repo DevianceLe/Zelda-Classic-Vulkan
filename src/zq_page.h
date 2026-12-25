@@ -5,7 +5,6 @@
 #ifndef _ZQ_PAGE_H_
 #define _ZQ_PAGE_H_
 
-#ifdef ZC_PORT
 
 void zcui_page_begin();
 void zcui_page_end();
@@ -18,17 +17,8 @@ struct ZqPageScope
 
 #define ZQ_PAGE_SCOPE() ZqPageScope zq_page_scope_guard
 
-#else
-
-#define ZQ_PAGE_SCOPE() ((void)0)
-
-#endif
 
 // The program name in the window title.
-#ifdef ZC_PORT
 #define ZQ_WINDOW_NAME "ZQuest Vulkan X.18-PRE"
-#else
-#define ZQ_WINDOW_NAME "ZQuest"
-#endif
 
 #endif

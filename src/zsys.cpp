@@ -28,9 +28,7 @@ using std::string;
 #include "zc_sys.h"
 #include "jwin.h"
 #include "mem_debug.h"
-#ifdef ZC_PORT
 #include "port/game/ui_game.h" // the message box drawn by the UI (zplayer)
-#endif
 
 #ifdef _MSC_VER
 #define stricmp _stricmp
@@ -132,7 +130,6 @@ void extract_name(char *path,char *name,int type,size_t size)
     name[n]=0;
 }
 
-#ifdef ZC_PORT
 #ifdef _WIN32
 #include <process.h>
 static unsigned long zc_process_id() { return (unsigned long)_getpid(); }
@@ -141,7 +138,6 @@ static unsigned long zc_process_id() { return 0; }  // one program at a time the
 #else
 #include <unistd.h>
 static unsigned long zc_process_id() { return (unsigned long)getpid(); }
-#endif
 #endif
 
 void temp_name(char temporaryname[])
@@ -170,7 +166,6 @@ void temp_name(char temporaryname[])
             }
         }
 
-#ifdef ZC_PORT
         // Copies of the programs started together (ZQuest testing a quest in the player, test
         // runs side by side) get the same rand() names and decode quests into one file. The
         // first four characters come from the process id instead.
@@ -184,7 +179,6 @@ void temp_name(char temporaryname[])
                 id/=62;
             }
         }
-#endif
         if(!exists(temporaryname))
         {
             return;
@@ -1075,13 +1069,11 @@ bool box_quiet=false;         // the box's functions show and log nothing (zqedi
 static char box_log_msg[480];
 static int box_msg_pos=0;
 static int box_store_pos=0;
-#ifdef ZC_PORT
 // zplayer: the box is an ImGui card (src/port/game/ui_msgbox.cpp) that wraps
 // lines itself. The pieces box_out() splits off to wrap at the bitmap
 // font's width (and the box_eol() between them) are not sent to it again;
 // the splitting and the log stay as they are.
 static bool box_wrapping=false;
-#endif
 /*
   static int jwin_pal[jcMAX] =
   {
@@ -1152,24 +1144,12 @@ void box_start(int style, const char *title, FONT *title_font, FONT *message_fon
     box_store_pos=0;
     scare_mouse();
     
-#ifdef ZC_PORT
     zcui_game::msgbox_start(title);
     
     if(title!=NULL)
     {
         box_titlebar_height=18;
     }
-#else
-    jwin_draw_win(screen, box_l, box_t, box_r-box_l, box_b-box_t, FR_WIN);
-    
-    if(title!=NULL)
-    {
-        zc_swap(font,box_title_font);
-        jwin_draw_titlebar(screen, box_l+3, box_t+3, box_r-box_l-6, 18, title, false);
-        zc_swap(font,box_title_font);
-        box_titlebar_height=18;
-    }
-#endif
     
     unscare_mouse();
     
@@ -1209,14 +1189,8 @@ void box_out(const char *msg)
             }
         }
         
-#ifdef ZC_PORT
         if(!box_wrapping)
             zcui_game::msgbox_text(msg);
-#else
-        set_clip_rect(screen, box_l+8, box_t+1, box_r-8, box_b-1);
-        textout_ex(screen, box_message_font, temp.substr(0,i).c_str(), box_l+8+box_x, box_t+(box_y+1)*box_message_height, gui_fg_color, gui_bg_color);
-        set_clip_rect(screen, 0, 0, SCREEN_W-1, SCREEN_H-1);
-#endif
         unscare_mouse();
         remainder = temp.substr(i,temp.size()-i);
     }
@@ -1233,15 +1207,11 @@ void box_out(const char *msg)
     {
         bool oldlog = box_log;
         box_log = false;
-#ifdef ZC_PORT
         bool oldwrapping = box_wrapping;
         box_wrapping = true;
-#endif
         box_eol();
         box_out(remainder.c_str());
-#ifdef ZC_PORT
         box_wrapping = oldwrapping;
-#endif
         box_log = oldlog;
     }
     
@@ -1301,19 +1271,11 @@ void box_eol()
         
         if((box_y+2)*box_message_height >= box_h)
         {
-#ifndef ZC_PORT
-            scare_mouse();
-            blit(screen, screen, box_l+8, box_t+(box_message_height*2), box_l+8, box_t+(box_message_height), box_w-16, box_y*box_message_height);
-            rectfill(screen, box_l+8, box_t+box_y*box_message_height, box_l+box_w-8, box_t+(box_y+1)*box_message_height, gui_bg_color);
-            unscare_mouse();
-#endif
             box_y--;
         }
         
-#ifdef ZC_PORT
         if(!box_wrapping)
             zcui_game::msgbox_eol();
-#endif
     }
     
     box_msg_pos = 0;
@@ -1354,9 +1316,7 @@ void box_end(bool pause)
         if(pause)
         {
             box_eol();
-#ifdef ZC_PORT
             zcui_game::msgbox_wait(true);
-#endif
             box_out("-- press a key --");
             
             do
@@ -1381,9 +1341,7 @@ void box_end(bool pause)
         }
         
         box_active = false;
-#ifdef ZC_PORT
         zcui_game::msgbox_end();
-#endif
     }
 }
 
@@ -1393,9 +1351,7 @@ void box_pause()
     if(box_active)
     {
         box_save_x();
-#ifdef ZC_PORT
         zcui_game::msgbox_wait(true);
-#endif
         box_out("-- press a key --");
         
         do
@@ -1418,9 +1374,7 @@ void box_pause()
         
         clear_keybuf();
         box_load_x();
-#ifdef ZC_PORT
         zcui_game::msgbox_wait(false);
-#endif
     }
 }
 

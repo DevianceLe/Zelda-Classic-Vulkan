@@ -3130,9 +3130,7 @@ int onExport_ZQT()
 #ifdef ZC_ZQEDITOR
     header = keep_header;
 #endif
-#ifdef ZC_PORT
     box_end(false);     // see save_quest()
-#endif
     if(!zqt_result)
     {
         sprintf(buf,"ZQuest");
@@ -3204,9 +3202,7 @@ int onExport_UnencodedQuest()
 #ifdef ZC_ZQEDITOR
     header = keep_header;
 #endif
-#ifdef ZC_PORT
     box_end(false);     // see save_quest()
-#endif
     if(!qsu_result)
     {
         sprintf(buf,"ZQuest");

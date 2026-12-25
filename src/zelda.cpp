@@ -24,11 +24,6 @@
 
 #include "zc_alleg.h"
 
-#ifndef ZC_PORT
-// Not used directly; zplayer (ZC_PORT) has no libpng.
-#include <png.h>
-#include <pngconf.h>
-#endif
 #include <stdlib.h>
 
 #include <loadpng.h>
@@ -67,11 +62,9 @@ extern CConsoleLoggerEx zscript_coloured_console;
 #include "vectorset.h"
 #include "single_instance.h"
 #include "replay.h"
-#ifdef ZC_PORT
 #include "zcport/entry.h" // ZPLAYER_WINDOW_TITLE
 #include "zcport/video_settings.h" // the window's fullscreen toggle
 #include "port/game/quest_version.h"
-#endif
 
 #ifdef _MSC_VER
 #include <crtdbg.h>
@@ -123,7 +116,7 @@ void q30_old_init_buttons(bool firstplay, bool usesaved);
 extern byte emulation_patches[emuLAST];
 bool is_large=false;
 
-#if defined(ZC_PORT) && defined(_WIN32)
+#ifdef _WIN32
 extern "C" void zcport_place_window_on_display(int display);
 #endif
 bool standalone_mode=false;
@@ -1475,7 +1468,6 @@ void CatchBrang()
 /***** Main Game Code *****/
 /**************************/
 
-#ifdef ZC_PORT
 // The ZC version the loaded quest was built with, "" if its header doesn't say.
 static std::string quest_built_with()
 {
@@ -1543,7 +1535,6 @@ void set_quest_window_title(bool in_quest)
 
     set_window_title(title.c_str());
 }
-#endif
 
 int load_quest(gamedata *g, bool report)
 {
@@ -1880,10 +1871,8 @@ int init_game()
     //setPackfilePassword(NULL);
 
     sprite::q30_uids_start(q30_active(), &Link);    // 2.55/3.0: upstream's sprite uid numbering
-#ifdef ZC_PORT
     zc_rng_upstream = q30_active();                 // 2.55/3.0: upstream's random numbers from here on
     zc_rng_frame = replay_current_frame;            // (the draw trace's frame numbers, ZC_RNG_TRACE)
-#endif
 
     // 2.55/3.0: upstream's init_game_vars sets Playing before the first screen loads, so the play
     // time also counts the frames before the opening (the fade into a dark start room)
@@ -1918,9 +1907,7 @@ int init_game()
     if(maps_needed * MAPSCRS > TheMaps.size())
         TheMaps.resize(maps_needed * MAPSCRS);
 
-#ifdef ZC_PORT
     set_quest_window_title(true);
-#endif
 
     char keyfilename[2048]; //master key .key
     char keyfilename2[2048]; //zquest key .zpwd
@@ -3675,10 +3662,8 @@ static bool q30_has_current(int family)
 
 void game_loop()
 {
-#ifdef ZC_PORT
     if(zc_rng_upstream)
         zc_run_drunk_rng();     // 2.55/3.0: upstream's drunk inputs, rolled first thing each frame
-#endif
 
     //  walkflagx=0; walkflagy=0;
     q30_triglog_frame();        // 2.55/3.0: the trigger log cheat
@@ -4179,13 +4164,9 @@ bool screenIsScrolling()
 
 int isFullScreen()
 {
-#ifdef ZC_PORT
     // zplayer: the window's own state; Video Settings, Alt+Enter and
     // onFullscreen() switch it without a new graphics mode.
     return zplayer_window_is_fullscreen();
-#else
-    return !is_windowed_mode();
-#endif
 }
 
 class TB_Handler //Dear Santa: please kill Easter bunny. I've been a good boy.
@@ -4271,7 +4252,6 @@ bool setGraphicsMode(bool windowed)
 
 int onFullscreen()
 {
-#ifdef ZC_PORT
     // zplayer: the window switches between windowed and the fullscreen kind
     // chosen in Video Settings (borderless or exclusive), as Alt+Enter does.
     // The game's screen bitmap, palette and graphics mode stay as they are
@@ -4280,52 +4260,6 @@ int onFullscreen()
     fullscreen = isFullScreen();
     set_display_switch_mode(fullscreen?SWITCH_BACKAMNESIA:SWITCH_BACKGROUND);
     return D_O_K;
-#else
-    PALETTE oldpal;
-    get_palette(oldpal);
-    
-    show_mouse(NULL);
-    bool windowed=is_windowed_mode()!=0;
-    
-    // these will become ultra corrupted no matter what.
-    Triplebuffer.Destroy();
-    
-    bool success=setGraphicsMode(!windowed);
-    if(success)
-        fullscreen=!fullscreen;
-    else
-    {
-        // Try to restore the previous mode, then...
-        success=setGraphicsMode(windowed);
-        if(!success)
-        {
-            Z_message("Failed to set video mode.\n");
-            Z_message(allegro_error);
-            exit(1);
-        }
-    }
-    
-    /* ZC will crash going from fullscreen to windowed mode if triple buffer is left unchecked. -Gleeok  */
-    if(Triplebuffer.GFX_can_triple_buffer())
-    {
-        Triplebuffer.Create();
-        Z_message("Triplebuffer enabled \n");
-    }
-    else
-        Z_message("Triplebuffer disabled \n");
-    
-    //Everything set?
-    Z_message("gfx mode set at -%d %dbpp %d x %d \n", is_windowed_mode(), get_color_depth(), resx, resy);
-    
-    set_palette(oldpal);
-    gui_mouse_focus=0;
-    show_mouse(screen);
-    set_display_switch_mode(fullscreen?SWITCH_BACKAMNESIA:SWITCH_BACKGROUND);
-//	set_display_switch_callback(SWITCH_OUT, switch_out_callback);/
-//	set_display_switch_callback(SWITCH_IN,switch_in_callback);
-
-    return D_REDRAW;
-#endif
 }
 
 // -quest-tour (replay.cpp): warps to a screen by the path the Goto cheat uses, in
@@ -4370,7 +4304,7 @@ void tour_give_items()
 
 void q30_capture_last_shown();     // zc_sys.cpp: the picture last shown, for a replay frame
 
-#if defined(ZC_PORT) && defined(_WIN32)
+#ifdef _WIN32
 // The lock keeps two copies of the game off one save file. Windows' is a named mutex, one for the
 // whole session (Linux's is a socket file in the current folder), so a copy given a save file of
 // its own (-savefile) locks that file's name instead: copies with save files of their own, such as
@@ -4480,9 +4414,7 @@ int main(int argc, char* argv[])
         if(name_arg+1 < argc)
         {
             zc_window_title = argv[name_arg+1];
-#ifdef ZC_PORT
             set_window_title(zc_window_title.c_str());
-#endif
         }
 
     if(used_switch(argc, argv, "-standalone") || zc_test_mode)
@@ -5272,12 +5204,8 @@ int main(int argc, char* argv[])
     Z_message("Triplebuffer %savailable\n", triplebuffer_not_available?"not ":"");
     
     set_close_button_callback((void (*)()) hit_close_button);
-#ifdef ZC_PORT
     set_window_title(ZPLAYER_WINDOW_TITLE);
-#else
-    set_window_title("Zelda Classic");
-#endif
-#if defined(ZC_PORT) && defined(_WIN32)
+#ifdef _WIN32
     {
         // window_display = N in zc.cfg opens the window on that display (0: the system's choice)
         zcport_place_window_on_display(get_config_int("zeldadx","window_display",0));
@@ -5307,7 +5235,6 @@ int main(int argc, char* argv[])
         }
     }
     
-#ifdef ZC_PORT
     // -quest-load-check in.qst report.txt: loads a quest the way the game does, of any
     // version, writes the result and exits. Used to sweep whole quest collections.
     if(int load_check_arg = used_switch(argc,argv,"-quest-load-check"))
@@ -5335,7 +5262,6 @@ int main(int argc, char* argv[])
         }
     }
 
-#endif
 // load saved games
     Z_message("Loading saved games... ");
     zc_save_folder_tell();
@@ -5382,19 +5308,6 @@ int main(int argc, char* argv[])
     // by the display switch mode. win32data stays invalid, so the
     // win32data.Update() call in the loop below returns at once. The
     // setting itself is kept, so zc.cfg is saved unchanged.
-#if defined(_WIN32) && !defined(ZC_PORT)
-
-    if(use_win32_proc != FALSE)
-    {
-        al_trace("Config file warning: \"zc_win_proc_fix\" enabled switch found. This can cause crashes on some computers.\n");
-        
-        if(win32data.zcSetCustomCallbackProc(win_get_window()) != 0)
-        {
-            use_win32_proc = FALSE;
-        }
-    }
-    
-#endif
     
     while(Quit!=qEXIT)
     {

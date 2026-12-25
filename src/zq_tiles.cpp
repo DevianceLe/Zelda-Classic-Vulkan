@@ -1192,13 +1192,11 @@ void draw_edit_scr(int tile,int flip,int cs,byte *oldtile, bool create_tbar)
     
     PALETTE tpal;
     static BITMAP *tbar = create_bitmap_ex(8,zq_screen_w-6, 18);
-#ifdef ZC_PORT
     if(tbar->w != zq_screen_w-6)    // the layout was switched
     {
         destroy_bitmap(tbar);
         tbar = create_bitmap_ex(8,zq_screen_w-6, 18);
     }
-#endif
     static BITMAP *preview_bmp = create_bitmap_ex(8, 64, 64);
 //  int screen_xofs=(zq_screen_w-320)>>1;
 //  int screen_yofs=(zq_screen_h-240)>>1;

@@ -1420,9 +1420,7 @@ int onAbout()
             sprintf(buf1,"ZQuest %s Build %d - DEBUG",VerStr(ZELDA_VERSION), VERSION_BUILD);
         }
 #endif
-#ifdef ZC_PORT
         sprintf(buf1,ZQ_WINDOW_NAME " - DEBUG");
-#endif
         sprintf(buf2,"ZQuest Editor: %04X",INTERNAL_VERSION);
         sprintf(buf3,"This qst file: %04X",header.internal&0xFFFF);
         jwin_alert("About ZQuest",buf1,buf2,buf3,"OK", NULL, 13, 27, lfont);
@@ -1468,13 +1466,9 @@ int onAbout()
 		
         }
         
-#ifdef ZC_PORT
         // the port's own version, and the release its quest format comes from
         sprintf(buf1,ZQ_WINDOW_NAME);
         sprintf(buf2,"Based on " ZELDA_VERSION_STR ", Build %d",VERSION_BUILD);
-#else
-        sprintf(buf1,"ZQuest " ZELDA_VERSION_STR);
-#endif
         
         jwin_alert("About ZQuest Editor",buf1,buf2,buf3,"OK", NULL, 13, 27, lfont);
     }

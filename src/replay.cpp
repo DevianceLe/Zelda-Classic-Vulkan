@@ -811,11 +811,7 @@ void write_header(int argc, char *argv[])
 {
     fprintf(g_rec, "zcreplay 1\n");
     fprintf(g_rec, "# Zelda Classic input recording, see docs/zplayer-replay.md\n");
-#ifdef ZC_PORT
     fprintf(g_rec, "# recorded with zplayer\n");
-#else
-    fprintf(g_rec, "# recorded with the Allegro build\n");
-#endif
     fprintf(g_rec, "# args:");
     for(int i = 1; i < argc; i++)
         fprintf(g_rec, " %s", argv[i]);

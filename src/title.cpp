@@ -43,10 +43,8 @@
 #include <chrono>
 #include <math.h>
 
-#ifdef ZC_PORT
 #include "port/game/zcmusic_port.h"
 #include "port/game/save_backups.h"
-#endif
 
 
 inline bool quest_exists(const char *filename) 
@@ -887,12 +885,10 @@ static bool ZQC_titlescreen()
         music = try_zcmusic((char*)"assets/zc/ZC_Forever_HD.mp3", 0, -1000);
     }
 
-#ifdef ZC_PORT
 
     if(music)
         zcmusic_set_volume(zcmusic, volume);
 
-#endif
 
     // the woosh ends in the tick of the sword landing, 16 frames in (a quest's own logo has no sword)
     replace_filename(path, exe, "assets/zc/ZC_Sword_Woosh.wav", sizeof(path));
@@ -980,9 +976,7 @@ static bool ZQC_titlescreen()
         if(!show_text)
         {
             int pos = -1;
-#ifdef ZC_PORT
             pos = zcmusic_get_curpos(zcmusic);
-#endif
             show_text = pos >= 0 ? (pos >= 59000 || f >= 480) : counter == CRAWL;
         }
 
@@ -1015,12 +1009,10 @@ static bool ZQC_titlescreen()
     {
         const double ratio = (double)c / LEAVE;
 
-#ifdef ZC_PORT
 
         if(music)
             zcmusic_set_volume(zcmusic, (int)(volume - volume * sqrt(ratio)));
 
-#endif
 
         if(scene)
         {
@@ -3772,9 +3764,7 @@ void titlescreen(int lsave)
         return;
     }
     
-#ifdef ZC_PORT
     set_quest_window_title(false); // Left the quest
-#endif
 
     if(q==qRESET && !skip_title)
     {

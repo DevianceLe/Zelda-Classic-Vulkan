@@ -40,9 +40,7 @@
 #include "zsys.h"
 #include "qst.h"
 #include "zc_sys.h"
-#ifdef ZC_PORT
 #include "zcport/entry.h" // ZPLAYER_WINDOW_TITLE
-#endif
 #include "debug.h"
 #include "jwin.h"
 #include "jwinfsel.h"
@@ -58,9 +56,7 @@
 #include "particles.h"
 #include "mem_debug.h"
 #include "zconsole.h"
-#ifdef ZC_PORT
 #include "port/game/ui_game.h" // the "Press a key" boxes drawn by the UI (zplayer)
-#endif
 
 #include "ffscript.h"
 #include "port/game/q30_regions.h" // 3.0 scrolling regions' camera (draw_lens_over): 0 for 2.53 quests
@@ -69,7 +65,6 @@
 bool q30_item_flag(int item, dword bit);    // port/game/q30_triggers.h (item_tile_mod's active shields)
 bool q30_using_active_shield(int itm);      // link.cpp: an active shield raised (-1: the current one)
 int q30_current_shield(bool require_active);    // link.cpp: upstream getCurrentShield
-#ifdef ZC_PORT
 #include "zcport/video_settings.h" // zplayer: Settings > Video Settings
 #if !defined(__SWITCH__)
 #include "zcport/gamepad_setup.h"  // zplayer: Settings > Controls > Gamepad Setup
@@ -80,17 +75,6 @@ int q30_current_shield(bool require_active);    // link.cpp: upstream getCurrent
 #include "port/game/q30_scripts.h"
 #include "zcport/platform.h"     // zcport_ticks_ms: the "Press a button" wait's hold-to-cancel
 #include "port/game/q30_audio.h" // 2.55/3.0 music and sound: empty and inert for 2.53 quests
-#else
-#define Q30_MAX_SFX WAV_COUNT
-static inline bool q30_play_level_music() { return false; }
-static inline void q30_audio_frame() {}
-static inline void q30_audio_music_stopped() {}
-static inline void q30_audio_pause(bool) {}
-static inline int q30_midi_volume(int v) { return v; }
-static inline int q30_sfx_volume(int v) { return v; }
-static inline bool q30_sfx_is_ogg(int) { return false; }
-static inline const SAMPLE *q30_sfx_sample(int) { return NULL; }
-#endif
 byte linear_quest_loading = 0;
 int title_random_last = -1;   // Settings > Title Screen > Random: the title it showed last
 int intro_choice = 0;   // Settings > Intro, what follows the arcade title: 0 random, 1 flames, 2 ZC 3.0 Nightly
@@ -475,11 +459,9 @@ static void write_game_configs()
 {
 	packfile_password("");
 
-#ifdef ZC_PORT
     // zplayer's display settings ([zplayer], window_display, and
     // 'fullscreen' when the window was switched this run).
     zplayer_video_save_config();
-#endif
 
     // Not changed in-game; rewritten so the setting stays visible in zc.cfg.
     set_config_int(cfg_sect,"window_display",get_config_int(cfg_sect,"window_display",0));
@@ -5629,30 +5611,13 @@ void kb_getkey(DIALOG *d)
 {
     d->flags|=D_SELECTED;
 
-#ifdef ZC_PORT
     // zplayer: the prompt is an ImGui window (port/game/ui_dialogs.h)
     zcui_dialog_prompt_begin("Press a key", "ESC or a gamepad button to cancel", NULL);
-#else
-    scare_mouse();
-    jwin_button_proc(MSG_DRAW,d,0);
-#ifdef ZC_PORT
-    static const char *const prompt[] = { "Press a key", "ESC to cancel" };
-    zcui_game::prompt_show(prompt, 2);
-#else
-    jwin_draw_win(screen, (resx-160)/2, (resy-48)/2, 160, 48, FR_WIN);
-    //  text_mode(vc(11));
-    textout_centre_ex(screen, font, "Press a key", resx/2, resy/2 - 8, jwin_pal[jcBOXFG],jwin_pal[jcBOX]);
-    textout_centre_ex(screen, font, "ESC to cancel", resx/2, resy/2, jwin_pal[jcBOXFG],jwin_pal[jcBOX]);
-#endif
-    unscare_mouse();
-#endif
 
     clear_keybuf();
     int k = next_press_key();
     clear_keybuf();
-#ifdef ZC_PORT
     zcui_dialog_prompt_end();
-#endif
 
     //shnarf
     //47=f1
@@ -5670,29 +5635,12 @@ void kb_clearkey(DIALOG *d)
 {
     d->flags|=D_SELECTED;
 
-#ifdef ZC_PORT
     zcui_dialog_prompt_begin("Press any key or button to clear", "ESC to cancel", NULL);
-#else
-    scare_mouse();
-    jwin_button_proc(MSG_DRAW,d,0);
-#ifdef ZC_PORT
-    static const char *const prompt[] = { "Press any key to clear", "ESC to cancel" };
-    zcui_game::prompt_show(prompt, 2);
-#else
-    jwin_draw_win(screen, (resx-160)/2, (resy-48)/2, 160, 48, FR_WIN);
-    //  text_mode(vc(11));
-    textout_centre_ex(screen, font, "Press any key to clear", resx/2, resy/2 - 8, jwin_pal[jcBOXFG],jwin_pal[jcBOX]);
-    textout_centre_ex(screen, font, "ESC to cancel", resx/2, resy/2, jwin_pal[jcBOXFG],jwin_pal[jcBOX]);
-#endif
-    unscare_mouse();
-#endif
 
     clear_keybuf();
     int k = next_press_key();
     clear_keybuf();
-#ifdef ZC_PORT
     zcui_dialog_prompt_end();
-#endif
 
     //shnarf
     //47=f1
@@ -5710,29 +5658,12 @@ void kb_clearjoystick(DIALOG *d)
 {
     d->flags|=D_SELECTED;
 
-#ifdef ZC_PORT
     zcui_dialog_prompt_begin("Press any key or button to clear", "ESC to cancel", NULL);
-#else
-    scare_mouse();
-    jwin_button_proc(MSG_DRAW,d,0);
-#ifdef ZC_PORT
-    static const char *const prompt[] = { "Press any key to clear", "ESC to cancel" };
-    zcui_game::prompt_show(prompt, 2);
-#else
-    jwin_draw_win(screen, (resx-160)/2, (resy-48)/2, 168, 48, FR_WIN);
-    //  text_mode(vc(11));
-    textout_centre_ex(screen, font, "Press any key to clear", resx/2, resy/2 - 8, jwin_pal[jcBOXFG],jwin_pal[jcBOX]);
-    textout_centre_ex(screen, font, "ESC to cancel", resx/2, resy/2, jwin_pal[jcBOXFG],jwin_pal[jcBOX]);
-#endif
-    unscare_mouse();
-#endif
 
     clear_keybuf();
     int k = next_press_key();
     clear_keybuf();
-#ifdef ZC_PORT
     zcui_dialog_prompt_end();
-#endif
 
     //shnarf
     //47=f1
@@ -5803,45 +5734,16 @@ int d_j_clearbutton_proc(int msg,DIALOG *d,int c)
 void j_getbtn(DIALOG *d)
 {
     d->flags|=D_SELECTED;
-#ifdef ZC_PORT
     zcui_dialog_prompt_begin("Press a button", "ESC, or hold a button 2 s, to cancel", "SPACE to disable");
-#else
-    scare_mouse();
-    jwin_button_proc(MSG_DRAW,d,0);
-#ifdef ZC_PORT
-    static const char *const prompt[] = { "Press a button", "ESC to cancel", "SPACE to disable" };
-    zcui_game::prompt_show(prompt, 3);
-#else
-    jwin_draw_win(screen, (resx-160)/2, (resy-48)/2, 160, 48, FR_WIN);
-    //  text_mode(vc(11));
-    int y = resy/2 - 12;
-    textout_centre_ex(screen, font, "Press a button", resx/2, y, jwin_pal[jcBOXFG],jwin_pal[jcBOX]);
-    textout_centre_ex(screen, font, "ESC to cancel", resx/2, y+8, jwin_pal[jcBOXFG],jwin_pal[jcBOX]);
-    textout_centre_ex(screen, font, "SPACE to disable", resx/2, y+16, jwin_pal[jcBOXFG],jwin_pal[jcBOX]);
-#endif
-    unscare_mouse();
-#endif
 
     int b = next_press_btn();
 
-#ifdef ZC_PORT
     zcui_dialog_prompt_end();
-#endif
     if(b>=0)
         *((int*)d->dp3) = b;
 
     d->flags&=~D_SELECTED;
 
-#ifndef ZC_PORT
-    // Keeps the dialog manager from reading the button just pressed as a
-    // joystick key. zplayer's dialogs take no joystick keys from the game
-    // (ImGui reads the pad), and a dialog player started here would be a
-    // dialog of its own.
-    if(!player) //safety first...
-        player = init_dialog(d,-1);
-
-    player->joy_on = TRUE;
-#endif
 }
 
 int d_jbutton_proc(int msg,DIALOG *d,int c)
@@ -6904,12 +6806,10 @@ int onAbout()
     }
     
     //  sprintf(str_s,"%s",VerStr(ZELDA_VERSION));
-#ifdef ZC_PORT
     // the port's own version, and who made the port
     about_dlg[2].dp = (void *)ZPLAYER_WINDOW_TITLE;
     sprintf(str_s,"Vulkan Port by Deviance");
     about_dlg[4].flags |= D_HIDDEN;
-#endif
     about_dlg[0].dp2=lfont;
     
     if(is_large)
@@ -7040,9 +6940,7 @@ int onVidMode()
     
 #endif
     
-#ifdef ZC_PORT
     sprintf(str_a,"Vulkan");
-#endif
     sprintf(str_b,"%dx%d 8-bit",resx,resy);
     jwin_alert("Video Mode",str_a,str_b,NULL,"OK",NULL,13,27,lfont);
     return D_O_K;
@@ -7130,42 +7028,6 @@ int onKeyboard()
             // zplayer leaves the cheat modifiers out: they act only together with a
             // cheat key, so sharing one with a game button is no clash. The game's
             // buttons stay unique among themselves.
-#ifndef ZC_PORT
-	    //modifier keys
-	    if(keyhash->find(cheat_modifier_keys[0]) == keyhash->end())
-            {
-                (*keyhash)[cheat_modifier_keys[0]]=true;
-            }
-            else
-            {
-                if ( cheat_modifier_keys[0] != 0 ) unique = false;
-            }
-	    if(keyhash->find(cheat_modifier_keys[1]) == keyhash->end())
-            {
-                (*keyhash)[cheat_modifier_keys[1]]=true;
-            }
-            else
-            {
-                if ( cheat_modifier_keys[1] != 0 ) unique = false;
-            }
-	    if(keyhash->find(cheat_modifier_keys[2]) == keyhash->end())
-            {
-                (*keyhash)[cheat_modifier_keys[2]]=true;
-            }
-            else
-            {
-                if ( cheat_modifier_keys[2] != 0 ) unique = false;
-            }
-	    if(keyhash->find(cheat_modifier_keys[3]) == keyhash->end())
-            {
-                (*keyhash)[cheat_modifier_keys[3]]=true;
-            }
-            else
-            {
-                if ( cheat_modifier_keys[3] != 0 ) unique = false;
-            }
-            
-#endif
             delete keyhash;
             
             if(unique)
@@ -7270,41 +7132,6 @@ int onKeyboardDir()
             // zplayer leaves the cheat modifiers out: they act only together with a
             // cheat key, so sharing one with a game button is no clash. The game's
             // buttons stay unique among themselves.
-#ifndef ZC_PORT
-             //modifier keys
-	    if(keyhash->find(cheat_modifier_keys[0]) == keyhash->end())
-            {
-                (*keyhash)[cheat_modifier_keys[0]]=true;
-            }
-            else
-            {
-                if ( cheat_modifier_keys[0] != 0 ) unique = false;
-            }
-	    if(keyhash->find(cheat_modifier_keys[1]) == keyhash->end())
-            {
-                (*keyhash)[cheat_modifier_keys[1]]=true;
-            }
-            else
-            {
-                if ( cheat_modifier_keys[1] != 0 ) unique = false;
-            }
-	    if(keyhash->find(cheat_modifier_keys[2]) == keyhash->end())
-            {
-                (*keyhash)[cheat_modifier_keys[2]]=true;
-            }
-            else
-            {
-                if ( cheat_modifier_keys[2] != 0 ) unique = false;
-            }
-	    if(keyhash->find(cheat_modifier_keys[3]) == keyhash->end())
-            {
-                (*keyhash)[cheat_modifier_keys[3]]=true;
-            }
-            else
-            {
-                if ( cheat_modifier_keys[3] != 0 ) unique = false;
-            }
-#endif
             delete keyhash;
             
             if(unique)
@@ -7400,41 +7227,6 @@ int onKeyboardModifierKeys()
             // zplayer leaves the cheat modifiers out: they act only together with a
             // cheat key, so sharing one with a game button is no clash. The game's
             // buttons stay unique among themselves.
-#ifndef ZC_PORT
-             //modifier keys
-	    if(keyhash->find(cheat_modifier_keys[0]) == keyhash->end())
-            {
-                (*keyhash)[cheat_modifier_keys[0]]=true;
-            }
-            else
-            {
-                if ( cheat_modifier_keys[0] != 0 ) unique = false;
-            }
-	    if(keyhash->find(cheat_modifier_keys[1]) == keyhash->end())
-            {
-                (*keyhash)[cheat_modifier_keys[1]]=true;
-            }
-            else
-            {
-                if ( cheat_modifier_keys[1] != 0 ) unique = false;
-            }
-	    if(keyhash->find(cheat_modifier_keys[2]) == keyhash->end())
-            {
-                (*keyhash)[cheat_modifier_keys[2]]=true;
-            }
-            else
-            {
-                if ( cheat_modifier_keys[2] != 0 ) unique = false;
-            }
-	    if(keyhash->find(cheat_modifier_keys[3]) == keyhash->end())
-            {
-		(*keyhash)[cheat_modifier_keys[3]]=true;
-            }
-            else
-            {
-                if ( cheat_modifier_keys[3] != 0 )unique = false;
-            }
-#endif
             delete keyhash;
             
             if(unique)
@@ -8096,7 +7888,7 @@ static MENU snapshot_format_menu[] =
     { NULL,                                NULL,                     NULL,                      0, NULL }
 };
 
-#if defined(ZC_PORT) && !defined(__SWITCH__)
+#if !defined(__SWITCH__)
 // SDL's HIDAPI controller drivers: needed only for pads that work through them
 // alone (a Switch Pro Controller on USB, GameCube adapters, the Steam
 // Controller). Off by default on Windows, where they have been seen writing over
@@ -8150,7 +7942,6 @@ static MENU name_entry_mode_menu[] =
     { NULL,                                 NULL,                    NULL,                      0, NULL }
 };
 
-#ifdef ZC_PORT
 static int set_intro(int choice)
 {
     intro_choice = choice;
@@ -8169,9 +7960,7 @@ static MENU intro_menu[] =
     { (char *)"ZC &3.0 Nightly",            onIntroZc3,              NULL,                      0, NULL },
     { NULL,                                 NULL,                    NULL,                      0, NULL }
 };
-#endif
 
-#ifdef ZC_PORT
 // zplayer: display mode, resolution, monitor, scaling, vsync, UI scale
 // (src/port/game/ui_video.cpp, a Dear ImGui window).
 static int onVideoSettings()
@@ -8191,9 +7980,6 @@ static int onMoreOptions()
     save_game_configs();
     return D_O_K;
 }
-#else
-#define SETTINGS_MENU_PORT_ITEMS 0
-#endif
 
 static MENU settings_menu[] =
 {
@@ -8212,11 +7998,9 @@ static MENU settings_menu[] =
     { (char *)"Sa&ve Indicator",            onSaveIndicator,         NULL,                      0, NULL },
     { (char *)"Epilepsy Flash Reduction",                     onEpilepsy,                 NULL,                      0, NULL },
     { (char *)"S&napshot Format",           NULL,                    snapshot_format_menu,      0, NULL },
-#ifdef ZC_PORT
     { (char *)"&Intro",                     NULL,                    intro_menu,                0, NULL },
     { (char *)"Vi&deo Settings...",         onVideoSettings,         NULL,                      0, NULL },
     { (char *)"&More Options...",           onMoreOptions,           NULL,                      0, NULL },
-#endif
     { (char *)"",                           NULL,                    NULL,                      0, NULL },
     { (char *)"Debu&g",                     onDebug,                 NULL,                      0, NULL },
     { (char *)"",                           NULL,                    NULL,                      0, NULL },
@@ -9809,10 +9593,8 @@ void System()
         settings_menu[9].flags = ClickToFreeze?D_SELECTED:0;
         settings_menu[10].flags = volkeys?D_SELECTED:0;
         
-#ifdef ZC_PORT
         for(int i = 0; i < 3; ++i)
             intro_menu[i].flags = (intro_choice==i)?D_SELECTED:0;
-#endif
 #ifdef ZC_PAD_SUPPORT_MENU
         controls_menu[5].flags = controller_hidapi?D_SELECTED:0;
 #endif
@@ -10570,7 +10352,6 @@ bool joybtn(int b)
     return joy[joystick_index].button[b-1].b !=0;
 }
 
-#ifdef ZC_PORT
 // zplayer: the "Press a key" / "Press a button" waits below must not trap a
 // player who has only a gamepad (Android, the Switch, a Steam Deck, a TV), nor
 // one whose pad has a button that always reads as held (a raw adapter, a
@@ -10608,7 +10389,6 @@ struct PadWait
     }
 };
 }
-#endif
 
 int next_press_key()
 {
@@ -10617,7 +10397,6 @@ int next_press_key()
     for(int i=0; i<128; i++)
         k[i]=key[i];
 
-#ifdef ZC_PORT
     // A gamepad button ends the wait too (-1: "Press a key" is cancelled, and it
     // is the "any key" of "Press any key to clear"). It sleeps between looks.
     PadWait pad;
@@ -10633,14 +10412,6 @@ int next_press_key()
                 return -1;
         rest(1);
     }
-#else
-    for(;;)
-    {
-        for(int i=0; i<128; i++)
-            if(key[i]!=k[i])
-                return i;
-    }
-#endif
 
     //	return (readkey()>>8);
 }
@@ -10648,7 +10419,6 @@ int next_press_key()
 int next_press_btn()
 {
     clear_keybuf();
-#ifdef ZC_PORT
     // The answer is the first button pressed after the wait began, taken when it
     // is let go; holding it 2 s cancels instead (a pad has no ESC). Buttons
     // already down at the start (one may never be let go) don't count until
@@ -10684,61 +10454,6 @@ int next_press_btn()
             return -1;
         rest(1);
     }
-#else
-    /*bool b[joy[joystick_index].num_buttons+1];
-    
-    for(int i=1; i<=joy[joystick_index].num_buttons; i++)
-        b[i]=joybtn(i);*/
-        
-    //first, we need to wait until they're pressing no buttons
-    for(;;)
-    {
-        if(keypressed())
-        {
-            switch(readkey()>>8)
-            {
-            case KEY_ESC:
-                return -1;
-                
-            case KEY_SPACE:
-                return 0;
-            }
-        }
-        
-        poll_joystick();
-        bool done = true;
-        
-        for(int i=1; i<=joy[joystick_index].num_buttons; i++)
-        {
-            if(joybtn(i)) done = false;
-        }
-        
-        if(done) break;
-    }
-    
-    //now, we need to wait for them to press any button
-    for(;;)
-    {
-        if(keypressed())
-        {
-            switch(readkey()>>8)
-            {
-            case KEY_ESC:
-                return -1;
-                
-            case KEY_SPACE:
-                return 0;
-            }
-        }
-        
-        poll_joystick();
-
-        for(int i=1; i<=joy[joystick_index].num_buttons; i++)
-        {
-            if(joybtn(i)) return i;
-        }
-    }
-#endif
 }
 
 // 3.0: while a "Cutscene Effects" combo walks Link, his own code sees his buttons as up (upstream's
@@ -11074,7 +10789,6 @@ bool drunk()
     return ((!(frame%((rand()%100)+1)))&&(rand()%MAXDRUNKCLOCK<Link.DrunkClock()));
 }
 
-#ifdef ZC_PORT
 // 2.55/3.0 quests: upstream's drunk inputs. Once a frame (game_loop) each of the 11 controls Up, Down, Left,
 // Right, A, B, Start, L, R, P and Ex1 rolls on upstream's own drunk generator, and a rolled control's input is
 // inverted for that frame. (2.53's drunk() rolls from rand() at every read and drops half of the inputs.)
@@ -11104,9 +10818,6 @@ void zc_input_written(int control)
 // 2.53's roll for the others
 #define ZC_DRUNK_INPUT(idx, plain) (zc_rng_upstream ? (((idx) >= 0 && zc_drunk_toggle[idx] && !q30_no_control) ? !(plain) : (plain)) \
                                                     : (drunk() ? ((rand() % 2) ? 0 : !(plain)) : (plain)))
-#else
-#define ZC_DRUNK_INPUT(idx, plain) (drunk() ? ((rand() % 2) ? 0 : !(plain)) : (plain))
-#endif
 
 bool DrunkUp()
 {

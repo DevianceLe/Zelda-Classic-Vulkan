@@ -27,22 +27,15 @@
 #include <chrono>
 #include <vector>
 
-#ifdef ZC_PORT
 #include "zcport/video_settings.h" // Etc > Video Settings, the fullscreen toggle
 void zq_switch_layout(bool large);  // Large <-> Small while the editor runs
-#endif
 #include "parser/Compiler.h"
 #include "zc_alleg.h"
 #include "mem_debug.h"
 void setZScriptVersion(int) { } //bleh...
 
-#ifndef ZC_PORT
-#include <png.h>
-#include <pngconf.h>
-#else
 extern "C" void zqeditor_register_image_loaders(void); // src/port/zqeditor
 #include "port/game/ui_dialogs.h"
-#endif
 
 #include <loadpng.h>
 #include <jpgalleg.h>
@@ -1421,11 +1414,7 @@ static MENU etc_menu[] =
 {
     { (char *)"&Help",                      onOldHelp,                 NULL,                     0,            NULL   },
     { (char *)"&About",                     onAbout,                   NULL,                     0,            NULL   },
-#ifdef ZC_PORT
     { (char *)"&Video Settings...",         onZQVidMode,               NULL,                     0,            NULL   },
-#else
-    { (char *)"Video &Mode",                onZQVidMode,               NULL,                     0,            NULL   },
-#endif
     { (char *)"&Options...",                onOptions,                 NULL,                     0,            NULL   },
     { (char *)"&Fullscreen",                onFullScreen,              NULL,                     0,            NULL   },
     { (char *)"",                           NULL,                      NULL,                     0,            NULL   },
@@ -1542,20 +1531,16 @@ int onResetTransparency()
 
 extern int zqwin_scale;
 
-#ifdef ZC_PORT
 // What zquest.cfg says, and what it will say: see zplayer_video_save_config().
 int fullscreen = 0;
-#endif
 
 int onFullScreen()
 {
-#ifdef ZC_PORT
     // The window switches, as Alt+Enter does. The editor's screen and
     // graphics mode stay as they are; the presenter scales them.
     zplayer_toggle_fullscreen();
     fullscreen = isFullScreen();
     return D_O_K;
-#endif
     int old_scale = zqwin_scale;
 #ifdef ALLEGRO_DOS
     return D_O_K;
@@ -2270,7 +2255,6 @@ static DIALOG options_dlg[] =
 int onOptions()
 {
     int OldAutoSaveInterval=AutoSaveInterval;
-#ifdef ZC_PORT
     // 2.55's and 3.0's own window (port/zqeditor/zq_options.cpp)
     if(zq_opt_on())
     {
@@ -2297,7 +2281,6 @@ int onOptions()
             return D_O_K;
         }
     }
-#endif
     char kbdelay[80], kbrate[80];
     sprintf(kbdelay, "%d", KeyboardRepeatDelay);
     sprintf(kbrate, "%d", KeyboardRepeatRate);
@@ -2319,9 +2302,7 @@ int onOptions()
     options_dlg[15].flags = TileProtection ? D_SELECTED : 0;
     options_dlg[16].flags = InvalidStatic ? D_SELECTED : 0;
     options_dlg[17].flags = UseSmall ? D_SELECTED : 0;
-#ifdef ZC_PORT
     int OldUseSmall = UseSmall;
-#endif
     options_dlg[18].flags = RulesetDialog ? D_SELECTED : 0;
     options_dlg[19].flags = EnableTooltips ? D_SELECTED : 0;
     options_dlg[32].d1 = vbound(AutoBackupRetention,0,10);
@@ -2332,9 +2313,7 @@ int onOptions()
     options_dlg[41].d1 = SnapshotFormat;
     options_dlg[43].dp = kbdelay;
     options_dlg[45].dp = kbrate;
-#ifdef ZC_PORT
     options_dlg[46].flags = zq_opt.undo_steps ? D_SELECTED : 0;
-#endif
     
     if(is_large)
         large_dialog(options_dlg);
@@ -2371,7 +2350,6 @@ int onOptions()
         KeyboardRepeatDelay        = atoi(kbdelay);
         KeyboardRepeatRate         = atoi(kbrate);
         
-#ifdef ZC_PORT
         const int undo_steps = options_dlg[46].flags & D_SELECTED ? 1 : 0;
         
         if(undo_steps!=zq_opt.undo_steps)
@@ -2379,7 +2357,6 @@ int onOptions()
             zq_opt.undo_steps = undo_steps;
             Map.setCanPaste(false);         // (what was kept for the other way; it's undo's, whatever its name)
         }
-#endif
         
         set_keyboard_rate(KeyboardRepeatDelay,KeyboardRepeatRate);
     }
@@ -2394,10 +2371,8 @@ int onOptions()
     setup_combo_animations2();
     refresh(rALL);
     comeback();
-#ifdef ZC_PORT
     if(UseSmall!=OldUseSmall)
         zq_switch_layout(UseSmall==0);
-#endif
     return D_O_K;
 }
 
@@ -20477,7 +20452,6 @@ int d_orgcomboa_proc(int msg, DIALOG *d, int c)
 {
     //these are here to bypass compiler warnings about unused arguments
     c=c;
-#ifdef ZC_PORT
     // shown by the dialog host, which reports a press when the mouse is released
     if(msg==MSG_CLICK || msg==MSG_KEY)
     {
@@ -20486,7 +20460,6 @@ int d_orgcomboa_proc(int msg, DIALOG *d, int c)
     }
     
     return jwin_button_proc(msg,d,c);
-#endif
     
     int down=0;
     int selected=(d->flags&D_SELECTED)?1:0;
@@ -20574,7 +20547,6 @@ int d_comboabutton_proc(int msg, DIALOG *d, int c)
 {
     //these are here to bypass compiler warnings about unused arguments
     c=c;
-#ifdef ZC_PORT
     // shown by the dialog host, which reports a press when the mouse is released
     if(msg==MSG_CLICK || msg==MSG_KEY)
     {
@@ -20583,7 +20555,6 @@ int d_comboabutton_proc(int msg, DIALOG *d, int c)
     }
     
     return jwin_button_proc(msg,d,c);
-#endif
     
     int down=0;
     int selected=(d->flags&D_SELECTED)?1:0;
@@ -23934,11 +23905,7 @@ void rebuild_trans_table()
 
 int isFullScreen()
 {
-#ifdef ZC_PORT
     return zplayer_window_is_fullscreen();
-#else
-    return !is_windowed_mode();
-#endif
 }
 
 void hit_close_button()
@@ -24127,12 +24094,10 @@ bool no_subscreen()
 int Awpn=0, Bwpn=0, Bpos=0;
 sprite_list Sitems, Lwpns;
 
-#ifdef ZC_PORT
 extern void (*zcport_before_center_dialog)(DIALOG *);
 void zq_remember_dialog(DIALOG *d);
 void zq_restore_dialogs();
 extern DIALOG integrity_report_dlg[];
-#endif
 
 // Where the editor's panels go, for the layout is_large says.
 static void zq_apply_layout()
@@ -24546,7 +24511,6 @@ int main(int argc,char **argv)
     set_uformat(U_ASCII);
     Z_message("Initializing Allegro... ");
     
-#ifdef ZC_PORT
     // No video device (started on Linux with no display, for example): stop here as the
     // player does. Going on without a window ended in an abort.
     if(allegro_init() != 0)
@@ -24554,19 +24518,12 @@ int main(int argc,char **argv)
         Z_message("Failed Init!\n");
         exit(1);
     }
-#else
-    allegro_init();
-#endif
     three_finger_flag=false;
-#ifdef ZC_PORT
     zcui_dialogs_enable_canvases(is_large ? 1.35f : 1.0f);
-#endif
     register_bitmap_file_type("GIF",  load_gif, save_gif);
     jpgalleg_init();
     loadpng_init();
-#ifdef ZC_PORT
     zqeditor_register_image_loaders();
-#endif
     
     //set_config_file("ag.cfg");
     set_config_file("zquest.cfg");
@@ -24894,9 +24851,7 @@ int main(int argc,char **argv)
     zcmusic_bufsz = vbound(get_config_int("zquest","zqmusic_bufsz",64),1,128);
     int tempvalue                  = get_config_int("zquest","layer_mask",-1);
     int usefullscreen				 = get_config_int("zquest","fullscreen",0);
-#ifdef ZC_PORT
     fullscreen = usefullscreen;
-#endif
     tempmode = (usefullscreen == 0 ? GFX_AUTODETECT_WINDOWED : GFX_AUTODETECT_FULLSCREEN);
     LayerMask[0]=byte(tempvalue&0xFF);
     LayerMask[1]=byte((tempvalue>>8)&0xFF);
@@ -24938,14 +24893,12 @@ int main(int argc,char **argv)
     tooltip_trigger.w=0;
     tooltip_trigger.h=0;
     
-#ifdef ZC_PORT
     // what the Large layout changes, to go back to Small (zq_switch_layout)
     zcport_before_center_dialog = zq_remember_dialog;
     zq_remember_dialog(help_dlg);
     zq_remember_dialog(edit_zscript_dlg);
     zq_remember_dialog(editmsg_help_dlg);
     zq_remember_dialog(integrity_report_dlg);
-#endif
     zq_apply_layout();
     
     for(int i=0; i<MAXFAVORITECOMBOS; ++i)
@@ -25088,10 +25041,8 @@ int main(int argc,char **argv)
         tempmode=GFX_AUTODETECT_WINDOWED;
         zqwin_set_scale(scale_arg);
     }
-#ifdef ZC_PORT
     // The picture is scaled by the presenter: see Etc > Video Settings.
     zqwin_set_scale(1);
-#endif
     
     /*if (tempmode==GFX_AUTODETECT_FULLSCREEN)
     {
@@ -26747,7 +26698,7 @@ int main(int argc,char **argv)
         if(argc>1 && argv[1][0]!='-')
         {
             replace_extension(temppath,argv[1],"qst",2047);
-#if defined(ZC_PORT) && !defined(_WIN32)
+#if !defined(_WIN32)
             // Linux and macOS: a quest named "QUEST.QST" opens as itself (as on Windows);
             // "QUEST.qst" would be another file on a case-sensitive file system.
             if(!stricmp(get_extension(argv[1]),"qst") && exists(argv[1]))
@@ -26822,10 +26773,8 @@ int main(int argc,char **argv)
     load_arrows();
     clear_to_color(menu1,vc(0));
     refresh(rALL);
-#ifdef ZC_PORT
     zcui_dialogs_enable_canvases(is_large ? 1.35f : 1.0f);
     zcui_dialogs_mark_overlay(dialogs);
-#endif
     DIALOG_PLAYER *player2=init_dialog(dialogs,-1);
     
     get_palette(RAMpal);
@@ -27706,7 +27655,6 @@ finished:
 }
 
 
-#ifdef ZC_PORT
 // Large <-> Small while the editor runs, from Video Settings or Options, with
 // no dialog open. The window keeps its size; the presenter scales the new
 // screen into it.
@@ -27831,18 +27779,15 @@ void zq_switch_layout_to(bool large, bool force)
     refresh(rALL);
     custom_vsync();
 }
-#endif
 
 int onZQVidMode()
 {
-#ifdef ZC_PORT
     zplayer_video_settings();
     zplayer_video_save_config();
     set_config_int("zquest","fullscreen",fullscreen);
     set_config_int("zquest","small",UseSmall);
     flush_config_file();
     return D_O_K;
-#endif
     char str_a[80], str_b[80], str_c[80];
     str_a[0]=0;
     str_b[0]=0;
@@ -28047,12 +27992,8 @@ int save_config_file()
     set_config_int("zquest","show_misalignments",ShowMisalignments);
     set_config_int("zquest","scale",zq_scale_small);
     set_config_int("zquest","scale_large",zq_scale_large);
-#ifdef ZC_PORT
     zplayer_video_save_config();
     set_config_int("zquest","fullscreen",fullscreen);
-#else
-    set_config_int("zquest","fullscreen", is_windowed_mode() ? 0 : 1);
-#endif
     set_config_int("zquest","window_display",get_config_int("zquest","window_display",0));
     set_config_int("zquest","showffscripts",ShowFFScripts);
     set_config_int("zquest","showsquares",ShowSquares);

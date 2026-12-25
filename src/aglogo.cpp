@@ -27,9 +27,7 @@
 
 #include "zcmusic.h"
 
-#ifdef ZC_PORT
 #include "port/game/zcmusic_port.h"
-#endif
 
 int logovolume = 0;
 
@@ -1058,10 +1056,8 @@ static bool Zc3Intro(BITMAP *frame, int resx, int resy)
     const int volume = emusic_volume * 7 / 10;
     bool music = try_zcmusic((char *)"assets/zc/ZC_Forever_HD.mp3", 0, -1000);
 
-#ifdef ZC_PORT
     if(music)
         zcmusic_set_volume(zcmusic, volume);
-#endif
 
     const int x = (AGLOGO_W - w) / 2;
     const double start_y = AGLOGO_H_BMP + h, final_y = (AGLOGO_H_BMP - h) / 2;
@@ -1124,10 +1120,8 @@ static bool Zc3Intro(BITMAP *frame, int resx, int resy)
     {
         const double ratio = (double)c / LEAVE;
 
-#ifdef ZC_PORT
         if(music)
             zcmusic_set_volume(zcmusic, (int)(volume - volume * sqrt(ratio)));
-#endif
 
         zcmusic_poll();
         clear_to_color(frame, 0);

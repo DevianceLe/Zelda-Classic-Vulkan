@@ -6195,11 +6195,7 @@ int reverse_string(char* str)
 // The port build opens every quest without asking for its password; the
 // Allegro reference build only skips the question for -resave. The password
 // stored in the quest is not changed either way.
-#ifdef ZC_PORT
 bool skip_quest_password = true;
-#else
-bool skip_quest_password = false;
-#endif
 
 int quest_access(const char *filename, zquestheader *hdr, bool compressed)
 {
@@ -11637,7 +11633,6 @@ int save_unencoded_quest(const char *filename, bool compressed)
     new_return(0);
 }
 
-#ifdef ZC_PORT
 // Saving opens the progress box and leaves it: in the Allegro build the
 // editor's next redraw covers it, but the port's box stays until it is closed.
 static int save_quest_body(const char *filename, bool timed_save);
@@ -11684,9 +11679,6 @@ int save_quest(const char *filename, bool timed_save)
 }
 
 static int save_quest_body(const char *filename, bool timed_save)
-#else
-int save_quest(const char *filename, bool timed_save)
-#endif
 {
 #ifdef ZC_ZQEDITOR
     // Before the backups below rename the quest's file (see save_unencoded_quest).
