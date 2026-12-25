@@ -13,7 +13,7 @@
 #include "port/zqeditor/zq_flags.h"
 #include "port/zqeditor/zq_options.h"
 
-static bool placing_flags=false;        // until the mode is left (the preview only pauses it)
+bool placing_flags=false;        // until the mode is left (the preview only pauses it)
 
 // The pointer is a flag in the colour of one of the 16 (dvc(0) is its colour).
 static void flag_pointer(int number)
@@ -93,7 +93,7 @@ static void flag_fill(int gx, int gy, int flag)
     }
 }
 
-static void place_flags()
+void place_flags()
 {
     const int of=Flags;
     int undo_scr=-1;                    // the current screen of this stroke's undo step

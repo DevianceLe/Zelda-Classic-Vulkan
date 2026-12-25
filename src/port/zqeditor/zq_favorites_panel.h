@@ -16,7 +16,7 @@
 static int FavPage=0;                       // the page shown (it stays from quest to quest, as upstream's)
 static const int FAV_OLD_PER_ROW=13;        // 2.53's panel
 
-static bool favorites_newer_panel()
+bool favorites_newer_panel()
 {
     return zq_ui_profile_gen()>=0x255 || zq_favs_newer();
 }
@@ -305,7 +305,7 @@ static void draw_fav(BITMAP *cell, int slot, int x, int y, int size)
     stretch_blit(cell,menu1,0,0,16,16,x,y,size,size);
 }
 
-static void draw_favorites()
+void draw_favorites()
 {
     const FavPlaces p=fav_places();
     FONT *const before=font;

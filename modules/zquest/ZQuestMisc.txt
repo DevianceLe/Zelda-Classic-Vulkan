@@ -8,6 +8,15 @@ src/items.cpp
 src/questReport.cpp
 src/ffasm.cpp
 src/zquest.cpp
+src/zquest_menus.cpp
+src/zquest_draw.cpp
+src/zquest_edit.cpp
+src/zquest_screen.cpp
+src/zquest_dmaps.cpp
+src/zquest_warps.cpp
+src/zquest_quest.cpp
+src/zquest_aliases.cpp
+src/zquest_scripts.cpp
 src/gui.cpp
 src/tab_ctl.cpp
 src/tiles.cpp

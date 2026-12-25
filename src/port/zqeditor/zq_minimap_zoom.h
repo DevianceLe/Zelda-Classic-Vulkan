@@ -154,7 +154,7 @@ static void minimap_change_size(bool large)
 }
 
 // Before anything else that the mouse does. True: this was the minimap's.
-static bool minimap_mouse(int x, int y)
+bool minimap_mouse(int x, int y)
 {
     static int held=0;
     const int buttons=gui_mouse_b(), pressed=buttons&~held;
@@ -234,7 +234,7 @@ int onEscape()
 }
 
 // A right click on another page tab (upstream's "Screen Bookmarks") sets it back to map 1's first screen.
-static bool reset_map_tab(int x, int y)
+bool reset_map_tab(int x, int y)
 {
     for(int btn=0; zq_opt_on() && is_large && btn<(showedges?9:8); ++btn)
     {

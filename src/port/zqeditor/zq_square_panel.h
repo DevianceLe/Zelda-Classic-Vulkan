@@ -12,14 +12,7 @@
 
 // ---- where a square is ----------------------------------------------------------------------------------
 
-enum { sqITEM, sqSTAIRS, sqARRIVAL, sqFLAGS, sqRETURN, sqENEMIES=sqRETURN+4, sqCOUNT };
 
-struct SquarePlace
-{
-    int x, y, w, h;     // with its frame of 2 dots
-    int cell, columns;  // 16 or 32; the enemies' columns
-    bool beside;        // its numbers are beside it, not under it
-};
 
 static int square_page=0;           // of the big squares: the returns, the others, the enemies
 
@@ -39,12 +32,12 @@ static bool big_squares(bool toggle=false)
     return on && zq_ui_has_modes() && zq_ui_compact();
 }
 
-static bool square_column()
+bool square_column()
 {
     return zq_ui_has_modes() && !zq_ui_compact();
 }
 
-static bool square_place(int q, SquarePlace &p)
+bool square_place(int q, SquarePlace &p)
 {
     const int x=panel[8].x, y=panel[8].y;
     p.cell=16;
@@ -80,7 +73,7 @@ static bool square_place(int q, SquarePlace &p)
 }
 
 // The square at x,y (on its picture, not its frame); -1: none.
-static int square_at(int x, int y)
+int square_at(int x, int y)
 {
     for(int q=0; q<sqCOUNT; ++q)
     {
@@ -109,7 +102,7 @@ static bool square_button(int b, size_and_pos &at)
     return true;
 }
 
-static void turn_square_page(int by)
+void turn_square_page(int by)
 {
     if(!big_squares())
         return;
@@ -119,7 +112,7 @@ static void turn_square_page(int by)
     refresh(rMENU);
 }
 
-static bool click_square_button(int x, int y)
+bool click_square_button(int x, int y)
 {
     for(int b=0; b<spCOUNT; ++b)
     {
@@ -143,7 +136,7 @@ static bool click_square_button(int x, int y)
     return false;
 }
 
-static bool on_square_panel(int x, int y)
+bool on_square_panel(int x, int y)
 {
     return big_squares() && isinRect(x,y,panel[8].x,panel[8].y,panel[8].x+panel[8].w-1,panel[8].y+panel[8].h-1);
 }
@@ -251,10 +244,6 @@ static void draw_squares(const mapscr *scr)
 
 // ---- the favorite commands ------------------------------------------------------------------------------
 
-struct CommandPlaces
-{
-    int x, y, columns, rows, w, h;      // w, h: a button's
-};
 
 static bool commands_zoomed(bool toggle=false)
 {
@@ -278,7 +267,7 @@ static bool commands_zoomed(bool toggle=false)
     return zoom[k]!=0;
 }
 
-static CommandPlaces command_places()
+CommandPlaces command_places()
 {
     CommandPlaces p={ commands_list.x, commands_list.y, commands_list.w, commands_list.h, command_buttonwidth, command_buttonheight };
     
@@ -292,7 +281,7 @@ static CommandPlaces command_places()
 }
 
 // The favorite command at x,y; -1: none.
-static int command_at(int x, int y)
+int command_at(int x, int y)
 {
     const CommandPlaces p=command_places();
     
@@ -342,7 +331,7 @@ static void draw_command_buttons()
     }
 }
 
-static bool click_command_button(int x, int y)
+bool click_command_button(int x, int y)
 {
     for(int b=0; b<cbCOUNT; ++b)
     {

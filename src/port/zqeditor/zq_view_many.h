@@ -50,13 +50,13 @@ static void view_follow()
     ViewScr=vx+vy*16;
 }
 
-static double view_scale()
+double view_scale()
 {
     return zq_view_many() ? double(mapscreensize)/ViewScreens : double(mapscreensize);
 }
 
 // Where a screen (-1: the current one) starts on the page.
-static double view_left(int scr=-1)
+double view_left(int scr)
 {
     double x=mapscreen_x+(showedges?(16*mapscreensize):0);
     
@@ -69,7 +69,7 @@ static double view_left(int scr=-1)
     return x;
 }
 
-static double view_top(int scr=-1)
+double view_top(int scr)
 {
     double y=mapscreen_y+(showedges?(16*mapscreensize):0);
     
@@ -83,7 +83,7 @@ static double view_top(int scr=-1)
 }
 
 // The combo column or row at an offset from the current screen's left or top.
-static int view_combo(int v)
+int view_combo(int v)
 {
     return zq_view_many() ? int(floor(v/(16*view_scale()))) : (v>>4)/mapscreensize;
 }
@@ -110,7 +110,7 @@ static bool view_mouse(int &gx, int &gy)
 }
 
 // The screen under the mouse, or the current one.
-static int view_screen_at_mouse()
+int view_screen_at_mouse()
 {
     int gx, gy;
     
@@ -121,7 +121,7 @@ static int view_screen_at_mouse()
 }
 
 // A click on a screen shown makes it the current one.
-static void view_click()
+void view_click()
 {
     const int scr=view_screen_at_mouse();
     
@@ -132,27 +132,6 @@ static void view_click()
     }
 }
 
-// The right button works on the screen under the mouse, and the current one stays (unless its menu
-// went somewhere).
-struct ViewVisit
-{
-    int map, scr, there;
-    
-    ViewVisit() : map(Map.getCurrMap()), scr(Map.getCurrScr()), there(scr)
-    {
-        view_click();
-        there=Map.getCurrScr();
-    }
-    
-    ~ViewVisit()
-    {
-        if(there!=scr && Map.getCurrMap()==map && Map.getCurrScr()==there)
-        {
-            Map.setCurrScr(scr);
-            refresh(rALL);
-        }
-    }
-};
 
 // The screens shown (none: only the current one is), for the undo steps (zq_undo.cpp).
 void zq_view_screens(std::vector<int> &out)
@@ -281,7 +260,7 @@ static void view_draw_alias(int gx, int gy)
 }
 
 // draw, over all the screens shown. false: this mode draws on one screen only.
-static bool view_draw(bool justcset)
+bool view_draw(bool justcset)
 {
     if(draw_mode!=dm_normal && draw_mode!=dm_alias && draw_mode!=dm_cpool && draw_mode!=dm_auto)
         return false;
@@ -380,7 +359,7 @@ static bool view_draw(bool justcset)
 }
 
 // Replace All: a combo's like on all the screens shown (Shift: a cset's).
-static void view_replace(int c)
+void view_replace(int c)
 {
     view_follow();
     int pos=0;
@@ -407,7 +386,7 @@ static void view_replace(int c)
     refresh(rMAP);
 }
 
-static void view_draw_block(int start, int w, int h)
+void view_draw_block(int start, int w, int h)
 {
     view_follow();
     const int gx=(Map.getCurrScr()%16-ViewScr%16)*16+start%16, gy=(Map.getCurrScr()/16-ViewScr/16)*11+start/16;
@@ -423,7 +402,7 @@ static void view_draw_block(int start, int w, int h)
 
 // Ctrl+click: Flood (kind 0), Fill (1) and Fill2 (2: up to the brush's combo and cset) over all the
 // screens shown that are in use, from the mouse on.
-static void view_fill(int kind, bool diagonal, bool rclick)
+void view_fill(int kind, bool diagonal, bool rclick)
 {
     int gx, gy, pos=0;
     mapscr *m;
