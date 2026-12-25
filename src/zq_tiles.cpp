@@ -21,7 +21,6 @@
 #include "gui.h"
 #include "zquestdat.h"
 #include "zq_tiles.h"
-#ifdef ZC_ZQEDITOR
 #include "port/zqeditor/zq_q255.h"  // zq_tile_limit(): 252 pages for 2.53 and older quests
 #include "port/zqeditor/zq_options.h"
 #include "port/zqeditor/zq_moved.h"     // what uses the tiles and combos that are moved or written over
@@ -39,9 +38,6 @@ static void page_selection(BITMAP *dest, int x, int y, int size, int color)
     if(own)
         rect(dest, x+1, y+1, x+size-2, y+size-2, vc(color));
 }
-#else
-static int zq_tile_limit() { return NEWMAXTILES; }
-#endif
 #include "zquest.h"
 #include "tiles.h"
 #include "zq_misc.h"

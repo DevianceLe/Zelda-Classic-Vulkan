@@ -33,11 +33,7 @@
 #include "ffasm.h"
 #include "defdata.h"
 #include "zc_malloc.h"
-#ifdef ZC_ZQEDITOR
 #include "port/zqeditor/zq_q255.h"  // zq_tile_limit(): 252 pages for 2.53 and older quests
-#else
-static int zq_tile_limit() { return NEWMAXTILES; }
-#endif
 
 extern int ex;
 extern void reset_itembuf(itemdata *item, int id);

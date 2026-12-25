@@ -43,7 +43,6 @@
 #include "zq_strings.h"
 #include "zq_subscr.h"
 #include "mem_debug.h"
-#ifdef ZC_ZQEDITOR
 #include "port/zqeditor/zq_flags.h"
 #include "port/zqeditor/zq_options.h"
 #include "port/zqeditor/zq_q255.h"
@@ -53,18 +52,11 @@
 #include "port/zqeditor/zq_zinfo.h"
 bool zq_undo_in_steps();     // port/zqeditor/zq_undo.cpp
 #include "port/game/quest_version.h"
-#endif
 
 // A 2.55/3.0 screen's own record follows zmap's screen operations (zq_q255.h).
-#ifdef ZC_ZQEDITOR
 #define ZQ255_PASTED(scr, kind) zq255_screen_pasted(currmap*MAPSCRS+(scr), (kind), -1)
 #define ZQ255_UNDO_NOTE(slot, index) zq255_screen_undo_note((slot), (index))
 #define ZQ255_UNDO_SWAP(slot, index) zq255_screen_undo_swap((slot), (index))
-#else
-#define ZQ255_PASTED(scr, kind) ((void)0)
-#define ZQ255_UNDO_NOTE(slot, index) ((void)0)
-#define ZQ255_UNDO_SWAP(slot, index) ((void)0)
-#endif
 
 using std::string;
 using std::pair;
@@ -138,18 +130,14 @@ zmap::~zmap()
 
 bool zmap::CanUndo()
 {
-#ifdef ZC_ZQEDITOR
     if(zq_undo_in_steps())
         return CanUndoStep();
-#endif
     return can_undo;
 }
 bool zmap::CanRedo()
 {
-#ifdef ZC_ZQEDITOR
     if(zq_undo_in_steps())
         return CanRedoStep();
-#endif
     return can_undo;    // (Undo pressed again makes the change again)
 }
 bool zmap::CanPaste()
@@ -590,10 +578,8 @@ bool zmap::isDark()
 void zmap::setCurrMap(int index)
 {
     int oldmap=currmap;
-#ifdef ZC_ZQEDITOR
     if(index!=currmap)
         UndoClose();
-#endif
     scrpos[currmap]=currscr;
     // (the last map is map_count-1: upstream b7224da50. One past it was drawn from memory past
     // the quest's maps, as when a map tab left from a quest with more maps was clicked.)
@@ -619,9 +605,7 @@ void zmap::setCurrScr(int scr)
 {
     if(scr==currscr) return;
     
-#ifdef ZC_ZQEDITOR
     UndoClose();
-#endif
     int oldscr=currscr;
     int oldcolor=getcolor();
     
@@ -824,9 +808,7 @@ void zmap::Template(int floorcombo, int floorcset, int scr)
     for(int i=0; i<4; i++)
         putdoor(scr,i,screens[scr].door[i]);
 
-#ifdef ZC_ZQEDITOR
     zq255_screen_templated(currmap*MAPSCRS+scr, currmap*MAPSCRS+TEMPLATE);
-#endif
 }
 
 void zmap::putdoor(int side,int door)
@@ -866,9 +848,7 @@ void zmap::clearscr(int scr)
         screens[scr].ffheight[i]=15;
     }
 
-#ifdef ZC_ZQEDITOR
     zq255_screen_cleared(currmap*MAPSCRS+scr);
-#endif
 }
 
 const char *loaderror[] =
@@ -879,7 +859,6 @@ const char *loaderror[] =
     
 };
 
-#ifdef ZC_ZQEDITOR
 // The header an import file is read with. The readers pick a file's layout by the header's
 // version, and 2.53's loaders gave them the open quest's own: right for a quest saved by 2.53.1,
 // which is all 2.53's ZQuest keeps open for long, but this editor keeps a quest in the version
@@ -893,7 +872,6 @@ static zquestheader zq_import_header(int version, int build)
     h.build = (byte)build;
     return h;
 }
-#endif
 
 int zmap::load(const char *path)
 {
@@ -904,10 +882,8 @@ int zmap::load(const char *path)
     if(!f)
         return 1;
         
-#ifdef ZC_ZQEDITOR
     // the map as it is now, to put back when the file turns out not to be one this reads
     std::vector<mapscr> zq_before(screens, screens + MAPSCRS);
-#endif
         
         
     short version;
@@ -945,15 +921,10 @@ int zmap::load(const char *path)
     {
         mapscr tmpimportscr;
         
-#ifdef ZC_ZQEDITOR
         zquestheader zq_file_header = zq_import_header(version, build);
 
         if(readmapscreen(f,&zq_file_header,&tmpimportscr,&temp_map,version)==qe_invalid)
             goto file_error;
-#else
-        if(readmapscreen(f,&header,&tmpimportscr,&temp_map,version)==qe_invalid)
-            goto file_error;
-#endif
             
         bool copied = false;
         
@@ -991,7 +962,6 @@ int zmap::load(const char *path)
     
     pack_fclose(f);
     
-#ifdef ZC_ZQEDITOR
     // A map file from before maps carried a version has no mark on its screens (and no header:
     // what was read as one is its first screen). The mark was looked for on screen 0 alone,
     // which an older quest's unused screen 0 doesn't carry: the editor's own export of such a
@@ -1005,26 +975,14 @@ int zmap::load(const char *path)
 
         return 3;
     }
-#else
-    if(!(screens[0].valid&mVERSION))
-    {
-        jwin_alert("Confirm Clear All","Clear all?",NULL,NULL,"O&K",NULL,'k',0,lfont);
-        clearmap(false);
-        return 3;
-    }
-#endif
     
     setCurrScr(0);
     return 0;
     
 file_error:
     pack_fclose(f);
-#ifdef ZC_ZQEDITOR
     for(int i=0; i<MAPSCRS; i++)
         screens[i] = zq_before[i];
-#else
-    clearmap(false);
-#endif
     return 2;
 }
 
@@ -1346,21 +1304,17 @@ void put_combo(BITMAP *dest,int x,int y,word cmbdat,int cset,int flags,int sflag
 }
 
 
-#ifdef ZC_ZQEDITOR
 int zq_ffc_slots();     // port/zqeditor/zq_q255.h
-#endif
 
 // How many FFCs a copy of src's to dest goes over: src's own 32, or all 128 of a 2.55/3.0 screen that has any
 // past 32, where the open quest's screens can hold them. dest gets or loses the room for those.
 static int ffc_slots_from(mapscr &dest, const mapscr &src)
 {
-#ifdef ZC_ZQEDITOR
     if(src.ffdata.extended() && zq_ffc_slots() > MAXFFCS)
     {
         dest.q30_extend_ffcs();
         return Q30_MAXFFCS;
     }
-#endif
     dest.q30_drop_ffcs();
     (void)src;
     return MAXFFCS;
@@ -1375,9 +1329,7 @@ void copy_mapscr(mapscr *dest, const mapscr *src)
     dest->str=src->str;
     dest->room=src->room;
     dest->item=src->item;
-#ifdef ZC_ZQEDITOR
     dest->q30_item=src->q30_item;
-#endif
     dest->hasitem=src->hasitem;
     
     for(int i=0; i<4; i++)
@@ -2230,15 +2182,10 @@ int zmap::MAPCOMBO(int x,int y, int map, int scr) //map=-1,scr=-1
 
 // 2.55 and 3.0's View options (zquest.cpp): layers 2 and 3 drawn as background whatever the screen says,
 // and the layers other than the current one dithered (upstream's drawcombo with dither, _zmap_drawlayer).
-#ifdef ZC_ZQEDITOR
 extern byte ViewLayer2BG, ViewLayer3BG;
 bool zq_newer_view();
 #define VIEW_LAYER2BG(l) ((((l)->flags7&fLAYER2BG)!=0) != (ViewLayer2BG && zq_newer_view()))
 #define VIEW_LAYER3BG(l) ((((l)->flags7&fLAYER3BG)!=0) != (ViewLayer3BG && zq_newer_view()))
-#else
-#define VIEW_LAYER2BG(l) (((l)->flags7&fLAYER2BG)!=0)
-#define VIEW_LAYER3BG(l) (((l)->flags7&fLAYER3BG)!=0)
-#endif
 
 int zq_view_highlight=-1;       // the layer that isn't dithered, while the map panel is drawn (-1: none is)
 int zq_view_dither=3;           // the pattern's squares (upstream's layer_dither_sz; 0: the others don't show)
@@ -4032,9 +3979,7 @@ void zmap::putdoor(int scr,int side,int door)
 
 void zmap::Ugo()
 {
-#ifdef ZC_ZQEDITOR
     UndoClose();
-#endif
     mapscr *layer;
     int layermap, layerscreen;
     layer=AbsoluteScr(currmap,currscr);
@@ -4060,9 +4005,7 @@ void zmap::Ugo()
     }
     
     can_undo=true;
-#ifdef ZC_ZQEDITOR
     UndoOpen();
-#endif
 }
 
 void zmap::Uhuilai()
@@ -4090,9 +4033,7 @@ void zmap::Uhuilai()
                 ZQ255_UNDO_SWAP(MAPSCRS+k, layermap*MAPSCRS+layerscreen);
             }
         }
-#ifdef ZC_ZQEDITOR
         UndoSwapped();
-#endif
     }
 }
 
@@ -4106,9 +4047,7 @@ void zmap::Copy()
         copymap=currmap;
         copyscr=currscr;
         copyffc = -1;
-#ifdef ZC_ZQEDITOR
         zq255_screen_copied(currmap*MAPSCRS+currscr, -1);
-#endif
     }
 }
 
@@ -4122,9 +4061,7 @@ void zmap::CopyFFC(int n)
         copymap=currmap;
         copyscr=currscr;
         copyffc = n;
-#ifdef ZC_ZQEDITOR
         zq255_screen_copied(currmap*MAPSCRS+currscr, n);
-#endif
     }
 }
 
@@ -4296,13 +4233,11 @@ void zmap::PasteOneFFC(int i) //i - destination ffc slot
         
     if(i<MAXFFCS)
         screens[currscr].numff|=(1<<i);
-#ifdef ZC_ZQEDITOR
     // (an empty FFC copied: a 2.55/3.0 screen stores that as a slot not in use)
     if(i<MAXFFCS && zq255_quest_is_newer() && !screens[currscr].ffdata[i])
         screens[currscr].numff&=~(1<<i);
 
     zq255_screen_pasted(currmap*MAPSCRS+currscr, ZQ255_PASTE_ONEFFC, i);
-#endif
     copyffc = -1;
     saved=false;
 }
@@ -4602,19 +4537,15 @@ void zmap::PasteEnemies()
 void zmap::setCanUndo(bool _set)
 {
     can_paste=can_paste_map=_set;
-#ifdef ZC_ZQEDITOR
     if(!_set)
         UndoForget();
-#endif
 }
 
 void zmap::setCanPaste(bool _set)
 {
     can_undo=can_undo_map=_set;
-#ifdef ZC_ZQEDITOR
     if(!_set)
         UndoForget();
-#endif
 }
 
 void zmap::update_combo_cycling()
@@ -5180,13 +5111,9 @@ bool load_msgstrs(const char *path, int startstring)
     
     if(section_id==ID_STRINGS)
     {
-#ifdef ZC_ZQEDITOR
         zquestheader zq_file_header = zq_import_header(ZELDA_VERSION, VERSION_BUILD);
 
         if(readstrings(f, &zq_file_header, true)==0)
-#else
-        if(readstrings(f, &header, true)==0)
-#endif
         {
             pack_fclose(f);
             return true;
@@ -5396,11 +5323,7 @@ bool load_tiles(const char *path, int starttile)
     
     if(section_id==ID_TILES)
     {
-#ifdef ZC_ZQEDITOR
         int limit = zq_tile_limit();    // a 2.53 or older quest keeps to its 252 pages
-#else
-        int limit = NEWMAXTILES;
-#endif
         if(readtiles(f, newtilebuf, NULL, ZELDA_VERSION, VERSION_BUILD, starttile, limit-starttile, false, true)==0)
         {
             pack_fclose(f);
@@ -5542,11 +5465,7 @@ bool load_combo_alias(const char *path)
 
 bool load_zgp(const char *path)
 {
-#ifdef ZC_ZQEDITOR
     zquestheader zq_file_header = zq_import_header(ZELDA_VERSION, VERSION_BUILD);     // see there
-#else
-    zquestheader &zq_file_header = header;
-#endif
     dword section_id;
     dword section_version;
     dword section_cversion;
@@ -6008,11 +5927,7 @@ bool load_subscreen(const char *path)
     }
     
     //subscreens
-#ifdef ZC_ZQEDITOR
     zquestheader zq_file_header = zq_import_header(ZELDA_VERSION, VERSION_BUILD);     // see there
-#else
-    zquestheader &zq_file_header = header;
-#endif
 
     if(read_one_subscreen(f,&zq_file_header,true,sslist_dlg[2].d1,section_version,section_cversion)!=0)
     {
@@ -6042,9 +5957,7 @@ bool setMapCount2(int c)
         return false;
     }
     
-#ifdef ZC_ZQEDITOR
     zq255_maps_counted(oldmapcount, map_count, currmap);
-#endif
 
     if(map_count>oldmapcount)
     {
@@ -6080,7 +5993,6 @@ bool setMapCount2(int c)
 
 extern BITMAP *bmap;
 
-#ifdef ZC_ZQEDITOR
 // The window title: the quest's file and the ZC version it was built with, as the player
 // shows it. A quest saved here becomes 2.53.1, so Save and Save As call this again.
 void zq_set_quest_title(const char *filename)
@@ -6095,7 +6007,6 @@ void zq_set_quest_title(const char *filename)
 
     set_window_title(buf);
 }
-#endif
 
 int init_quest(const char *templatefile)
 {
@@ -6398,15 +6309,11 @@ int load_quest(const char *filename, bool compressed, bool encrypted)
     
     reset_map_tabs();
     
-#ifdef ZC_ZQEDITOR
     zq255_store_clear();
     zq_sections_begin_load();   // keeps each part's original bytes (port/zqeditor/zq_sections.h)
-#endif
     int ret=loadquest(filename,&header,&misc,customtunes,true,compressed,encrypted,true,skip_flags);
-#ifdef ZC_ZQEDITOR
     zq_sections_end_load(ret==qe_OK);
     zq_zinfo_loaded(ret==qe_OK ? filename : NULL);  // its editor names, from beside it too (port/zqeditor/zq_zinfo.h)
-#endif
 //  setPackfilePassword(NULL);
 
     // 2.55 and 3.0 Nightly quests go through the player's readers (src/port/game/q255*.cpp).
@@ -6450,16 +6357,8 @@ int load_quest(const char *filename, bool compressed, bool encrypted)
                 bmap=NULL;
             }
             
-#ifdef ZC_ZQEDITOR
             zq_set_quest_title(filename);
             zq_sections_note_loaded();
-#else
-            sprintf(buf,ZQ_WINDOW_NAME " - [%s]", get_filename(filename));
-//      if (compressed)
-            {
-                set_window_title(buf);
-            }
-#endif
         }
     }
     
@@ -11242,7 +11141,6 @@ int writefavorites(PACKFILE *f, zquestheader*)
 
 int save_unencoded_quest(const char *filename, bool compressed)
 {
-#ifdef ZC_ZQEDITOR
     // Not until the 2.55 and 3.0 Nightly writers exist: 2.53's writers would save the
     // quest as a 2.53 quest without everything 2.53 can't hold. Callers show why.
     if(zq255_quest_is_newer())
@@ -11260,7 +11158,6 @@ int save_unencoded_quest(const char *filename, bool compressed)
             return qe_invalid;
         }
     }
-#endif
     reset_combo_animations();
     reset_combo_animations2();
     strcpy(header.id_str,QH_NEWIDSTR);
@@ -11680,7 +11577,6 @@ int save_quest(const char *filename, bool timed_save)
 
 static int save_quest_body(const char *filename, bool timed_save)
 {
-#ifdef ZC_ZQEDITOR
     // Before the backups below rename the quest's file (see save_unencoded_quest).
     if(zq255_quest_is_newer())
         return qe_invalid;
@@ -11691,7 +11587,6 @@ static int save_quest_body(const char *filename, bool timed_save)
         if(!zq_tiles_fit_253(why))
             return qe_invalid;
     }
-#endif
     int retention=timed_save?AutoSaveRetention:AutoBackupRetention;
     bool compress=!(timed_save&&UncompressedAutoSaves);
     

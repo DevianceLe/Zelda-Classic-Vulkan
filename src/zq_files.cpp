@@ -30,7 +30,6 @@
 #include "zq_tiles.h"
 #include "zq_custom.h"
 #include "zc_malloc.h"
-#ifdef ZC_ZQEDITOR
 #include <string>
 #include <vector>
 #include "port/zqeditor/zq_q255.h"
@@ -46,7 +45,6 @@
 #include "port/zqeditor/zq_lists.h"
 #include "port/zqeditor/zq_sprites.h"
 #include "port/zqeditor/zq_compile.h"
-#endif
 
 #ifdef _MSC_VER
 #define getcwd _getcwd
@@ -642,7 +640,6 @@ int PickRuleset()
     return D_O_K;
 }
 
-#ifdef ZC_ZQEDITOR
 // File > New asks which version of ZC the new quest is for (below, with the saving code).
 static int zq_pick_new_build(std::vector<zq_build> &builds);
 
@@ -658,17 +655,14 @@ bool zq_new_quest()
     zq_ui_follow_quest();       // the new quest's build's interface (port/zqeditor/zq_ui_profile.cpp)
     return b >= 0;
 }
-#endif
 
 int onNew()
 {
     if(checksave()==0)
         return D_O_K;
 
-#ifdef ZC_ZQEDITOR
     zq_new_quest();
     return D_O_K;
-#endif
     /*
       int ret=ListQTs(false);
       if (ret==-2)
@@ -685,7 +679,6 @@ int onNew()
     return D_O_K;
 }
 
-#ifdef ZC_ZQEDITOR
 int zq255_saving_not_ready()
 {
     jwin_alert("ZQuest","This quest was made in ZC 2.55 or a 3.0 Nightly.",
@@ -693,9 +686,7 @@ int zq255_saving_not_ready()
                "Nothing was saved.","O&K",NULL,'k',0,lfont);
     return D_O_K;
 }
-#endif
 
-#ifdef ZC_ZQEDITOR
 // A 2.53 file can't hold a 2.55 / 3.0 quest's data. (File > Export no longer needs this: those
 // quests export upstream's own files, below; kept for any other export that writes a 2.53 file.)
 int zq255_export_not_ready()
@@ -1811,7 +1802,6 @@ bool zq_files_new_255(int patch, int flow, const char *classic, const char *camb
     return true;
 }
 
-#endif
 
 int onSave()
 {
@@ -1825,7 +1815,6 @@ int onSave()
 
     if(!first_save)
         return onSaveAs();
-#ifdef ZC_ZQEDITOR
     else if(zq_in_backups(filepath))
     {
         if(jwin_alert("Saving not allowed","This qst is in a backup folder, so it is read-only.","Would you like to Save As instead?",NULL,"&Yes","&No",'y','n',lfont)==1)
@@ -1833,14 +1822,12 @@ int onSave()
             
         return D_O_K;
     }
-#endif
     else if(OverwriteProtection)
     {
         jwin_alert("ZQuest","Overwriting quests is disabled.","Change this in the options dialog.",NULL,"O&K",NULL,'k',0,lfont);
         return D_O_K;
     }
     
-#ifdef ZC_ZQEDITOR
     zq_compile_before_save();
 
     // A quest is saved in the version it was made in; 2.55 and 3.0 Nightly quests never older.
@@ -1866,17 +1853,14 @@ int onSave()
 
     if(!zq_fits_253("saved as 2.53.1"))
         return D_O_K;
-#endif
     int ret = save_quest(filepath, false);
     char buf[80],name[13];
     extract_name(filepath,name,FILENAME8_3);
 
     if(!ret)
     {
-#ifdef ZC_ZQEDITOR
         zq_sections_forget();           // the file is a 2.53.1 quest now
         zq_set_quest_title(filepath);
-#endif
         sprintf(buf,"Saved %s",name);
         jwin_alert("ZQuest",buf,NULL,NULL,"O&K",NULL,'k',0,lfont);
         saved=true;
@@ -1901,22 +1885,18 @@ int onSaveAs()
         return D_O_K;
     }
 
-#ifdef ZC_ZQEDITOR
     if(zq255_quest_is_newer() && !zq_saves_own_format())
         return zq255_saving_not_ready();
-#endif
 
     if(!getname("Save Quest As (.qst)","qst",NULL,filepath,true))
         return D_O_K;
         
-#ifdef ZC_ZQEDITOR
     if(zq_in_backups(temppath))
     {
         jwin_alert("ZQuest","Cannot save in a backups folder.",NULL,NULL,"O&K",NULL,'k',0,lfont);
         return D_O_K;
     }
     
-#endif
     if(exists(temppath))
     {
         if(OverwriteProtection)
@@ -1931,7 +1911,6 @@ int onSaveAs()
         }
     }
     
-#ifdef ZC_ZQEDITOR
     // The build it was made in, or a newer one; never an older one (zq_builds.h).
     {
         std::vector<zq_build> newer;
@@ -1987,7 +1966,6 @@ int onSaveAs()
         if(!zq_fits_253("saved as 2.53.1"))
             return D_O_K;
     }
-#endif
     int ret = save_quest(temppath, false);
     char buf[1024],name[13];
     extract_name(temppath,name,FILENAME8_3);
@@ -1995,14 +1973,9 @@ int onSaveAs()
     if(!ret)
     {
         strcpy(filepath,temppath);
-#ifdef ZC_ZQEDITOR
         zq_sections_forget();           // the file is a 2.53.1 quest now
         zq_recent_note(filepath);
         zq_set_quest_title(filepath);
-#else
-        sprintf(buf,ZQ_WINDOW_NAME " - [%s]", get_filename(filepath));
-        set_window_title(buf);
-#endif
         sprintf(buf,"Saved %s",name);
         jwin_alert("ZQuest",buf,NULL,NULL,"O&K",NULL,'k',0,lfont);
         saved=true;
@@ -2020,19 +1993,8 @@ int onSaveAs()
     return D_O_K;
 }
 
-#ifdef ZC_ZQEDITOR
 bool zq_pick_quest_file()
-#else
-int onOpen()
-#endif
 {
-#ifndef ZC_ZQEDITOR
-    restore_mouse();
-    
-    if(checksave()==0)
-        return D_O_K;
-        
-#endif
     static EXT_LIST list[] =
     {
         { (char *)"Quest Files (*.qst)", (char *)"qst"                                     },
@@ -2044,7 +2006,6 @@ int onOpen()
         { NULL,                                                  NULL                                              }
     };
     
-#ifdef ZC_ZQEDITOR
     return getname("Load File",NULL,list,filepath,true);
 }
 
@@ -2082,11 +2043,6 @@ int zq_open_quest(const char *path)
         temppath[2047]=0;
     }
     
-#else
-    if(!getname("Load File",NULL,list,filepath,true))
-        return D_O_K;
-        
-#endif
     bool compressed=true;
     bool encrypted=true;
     char ext[2048];
@@ -2120,9 +2076,7 @@ int zq_open_quest(const char *path)
         saved = true;
         strcpy(filepath, temppath);
         first_save=true;
-#ifdef ZC_ZQEDITOR
         zq_recent_note(filepath);
-#endif
     }
     else if(ret == qe_cancel)
     {
@@ -2149,12 +2103,8 @@ int zq_open_quest(const char *path)
     onDrawingModeNormal();
     refresh(rALL);
     last_timed_save[0]=0;
-#ifdef ZC_ZQEDITOR
     zq_ui_follow_quest();       // the opened quest's build's interface
     return ret;
-#else
-    return D_O_K;
-#endif
 }
 
 int onRevert()
@@ -2195,9 +2145,7 @@ int onRevert()
     
     onDrawingModeNormal();
     last_timed_save[0]=0;
-#ifdef ZC_ZQEDITOR
     zq_ui_follow_quest();
-#endif
     return D_O_K;
 }
 
@@ -2245,7 +2193,6 @@ int get_import_map_bias()
     return -1;
 }
 
-#ifdef ZC_ZQEDITOR
 // A .map file of 2.55 or 3.0 (upstream's zmap::save starts it with the map section's version, 19
 // to 41, where 2.53's starts with the version of the ZC that wrote it, 0x250 for 2.53) for a quest
 // of 2.53 or older: its format can't hold the file's screens, so the quest is to be saved as a
@@ -2273,7 +2220,6 @@ static bool zq_map_file_too_new(const char *path)
 
     return true;
 }
-#endif
 
 int onImport_Map()
 {
@@ -2289,7 +2235,6 @@ int onImport_Map()
         return D_O_K;
 
     int ret;
-#ifdef ZC_ZQEDITOR
     // A 2.55 / 3.0 quest takes upstream's .map files of its version (or older, converted up),
     // into its own map section's records (zq_exports.cpp); nothing changes when one is refused.
     const bool zq_newer = zq255_quest_is_newer();
@@ -2300,7 +2245,6 @@ int onImport_Map()
     else if(zq_map_file_too_new(temppath))
         return D_O_K;
     else
-#endif
     {
     saved=false;
     ret=Map.load(temppath);
@@ -2308,11 +2252,9 @@ int onImport_Map()
 
     if(ret)
     {
-#ifdef ZC_ZQEDITOR
         if(zq_newer)
             zq_newer_file_done(false, temppath, false, zq_why, "");
         else
-#endif
         {
         char buf[80],name[13];
         extract_name(temppath,name,FILENAME8_3);
@@ -2320,18 +2262,12 @@ int onImport_Map()
         jwin_alert("Error",buf,loaderror[ret],NULL,"O&K",NULL,'k',0,lfont);
         }
 
-#ifndef ZC_ZQEDITOR
-        if(ret>1)
-            Map.clearmap(false);
-#endif
         // (ZQuest: Map.load put the map back as it was; nothing was imported)
     }
     else
     {
-#ifdef ZC_ZQEDITOR
         if(zq_newer)
             Map.setCurrScr(0);  // as zmap::load
-#endif
         bool willaffectlayers=false;
         
         for(int i=0; i<MAPSCRS; i++)
@@ -2356,10 +2292,8 @@ int onImport_Map()
                        "of the affected layers will be reset to 0.",
                        "&OK", NULL, 'o', 0, lfont);
         }
-#ifdef ZC_ZQEDITOR
         if(zq_newer)
             zq_newer_file_done(false, temppath, true, "", zq_note);
-#endif
     }
 
     refresh(rSCRMAP+rMAP+rMENU);
@@ -2374,7 +2308,6 @@ int onExport_Map()
     if(!getname("Export Map (.map)","map",NULL,datapath,false))
         return D_O_K;
 
-#ifdef ZC_ZQEDITOR
     // a 2.55 / 3.0 quest: upstream's .map, in the quest's own map section version
     if(zq255_quest_is_newer())
     {
@@ -2383,7 +2316,6 @@ int onExport_Map()
         zq_newer_file_done(true, temppath, ok, why, "");
         return D_O_K;
     }
-#endif
 
     int ret = Map.save(temppath);
     char buf[80],buf2[80],name[13];
@@ -2404,7 +2336,6 @@ int onExport_Map()
     return D_O_K;
 }
 
-#ifdef ZC_ZQEDITOR
 // An import file with a section in a newer format than 2.53's loaders read (they are what reads
 // these files, converting an older format up as they go): a newer ZC wrote it. A quest of 2.53 or
 // older couldn't hold it in its own format either, so it is told to be saved as a newer version
@@ -2496,20 +2427,15 @@ static bool zq_import_too_new(const char *path)
 
     return true;
 }
-#endif
 
 int onImport_DMaps()
 {
-#ifdef ZC_ZQEDITOR
     if(zq255_quest_is_newer())
         return zq_newer_import_dmaps();
-#endif
     if(!getname("Import DMaps (.dmp)","dmp",NULL,datapath,false))
         return D_O_K;
-#ifdef ZC_ZQEDITOR
     if(zq_import_too_new(temppath))
         return D_O_K;
-#endif
         
     saved=false;
     
@@ -2554,10 +2480,8 @@ int onImport_DMaps()
 
 int onExport_DMaps()
 {
-#ifdef ZC_ZQEDITOR
     if(zq255_quest_is_newer())
         return zq_newer_export_dmaps();
-#endif
     if(!getname("Export DMaps (.dmp)","dmp",NULL,datapath,false))
         return D_O_K;
         
@@ -2583,10 +2507,8 @@ int onImport_Pals()
 {
     if(!getname("Import Palettes (.zpl)","zpl",NULL,datapath,false))
         return D_O_K;
-#ifdef ZC_ZQEDITOR
     if(zq_import_too_new(temppath))
         return D_O_K;
-#endif
         
     saved=false;
     
@@ -2626,16 +2548,12 @@ int onExport_Pals()
 
 int onImport_Msgs()
 {
-#ifdef ZC_ZQEDITOR
     if(zq255_quest_is_newer())
         return zq_newer_import_strings();
-#endif
     if(!getname("Import String Table (.zqs)","zqs",NULL,datapath,false))
         return D_O_K;
-#ifdef ZC_ZQEDITOR
     if(zq_import_too_new(temppath))
         return D_O_K;
-#endif
         
     saved=false;
     
@@ -2652,10 +2570,8 @@ int onImport_Msgs()
 
 int onExport_Msgs()
 {
-#ifdef ZC_ZQEDITOR
     if(zq255_quest_is_newer())
         return zq_newer_export_strings();
-#endif
     if(!getname("Export String Table (.zqs)","zqs",NULL,datapath,false))
         return D_O_K;
         
@@ -2703,10 +2619,8 @@ int onExport_MsgsText()
 
 int onImport_Combos()
 {
-#ifdef ZC_ZQEDITOR
     if(zq255_quest_is_newer())
         return zq_newer_import_combos();
-#endif
     int ret=getnumber("Import Start Page",0);
     
     if(cancelgetnum)
@@ -2718,10 +2632,8 @@ int onImport_Combos()
     
     if(!getname("Import Combo Table (.cmb)","cmb",NULL,datapath,false))
         return D_O_K;
-#ifdef ZC_ZQEDITOR
     if(zq_import_too_new(temppath))
         return D_O_K;
-#endif
         
     if(!load_combos(temppath, ret*COMBOS_PER_PAGE))
     {
@@ -2740,10 +2652,8 @@ int onImport_Combos()
 
 int onExport_Combos()
 {
-#ifdef ZC_ZQEDITOR
     if(zq255_quest_is_newer())
         return zq_newer_export_combos();
-#endif
     if(!getname("Export Combo Table (.cmb)","cmb",NULL,datapath,false))
         return D_O_K;
         
@@ -2767,10 +2677,8 @@ int onExport_Combos()
 
 int onImport_Tiles()
 {
-#ifdef ZC_ZQEDITOR
     if(zq255_quest_is_newer())
         return zq_newer_import_tiles();
-#endif
     int ret=getnumber("Import Start Page",0);
     
     if(cancelgetnum)
@@ -2778,18 +2686,12 @@ int onImport_Tiles()
         return D_O_K;
     }
     
-#ifdef ZC_ZQEDITOR
     bound(ret,0,zq_tile_limit()/TILES_PER_PAGE-1);
-#else
-    bound(ret,0,TILE_PAGES-1);
-#endif
     
     if(!getname("Import Tiles (.til)","til",NULL,datapath,false))
         return D_O_K;
-#ifdef ZC_ZQEDITOR
     if(zq_import_too_new(temppath))
         return D_O_K;
-#endif
         
     saved=false;
     
@@ -2808,10 +2710,8 @@ int onImport_Tiles()
 
 int onExport_Tiles()
 {
-#ifdef ZC_ZQEDITOR
     if(zq255_quest_is_newer())
         return zq_newer_export_tiles();
-#endif
     if(!getname("Export Tiles (.til)","til",NULL,datapath,false))
         return D_O_K;
         
@@ -2835,16 +2735,12 @@ int onExport_Tiles()
 
 int onImport_Guys()
 {
-#ifdef ZC_ZQEDITOR
     if(zq255_quest_is_newer())
         return zq_newer_import_guys();
-#endif
     if(!getname("Import Enemies (.guy)","guy",NULL,datapath,false))
         return D_O_K;
-#ifdef ZC_ZQEDITOR
     if(zq_import_too_new(temppath))
         return D_O_K;
-#endif
         
     if(!load_guys(temppath))
     {
@@ -2860,10 +2756,8 @@ int onImport_Guys()
 
 int onExport_Guys()
 {
-#ifdef ZC_ZQEDITOR
     if(zq255_quest_is_newer())
         return zq_newer_export_guys();
-#endif
     if(!getname("Export Enemies (.guy)","guy",NULL,datapath,false))
         return D_O_K;
         
@@ -2895,10 +2789,8 @@ int onImport_ComboAlias()
 {
     if(!getname("Import Combo Alias (.zca)","zca",NULL,datapath,false))
         return D_O_K;
-#ifdef ZC_ZQEDITOR
     if(zq_import_too_new(temppath))
         return D_O_K;
-#endif
         
     if(!load_combo_alias(temppath))
     {
@@ -2937,16 +2829,12 @@ int onExport_ComboAlias()
 
 int onImport_ZGP()
 {
-#ifdef ZC_ZQEDITOR
     if(zq255_quest_is_newer())
         return zq_newer_import_zgp();
-#endif
     if(!getname("Import Graphics Pack (.zgp)","zgp",NULL,datapath,false))
         return D_O_K;
-#ifdef ZC_ZQEDITOR
     if(zq_import_too_new(temppath))
         return D_O_K;
-#endif
         
     saved=false;
     
@@ -2965,10 +2853,8 @@ int onImport_ZGP()
 
 int onExport_ZGP()
 {
-#ifdef ZC_ZQEDITOR
     if(zq255_quest_is_newer())
         return zq_newer_export_zgp();
-#endif
     if(!getname("Export Graphics Pack (.zgp)","zgp",NULL,datapath,false))
         return D_O_K;
         
@@ -2990,7 +2876,6 @@ int onExport_ZGP()
     return D_O_K;
 }
 
-#ifdef ZC_ZQEDITOR
 // A 2.55/3.0 quest whose subscreens are in upstream's own format (SUBS 8 on): 2.53's import and
 // export here work on 2.53's subscreens, so its .sub files go through the subscreen layout
 // editor's Subscreen menu instead, in upstream's format. True when the user was told so.
@@ -3008,20 +2893,15 @@ static bool zq_subs_in_layout_editor()
     jwin_alert("Subscreens", "This quest's subscreens are in", line, "use Export / Import in Quest > Misc Data > Subscreens.", "O&K", NULL, 'k', 0, lfont);
     return true;
 }
-#endif
 
 int onImport_Subscreen()
 {
-#ifdef ZC_ZQEDITOR
     if(zq_subs_in_layout_editor())
         return D_O_K;
-#endif
     if(!getname("Import Subscreen (.sub)","sub",NULL,datapath,false))
         return D_O_K;
-#ifdef ZC_ZQEDITOR
     if(zq_import_too_new(temppath))
         return D_O_K;
-#endif
         
     saved=false;
     
@@ -3040,10 +2920,8 @@ int onImport_Subscreen()
 
 int onExport_Subscreen()
 {
-#ifdef ZC_ZQEDITOR
     if(zq_subs_in_layout_editor())
         return D_O_K;
-#endif
     if(!getname("Export Subscreen (.sub)","sub",NULL,datapath,false))
         return D_O_K;
         
@@ -3076,10 +2954,8 @@ int onExport_Subscreen()
 
 int onImport_ZQT()
 {
-#ifdef ZC_ZQEDITOR
     if(zq255_quest_is_newer())
         return zq_newer_import_quest(true);
-#endif
     if(!getname("Import Quest Template (.zqt)","zqt",NULL,datapath,false))
         return D_O_K;
         
@@ -3107,29 +2983,21 @@ int onImport_ZQT()
 
 int onExport_ZQT()
 {
-#ifdef ZC_ZQEDITOR
     if(zq255_quest_is_newer())
         return zq_newer_export_quest(true);
-#endif
     if(!getname("Export Quest Template (.zqt)","zqt",NULL,datapath,false))
         return D_O_K;
         
     char buf[80],buf2[80],name[13];
     extract_name(temppath,name,FILENAME8_3);
     
-#ifdef ZC_ZQEDITOR
     if(!zq_fits_253("exported"))
         return D_O_K;
-#endif
-#ifdef ZC_ZQEDITOR
     // 2.53's writer stamps the open quest's header as a 2.53.1 quest's while it writes. An
     // export leaves the open quest what it was: made in its own version, and saved in it.
     const zquestheader keep_header = header;
-#endif
     int zqt_result = save_unencoded_quest(temppath, true);
-#ifdef ZC_ZQEDITOR
     header = keep_header;
-#endif
     box_end(false);     // see save_quest()
     if(!zqt_result)
     {
@@ -3148,10 +3016,8 @@ int onExport_ZQT()
 
 int onImport_UnencodedQuest()
 {
-#ifdef ZC_ZQEDITOR
     if(zq255_quest_is_newer())
         return zq_newer_import_quest(false);
-#endif
     if(!getname("Import Unencoded Quest (.qsu)","qsu",NULL,datapath,false))
         return D_O_K;
         
@@ -3179,29 +3045,21 @@ int onImport_UnencodedQuest()
 
 int onExport_UnencodedQuest()
 {
-#ifdef ZC_ZQEDITOR
     if(zq255_quest_is_newer())
         return zq_newer_export_quest(false);
-#endif
     if(!getname("Export Unencoded Quest (.qsu)","qsu",NULL,datapath,false))
         return D_O_K;
         
     char buf[80],buf2[80],name[13];
     extract_name(temppath,name,FILENAME8_3);
     
-#ifdef ZC_ZQEDITOR
     if(!zq_fits_253("exported"))
         return D_O_K;
-#endif
-#ifdef ZC_ZQEDITOR
     // 2.53's writer stamps the open quest's header as a 2.53.1 quest's while it writes. An
     // export leaves the open quest what it was: made in its own version, and saved in it.
     const zquestheader keep_header = header;
-#endif
     int qsu_result = save_unencoded_quest(temppath, false);
-#ifdef ZC_ZQEDITOR
     header = keep_header;
-#endif
     box_end(false);     // see save_quest()
     if(!qsu_result)
     {

@@ -50,12 +50,10 @@ extern "C" void zqeditor_register_image_loaders(void); // src/port/zqeditor
 #include "zquest.h"
 #include "zquestdat.h"
 #include "ffasm.h"
-#ifdef ZC_ZQEDITOR
 #include "port/zqeditor/zq_q255.h"
 #include "port/zqeditor/zq_writers.h"
 #include "port/zqeditor/zq_tile_refs.h"
 #include "port/zqeditor/zq_exports.h"
-#endif
 
 // the following are used by both zelda.cc and zquest.cc
 #include "zdefs.h"
@@ -596,7 +594,6 @@ fix LinkModifiedY()
     }
 }
 
-#ifdef ZC_ZQEDITOR
 #include "port/zqeditor/zq_ui_profile.h"     // the interface per build
 #include "port/zqeditor/zq_quest_browser.h"
 #include "port/zqeditor/zq_editor_help.h"
@@ -727,7 +724,6 @@ static void toggle_linked_scrolling()
 bool zq255_screen_ffc_layer(int index, int ffc, int layer);     // port/zqeditor/zqw_maps.cpp
 void zq255_screen_ffc_script_new(int index, int ffc);           // port/zqeditor/zqw_maps.cpp
 bool zq_in_backups(const char *path);                           // zq_files.cpp
-#endif
 
 static MENU import_menu[] =
 {
@@ -1428,12 +1424,10 @@ static MENU etc_menu[] =
     { (char *)"Save ZQuest Configuraton",          onSaveZQuestSettings,                NULL,                     0,            NULL   },
     { (char *)"Clear Quest Filepath",          onClearQuestFilepath,                NULL,                     0,            NULL   },
     { (char *)"&Take Snapshot\tZ",          onSnapshot,                NULL,                     0,            NULL   },
-#ifdef ZC_ZQEDITOR
     // which build's interface is shown (port/zqeditor/zq_ui_profile.cpp); kept last, as the
     // entries above are known by their places
     { (char *)"",                           NULL,                      NULL,                     0,            NULL   },
     { (char *)"&Interface...",              onInterfaceOptions,        NULL,                     0,            NULL   },
-#endif
     {  NULL,                                NULL,                      NULL,                     0,            NULL   }
 };
 
@@ -1446,13 +1440,10 @@ static MENU the_menu[] =
     { (char *)"&Tools",                     NULL, (MENU *) tool_menu,       0,            NULL   },
     { (char *)"&Screen",                    NULL, (MENU *) data_menu,       0,            NULL   },
     { (char *)"Et&c",                       NULL, (MENU *) etc_menu,        0,            NULL   },
-#ifdef ZC_ZQEDITOR
     { (char *)"&Interface",                 NULL, (MENU *) zq_ui_quick_menu, 0,           NULL   },
-#endif
     {  NULL,                                NULL,                      NULL,                     0,            NULL   }
 };
 
-#ifdef ZC_ZQEDITOR
 // The menu audit (a test driver, port/zqeditor/zq_audit.cpp): a menu entry's procedure by its
 // path ("Quest/Misc Data/Shop Types": the menus' texts without '&' and the shortcut), or every
 // entry's path when 'all' is given.
@@ -1513,7 +1504,6 @@ MENU *zq_ui_menu_253()
 {
     return the_menu;
 }
-#endif
 
 void rebuild_trans_table();
 int launchPicViewer(BITMAP **pictoview, PALETTE pal,
@@ -1905,7 +1895,6 @@ static DIALOG dialogs[] =
     { NULL,              0,    0,    0,    0,    0,    0,    0,       0,       0,              0,       NULL, NULL, NULL }
 };
 
-#ifdef ZC_ZQEDITOR
 // The interface profiles: the bar the editor's menu shows, and a full redraw after a switch.
 void zq_ui_set_menu_bar(MENU *bar)
 {
@@ -1921,7 +1910,6 @@ void zq_ui_redraw()
 {
     refresh(rALL);
 }
-#endif
 
 
 int onDecColour()
@@ -2975,10 +2963,8 @@ int onDefault_SFX()
     if(jwin_alert("Confirm Reset","Reset all sound effects?", NULL, NULL, "Yes", "Cancel", 'y', 27,lfont) == 1)
     {
         saved=false;
-#ifdef ZC_ZQEDITOR
         if(zq_sounds_default())     // (a quest that says how many sounds it has)
             return D_O_K;
-#endif
         SAMPLE *temp_sample;
         
         for(int i=1; i<WAV_COUNT; i++)
@@ -15609,13 +15595,11 @@ static DIALOG editmidi_dlg[] =
 
 void edit_tune(int i)
 {
-#ifdef ZC_ZQEDITOR
     if(zq_tune_window_shown())
     {
         zq_tune_edit(i+1);
         return;
     }
-#endif
 
     // TO DO : adapt for non-midi formats
     int ret,loop,volume;
@@ -21650,7 +21634,6 @@ static DIALOG gscript_sel_dlg[] =
 
 int onCompileScript()
 {
-#ifdef ZC_ZQEDITOR
     // 2.53's compiler builds 2.53 scripts; a 2.55 or 3.0 quest is compiled by its own
     // generation's compiler in the newer-quest compile dialog (port/zqeditor/zq_compile*.cpp).
     if(zq255_quest_is_newer())
@@ -21666,7 +21649,6 @@ int onCompileScript()
                        "The quest keeps the compiled scripts it came with.","O&K",NULL,'k',0,lfont);
         return D_O_K;
     }
-#endif
     compile_dlg[0].dp2 = lfont;
     
     if(is_large)
@@ -22168,7 +22150,6 @@ int onCompileScript()
 // the old path keeps the saved compile and rewrites only the imported slot). True when refused.
 static bool import_asm_refused()
 {
-#ifdef ZC_ZQEDITOR
     extern bool zq_compile_pending();
 
     if(zq255_quest_is_newer() && zq_compile_pending())
@@ -22178,7 +22159,6 @@ static bool import_asm_refused()
                    "it first, then import the ASM script.","O&K",NULL,'k',0,lfont);
         return true;
     }
-#endif
     return false;
 }
 
@@ -22762,13 +22742,11 @@ int onSelectSFX()
 
 int onEditSFX(int index)
 {
-#ifdef ZC_ZQEDITOR
     if(zq_sound_window_shown())
     {
         zq_sound_edit(index);
         return D_O_K;
     }
-#endif
 
     kill_sfx();
     stop_midi();
@@ -24358,9 +24336,7 @@ static void zq_apply_layout()
         layer_panel.w=-1;
         layer_panel.h=-1;
     }
-#ifdef ZC_ZQEDITOR
     zq_ui_after_layout();       // the shown build's own panel places
-#endif
 }
 
 int main(int argc,char **argv)
@@ -24389,9 +24365,7 @@ int main(int argc,char **argv)
     
     // Before anything else, let's register our custom trace handler:
     register_trace_handler(zc_trace_handler);
-#ifdef ZC_ZQEDITOR
     zq_log_start();     // the Debug Console's lines
-#endif
     
     /*
     	// Initialize SDL
@@ -24469,7 +24443,6 @@ int main(int argc,char **argv)
     Z_message("OK\n");                                        // Allocating new tile buffer...
     
     Z_message("Resetting new tile buffer...");
-#ifdef ZC_ZQEDITOR
     // get_qst_buffers() already made one, with data for every tile: about 30 MB at 825 pages
     if(newtilebuf)
     {
@@ -24479,7 +24452,6 @@ int main(int argc,char **argv)
 
         zc_free(newtilebuf);
     }
-#endif
     newtilebuf = (tiledata*)zc_malloc(NEWMAXTILES*sizeof(tiledata));
     
     for(int j=0; j<NEWMAXTILES; j++)
@@ -25519,9 +25491,7 @@ int main(int argc,char **argv)
     gui_mg_color=jwin_pal[jcMEDDARK];
     
     jwin_set_colors(jwin_pal);
-#ifdef ZC_ZQEDITOR
     zq_ui_capture_user_look();  // 2.53.1's interface shows these colours
-#endif
     set_palette(RAMpal);
     clear_to_color(screen,vc(0));
     
@@ -25655,7 +25625,6 @@ int main(int argc,char **argv)
     {
         strcpy(filepath,get_config_string("zquest",last_quest_name,""));
 
-#ifdef ZC_ZQEDITOR
         // -qst-new-build <name> <out.qst> (port/zqeditor/zq_builds_192.cpp)
         {
             extern int zq_builds_192_switches(int argc, char **argv);
@@ -25664,7 +25633,6 @@ int main(int argc,char **argv)
             if(r >= 0)
                 exit(r);
         }
-#endif
 
         // -resave in.qst out.qsu: load a quest, write it unencoded and exit
         // (compares what the Allegro and the port builds save).
@@ -25686,7 +25654,6 @@ int main(int argc,char **argv)
             exit(ret == 0 ? 0 : 3);
         }
 
-#ifdef ZC_ZQEDITOR
         // -copy-qst, -package, -export-strings and 3.0's other jobs (port/zqeditor/zq_commands.cpp)
         {
             extern int zq_command_switches(int argc, char **argv);
@@ -26595,7 +26562,6 @@ int main(int argc,char **argv)
 
             exit(ret == 0 ? 0 : 3);
         }
-#endif
 
         // -qst-dump-part in.qst ID out.bin: one part's kept bytes after its id (ID: FFSC, MISC...),
         // for comparing sections (port/zqeditor/zq_compile.cpp)
@@ -26739,12 +26705,8 @@ int main(int argc,char **argv)
         {
             init_quest(NULL);
             
-#ifdef ZC_ZQEDITOR
             // (not before the quest browser, which 3.0's interface starts with: below)
             if(RulesetDialog && (used_switch(argc,argv,"-new") || !zq_ui_will_show("@open_file")))
-#else
-            if(RulesetDialog)
-#endif
                 PickRuleset();
                 
             //otherwise the blank quest gets the name of the last loaded quest... not good! -DD
@@ -26800,14 +26762,12 @@ int main(int argc,char **argv)
     etc_menu[10].flags=commands[cmdChangeTrack].flags=D_DISABLED;
     
     fix_drawing_mode_menu();
-#ifdef ZC_ZQEDITOR
     zq_recent_load();
     zq_ui_follow_quest();       // the interface of the open quest's build (or the one picked)
 
     // Started without a quest: 3.0's interface asks for one. (Closed, ZQuest stays, with an empty quest.)
     if(!quit && !get_filename(filepath)[0] && !used_switch(argc,argv,"-new") && zq_has_quest_browser())
         zq_quest_browser();
-#endif
     
     
 #ifdef _WIN32
@@ -26843,7 +26803,6 @@ int main(int argc,char **argv)
 #endif
         
         check_autosave();
-#ifdef ZC_ZQEDITOR
         zq_audit_poll();        // a test driver's menu entry, if one was asked for
         zq_history_poll();      // 3.0's Go Back and Go Forward
         zq_hotkeys_poll();      // 2.55's and 3.0's hotkeys on mouse buttons
@@ -26853,7 +26812,6 @@ int main(int argc,char **argv)
             doflags();          // the preview interrupted it
             
         zq_log_poll();          // the Debug Console, open since last time or closed by its X
-#endif
         
         
         ++alignment_arrow_timer;
@@ -27685,9 +27643,7 @@ void zq_switch_layout_to(bool large, bool force)
 
     int new_w = large ? 800 : 320;
     int new_h = large ? 600 : 240;
-#ifdef ZC_ZQEDITOR
     zq_ui_screen_size(large, &new_w, &new_h);
-#endif
     int mode = isFullScreen() ? GFX_AUTODETECT_FULLSCREEN : GFX_AUTODETECT_WINDOWED;
 
     zplayer_video_pin_window();
@@ -28121,7 +28077,6 @@ void check_autosave()
         
         if(auto_save_time_diff>AutoSaveInterval*60)
         {
-#ifdef ZC_ZQEDITOR
             // 2.55 and 3.0 Nightly quests: a timed save in the quest's own version, named and
             // kept as upstream's (port/zqeditor/zq_exports.h), for a quest with a file that
             // changed since it was last saved or timed-saved. 2.53's .qt0 files are for 2.53.
@@ -28147,7 +28102,6 @@ void check_autosave()
                 time(&auto_save_time_start);
                 return;
             }
-#endif
             set_mouse_sprite(mouse_bmp[MOUSE_BMP_NORMAL][0]);
             if(first_save)
                 replace_extension(last_timed_save, filepath, "qt0", 2047);
@@ -28163,7 +28117,6 @@ void check_autosave()
                 return;
             }
 
-#ifdef ZC_ZQEDITOR
             // a timed save is a 2.53 file, which holds tiles up to 65,519 (zq_tile_refs.h)
             {
                 std::string why;
@@ -28177,7 +28130,6 @@ void check_autosave()
                     return;
                 }
             }
-#endif
             
             int ret = save_quest(last_timed_save, true);
             

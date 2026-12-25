@@ -22,13 +22,11 @@
 #include "zsys.h"
 #include "zq_class.h"
 #include "port/zqeditor/zq_flags.h"
-#ifdef ZC_ZQEDITOR
 #include "port/zqeditor/zq_options.h"
 #include "port/zqeditor/zq_ask.h"
 #include "zcport/ui.h"
 
 std::string zq_report_info();      // port/zqeditor/zq_compile.cpp
-#endif
 #include <string.h>
 #include <stdio.h>
 
@@ -1393,7 +1391,6 @@ int onAbout()
     char buf2[80];
     char buf3[80];
     
-#ifdef ZC_ZQEDITOR
     // (the newer interfaces': with 3.0's report info)
     if(zq_opt_on() && !get_debug() && zcui::available())
     {
@@ -1407,7 +1404,6 @@ int onAbout()
         zq_ask(a);
         return D_O_K;
     }
-#endif
 
     if(get_debug())
     {
