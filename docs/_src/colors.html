@@ -1,0 +1,98 @@
+Colors
+Give a dungeon or your land new colors in ZQuest, change a single color, and learn which color set belongs to what.
+<h1>Colors</h1>
+<p class="lead">Turn a blue dungeon green, make autumn on your land, or change the color of the writing. You don't have to draw anything again.</p>
+
+<h2 id="csets">Where the colors come from</h2>
+<p>A picture in ZQuest has no colors of its own, only numbers from 0 to 15. The colors for these numbers are in a <a href="words.html#cset">CSet</a>, a row of 16 colors. You choose the CSet when you draw a combo. That's why the same tree can be green in one place and brown in another.</p>
+<p>All CSets together are a <a href="words.html#palette">palette</a>. There are two kinds:</p>
+<ul>
+<li>The <b>main palette</b> is the same in the whole quest.</li>
+<li>A <b>level palette</b> holds only the CSets 2, 3, 4 and 9. Each <a href="words.html#dmap">DMap</a> chooses its own. When Link comes to another DMap, these four change and all others stay.</li>
+</ul>
+<figure><img src="assets/img/zq-main-palette.png" width="800" height="600" alt="The window Main Palette: rows of colors with the numbers 0 to 14 at the left and the buttons Edit, Grab and Done below." loading="lazy"><figcaption>The main palette. Each row is a CSet, each column a color number.</figcaption></figure>
+<div class="scroll"><table>
+<thead><tr><th>CSet</th><th>What it's for</th><th>Where it comes from</th></tr></thead>
+<tbody>
+<tr><td>0, 1</td><td>Writing, frames and the small map at the top</td><td>Main palette</td></tr>
+<tr><td>2, 3, 4</td><td>Land, walls and floors</td><td>Level palette</td></tr>
+<tr><td>5</td><td>Land that looks the same everywhere</td><td>Main palette</td></tr>
+<tr><td>6</td><td>Link, and a few items such as the wooden sword. A ring changes these colors.</td><td>Main palette</td></tr>
+<tr><td>7, 8</td><td>Enemies and items</td><td>Main palette</td></tr>
+<tr><td>9</td><td>Enemies and things that match the place</td><td>Level palette</td></tr>
+<tr><td>10, 11</td><td>A few items, such as the rupees worth 50 and 100</td><td>Main palette</td></tr>
+<tr><td>12, 13</td><td>Free for your own pictures</td><td>Main palette</td></tr>
+<tr><td>14</td><td>Bosses. The game fills it in when it needs it.</td><td>Main palette</td></tr>
+</tbody></table></div>
+<p>Color number 0 is special. On the ground it's a color like the others, usually black. On <a href="words.html#layer">layers</a> and in moving things it's see-through.</p>
+
+<h2 id="level">Give a dungeon other colors</h2>
+<p>The quest from the lessons has palettes for nine dungeons. The dungeon behind your entrance uses the first, which is blue-green. This makes it green.</p>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> DMaps</span>, click "1-Lv. 1 Eagle", then Edit</b></li>
+<li><b>Click the tab Appearance</b>
+<figure><img src="assets/img/zq-dmap-look.png" width="800" height="600" alt="The window Edit DMap (0) with the tab Appearance. Beside Color stands 000 - Zelda1 Overworld." loading="lazy"><figcaption>The same tab of the land. "Color:" is the level palette.</figcaption></figure></li>
+<li><b>At "Color:", choose "005 - Zelda1 Level-5"</b>
+<p>Click OK, then Done.</p></li>
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Test...</span> and walk into the dungeon</b>
+<p>All its walls and floors are green. The statues in the first room are red: they're drawn with CSet 3, and that changed too.</p></li>
+</ol>
+<div class="tip"><p><b>The dungeon is still blue-green in ZQuest?</b> That is normal. ZQuest remembers for each screen which palette it shows, and the game doesn't care about it. Press <kbd>F4</kbd> on the screen and choose the same palette there.</p></div>
+<p>For a night, give your land, the DMap "0-Overworld", the palette "00C - Night Overworld" in the same way.</p>
+
+<h3>Make a palette of your own</h3>
+<p>Your land gets autumn leaves. You change a copy, so the old colors stay.</p>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Graphics <i>&gt;</i> Palettes <i>&gt;</i> Levels</span></b>
+<figure><img src="assets/img/zq-palette-list.png" width="800" height="600" alt="The window Select Level, a list from 000 - Zelda1 Overworld to 00D - CSet 0/1/5, with the buttons Edit and Done." loading="lazy"><figcaption>All level palettes. The number in front is counted with letters too: after 009 comes 00A.</figcaption></figure></li>
+<li><b>Click "000 - Zelda1 Overworld" with the right mouse button and choose Copy</b></li>
+<li><b>Scroll down to 02C, click it with the right mouse button and choose Paste</b>
+<p>There is no name behind this number, and the place is free.</p></li>
+<li><b>Click Edit</b>
+<p>Beside "Name:", type for example Autumn.</p>
+<figure><img src="assets/img/zq-level-palette.png" width="800" height="600" alt="The window Level 1 Palettes: a name, rows of colors with 2, 3, 4, 9 at the left and more rows below, and the buttons Edit, Grab, Cycle and Done." loading="lazy"><figcaption>A level palette. The four rows at the top, 2, 3, 4 and 9, are its CSets.</figcaption></figure></li>
+<li><b>Click the first row, the 2, then the button Edit</b>
+<figure><img src="assets/img/zq-color-editor.png" width="800" height="600" alt="The window Edit CSet with a large color field, a bar at each side, the button Insert, and two strips of 16 colors below." loading="lazy"><figcaption>The upper strip shows the old colors, the lower strip the new ones.</figcaption></figure></li>
+<li><b>In the strips, click the second color, the green</b>
+<p>A small arrow points to it. Only click here. If you drag, two colors change places.</p></li>
+<li><b>Click in the large field, right below the orange of the rainbow bar</b>
+<p>The field shows one color at a time, so all of it turns orange. Too dark or too pale? Click near the top of the bar at the right. There the color is pure.</p></li>
+<li><b>Click Insert, then OK</b>
+<p>Insert puts the orange in place of the green in the lower strip.</p></li>
+<li><b>Click Done, and Done again</b></li>
+<li><b>Give the DMap "0-Overworld" the color "02C - Autumn"</b>
+<p>Then test. Your bushes are orange, and so is everything else that was green on your land.</p></li>
+</ol>
+<div class="tip"><p><b>Want only a little more red?</b> In the window "Edit CSet", the keys <kbd>7</kbd>, <kbd>8</kbd> and <kbd>9</kbd> add red, green and blue to the marked color. <kbd>1</kbd>, <kbd>2</kbd> and <kbd>3</kbd> take them away.</p></div>
+
+<h2 id="misc">Colors of the writing</h2>
+<p>Some colors aren't part of any picture. They are in <span class="menu">Quest <i>&gt;</i> Graphics <i>&gt;</i> Misc colors</span>.</p>
+<figure><img src="assets/img/zq-misc-colors.png" width="800" height="600" alt="The window Misc Colors: the palette at the left, tabs 1 to 4 at the right, and lines such as Text and Caption with a two-character number." loading="lazy"><figcaption>Each number names one color of the picture at the left: first the row, then the column.</figcaption></figure>
+<ol class="steps">
+<li><b>On tab 1, change "Caption:" from 11 to 04</b>
+<p>Double-click the old number and type the new one. 11 is row 1, column 1, a brown. 04 is row 0, column 4, a light blue.</p></li>
+<li><b>On tab 4, change "Message Text:" from 01 to 16</b>
+<p>That is row 1, column 6, a yellow. Click OK.</p></li>
+<li><b>Test, and walk into your cave</b>
+<p>The words "-LIFE-" and "-MAGIC-" at the top are light blue, and the old man's text is yellow.</p></li>
+</ol>
+<p>"Overworld Minmap:" changes nothing in this quest. Its gray small map is a picture, chosen in <span class="menu">Quest <i>&gt;</i> Graphics <i>&gt;</i> Map styles</span>.</p>
+
+<h2>What you find where</h2>
+<div class="scroll"><table>
+<thead><tr><th>You want to change</th><th>Go to</th></tr></thead>
+<tbody>
+<tr><td>All colors of a dungeon or a land</td><td><span class="menu">Quest <i>&gt;</i> DMaps</span>, tab Appearance, "Color:"</td></tr>
+<tr><td>One color of a dungeon or a land</td><td><span class="menu">Quest <i>&gt;</i> Graphics <i>&gt;</i> Palettes <i>&gt;</i> Levels</span></td></tr>
+<tr><td>One color of Link, enemies or items</td><td><span class="menu">Quest <i>&gt;</i> Graphics <i>&gt;</i> Palettes <i>&gt;</i> Main</span></td></tr>
+<tr><td>Writing</td><td><span class="menu">Quest <i>&gt;</i> Graphics <i>&gt;</i> Misc colors</span></td></tr>
+<tr><td>Which colors of CSet 2 stay visible in a <a href="screens.html#dark">dark room</a></td><td>The second row 2 of a level palette. A color that is black there goes fully black in the dark.</td></tr>
+<tr><td>Only what ZQuest shows you</td><td><kbd>F4</kbd>, or the number keys</td></tr>
+</tbody></table></div>
+<p>You don't need Grab, Cycle and "Load to CS 9" for now.</p>
+
+<h2>If something goes wrong</h2>
+<div class="tip"><p><b>A wrong color went in?</b> Cancel in the window "Edit CSet" throws the changes away. In the window with all the rows, <kbd>U</kbd> takes back the last one.</p></div>
+<div class="tip"><p><b>Caves and cellars don't follow your DMap?</b> The game always shows caves in "00A - Zelda1 Caves", and cellars and passages in "00B - Zelda1Passageway". Change those two palettes, and it counts for all caves.</p></div>
+<div class="tip"><p><b>The land changed although you edited the main palette?</b> The rows 2, 3, 4 and 9 of the main palette and the palette 000 are the same colors. If you change one, ZQuest changes the other.</p></div>
+<div class="tip"><p><b>Only a part of the screen has new colors?</b> The rest was drawn with a CSet from the main palette, for example 5. Draw it again with 2, 3 or 4.</p></div>

@@ -200,7 +200,7 @@ The [compatibility page](COMPATIBILITY.md#what-still-doesnt-work) has the full l
 
 ## Getting started
 
-New here? Follow the [beginner's guide](https://deviancele.github.io/Zelda-Classic-Vulkan/): download, first game, gamepads, playing other quests, and four lessons that end with a quest of your own. The short version:
+New here? Follow the [beginner's guide](https://deviancele.github.io/Zelda-Classic-Vulkan/): download, first game, gamepads, playing other quests, five lessons that end with a quest and a dungeon of your own, and a page for each of ZQuest's editors. The short version:
 
 Download the latest zip from the [Releases page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest), unzip it somewhere you can write to (not Program Files), and run `zplayer.exe` or `zqeditor.exe`. Vulkan is used when your graphics driver has it; otherwise the game runs on Direct3D or OpenGL. Video Settings > Renderer lets you pick those, or software drawing, yourself.
 

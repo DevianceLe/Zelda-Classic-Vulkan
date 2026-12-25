@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screens - Zelda Classic Vulkan guide</title>
+<meta name="description" content="Trees Link walks behind, dark rooms, copied screens, things that move by themselves, and the settings of a screen in ZQuest.">
+<link rel="icon" href="assets/heart.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#text">Skip to the text</a>
+<header class="top"><div>
+<a class="name" href="index.html">Zelda Classic Vulkan guide</a>
+<nav class="links" aria-label="Project"><a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest">Download</a><a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan">GitHub</a></nav>
+<button id="pages" type="button" aria-expanded="false" aria-controls="side">All pages</button>
+</div></header>
+<div class="wrap">
+<nav class="side" id="side" aria-label="Pages"><div>
+<h2>Start here</h2>
+<ul>
+<li><a href="index.html">Welcome</a></li>
+<li><a href="download.html">Download and start</a></li>
+</ul>
+<h2>Play</h2>
+<ul>
+<li><a href="first-game.html">Your first game</a></li>
+<li><a href="controls.html">Keys and gamepads</a></li>
+<li><a href="more-quests.html">Play more quests</a></li>
+<li><a href="saving.html">Saving, replays, cheats</a></li>
+<li><a href="settings.html">Settings worth knowing</a></li>
+<li><a href="problems.html">Something is wrong</a></li>
+</ul>
+<h2>Make your own</h2>
+<ul>
+<li><a href="zquest.html">A tour of ZQuest</a></li>
+<li><a href="lesson-1.html">1. Change a screen</a></li>
+<li><a href="lesson-2.html">2. Your own map</a></li>
+<li><a href="lesson-3.html">3. A cave with a sword</a></li>
+<li><a href="lesson-4.html">4. Into a dungeon</a></li>
+<li><a href="lesson-5.html">5. Your own dungeon</a></li>
+<li><a href="what-next.html">What next</a></li>
+</ul>
+<h2>ZQuest in depth</h2>
+<ul>
+<li><a href="tiles-combos.html">Tiles and combos</a></li>
+<li><a href="colors.html">Colors</a></li>
+<li><a href="screens.html" aria-current="page">Screens and layers</a></li>
+<li><a href="secrets.html">Secrets and puzzles</a></li>
+<li><a href="warps.html">Warps and DMaps</a></li>
+<li><a href="items.html">Items and shops</a></li>
+<li><a href="enemies.html">Enemies and bosses</a></li>
+<li><a href="texts.html">Texts and people</a></li>
+<li><a href="subscreens.html">Top bar and inventory</a></li>
+<li><a href="sound.html">Music and sound</a></li>
+<li><a href="quest-setup.html">Rules and quest setup</a></li>
+<li><a href="scripts.html">Your first script</a></li>
+<li><a href="newer-quests.html">Quests for 2.55 and 3.0</a></li>
+</ul>
+<h2>Look it up</h2>
+<ul>
+<li><a href="words.html">Words explained</a></li>
+<li><a href="zquest-keys.html">ZQuest keys and menus</a></li>
+<li><a href="zquest-help.html">ZQuest trouble, backups</a></li>
+</ul>
+</div></nav>
+<main id="text">
+<h1>Screens</h1>
+<p class="lead">Let Link vanish behind a tree, turn off the light, copy a finished screen and send a cactus on patrol. Further down are the settings every screen has.</p>
+
+<p>So far, a <a href="words.html#screen">screen</a> was one flat drawing. It can be more. You can lay up to six other drawings over it, put moving things on it, and tick settings that count only there. All of it is in the menu Screen.</p>
+
+<h2 id="layers">A tree Link walks behind</h2>
+<p>A <a href="words.html#layer">layer</a> is a second screen that is laid over the first. The numbers say what is in front of what: layers 1 and 2 lie under Link, 3 to 6 cover him. Layer 3 is right for treetops.</p>
+<div class="box"><p class="t">You need</p><ul>
+<li>The see-through treetop from <a href="tiles-combos.html#tile-editor">Tiles and combos</a></li>
+<li>A map for the layers. The drawings for them are kept on a map of their own, screen by screen.</li>
+</ul></div>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Map Count</span>, click 5, then OK</b>
+<p>If your quest already has five or more maps, take one more than it has, and use that number below.</p></li>
+<li><b>Go to your screen 77 on map 4 and press <kbd>F12</kbd></b>
+<figure><img src="assets/img/zq-layers.png" width="800" height="600" alt="The window Layer Data with six columns, each with Map, Screen, Transparent and a button Auto." loading="lazy"><figcaption>One column for each layer. Map 0 means that there is none.</figcaption></figure></li>
+<li><b>Click Auto in column 3</b>
+<p>Beside "Map for layer 3:" type 5. Click OK, and OK again. Now every screen of map 4 has the screen with the same number on map 5 as its layer 3.</p></li>
+<li><b>Draw the lower half of a round tree</b>
+<p>Press <kbd>P</kbd>, type 0 and click OK. In the combo list, find the big round tree with the black dots on sand. Its lower pieces are "Combo: 60" and "Combo: 61", as you read at the top right when you click them. Put them side by side in the middle of the sand.</p></li>
+<li><b>Click 3 in the row of layers under your screen</b>
+<p>From now on you draw on layer 3. What is below stays as it is.</p></li>
+<li><b>Put the treetop right above the lower half</b>
+<p>It's on combo page 6, on the second and third place.</p></li>
+<li><b>Click 0 in the row of layers</b>
+<p>Do that each time. Otherwise you go on drawing above Link's head.</p></li>
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Test...</span> and walk past the tree on its upper side</b>
+<p>Link vanishes behind the leaves and comes out on the other side.</p></li>
+</ol>
+<div class="tip"><p><b>Does a solid combo on a layer stop Link?</b> On layers 1 and 2, yes. On 3 to 6 it doesn't, so nobody bumps into a treetop.</p></div>
+
+<h2 id="dark">A dark room</h2>
+<ol class="steps">
+<li><b>Go to a screen and press <kbd>F9</kbd></b>
+<p>The window "Screen Data" opens on the tab S.Flags 1.</p>
+<figure><img src="assets/img/zq-screen-flags-1.png" width="800" height="600" alt="The window Screen Data with six tabs. On S.Flags 1, Dark Room is the last line at the left." loading="lazy"><figcaption>The settings of one screen. Dark Room is at the bottom left.</figcaption></figure></li>
+<li><b>Tick "Dark Room" and click OK</b>
+<p>The top left corner of the screen gets black dots. That's only a sign for you. To see how dark it will be, press <kbd>L</kbd>, and any key to go back.</p></li>
+<li><b>Give Link a candle <a href="what-next.html#start">for the start</a></b></li>
+<li><b>Test, and walk onto the screen</b>
+<p>The light goes out. Press <kbd>X</kbd> for the candle, and its flame turns the light on. It stays on until Link leaves the screen. If no flame comes, press <kbd>Enter</kbd> and choose the candle in the inventory first.</p></li>
+</ol>
+<p>Only the ground goes dark. What you drew with <a href="words.html#cset">CSet</a> 3 or 4 turns black, and CSet 2 can still be seen faintly. Link, enemies and items stay bright. So draw the walls with CSet 2, and nobody gets lost.</p>
+
+<h2 id="copy">Copy a finished screen</h2>
+<ol class="steps">
+<li><b>Go to the screen you want to copy and press <kbd>C</kbd></b></li>
+<li><b>Go to the other screen, on this map or another one</b></li>
+<li><b>Press <kbd>V</kbd></b>
+<p>You get the drawing, with its flags and doors. For everything else too, the enemies, items, warps and settings, choose <span class="menu">Edit <i>&gt;</i> Paste All</span> instead.</p></li>
+</ol>
+<p>If you want only one thing from the copied screen, such as the enemies, take it from <span class="menu">Edit <i>&gt;</i> Paste Spec.</span></p>
+<div class="warn"><p><b>ZQuest doesn't ask.</b> What was on the screen is gone at once. If it was the wrong one, press <kbd>U</kbd> right away.</p></div>
+
+<h2 id="ffc">Something that moves by itself</h2>
+<p>A freeform combo, <a href="words.html#ffc">FFC</a> for short, is a combo that isn't tied to the squares of the screen. It can stand anywhere and move. This one is a cactus that walks to and fro and hurts Link when it touches him. It needs three FFCs: the cactus, and two invisible turning points.</p>
+<ol class="steps">
+<li><b>Click the small round cactus with flowers in the combo list</b>
+<p>It's on page 0 of the list (<kbd>P</kbd>, 0, OK). Scroll down until you see the words DUNGEON ZELDA1. The cactus is a little above them, beside a light blue lake. At the top right you read "Combo: 246". It already has the type "Damage (1/2 Heart)".</p></li>
+<li><b>Click a free spot in the middle of the sand with the right mouse button and choose "Place + Edit FFC 1"</b>
+<figure><img src="assets/img/zq-ffc-editor.png" width="800" height="600" alt="The window Edit Freeform Combo (#1) with the tabs Data, Flags and Arguments, and fields for place, speed and size." loading="lazy"><figcaption>The editor of an FFC. When you place it with the mouse, X Pos and Y Pos are filled in already.</figcaption></figure></li>
+<li><b>At "X Speed:", put 1, then click OK</b>
+<p>Click three times quickly on the old number, so that all of 0.0000 is marked, and type 1. That is one dot to the right, 60 times a second.</p></li>
+<li><b>Click a spot further right in the same row with the right mouse button and choose "Place + Edit FFC 2"</b>
+<p>At "X Speed:", put -1 in the same way. On the tab Flags, tick "Is a Changer (Invisible, Ethereal)". Click OK.</p></li>
+<li><b>Do the same at the left, in the same row, with "Place + Edit FFC 3"</b>
+<p>The window opens with the tab Flags this time, so click Data first. Here X Speed is 1, and it's a changer too.</p></li>
+<li><b>Test</b>
+<p>The cactus walks to the right, turns at the changer, walks back and turns again. Its black parts are see-through, as in every FFC.</p></li>
+</ol>
+<p>A changer gives its own speed to every FFC that runs over it. In ZQuest you see only one flickering dot of it, at the top left corner of its square. To open it again, click that square with the right mouse button and choose Edit FFC.</p>
+<div class="tip"><p><b>The cactus stops at the left?</b> Then X Speed of FFC 3 is still 0.</p><p><b>It walks on and disappears?</b> The three aren't in one row. "Y Pos:" must have the same number in all of them. If it races or crawls, look at "X Speed:". It has to be 1.0000 or -1.0000.</p></div>
+<div class="tip"><p><b>Want a platform that carries Link?</b> That doesn't work this way. An FFC in this kind of quest slides away under his feet, and it can't block his way either. You need a <a href="scripts.html">script</a> for that.</p></div>
+
+<h2 id="flags">The settings of a screen</h2>
+<p><kbd>F9</kbd> opens them. These are the ones worth knowing:</p>
+<div class="scroll"><table>
+<thead><tr><th>Tab</th><th>Setting</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>S.Flags 1</td><td>Sideview Gravity</td><td>The screen is seen from the side, and Link falls down.</td></tr>
+<tr><td>S.Flags 1</td><td>No Subscreen</td><td>The bar at the top disappears. Good for a title picture.</td></tr>
+<tr><td>S.Flags 1</td><td>Block-&gt;Shutters</td><td>Shutters, the <a href="words.html#door">doors</a> that close behind Link, open when he pushes a <a href="secrets.html#push">block</a>, not when the enemies are gone.</td></tr>
+<tr><td>S.Flags 1</td><td>Secrets are Temporary</td><td>Opened secrets are closed again when Link comes back.</td></tr>
+<tr><td>S.Flags 1</td><td>Hold Up Item</td><td>Link holds the item of this screen above his head.</td></tr>
+<tr><td>S.Flags 1</td><td>Item Falls From Ceiling</td><td>The item drops from above.</td></tr>
+<tr><td>S.Flags 2</td><td>Continue Here</td><td>If Link dies later, he goes on from this screen.</td></tr>
+<tr><td>S.Flags 2</td><td>Save Game On Entry</td><td>The save screen opens when Link comes in.</td></tr>
+<tr><td>S.Flags 2</td><td>FF Combos Wrap Around</td><td>An FFC that leaves the screen comes in again on the other side.</td></tr>
+<tr><td>E.Flags</td><td>Enemies-&gt;Item</td><td>The item appears once all enemies are beaten.</td></tr>
+<tr><td>E.Flags</td><td>First Enemy Carries Item</td><td>The first enemy in the list has the item with it.</td></tr>
+<tr><td>E.Flags</td><td>Enemies Always Return</td><td>All enemies are back each time Link comes in.</td></tr>
+<tr><td>E.Flags</td><td>Dungeon Boss (Don't Return)</td><td>Once beaten, the enemies here never come back.</td></tr>
+<tr><td>E.Flags</td><td>Falling Rocks</td><td>Rocks tumble down the screen.</td></tr>
+<tr><td>S.Data 1</td><td>Screen MIDI</td><td>Another <a href="sound.html">music</a> on this screen only</td></tr>
+<tr><td>S.Data 2</td><td>Ambient Sound</td><td>A sound that goes on as long as Link is here, such as the sea</td></tr>
+<tr><td>T.Warp</td><td>Timed Warp Ticks</td><td>After this time, side warp A takes Link away. 60 is one second.</td></tr>
+</tbody></table></div>
+<p>You can leave out the rest at first. More about enemies is on <a href="enemies.html#flags">Enemies</a>.</p>
+
+<h2 id="picture">A picture of the whole map</h2>
+<p>Choose <span class="menu">View <i>&gt;</i> View Map...</span> and click OK. You see all screens of the map side by side. The arrow keys move the picture, and <kbd>Esc</kbd> closes it.</p>
+<div class="pair">
+<figure><img src="assets/img/zq-view-map.png" width="800" height="600" alt="The window View Map with three sizes, the box Save to File, and Walk, Flags, Dark and Items to tick." loading="lazy"><figcaption>Tick Walk to see everything solid, too.</figcaption></figure>
+<figure><img src="assets/img/zq-map-picture.png" width="800" height="600" alt="A part of the first quest's land as one picture: mountains, a lake with two islands, and woods." loading="lazy"><figcaption>A part of the first quest's land.</figcaption></figure>
+</div>
+<p>With "Save to File (Mapmaker)" ticked, ZQuest also writes the picture to a file in its own folder. The first one is called <code>zquest_map00001.png</code>.</p>
+
+<h2>If something goes wrong</h2>
+<div class="tip"><p><b>You draw, and nothing changes, or it lands above Link?</b> Look at the row of layers under your screen. For the ground, 0 has to be pressed.</p></div>
+<div class="tip"><p><b>The number of a layer can't be clicked?</b> This screen doesn't have that layer yet. Set it with <kbd>F12</kbd>.</p></div>
+<div class="tip"><p><b>Link shines through a treetop?</b> It has see-through dots where black should be. Replace them in the <a href="tiles-combos.html#tile-editor">tile editor</a>.</p></div>
+<nav class="next" aria-label="Next page"><a href="colors.html"><span>Back</span>Colors</a><a class="fwd" href="secrets.html"><span>Next</span>Secrets and puzzles</a></nav>
+</main>
+</div>
+<footer><div>
+<p>Written for version X.17. Something here wrong or unclear? <a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/issues">Tell us on GitHub</a>.</p>
+<p>Zelda Classic is a fan project, not affiliated with or endorsed by Nintendo.</p>
+</div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

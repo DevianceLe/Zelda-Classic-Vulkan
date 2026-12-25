@@ -1,0 +1,105 @@
+Enemies and bosses
+Change what an enemy can take and how it fights, make a tougher one in another color, and build a room with a boss and a reward.
+<h1>Enemies and bosses</h1>
+<p class="lead">Make a tougher Octorok in its own color, build a room with a boss who guards a heart container, and learn the switches that decide what happens when all enemies are beaten.</p>
+
+<p>There are two places for <a href="words.html#enemy">enemies</a>. The window behind <kbd>E</kbd> says who is on a screen, up to ten of them. <span class="menu">Quest <i>&gt;</i> Enemies</span> says what each enemy is like. That second list exists once for the whole quest.</p>
+
+<h2 id="edit">What an enemy is made of</h2>
+<figure><img src="assets/img/zq-enemy-editor.png" width="800" height="600" alt="The window Enemy 20: Octorok (L1, Slow), tab Data 1. HP is 2, Damage 2, W. Damage 2, Random Rate 4, Halt Rate 3, Homing Factor 64, Step Speed 50. Weapon is Rock, Item Set is Default." loading="lazy"><figcaption>The slow red Octorok. The box "New" at the top holds the picture you see in the game.</figcaption></figure>
+<div class="scroll"><table>
+<thead><tr><th>Setting</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>HP</td><td>How much it can take. The wooden sword takes 2 with each hit, the white one 4</td></tr>
+<tr><td>Damage</td><td>What Link loses when he touches it, in quarter hearts: 2 is half a heart, 4 a whole one</td></tr>
+<tr><td>W. Damage</td><td>The same for its shots</td></tr>
+<tr><td>Weapon</td><td>What it shoots</td></tr>
+<tr><td>Step Speed</td><td>How fast it walks. Link walks at about 150</td></tr>
+<tr><td>Random Rate</td><td>How often it changes its direction, 0 to 16</td></tr>
+<tr><td>Halt Rate</td><td>How often it stops, 0 to 16. Walking enemies shoot when they stop</td></tr>
+<tr><td>Homing Factor</td><td>How often it turns towards Link, 0 to 256</td></tr>
+<tr><td>Hunger</td><td>How much it likes bait, 0 to 4</td></tr>
+<tr><td>Item Set</td><td>What it can leave behind, see <a href="items.html#drops">Items and shops</a></td></tr>
+<tr><td>Defenses 1 and 2</td><td>What each weapon does to it, from "One-Hit-Kill" to "Ignore". (None) is normal damage</td></tr>
+</tbody>
+</table></div>
+<p>The other fields are about pictures and special kinds. You can leave them as they are. "Type" decides how an enemy moves and fights, so start from an enemy that already moves the way you want.</p>
+
+<h2 id="own">Make a tougher Octorok</h2>
+<p>If you change Octorok (L1, Slow) itself, all of them change, on every screen. So you make a copy and change that. The free places are at the end of the list. They're called e179, e180 and so on.</p>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Enemies</span></b></li>
+<li><b>Type <kbd>O</kbd>, click Octorok (L1, Slow) with the right mouse button and choose Copy</b></li>
+<li><b>Type <kbd>E</kbd>, click e179 with the right mouse button and choose Paste</b>
+<p>Everything but the name is copied.</p>
+<div class="warn"><p><b>Paste doesn't ask.</b> It overwrites the line you clicked at once. Make sure its name is an e with a number.</p></div></li>
+<li><b>Click Edit and type a name: Octorok (Tough)</b></li>
+<li><b>Change four numbers</b>
+<p>HP: 8. Damage: 4. W. Damage: 4. Step Speed: 100. It now takes four hits with the wooden sword instead of one, if the sword's damage is still 1. It costs Link a whole heart and walks twice as fast.</p></li>
+<li><b>Click the picture under "New"</b>
+<p>A window with <a href="words.html#tile">tiles</a> opens, and the Octorok's is marked. Press <kbd>-</kbd> or <kbd>=</kbd> until you like the colors, then press <kbd>Enter</kbd>. Don't click another tile, or your enemy looks like that one.</p></li>
+<li><b>Click OK, then Done</b></li>
+<li><b>Put it on a screen</b>
+<p>Go to map 4, screen 78. Press <kbd>E</kbd>, double click the first line, type <kbd>O</kbd> and choose Octorok (Tough). Click OK twice.</p></li>
+<li><b>Go back to screen 77 and choose <span class="menu">Quest <i>&gt;</i> Test...</span></b>
+<p>A test begins a new game, so get the sword from the cave first. Or <a href="items.html#start">give Link one from the start</a>.</p></li>
+</ol>
+<div class="tip"><p><b>Its color changes during the game?</b> <a href="words.html#cset">CSet</a> 6 holds the greens of Link's clothes, and it changes when he wears a ring. CSet 9 can look different in each place. CSets 7 and 8, blue and red, stay the same.</p></div>
+
+<h2 id="boss">Build a room with a boss</h2>
+<p>For a first try, take the room to the left of the entrance of 1-Lv. 1 Eagle: map 2, screen 72. It has one door and no blocks. This boss, Aquamentus, always stands in the right half, so keep that part free in other rooms too. <a href="lesson-5.html">Lesson 5</a> shows how such a room fits into a dungeon of your own.</p>
+<div class="tip"><p><b>Save under another name first</b>, with <span class="menu">File <i>&gt;</i> Save as...</span>. The room loses its key here, and the dungeon needs that one.</p></div>
+<ol class="steps">
+<li><b>Go to map 2, screen 72, and press <kbd>E</kbd></b>
+<p>Three bats called Keese are in the list.</p></li>
+<li><b>Double click the first line, choose Aquamentus (Facing Left) and click OK</b>
+<p>Double click the second line, choose (None) at the top of the list and click OK. Do the same with the third.</p></li>
+<li><b>Click Flags in the same window</b>
+<p>Tick "Dungeon Boss (Don't Return)". "Enemies-&gt;Item" has to be ticked too, and in this room it already is. Click OK in both windows.</p></li>
+<li><b>Press <kbd>I</kbd>, choose Heart Container and click OK</b>
+<p>It lies where the key was. In another room, drag it to a spot that Link can reach.</p></li>
+<li><b>Press <kbd>F6</kbd> and set the door to Shutter</b>
+<p>Click the button on the right, the one that says Open. Click Shutter, then OK twice. A shutter closes behind Link and opens when all enemies in the room are beaten.</p></li>
+<li><b>Go to map 4, screen 77, and choose <span class="menu">Quest <i>&gt;</i> Test...</span></b>
+<p>Get the sword, walk into the dungeon and take the left door. There is nothing to pick up at first. Hit Aquamentus six times with the wooden sword, or three times if you gave it a damage of 2. Then you hear a chime, the heart container appears and the door opens. If Link leaves without it, it waits for him.</p></li>
+</ol>
+<div class="tip"><p><b>Is he too strong?</b> Give Link more hearts for the test: <span class="menu">Quest <i>&gt;</i> Init Data</span>, tab Misc. Raise both "Heart Containers:" and "Starting HP (hearts):". See <a href="items.html#start">Give Link things for a test</a>.</p></div>
+<p>For a boss who drops the reward where he falls, tick "First Enemy Carries Item" instead of "Enemies-&gt;Item". Don't tick both: then only "Enemies-&gt;Item" counts. The boss has to be on the first line.</p>
+<h3>Let the boss be heard</h3>
+<p>Go to the room before the boss, here screen 73, press <kbd>F9</kbd> and click the tab S.Data 2. At "Boss Roar Sound:" choose "24: Roar (Aquamentus, Gleeok, Ganon)". Link hears it there until the boss is beaten.</p>
+<div class="box">
+<p class="t">One boss for each dungeon</p>
+<p>"Dungeon Boss" is remembered for the whole level, the number in the <a href="words.html#dmap">DMap</a>. When Link has cleared one room with this tick, all rooms with it in the same level stay empty. In 1-Lv. 1 Eagle that's also the room of its own Aquamentus. So use it for one boss only, the last one. Aquamentus and most other bosses stay away after their defeat even without it: "Never Returns After Death" is ticked for them, on the tab Misc. Flags of <span class="menu">Quest <i>&gt;</i> Enemies</span>.</p>
+</div>
+
+<h2 id="flags">Switches for all enemies on a screen</h2>
+<p>These belong to the screen, not to an enemy. Press <kbd>F9</kbd> and click the tab E.Flags, or press <kbd>E</kbd> and click Flags. It's the same window.</p>
+<figure><img src="assets/img/zq-enemy-flags.png" width="800" height="600" alt="The window Screen Data, tab E.Flags. At the top are five Environmental Enemies, below them nine Enemy Flags such as First Enemy Carries Item and Enemies-&gt;Item." loading="lazy"><figcaption>Everything is off until you tick it.</figcaption></figure>
+<div class="scroll"><table>
+<thead><tr><th>Switch</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>Zora</td><td>A Zora comes up in the water of this screen</td></tr>
+<tr><td>Corner Traps, Middle Traps</td><td>Blade traps in the four corners, or two in the middle</td></tr>
+<tr><td>Falling Rocks</td><td>Three rocks that keep rolling down</td></tr>
+<tr><td>Shooting Statues</td><td>Statues shoot fireballs, if their combo has a statue type</td></tr>
+<tr><td>First Enemy Is 'Ring Leader'</td><td>When the enemy on the first line dies, all the others die too</td></tr>
+<tr><td>First Enemy Carries Item</td><td>The screen's item drops where the first enemy dies</td></tr>
+<tr><td>All Enemies Are Invisible</td><td>Link sees them only if he has an Amulet</td></tr>
+<tr><td>Dungeon Boss (Don't Return)</td><td>See above</td></tr>
+<tr><td>Enemies Always Return</td><td>All enemies are back each time Link comes in</td></tr>
+<tr><td>Enemies-&gt;Item</td><td>The screen's item appears when all are beaten</td></tr>
+<tr><td>Enemies-&gt;Secret</td><td>The screen's <a href="secrets.html#kill-all">secret</a> opens when all are beaten</td></tr>
+<tr><td>Enemies-&gt;Secret is Permanent</td><td>That secret stays open. It has no effect in dungeons</td></tr>
+</tbody>
+</table></div>
+<p>Without "Enemies Always Return", beaten enemies stay away for a while. The game remembers the last six screens Link has been to. When he has beaten all of them and comes back later than that, they're all there again. If he left some alive, only that many wait for him.</p>
+
+<h2>When something goes wrong</h2>
+<ul>
+<li><b>The shutter doesn't open.</b> An enemy is still alive, maybe an invisible one. Or Link has nothing that hurts it: Dodongo needs bombs, Gohma needs arrows. If an enemy doesn't have to die, tick "Doesn't Count As Beatable Enemy" for it on the tab Misc. Flags.</li>
+<li><b>The trap you chose with <kbd>E</kbd> isn't there.</b> The game doesn't place traps from that list. Use the two switches for traps on E.Flags.</li>
+<li><b>Ganon doesn't appear.</b> He isn't placed from the list either. He comes with the <a href="words.html#room-type">room type</a> Ganon (<kbd>R</kbd>).</li>
+<li><b>The item lies there from the start.</b> Then neither "Enemies-&gt;Item" nor "First Enemy Carries Item" is ticked on this screen.</li>
+<li><b>The boss is gone in your saved game.</b> That's normal: he was beaten in that game. <span class="menu">Quest <i>&gt;</i> Test...</span> begins a new one.</li>
+</ul>
+<p>For an enemy that does something no other one does, you need a script. See <a href="scripts.html">Your first script</a>.</p>

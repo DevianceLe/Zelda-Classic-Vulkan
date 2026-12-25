@@ -11,9 +11,24 @@ The Android app plays your own quests now, and runs about three times faster.
 - No green frame around the picture when a gamepad or keyboard is used
 - **Remove the old app before you install this one.** Every version until now was signed with a different key, and Android doesn't install over those. Removing the app deletes its saved games
 
+**Playing 2.55 and 3.0 quests**
+
+The newer quest rules were compared with ZC 3.0's own player: the same test scripts in both. What came out different is fixed:
+
+- Ice: Link speeds up, slides and stops exactly as in 3.0
+- The stepladder comes out on the same pixel as in 3.0
+- When a moving freeform combo takes Link along on the hookshot, the hook and its chain come along
+- Fires and glowing sprites light up a room only if it was dark when Link came in, or when its lights were last switched
+- What a script changes on a screen (hidden layers, lens layers, entry point, gravity) is gone once Link leaves it
+- Thrown pots and blocks have 3.0's size, scripts see them as 3.0's kind of weapon, and what they leave behind lies in the right place
+- Places in scripts are rounded as in 3.0, for Link, enemies, weapons and items. Odd speeds no longer drift by tiny amounts
+- In sideview, a jumping enemy reaches the ceiling, and items fall no faster than their top speed
+- Drowning on a freeform combo sets off its triggers only where 3.0 does
+
 **Fixes**
 
 - Accented letters in a quest's file name are shown right when you choose a custom quest (Linux, macOS, Android and Nintendo Switch)
+- Quests made in 1.90: the last three screens of every map, which are never visited in play, no longer load with random secret combos. ZQuest saved those with the quest
 
 ## What's new in X.17
 

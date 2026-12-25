@@ -1,0 +1,120 @@
+Items and shops
+Make a sword stronger, build an item of your own, decide what beaten enemies leave behind, and sell things at your own prices.
+<h1>Items and shops</h1>
+<p class="lead">Make a sword stronger, build an item of your own, decide what beaten enemies leave behind, and open a shop with your own prices.</p>
+
+<p>Everything Link can pick up is an <a href="words.html#item">item</a>: a rupee, a heart, a sword, a key. All of them are lines in one list, <span class="menu">Quest <i>&gt;</i> Items</span>. The list is sorted by name, and typing a letter jumps to it.</p>
+<figure><img src="assets/img/zq-item-list.png" width="800" height="600" alt="The window Select Item with a long list of names, a picture of the marked item at the right and the buttons Edit and Done." loading="lazy"><figcaption>The list of all items. A change here counts everywhere in the quest.</figcaption></figure>
+<p>Two settings matter most. The <b>class</b> says what an item does: swords stab, rafts cross water. The <b>level</b> says how good it is compared with others of its class.</p>
+
+<h2 id="edit">Make a sword stronger</h2>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Items</span></b></li>
+<li><b>Click Sword 1 (Wooden), then Edit</b>
+<figure><img src="assets/img/zq-item-editor.png" width="800" height="600" alt="The window Item 5: Sword 1 (Wooden) with the tabs Data, GFX, Pickup, Action and Scripts. Level is 1, Class is Swords, Damage is 1." loading="lazy"><figcaption>The wooden sword. Lines that say &lt;Unused&gt; do nothing for this class.</figcaption></figure></li>
+<li><b>Type 2 at "Damage:"</b>
+<p>The four swords have 1, 2, 4 and 8. A damage of 1 takes 2 health points from an enemy.</p></li>
+<li><b>Click OK, then Done</b></li>
+<li><b>Try it with a blue Octorok</b>
+<p>Go to map 4, screen 78, press <kbd>E</kbd> and put Octorok (L2, Slow) on the first line. Then go back to 77 and choose <span class="menu">Quest <i>&gt;</i> Test...</span>. A test begins a new game, so get the sword from your cave first. The blue Octorok has 4 health points and now falls at the first hit. Before, it took two.</p></li>
+</ol>
+<div class="tip"><p><b>Want the old sword back?</b> Open it again and click Defaults. That puts back its original name and numbers. Its picture, its colors and the ticks on the tab Data stay as you saved them. Then click OK.</p></div>
+
+<h2 id="levels">Make an item of your own</h2>
+<p>The list has free places called Custom Item 01 to Custom Item 20. Copy a finished item there and change the copy. This makes a fifth sword.</p>
+<ol class="steps">
+<li><b>In the list, click Sword 4 (Master) with the right mouse button and choose Copy</b></li>
+<li><b>Click Custom Item 01 with the right mouse button and choose Paste</b>
+<p>The place now has everything from the sword except the name.</p>
+<div class="warn"><p><b>Paste doesn't ask.</b> It overwrites the line you clicked at once. Look twice before you choose it.</p></div></li>
+<li><b>Click Edit and fill in the tab Data</b>
+<p>Name: Fire Sword. Level: 5. Damage: 16.</p></li>
+<li><b>Give it another color on the tab GFX</b>
+<p>Click the picture. In the window with the <a href="words.html#tile">tiles</a>, press <kbd>-</kbd> or <kbd>=</kbd> to change the <a href="words.html#cset">CSet</a>, then <kbd>Enter</kbd>. This is the picture on the ground and in the inventory. The sword in Link's hand has its own pictures, at "Stab Sprite" and "Slash Sprite" on the tab Action.</p></li>
+<li><b>Click OK, then Done</b></li>
+<li><b>Put it on a screen with <kbd>I</kbd> and test</b>
+<p>The list is sorted by name, so your sword is at F now. Walk over it in the game, and <kbd>Z</kbd> swings it.</p></li>
+</ol>
+<div class="box">
+<p class="t">Why the level matters</p>
+<p>Link always uses the item with the highest level of a class. With level 1, your new sword would lie in his bag unused beside a better one. When he picks up a better item, the lower ones of its class are taken away. Tick "Keep Lower Level Items" on the tab Pickup if he should keep them.</p>
+</div>
+<p>The tab Pickup also makes items that are only counted. Copy Rupee (1), and set "Increase Amount" to 30: that's a purse with 30 rupees. For hearts, 16 is one whole heart.</p>
+
+<h2 id="drops">Choose what enemies leave behind</h2>
+<p>A drop set is a list of things an <a href="words.html#enemy">enemy</a> can leave behind, with a chance for each. You make a set once and give it to as many enemies as you like.</p>
+<figure><img src="assets/img/zq-drop-set.png" width="800" height="600" alt="The window Item Drop Set Data 1, named Default. Nothing Chance is 60, which is 54 percent. Below are a fairy, rupees, arrows and a heart, each with its own chance." loading="lazy"><figcaption>The set most enemies use. More lines are on Page 2.</figcaption></figure>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Misc Data <i>&gt;</i> Item Drop Sets</span></b></li>
+<li><b>Click the first line without a name, then Edit</b></li>
+<li><b>Type a name, and 0 at "Nothing Chance:"</b>
+<p>Then these enemies always leave something.</p></li>
+<li><b>Fill two lines</b>
+<p>Chance 3 with Heart, chance 1 with Rupee (5). The numbers are shares, not percent. ZQuest works out the percent beside them: 75 and 25.</p></li>
+<li><b>Click OK, then Done</b></li>
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Enemies</span>, click Octorok (L1, Slow), then Edit</b>
+<p>Choose your set at "Item Set:". Click OK, then Done.</p></li>
+<li><b>Test it</b>
+<p>Each of these Octoroks now leaves a heart or a blue rupee. It disappears after a while if Link doesn't take it.</p></li>
+</ol>
+
+<h2 id="shop">Sell things at your own prices</h2>
+<p>How to build the shop's cave is in <a href="what-next.html#shop">What next</a>. This is about what lies on the table.</p>
+<figure><img src="assets/img/zq-shop-editor.png" width="800" height="600" alt="The window Shop Data 0 with a name and three lines: Shield 2 (Magic) for 160, Key (Normal) for 100 and Candle 1 (Blue) for 60." loading="lazy"><figcaption>The first shop of the list.</figcaption></figure>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Misc Data <i>&gt;</i> Shop Types</span></b></li>
+<li><b>Click line 6, the first one without a name, then Edit</b></li>
+<li><b>Type a name</b>
+<p>For example Fire Shop. You need it to find the shop again.</p></li>
+<li><b>Choose Fire Sword at "1st" and type 200 as its price</b>
+<p>Fill the lines from the top, without a gap. What stands below an empty line is lost when you click OK.</p></li>
+<li><b>Click OK, then Done</b></li>
+<li><b>Go to the shop's screen, press <kbd>A</kbd> and pick your shop</b>
+<p>The screen's <a href="words.html#room-type">room type</a> (<kbd>R</kbd>) has to be Shop.</p></li>
+</ol>
+<p>When Link buys one thing, the others disappear. They're back when he comes in again. With the room type "Take One Item" the same list, chosen with <kbd>A</kbd> as well, becomes a gift: Link takes one of the things for free, and only once.</p>
+
+<h2 id="start">Give Link things for a test</h2>
+<p>You don't have to play up to the shop to try it. What a new game begins with is the <a href="words.html#init-data">init data</a>, and a test always begins a new game.</p>
+<figure><img src="assets/img/zq-init-counts.png" width="800" height="600" alt="The window Initialization Data, tab Items: numbers for the start and the maximum of bombs, arrows, keys and rupees. The maximum for rupees is 255." loading="lazy"><figcaption>The tab Items has everything that is counted.</figcaption></figure>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Init Data</span></b></li>
+<li><b>Click the tab Items and type 255 at Rupees, Start</b></li>
+<li><b>Click the tab Equipment to give Link an item</b>
+<p>Click a class on the left and tick the item on the right. Your own sword is listed there too, under Swords. With a sword ticked, you don't have to go to the cave in each test.</p></li>
+<li><b>Click OK, then choose <span class="menu">Quest <i>&gt;</i> Test...</span></b></li>
+<li><b>Take it all out again before you share the quest</b></li>
+</ol>
+
+<h2>Classes that work without a script</h2>
+<p>Choose a class for an own item from these. The list in ZQuest is longer, and the "?" beside it explains each one.</p>
+<div class="scroll"><table>
+<thead><tr><th>Class</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>Swords</td><td>Stab or slash, and throw a beam when Link's hearts are full</td></tr>
+<tr><td>Shields</td><td>Stop shots from the front, more kinds with a higher level</td></tr>
+<tr><td>Rings</td><td>Divide the damage Link takes, and change the color of his clothes</td></tr>
+<tr><td>Boomerangs, Hookshots, Hammers</td><td>Weapons for the B button. The hookshot also pulls Link to things it can grab, across a gap</td></tr>
+<tr><td>Bombs</td><td>Open walls that can be bombed. They're counted</td></tr>
+<tr><td>Bows and Arrows</td><td>Shoot. Link needs a bow, an arrow and ammunition. At first he can't carry any: give him a quiver, or a Max for arrows in the init data</td></tr>
+<tr><td>Candles</td><td>Make a flame that burns bushes and lights dark rooms</td></tr>
+<tr><td>Wands</td><td>Shoot magic. With the Magic Book, the shots also leave a flame</td></tr>
+<tr><td>Potions</td><td>Fill up hearts or magic, then they're used up</td></tr>
+<tr><td>Rafts, Ladders, Flippers</td><td>Cross water: from a dock, over one square, or swimming</td></tr>
+<tr><td>Bracelets</td><td>Let Link push heavy blocks</td></tr>
+<tr><td>Boots</td><td>Protect his feet on ground that hurts</td></tr>
+<tr><td>Roc Items</td><td>Jump</td></tr>
+<tr><td>Wallets, Quivers, Bomb Bags</td><td>Let Link carry more</td></tr>
+<tr><td>Heart Containers</td><td>One more heart, up to 24</td></tr>
+<tr><td>Wealth Medals</td><td>Make shops cheaper</td></tr>
+</tbody>
+</table></div>
+<p>The classes Custom Itemclass 01 to 20 and Non-gameplay Items do nothing by themselves. They're there for <a href="scripts.html">scripts</a>.</p>
+
+<h2>When something doesn't work</h2>
+<ul>
+<li><b>Link can't buy it.</b> Nothing happens when he has too few rupees. He can carry 255 at first, so what costs more needs a wallet, or a higher Max in the init data.</li>
+<li><b>The sword stabs but never slashes.</b> "Can Slash" on the sword isn't enough. Link has to know how: tick Slash on the tab Misc of the init data.</li>
+<li><b>Din's Fire or another item does nothing.</b> It has a "Magic Cost" on the tab Action, and Link begins without magic. Set Magic Start and Max on the init data's tab Misc. 32 is one block of the magic bar.</li>
+<li><b>The item isn't in the inventory.</b> The inventory needs a place for its class. See <a href="subscreens.html">Top bar and inventory</a>.</li>
+</ul>

@@ -2935,6 +2935,9 @@ bool LinkClass::animate(int)
     else // Topdown gravity
     {
         z-=fall/(spins && fall>0 ? 200:100);
+
+        if(q30_active())    // (upstream's zfix keeps four decimals: he lands the frame his height comes to 0)
+            z = fix(floor(double(z) * 10000 + 0.5) / 10000);
         
         if(z>0)
         {

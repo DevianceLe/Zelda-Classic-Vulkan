@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZQuest trouble and backups - Zelda Classic Vulkan guide</title>
+<meta name="description" content="How to open a ZQuest backup, make its text larger, find mistakes in your quest with reports, move parts between quests, and what ZQuest&#x27;s messages mean.">
+<link rel="icon" href="assets/heart.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#text">Skip to the text</a>
+<header class="top"><div>
+<a class="name" href="index.html">Zelda Classic Vulkan guide</a>
+<nav class="links" aria-label="Project"><a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest">Download</a><a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan">GitHub</a></nav>
+<button id="pages" type="button" aria-expanded="false" aria-controls="side">All pages</button>
+</div></header>
+<div class="wrap">
+<nav class="side" id="side" aria-label="Pages"><div>
+<h2>Start here</h2>
+<ul>
+<li><a href="index.html">Welcome</a></li>
+<li><a href="download.html">Download and start</a></li>
+</ul>
+<h2>Play</h2>
+<ul>
+<li><a href="first-game.html">Your first game</a></li>
+<li><a href="controls.html">Keys and gamepads</a></li>
+<li><a href="more-quests.html">Play more quests</a></li>
+<li><a href="saving.html">Saving, replays, cheats</a></li>
+<li><a href="settings.html">Settings worth knowing</a></li>
+<li><a href="problems.html">Something is wrong</a></li>
+</ul>
+<h2>Make your own</h2>
+<ul>
+<li><a href="zquest.html">A tour of ZQuest</a></li>
+<li><a href="lesson-1.html">1. Change a screen</a></li>
+<li><a href="lesson-2.html">2. Your own map</a></li>
+<li><a href="lesson-3.html">3. A cave with a sword</a></li>
+<li><a href="lesson-4.html">4. Into a dungeon</a></li>
+<li><a href="lesson-5.html">5. Your own dungeon</a></li>
+<li><a href="what-next.html">What next</a></li>
+</ul>
+<h2>ZQuest in depth</h2>
+<ul>
+<li><a href="tiles-combos.html">Tiles and combos</a></li>
+<li><a href="colors.html">Colors</a></li>
+<li><a href="screens.html">Screens and layers</a></li>
+<li><a href="secrets.html">Secrets and puzzles</a></li>
+<li><a href="warps.html">Warps and DMaps</a></li>
+<li><a href="items.html">Items and shops</a></li>
+<li><a href="enemies.html">Enemies and bosses</a></li>
+<li><a href="texts.html">Texts and people</a></li>
+<li><a href="subscreens.html">Top bar and inventory</a></li>
+<li><a href="sound.html">Music and sound</a></li>
+<li><a href="quest-setup.html">Rules and quest setup</a></li>
+<li><a href="scripts.html">Your first script</a></li>
+<li><a href="newer-quests.html">Quests for 2.55 and 3.0</a></li>
+</ul>
+<h2>Look it up</h2>
+<ul>
+<li><a href="words.html">Words explained</a></li>
+<li><a href="zquest-keys.html">ZQuest keys and menus</a></li>
+<li><a href="zquest-help.html" aria-current="page">ZQuest trouble, backups</a></li>
+</ul>
+</div></nav>
+<main id="text">
+<h1>ZQuest trouble and backups</h1>
+<p class="lead">Your quest got damaged, a message makes no sense, or the letters are too small? Here is what helps. Most of the time an older copy of your quest is still there.</p>
+
+<h2 id="backups">Get an older copy back</h2>
+<p>ZQuest keeps two kinds of copies. They're in the same folder as your quest and have its name, with another ending:</p>
+<div class="scroll"><table>
+<thead><tr><th>File</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><code>my-first-quest.qb0</code></td><td>Your quest as it was before you last saved. <code>.qb1</code> is the one before that.</td></tr>
+<tr><td><code>my-first-quest.qt0</code></td><td>A timed save. ZQuest writes one every six minutes while you work, with changes you haven't saved yourself. <code>.qt1</code> is the one before.</td></tr>
+<tr><td><code>untitled.qt0</code></td><td>The timed save of a quest that has no name yet. It's in the folder of ZQuest itself.</td></tr>
+</tbody></table></div>
+<ol class="steps">
+<li><b>Press <kbd>F3</kbd></b>
+<p>If it asks "Save changes to ...?" and the open quest is the damaged one, click No. Saving would only push the oldest backup out.</p></li>
+<li><b>At "Type", choose "Quest Auto-backups (*.qb?)"</b>
+<p>For the timed saves it's "Quest Timed Auto-saves (*.qt?)". Your copies appear in the list.</p></li>
+<li><b>Click the file, then OK</b>
+<p>Look around. If it isn't the right one, open the next.</p></li>
+<li><b>Choose <span class="menu">File <i>&gt;</i> Save as...</span> and type a new name</b>
+<p>Don't press <kbd>F2</kbd> before that: it would save into the backup file itself.</p></li>
+</ol>
+<p>After a crash, ZQuest asks at the next start: "Would you like to load the last timed save?" Click Yes and look at it. Then press <kbd>F2</kbd>: the window for a new name opens, with your quest's name in it. Click OK, Yes when it asks "Write over existing file?", and OK at the version.</p>
+<p>Quests made for 2.55 and 3.0 have their copies in a folder of their own beside the quest. It's called <code>backups.</code> and the quest's name on Windows, and the quest's name and <code>.backups</code> on Linux and Mac. The files in it begin with the date and time. In the newer menus, open them with <span class="menu">File <i>&gt;</i> Open File...</span> ZQuest saves nothing into that folder, so choose another one at Save as...</p>
+<div class="tip"><p><b>Before something big, make a copy yourself.</b> <span class="menu">File <i>&gt;</i> Save as...</span> with a name such as <code>my-quest-before-shops</code> stays until you delete it. Backups are replaced after two more saves.</p></div>
+
+<h2 id="options">Options worth changing</h2>
+<h3>Everything is too small</h3>
+<ol class="steps">
+<li><b>Choose <span class="menu">Etc <i>&gt;</i> Video Settings...</span></b></li>
+<li><b>Pick a larger "Window size"</b>
+<p>Or fill the whole monitor with <span class="menu">Etc <i>&gt;</i> Fullscreen</span>. The same line brings the window back.</p></li>
+<li><b>Set "UI scale" to 125 % or more</b>
+<p>That makes the menus and windows larger. At "Font" you can choose other letters if you put font files, <code>.ttf</code> or <code>.otf</code>, in a folder called <code>customfonts</code> beside the program.</p></li>
+</ol>
+<div class="tip"><p><b>ZQuest suddenly looks cramped and different?</b> Look at "Editor layout" in the same window. It should say Large (800 × 600).</p></div>
+<h3>How ZQuest works</h3>
+<p>These are in <span class="menu">Etc <i>&gt;</i> Options...</span>, on two tabs. The rest can stay as it is.</p>
+<figure><img src="assets/img/zq-options-2.png" width="800" height="600" alt="ZQuest Options, tab 2, with Auto-backup Retention 2, Auto-save Interval 6 Minutes and Auto-save Retention 3." loading="lazy"><figcaption>The tab 2 has the settings for backups.</figcaption></figure>
+<div class="scroll"><table>
+<thead><tr><th>Option</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>Reload Last Quest</td><td>ZQuest opens your last quest when it starts, instead of a new one.</td></tr>
+<tr><td>Combo Brush</td><td>The mouse pointer shows the <a href="words.html#combo">combo</a> you're about to draw.</td></tr>
+<tr><td>Show Misaligns</td><td>Arrows mark places at the edge where Link would walk into something solid on the next screen.</td></tr>
+<tr><td>Auto-backup Retention</td><td>How many backups are kept, up to 10. More is safer.</td></tr>
+<tr><td>Auto-save Interval</td><td>How many minutes lie between two timed saves.</td></tr>
+<tr><td>Tile Protection</td><td>Leave it on. When you copy or move <a href="words.html#tile">tiles</a>, it asks before that overwrites ones that are in use.</td></tr>
+<tr><td>Overwrite Protection</td><td>Leave it off. With it, <kbd>F2</kbd> can't save your quest any more.</td></tr>
+</tbody></table></div>
+
+<h2 id="reports">Let ZQuest look for mistakes</h2>
+<ol class="steps">
+<li><b>Choose <span class="menu">Tools <i>&gt;</i> Quest Reports <i>&gt;</i> Integrity Check <i>&gt;</i> All</span></b>
+<p>A window opens with a long text. ZQuest only looks, it changes nothing.</p></li>
+<li><b>Find your own screens in it</b>
+<p>Each line has a name, the map and the <a href="words.html#screen-number">screen number</a>: <code>4:78</code> is screen 78 on map 4. A quest from the lessons also has the first quest's maps 1 to 3 in it. You can skip those.</p></li>
+<li><b>Read the sentence above the lines</b>
+<p>It says what may be wrong: a message but no guy to say it, a special item room without an item, an item inside a wall, a warp to a screen that doesn't exist. Some lines are fine as they are, and the text often says so.</p></li>
+<li><b>Click OK, go to the screen and look</b>
+<p>"Save" keeps the text as a file, so you can work through it later.</p></li>
+</ol>
+<p>The other reports find things:</p>
+<div class="scroll"><table>
+<thead><tr><th>You want to know</th><th>Report</th></tr></thead>
+<tbody>
+<tr><td>Where did I put the raft?</td><td>Item Locations: every item with its screens, in shops and caves too</td></tr>
+<tr><td>Which screens have this enemy?</td><td>Enemy Locations</td></tr>
+<tr><td>Where is the combo used that I've picked?</td><td>Combo Locations</td></tr>
+<tr><td>How does Link get to this screen?</td><td>What Links Here: all warps that lead to the open screen, and the screens that use it as a <a href="words.html#layer">layer</a></td></tr>
+<tr><td>Do two dungeons have the same level?</td><td>DMap Levels: every level with its <a href="words.html#dmap">DMaps</a></td></tr>
+</tbody></table></div>
+
+<h2 id="import">Move parts between two quests</h2>
+<p><span class="menu">File <i>&gt;</i> Export</span> writes one part of a quest to a file. <span class="menu">File <i>&gt;</i> Import</span> reads it into another.</p>
+<div class="warn"><p><b>An import replaces what was there.</b> <kbd>U</kbd> doesn't bring it back. Save before you import. If the result is wrong, <span class="menu">File <i>&gt;</i> Revert</span> goes back to that save.</p></div>
+<div class="scroll"><table>
+<thead><tr><th>Part</th><th>File</th><th>What an import does</th></tr></thead>
+<tbody>
+<tr><td>Map</td><td><code>.map</code></td><td>Fills the map you're on. "Total Copy" erases it first. "Prefer Original" keeps your screens where both have one, "Prefer Import" takes the new ones.</td></tr>
+<tr><td>Tiles, Combo Table</td><td><code>.til</code>, <code>.cmb</code></td><td>Asks for an "Import Start Page". <b>Everything from that page to the very end is replaced or erased</b>, so give a page behind the last one that is in use. Combos keep the numbers of their tiles. They only look right if those tiles are at the same place in this quest.</td></tr>
+<tr><td>Palettes</td><td><code>.zpl</code></td><td>Replaces all colors.</td></tr>
+<tr><td>Graphics Pack</td><td><code>.zgp</code></td><td>Replaces the whole look: tiles, combos, colors, and the items too.</td></tr>
+<tr><td>String Table</td><td><code>.zqs</code></td><td>Replaces all <a href="texts.html">texts</a>.</td></tr>
+<tr><td>Text Dump</td><td><code>.txt</code></td><td>Only for export: all texts in a file you can read and check for typos.</td></tr>
+</tbody></table></div>
+<p>A map holds only numbers of combos, not their pictures. It looks right only in a quest that has the same combos. The files of 2.55 and 3.0 quests have other endings, such as <code>.ztileset</code> and <code>.zcombo</code>, so move parts only between quests for the same version. For a new look, <a href="what-next.html#graphics">Load Tileset</a> is the better way, and for a picture of your own it's <a href="tiles-combos.html#grab">Grab</a>. <span class="menu">File <i>&gt;</i> Export <i>&gt;</i> Package</span> is something else: a folder with your quest and the player, to <a href="what-next.html#share">give away</a>.</p>
+
+<h2 id="errors">What the messages mean</h2>
+<details><summary>"Error saving ..."</summary><p>ZQuest isn't allowed to write in that folder, or the disk is full. Use <span class="menu">File <i>&gt;</i> Save as...</span> and pick a folder of your own, such as Documents.</p></details>
+<details><summary>"Unable to load ..."</summary><p>The second line has the reason. "File not found": it was moved or renamed. "Invalid quest file": it's damaged or not a quest. Try its backup. "Invalid password": the quest's author has locked it.</p></details>
+<details><summary>"This quest was made in a newer version of ZC than this ZQuest can read yet."</summary><p>ZQuest closes after this box. Get the newest edition of the program from <a href="download.html">Download and start</a>.</p></details>
+<details><summary>"Its file format has no ..."</summary><p>You clicked something that only quests for 2.55 or 3.0 can have. Click Cancel. <a href="newer-quests.html">Quests for 2.55 and 3.0</a> explains the choice.</p></details>
+<details><summary>"Overwriting quests is disabled."</summary><p>Take the tick out at "Overwrite Protection" in <span class="menu">Etc <i>&gt;</i> Options...</span></p></details>
+<details><summary>"Invalid layers detected"</summary><p>A <a href="words.html#layer">layer</a> of this screen was on a map that this quest doesn't have. ZQuest has removed that layer from the screen. Set it again with <kbd>F12</kbd>.</p></details>
+<details><summary>"Obsolete Square"</summary><p>You clicked the green square at the bottom. Nothing is broken. Use the blue squares A to D.</p></details>
+<details><summary>"If you wish to use the autosave feature, you must manually save the files in this version first."</summary><p>The quest is from an older ZQuest and gets no timed saves. Save it under a new name as 2.53.1, or save often yourself.</p></details>
+
+<h2>When your quest behaves strangely</h2>
+<ol>
+<li>Test it with <span class="menu">Quest <i>&gt;</i> Test...</span> instead of an old saved game. A saved game remembers opened doors, taken items and what Link had at the start.</li>
+<li>Rest the mouse on the square where it happens. The small box shows its combo type and flags, and one of them may not belong there.</li>
+<li>Run the integrity check above.</li>
+<li>Think of the last thing you changed for the whole quest, such as a <a href="quest-setup.html#rules">rule</a>, a combo or an item. A changed combo changes on every screen.</li>
+<li>Open the backups one after the other until it works again. Then you know between which two saves it broke.</li>
+</ol>
+<p>Does the game itself make trouble, with every quest? Then <a href="problems.html">Something is wrong</a> is the right page.</p>
+<nav class="next" aria-label="Next page"><a href="zquest-keys.html"><span>Back</span>ZQuest keys and menus</a></nav>
+</main>
+</div>
+<footer><div>
+<p>Written for version X.17. Something here wrong or unclear? <a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/issues">Tell us on GitHub</a>.</p>
+<p>Zelda Classic is a fan project, not affiliated with or endorsed by Nintendo.</p>
+</div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

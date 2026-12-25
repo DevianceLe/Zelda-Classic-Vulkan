@@ -2474,7 +2474,50 @@ struct Z30dScreenExtra
     byte maze_wipe;         // (v32+; link.cpp's mazes)
     long gravity, terminal_v;
 };
-static std::map<int, Z30dScreenExtra> zasm30_screen_extras;
+static std::map<int, Z30dScreenExtra> zasm30_screen_extras;     // the quest's
+// the loaded screens' own, as with their scripts (zasm30_screen_script): a script changes a loaded screen
+// or the quest's, not both, and a loaded one's change is gone when the screen loads again
+static std::map<int, Z30dScreenExtra> zasm30_loaded_extras;
+static std::map<int, Z30dScreenExtra> zasm30_left_extras;       // (the screens he leaves, while they scroll away)
+
+static void z30d_extras_load()
+{
+    zasm30_left_extras.swap(zasm30_loaded_extras);
+    zasm30_loaded_extras.clear();
+}
+
+static const Z30dScreenExtra *z30d_extras(int index, bool loaded)
+{
+    std::map<int, Z30dScreenExtra>::const_iterator it;
+
+    if(loaded && (it = zasm30_loaded_extras.find(index)) != zasm30_loaded_extras.end())
+        return &it->second;
+
+    if(loaded && screenscrolling && index != currmap * MAPSCRS + currscr
+       && (it = zasm30_left_extras.find(index)) != zasm30_left_extras.end())
+        return &it->second;
+
+    it = zasm30_screen_extras.find(index);
+    return it == zasm30_screen_extras.end() ? NULL : &it->second;
+}
+
+static Z30dScreenExtra &z30d_extras_to_set(int index, bool loaded)
+{
+    // (a loaded screen keeps what it has while the quest's changes)
+    if(!loaded && index / MAPSCRS == currmap && q30_region_screen_index(index % MAPSCRS) >= 0)
+        z30d_extras_to_set(index, true);
+
+    std::map<int, Z30dScreenExtra> &to = loaded ? zasm30_loaded_extras : zasm30_screen_extras;
+    std::map<int, Z30dScreenExtra>::iterator it = to.find(index);
+
+    if(it == to.end())
+    {
+        const Z30dScreenExtra *e = z30d_extras(index, loaded);
+        it = to.insert(std::make_pair(index, e ? *e : Z30dScreenExtra())).first;
+    }
+
+    return it->second;
+}
 
 void q30_set_screen_extras(int index, byte lens_show, byte lens_hide, byte hidelayers, byte hidescriptlayers,
                            long gravity, long terminal_v, int which)
@@ -2482,6 +2525,8 @@ void q30_set_screen_extras(int index, byte lens_show, byte lens_hide, byte hidel
     if(index < 0)
     {
         zasm30_screen_extras.clear();
+        zasm30_loaded_extras.clear();
+        zasm30_left_extras.clear();
         return;
     }
 
@@ -2510,12 +2555,10 @@ bool q30_custom_gravity(int index, bool screen_grav, int dmap, long &gravity, lo
     gravity = terminal_v = 0;
     if(screen_grav)
     {
-        std::map<int, Z30dScreenExtra>::const_iterator it = zasm30_screen_extras.find(index);
-
-        if(it != zasm30_screen_extras.end())
+        if(const Z30dScreenExtra *e = z30d_extras(index, true))
         {
-            gravity = it->second.gravity;
-            terminal_v = it->second.terminal_v;
+            gravity = e->gravity;
+            terminal_v = e->terminal_v;
         }
         return true;
     }
@@ -2543,18 +2586,18 @@ bool q30_screen_lens_hides(int index, int layer, bool lens)
     if(!q30_active() || q30_version_rule(420) || layer < 0 || layer > 6)
         return false;
 
-    std::map<int, Z30dScreenExtra>::const_iterator it = zasm30_screen_extras.find(index);
-    return it != zasm30_screen_extras.end() && ((lens ? it->second.lens_hide : it->second.lens_show) & (1 << layer));
+    const Z30dScreenExtra *e = z30d_extras(index, true);
+    return e && ((lens ? e->lens_hide : e->lens_show) & (1 << layer));
 }
 
 int q30_screen_hidden_layers(int index, bool script)
 {
-    std::map<int, Z30dScreenExtra>::const_iterator it = zasm30_screen_extras.find(index);
+    const Z30dScreenExtra *e = z30d_extras(index, true);
 
-    if(it == zasm30_screen_extras.end())
+    if(!e)
         return 0;
 
-    return script ? it->second.hidescriptlayers : it->second.hidelayers;
+    return script ? e->hidescriptlayers : e->hidelayers;
 }
 
 enum { Z30D_QR_CLEARINITDONSCRIPTCHANGE = 655 };     // upstream's qr_CLEARINITDONSCRIPTCHANGE
@@ -2681,7 +2724,15 @@ static bool z30d_scr_more_reg(const long arg, long &ret, const long value, const
 
     static Z30dScreenExtra none;
     memset(&none, 0, sizeof(none));
-    Z30dScreenExtra &e = index >= 0 ? zasm30_screen_extras[index] : none;
+    const bool of_loaded = screen || ref < 0;
+    const bool is_extra = f == X_ENTRYX || f == X_ENTRYY || f == X_GRAV || f == X_TERMV || f == X_LENSHIDE || f == X_LENSSHOW
+                          || f == X_HIDE || f == X_HIDESCR;
+
+    if(index >= 0 && is_extra && !write)
+        if(const Z30dScreenExtra *has = z30d_extras(index, of_loaded))
+            none = *has;
+
+    Z30dScreenExtra &e = index >= 0 && is_extra && write ? z30d_extras_to_set(index, of_loaded) : none;
     const long v = value / 10000;
 
     switch(f)

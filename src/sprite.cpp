@@ -421,10 +421,27 @@ int sprite::hitdir(int tx,int ty,int txsz2,int tysz2,int dir2)
     return (cy2-cy1<0)?up:down;
 }
 
+#ifdef ZC_PLAYER_BUILD
+// 2.55/3.0: a place upstream's zfix can hold (1/10000ths), so steps like 1.37 don't add up to
+// something else in 2.53's 1/65536ths
+static fix q30_on_grid(fix f)
+{
+    return fix(floor(double(f) * 10000.0 + 0.5) / 10000.0);
+}
+#endif
+
 void sprite::move(fix dx,fix dy)
 {
     x+=dx;
     y+=dy;
+
+#ifdef ZC_PLAYER_BUILD
+    if(q30_active())
+    {
+        x = q30_on_grid(x);
+        y = q30_on_grid(y);
+    }
+#endif
 }
 
 // 2.55/3.0: upstream's zfix product of an angular move's cosine or sine and its step: the trig
@@ -446,6 +463,8 @@ void sprite::move(fix s)
     {
         x += q30_trig_step(zc_cos(angle), s);
         y += q30_trig_step(zc_sin(angle), s);
+        x = q30_on_grid(x);
+        y = q30_on_grid(y);
         return;
     }
 #endif
@@ -506,6 +525,14 @@ void sprite::move(fix s)
     case -1:
         break;
     }
+
+#ifdef ZC_PLAYER_BUILD
+    if(q30_active())
+    {
+        x = q30_on_grid(x);
+        y = q30_on_grid(y);
+    }
+#endif
 }
 
 void sprite::draw(BITMAP* dest)

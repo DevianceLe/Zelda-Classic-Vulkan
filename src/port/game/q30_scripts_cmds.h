@@ -3096,6 +3096,12 @@ static bool z30_npc_blocked(int px, int py, int special, int nx, int ny, dword m
 
 static bool z30_npc_ign_sv = false;     // (upstream's ign_sv: q30_npc_jump_step)
 
+// a place or a sum of two in upstream's zfix steps
+static double z30_npc_grid(double v)
+{
+    return floor(v * 10000 + 0.5) / 10000;
+}
+
 static bool z30_npc_can_step(enemy *e, double dx, double dy, int special)
 {
     if(dx == 0 && dy == 0)
@@ -3107,7 +3113,7 @@ static bool z30_npc_can_step(enemy *e, double dx, double dy, int special)
     if(dx != 0 && dy != 0)
         return z30_npc_can_step(e, dx, 0, special) && z30_npc_can_step(e, 0, dy, special);
 
-    const double bx = double(e->x) + e->hxofs, by = double(e->y) + e->hyofs;
+    const double bx = z30_npc_grid(double(e->x)) + e->hxofs, by = z30_npc_grid(double(e->y)) + e->hyofs;
     const int w = zc_max(int(e->hxsz), 1), h = zc_max(int(e->hysz), 1);
     const dword mf = q30_npc_moveflags(e);
     const double rx = bx + w - 1, ry = by + h - 1;
@@ -3117,7 +3123,7 @@ static bool z30_npc_can_step(enemy *e, double dx, double dy, int special)
         if(dx < 0 && (special == spw_clipbottomright || special == spw_clipright))
             special = spw_none;
 
-        const int mx = int(dx < 0 ? floor(bx + dx) : ceil(rx + dx));
+        const int mx = int(dx < 0 ? floor(z30_npc_grid(bx + dx)) : ceil(z30_npc_grid(rx + dx)));
         const int nx = dx < 0 ? mx : mx - w + 1;
 
         for(double t = 0; by + t < ry; t += 8)
@@ -3132,7 +3138,7 @@ static bool z30_npc_can_step(enemy *e, double dx, double dy, int special)
     if(dy < 0 && special == spw_clipbottomright)
         special = spw_none;
 
-    const int my = int(dy < 0 ? floor(by + dy) : ceil(ry + dy));
+    const int my = int(dy < 0 ? floor(z30_npc_grid(by + dy)) : ceil(z30_npc_grid(ry + dy)));
     const int ny = dy < 0 ? my : my - h + 1;
 
     for(double t = 0; bx + t < rx; t += 8)
@@ -3152,7 +3158,7 @@ static bool z30_npc_move_axis(enemy *e, double d, bool horizontal, int special, 
 
     const double step = d < 0 ? -1 : 1;
 #define Z30_CAN(v) z30_npc_can_step(e, horizontal ? (v) : 0, horizontal ? 0 : (v), special)
-#define Z30_ADD(v) (horizontal ? (e->x = fix(double(e->x) + (v))) : (e->y = fix(double(e->y) + (v))))
+#define Z30_ADD(v) (horizontal ? (e->x = fix(z30_npc_grid(double(e->x) + (v)))) : (e->y = fix(z30_npc_grid(double(e->y) + (v)))))
 
     if(Z30_CAN(d))
     {
@@ -3169,23 +3175,21 @@ static bool z30_npc_move_axis(enemy *e, double d, bool horizontal, int special, 
         d -= step;
     }
 
-    // The rest of the distance is under a pixel: the most of it that still fits.
-    if(fabs(d) >= 1)
-        d = fmod(d, 1.0);
+    // The most of what is left that still fits, under a pixel, in 1/10000ths (upstream's
+    // doDecBound and binary_search_zfix).
+    int low = 0, high = zc_min(int(fabs(d) * 10000 + 0.5), 9999) + 1;
 
-    double low = 0, high = d;
-
-    for(int q = 0; q < 14; ++q)
+    while(high - low > 1)
     {
-        const double mid = (low + high) / 2;
+        const int mid = (low + high) / 2;
 
-        if(Z30_CAN(mid))
+        if(Z30_CAN(step * mid / 10000))
             low = mid;
         else
             high = mid;
     }
 
-    Z30_ADD(low);
+    Z30_ADD(step * low / 10000);
 #undef Z30_CAN
 #undef Z30_ADD
     return false;

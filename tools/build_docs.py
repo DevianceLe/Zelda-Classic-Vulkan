@@ -13,8 +13,13 @@ NAV = [
     ('Play', [('first-game', 'Your first game'), ('controls', 'Keys and gamepads'), ('more-quests', 'Play more quests'),
               ('saving', 'Saving, replays, cheats'), ('settings', 'Settings worth knowing'), ('problems', 'Something is wrong')]),
     ('Make your own', [('zquest', 'A tour of ZQuest'), ('lesson-1', '1. Change a screen'), ('lesson-2', '2. Your own map'),
-                       ('lesson-3', '3. A cave with a sword'), ('lesson-4', '4. Into a dungeon'), ('what-next', 'What next'),
-                       ('words', 'Words explained'), ('zquest-keys', 'ZQuest keys and menus')]),
+                       ('lesson-3', '3. A cave with a sword'), ('lesson-4', '4. Into a dungeon'), ('lesson-5', '5. Your own dungeon'), ('what-next', 'What next')]),
+    ('ZQuest in depth', [('tiles-combos', 'Tiles and combos'), ('colors', 'Colors'), ('screens', 'Screens and layers'),
+                         ('secrets', 'Secrets and puzzles'), ('warps', 'Warps and DMaps'), ('items', 'Items and shops'),
+                         ('enemies', 'Enemies and bosses'), ('texts', 'Texts and people'), ('subscreens', 'Top bar and inventory'),
+                         ('sound', 'Music and sound'), ('quest-setup', 'Rules and quest setup'), ('scripts', 'Your first script'),
+                         ('newer-quests', 'Quests for 2.55 and 3.0')]),
+    ('Look it up', [('words', 'Words explained'), ('zquest-keys', 'ZQuest keys and menus'), ('zquest-help', 'ZQuest trouble, backups')]),
 ]
 ORDER = [p for _, ps in NAV for p in ps]
 bad = 0

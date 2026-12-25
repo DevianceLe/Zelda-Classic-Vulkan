@@ -1398,8 +1398,7 @@ void enemy::move(fix dx,fix dy)
 {
     if(!watch && (!(q30_sideview_gravity(tmpscr)) || ON_SIDEPLATFORM || !canfall(id)))
     {
-        x+=dx;
-        y+=dy;
+        sprite::move(dx, dy);
     }
 }
 
