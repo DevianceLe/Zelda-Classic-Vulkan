@@ -41,6 +41,7 @@ set(ZQEDITOR_SOURCES
 	${ZCPORT_DIR}/game/q30_math.cpp
 	${ZCPORT_DIR}/zqeditor/jwin_zq.cpp
 	${ZCPORT_DIR}/zqeditor/autotest.cpp
+	${ZCPORT_DIR}/zqeditor/zq_test_switches.cpp
 	${ZCPORT_DIR}/zqeditor/image_loaders.cpp
 	# 2.55 and 3.0 Nightly quests: the player's section readers, filling ZQuest's own store
 	${ZCPORT_DIR}/game/q255_core.cpp

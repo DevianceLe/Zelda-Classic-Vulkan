@@ -60,6 +60,7 @@ bool zq255_screen_record_same(int index, const ZqScreenRecord &r);
 void zq255_screen_record_put(int index, const ZqScreenRecord &r);
 std::shared_ptr<ZqScreenArrays> zq255_screen_arrays_take();
 bool zq255_screen_arrays_same(const ZqScreenArrays &a);
+int zq255_screen_maze_wipe(int index, int wipe);    // the wipe between a maze's screens (wipe -1: only asks); -1: no place for one
 void zq255_screen_arrays_put(const ZqScreenArrays &a);
 bool zq255_screen_arrays_pasted();      // the change since Ugo pasted them
 void zq255_maps_counted(int old_count, int new_count, int from_map);   // setMapCount2, before it clears new maps
