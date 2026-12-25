@@ -10,6 +10,14 @@ src/gamedata.cpp
 src/zelda.cpp
 src/defdata.cpp
 src/qst.cpp
+src/qst_maps.cpp
+src/qst_misc.cpp
+src/qst_items.cpp
+src/qst_guys.cpp
+src/qst_subscreens.cpp
+src/qst_scripts.cpp
+src/qst_sound.cpp
+src/qst_init.cpp
 src/zc_init.cpp
 src/zc_items.cpp
 src/init.cpp
