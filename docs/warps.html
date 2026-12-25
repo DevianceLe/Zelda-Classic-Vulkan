@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warps and DMaps - Zelda Classic Vulkan guide</title>
+<meta name="description" content="What the settings of a DMap do, which kind of warp to use when, and how to build a tunnel, a hole, a maze and a whistle trip in ZQuest.">
+<link rel="icon" href="assets/heart.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#text">Skip to the text</a>
+<header class="top"><div>
+<a class="name" href="index.html">Zelda Classic Vulkan guide</a>
+<nav class="links" aria-label="Project"><a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest">Download</a><a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan">GitHub</a></nav>
+<button id="pages" type="button" aria-expanded="false" aria-controls="side">All pages</button>
+</div></header>
+<div class="wrap">
+<nav class="side" id="side" aria-label="Pages"><div>
+<h2>Start here</h2>
+<ul>
+<li><a href="index.html">Welcome</a></li>
+<li><a href="download.html">Download and start</a></li>
+</ul>
+<h2>Play</h2>
+<ul>
+<li><a href="first-game.html">Your first game</a></li>
+<li><a href="controls.html">Keys and gamepads</a></li>
+<li><a href="more-quests.html">Play more quests</a></li>
+<li><a href="saving.html">Saving, replays, cheats</a></li>
+<li><a href="settings.html">Settings worth knowing</a></li>
+<li><a href="problems.html">Something is wrong</a></li>
+</ul>
+<h2>Make your own</h2>
+<ul>
+<li><a href="zquest.html">A tour of ZQuest</a></li>
+<li><a href="lesson-1.html">1. Change a screen</a></li>
+<li><a href="lesson-2.html">2. Your own map</a></li>
+<li><a href="lesson-3.html">3. A cave with a sword</a></li>
+<li><a href="lesson-4.html">4. Into a dungeon</a></li>
+<li><a href="lesson-5.html">5. Your own dungeon</a></li>
+<li><a href="what-next.html">What next</a></li>
+</ul>
+<h2>ZQuest in depth</h2>
+<ul>
+<li><a href="tiles-combos.html">Tiles and combos</a></li>
+<li><a href="colors.html">Colors</a></li>
+<li><a href="screens.html">Screens and layers</a></li>
+<li><a href="secrets.html">Secrets and puzzles</a></li>
+<li><a href="warps.html" aria-current="page">Warps and DMaps</a></li>
+<li><a href="items.html">Items and shops</a></li>
+<li><a href="enemies.html">Enemies and bosses</a></li>
+<li><a href="texts.html">Texts and people</a></li>
+<li><a href="subscreens.html">Top bar and inventory</a></li>
+<li><a href="sound.html">Music and sound</a></li>
+<li><a href="quest-setup.html">Rules and quest setup</a></li>
+<li><a href="scripts.html">Your first script</a></li>
+<li><a href="newer-quests.html">Quests for 2.55 and 3.0</a></li>
+</ul>
+<h2>Look it up</h2>
+<ul>
+<li><a href="words.html">Words explained</a></li>
+<li><a href="zquest-keys.html">ZQuest keys and menus</a></li>
+<li><a href="zquest-help.html">ZQuest trouble, backups</a></li>
+</ul>
+</div></nav>
+<main id="text">
+<h1>Warps and DMaps</h1>
+<p class="lead">Stairs that lead underground and up again somewhere else, a hole Link falls into, a forest he gets lost in: here you connect your screens in every way the game knows.</p>
+
+<h2 id="dmap">What a DMap decides</h2>
+<p>A map is only the drawing. The <a href="words.html#dmap">DMap</a> says whether it's open land or a dungeon, and gives it colors and music. A <a href="words.html#warp">warp</a> always leads to a DMap and a screen in it.</p>
+<p>Choose <span class="menu">Quest <i>&gt;</i> DMaps</span>, click a line, then Edit. The window has six tabs.</p>
+<div class="pair">
+<figure><img src="assets/img/zq-dmap.png" width="800" height="600" alt="The window Edit DMap with the tab Mechanics: Map 4, Type Overworld, Level 0, Continue here ticked, Compass 00, Continue 77." loading="lazy"><figcaption>Mechanics: the settings that count most.</figcaption></figure>
+<figure><img src="assets/img/zq-dmap-flags.png" width="800" height="600" alt="The tab Flags, a list of lines to tick. Use Caves Instead Of Item Cellars and Allow Whistle Whirlwinds are among the ticked ones." loading="lazy"><figcaption>Flags: what is allowed here.</figcaption></figure>
+</div>
+<div class="scroll"><table>
+<thead><tr><th>Tab</th><th>Setting</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>Mechanics</td><td>Type</td><td>Overworld is 16 screens wide. The other types are 8 wide, and the slider says which 8 of the map they use. Doors with keys and shutters work in NES Dungeon.</td></tr>
+<tr><td>Mechanics</td><td>Level</td><td>Keys, map, compass and Triforce piece count for one level. DMaps with the same number share them. Use 0 for land, and a new number for each dungeon.</td></tr>
+<tr><td>Mechanics</td><td>Continue 0x</td><td>The screen where the game starts, and where Link goes on after he died on this land</td></tr>
+<tr><td>Mechanics</td><td>Compass 0x</td><td>The screen the compass points to, usually the one with the Triforce</td></tr>
+<tr><td>Appearance</td><td>Color</td><td>The <a href="colors.html#level">level palette</a>, the colors of this place</td></tr>
+<tr><td>Appearance</td><td>DMap Title, DMap Intro</td><td>The words above the small map, and a text that appears on the first visit</td></tr>
+<tr><td>Music</td><td>Midi, Enhanced Music</td><td>See <a href="sound.html#dmap">Music and sound</a></td></tr>
+<tr><td>Maps</td><td>Minimap, Large</td><td>Your own pictures for the small map and the big one</td></tr>
+<tr><td>Flags</td><td>Use Caves Instead Of Item Cellars</td><td>Ticked for land: the entrance leads to a black cave. Not ticked for dungeons: it leads to a cellar with an item.</td></tr>
+<tr><td>Disable</td><td></td><td>Items Link can't use here</td></tr>
+</tbody></table></div>
+<p>The rest can stay as it is.</p>
+<div class="tip"><p><b>Which number does a screen have in a dungeon?</b> On a DMap that is 8 wide, warps count from the left edge of those 8. If they begin at column 8 of the map, the screen you know as 78 has the number 70 in warps.</p></div>
+
+<h2 id="types">Which warp for what</h2>
+<p><kbd>F10</kbd> opens the tile warp, for entrances and stairs. <kbd>F11</kbd> opens the side warp, for walking off the edge of a screen. Both know the same types.</p>
+<figure><img src="assets/img/zq-warp-types.png" width="800" height="600" alt="The Tile Warp window with the list Type open, from Cave/Item Cellar to Cancel Warp." loading="lazy"><figcaption>All types. The four tabs A to D are four different warps.</figcaption></figure>
+<div class="scroll"><table>
+<thead><tr><th>Type</th><th>What happens, and when to use it</th></tr></thead>
+<tbody>
+<tr><td>Cave/Item Cellar</td><td>Link goes into the cave or cellar and comes back to the same screen. DMap and Screen don't matter.</td></tr>
+<tr><td>Passageway</td><td>A tunnel seen from the side, with another way out. For shortcuts and secret paths.</td></tr>
+<tr><td>Entrance/Exit</td><td>The screen goes black and opens again, and the music starts anew. For the way into a dungeon and out of it. If Link dies in the dungeon, he goes on where he came in.</td></tr>
+<tr><td>Scrolling Warp</td><td>The new screen slides in like a neighbor. For joining two maps at an edge, so that nobody notices.</td></tr>
+<tr><td>Insta-Warp</td><td>Link is there at once. For holes, houses and teleporters. The four others with this name do the same with a black moment, an opening circle, a flash or waves.</td></tr>
+<tr><td>Cancel Warp</td><td>Nothing happens</td></tr>
+</tbody></table></div>
+<p>Link arrives at a blue square of the new screen. "Use Warp Return" says which one, A to D.</p>
+<p>What Link steps on must have a <a href="words.html#combo-type">combo type</a> that sets off the warp, such as "Stairs [A]" or "Cave (Walk Down) [A]". The letter is the tab. With a second combo of the type "Stairs [B]", one screen can lead to two places.</p>
+
+<h2 id="stairs">A tunnel from one place to another</h2>
+<p>Link goes down some stairs, walks through a passage and comes up on another screen. You need two free screens on map 4.</p>
+<ol class="steps">
+<li><b>Go to map 2, screen 81, and press <kbd>C</kbd></b>
+<p>The small map has a short row below the last full one. Its second square is 81, the passage of the whole map.</p></li>
+<li><b>Go to map 4, screen 81, and choose <span class="menu">Edit <i>&gt;</i> Paste All</span></b>
+<p>A new map has nothing there, so your land gets its passage now.</p></li>
+<li><b>Draw stairs on both of your screens</b>
+<p>Where to find them in your list is on <a href="secrets.html#get-stairs">Secrets and puzzles</a>.</p></li>
+<li><b>Put the blue square A beside the stairs on both screens</b></li>
+<li><b>On the first screen, press <kbd>F10</kbd> and choose Passageway</b>
+<p>DMap: 0-Overworld. Screen: the number of the second one. Click OK.</p></li>
+<li><b>On the second screen, do the same with the number of the first</b></li>
+</ol>
+<p>In the game, go down the stairs. If the other screen is further to the right, Link comes in at the left ladder, otherwise at the right one. The ladder at the far end leads to the other screen. If he turns around, he's back where he started.</p>
+<h3>A cellar with an item</h3>
+<p>This is the dungeon's version of the cave. Stairs in a room, the type Cave/Item Cellar, then <kbd>R</kbd>, Special Item, and <kbd>A</kbd> for the item. The cellar is screen 80 of the dungeon's map. If you made a new map for your dungeon, copy screen 80 from map 2 as you did with 81.</p>
+
+<h2 id="pit">A hole Link falls into</h2>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Graphics <i>&gt;</i> Combos</span>, press <kbd>P</kbd>, type 50 and click OK</b>
+<p>These are the <a href="words.html#combo">combos</a>, the building blocks of a screen. If the page is all black squares with a smaller dark red square inside, its places are free. If it isn't, try a higher number.</p></li>
+<li><b>Click the first place, then Edit</b></li>
+<li><b>At Type, choose "Direct Warp [A]", then OK and Done</b>
+<p>The combo stays black, as a hole should be. You can <a href="tiles-combos.html#types">give it a better one</a> later.</p></li>
+<li><b>Press <kbd>P</kbd>, type 50, click OK, and pick the combo at the top left of the list</b></li>
+<li><b>Draw a hole on a free screen</b>
+<p>Leave a way around it.</p></li>
+<li><b>Press <kbd>F10</kbd> and choose "Insta-Warp with Blackout"</b>
+<p>Pick the DMap and type the number of the screen below. Click OK.</p></li>
+<li><b>Go to the screen below and make sure the same spot is free</b>
+<p>Link lands exactly where he fell in, not at a blue square. He needs ground there, and a way out.</p></li>
+</ol>
+<p>In the game, walk onto the hole. Link falls when he's about halfway over its edge. Enemies on foot walk around it.</p>
+
+<h2 id="maze">A forest to get lost in</h2>
+<p>The same screen comes again and again until Link walks four steps in the right order.</p>
+<figure><img src="assets/img/zq-maze.png" width="800" height="600" alt="The window Maze Path with the lists 1st, 2nd, 3rd, 4th and Exit." loading="lazy"><figcaption>The four steps, and the way out that is always open.</figcaption></figure>
+<ol class="steps">
+<li><b>Take a free screen with a free one to its left, and make a gap in all four sides</b>
+<p>Left and right at the same height, top and bottom in the same columns. Link leaves on one side and comes in on the other.</p></li>
+<li><b>Choose <span class="menu">Screen <i>&gt;</i> Maze Path</span></b></li>
+<li><b>Choose the four steps, and at Exit the side where Link comes from</b>
+<p>For example North, West, South, West, and East for the exit. Don't use the exit's side as a step.</p></li>
+<li><b>Click OK, then Yes</b>
+<p>ZQuest asks "Turn on the 'Use Maze Path' Screen Flag?". Without it nothing happens.</p></li>
+<li><b>Draw the screen next to the side of the 4th step</b>
+<p>In the example it's the one to the left. That's the goal. It needs a gap at the same height.</p></li>
+</ol>
+<p>In the game, the secret sound plays at the fourth right step. After a mistake Link doesn't have to leave: only his last four steps count. Let somebody <a href="texts.html#info">sell the way</a>.</p>
+
+<h2 id="rings">Where the whistle takes Link</h2>
+<p>A warp ring is a list of places. The whistle uses ring 8. Its places still belong to the first quest's land.</p>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Misc Data <i>&gt;</i> Warp Rings</span>, click 8, then Edit</b></li>
+<li><b>Click 1, then Edit</b>
+<p>Place 1 belongs to level 1, place 2 to level 2, and so on.</p></li>
+<li><b>Choose 0-Overworld and type the screen with the entrance to your level 1</b>
+<p>After <a href="lesson-4.html">lesson 4</a> that's 78. Click OK, then Done in both lists.</p></li>
+</ol>
+<p>In the game, Link needs the whistle and the Triforce piece of a level. Then the whirlwind carries him to that level's place, onto the blue square A. To try it, give him both in <span class="menu">Quest <i>&gt;</i> Init Data</span>: the whistle on the tab Equipment, piece 1 on the tab Misc. The flag "Allow Whistle Whirlwinds" of your land is ticked already.</p>
+<p>Ring 0 is for the first quest's caves with three stairs, which lead from one to the next.</p>
+
+<h2>When Link ends up in the wrong place</h2>
+<div class="tip"><p><b>He arrives in a wall or a corner?</b> Put the blue square A of the new screen on free ground.</p>
+<p><b>He arrives on an empty screen?</b> The DMap or the number is wrong. In the warp window, Go takes you to the screen the warp leads to.</p>
+<p><b>He arrives on the stairs and can't go down?</b> He has to step off them and on again. Put the blue square beside them.</p>
+<p><b>Nothing happens on the stairs?</b> The combo's letter and the tab have to match.</p>
+<p><b>Where did I use this screen?</b> Go to it and choose <span class="menu">Tools <i>&gt;</i> Quest Reports <i>&gt;</i> What Links Here</span>.</p></div>
+<nav class="next" aria-label="Next page"><a href="secrets.html"><span>Back</span>Secrets and puzzles</a><a class="fwd" href="items.html"><span>Next</span>Items and shops</a></nav>
+</main>
+</div>
+<footer><div>
+<p>Written for version X.17. Something here wrong or unclear? <a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/issues">Tell us on GitHub</a>.</p>
+<p>Zelda Classic is a fan project, not affiliated with or endorsed by Nintendo.</p>
+</div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

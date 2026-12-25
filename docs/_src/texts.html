@@ -1,0 +1,122 @@
+Texts and people
+Write texts for your quest, let them go on over several boxes, change color and speed, and build a person who sells information.
+<h1>Texts and people</h1>
+<p class="lead">Your people can say more than three lines, pause, change color, hand out rupees and ask for money before they talk. This page shows how.</p>
+
+<h2 id="write">Write a text that fits</h2>
+<p>All texts are in <span class="menu">Quest <i>&gt;</i> Strings</span>. ZQuest calls a text a <a href="words.html#string">string</a>. How to write your first one and give it to a person is on <a href="what-next.html#talk">What next</a>.</p>
+<div class="pair">
+<figure><img src="assets/img/zq-text-list.png" width="800" height="600" alt="The window Edit Message String: a numbered list of texts, arrows on the right, fields such as Default Text Speed below, and the buttons Edit, Add New Here and Done." loading="lazy"><figcaption>The list. The arrows on the right move a line up or down.</figcaption></figure>
+<figure><img src="assets/img/zq-text-editor.png" width="800" height="600" alt="The window String Editor with the tabs String and Attributes, a line for the text, a preview, String font: Zelda NES and Next string: (none)." loading="lazy"><figcaption>One text. The box in the middle shows how it will look.</figcaption></figure>
+</div>
+<p>A new text has room for three lines of 24 letters. One string holds up to 144 characters. Look at the preview: what you don't see there, the player doesn't see either.</p>
+<p>These settings are worth knowing. The others can stay as they are.</p>
+<div class="scroll"><table>
+<thead><tr><th>Setting</th><th>Where</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>String font</td><td>Tab String</td><td>The letters. "Zelda NES" is the old one, "Link to the Past" and "Oracle" look newer. Wide letters need more room.</td></tr>
+<tr><td>Next string</td><td>Tab String</td><td>The text that follows this one</td></tr>
+<tr><td>X, Y</td><td>Attributes</td><td>Where the text begins on the screen</td></tr>
+<tr><td>Width, Height</td><td>Attributes</td><td>How much room it has. One line of the old letters is 8 high.</td></tr>
+<tr><td>H Spacing, V Spacing</td><td>Attributes</td><td>Extra space between letters and between lines</td></tr>
+<tr><td>SFX</td><td>Attributes</td><td>The sound of each letter</td></tr>
+<tr><td>Text wraps around bounding box</td><td>Attributes</td><td>A long word goes to the next line instead of being cut</td></tr>
+<tr><td>Default Text Speed</td><td>Below the list</td><td>How fast all texts appear. A smaller number is faster, and 0 shows the whole text at once.</td></tr>
+</tbody></table></div>
+<div class="tip"><p><b>Do all texts need the same look?</b> Set it up once. Then click that string in the list with the right mouse button and choose Set As Template. New strings begin with its settings until you click Done. Next time, choose it again.</p></div>
+<p>With many texts, make yourself headings. A string that begins with <code>--</code>, such as <code>--Village</code>, appears in the small list at the top, and choosing it there jumps to that place.</p>
+
+<h2 id="longer">Let somebody say more</h2>
+<p>A long talk is made of several strings, one after the other.</p>
+<ol class="steps">
+<li><b>Write the first part</b>
+<p>In the list click &lt;New String&gt; at the end, then Edit. Type the text and click OK.</p></li>
+<li><b>Click that line, then Add New Here</b>
+<p>The new string goes right below it.</p></li>
+<li><b>Type the second part and tick "Set previous string's "Next string" to this"</b>
+<p>Now the first part knows what follows. Click OK.</p></li>
+<li><b>Do the same for a third part</b>
+<p>There can be as many as you like. In the list, <code>--&gt;</code> stands in front of a string that follows the one above it.</p></li>
+<li><b>Click Done, go to a screen with a cave entrance and choose a person with <kbd>G</kbd></b></li>
+<li><b>Press <kbd>S</kbd>, click the first part, then OK</b>
+<p>The others follow by themselves.</p></li>
+</ol>
+<p>In the game, the first part appears and stays. The player presses <kbd>Z</kbd> after about a second, and the second part comes. The last part goes away with <kbd>Z</kbd> too, and then Link can walk again.</p>
+<div class="tip"><p><b>Should the text go on in the same box?</b> On the Attributes tab of the second part, tick "Is continuation of previous string". It then goes on without a key press. Both parts share the room of one box.</p></div>
+
+<h2 id="codes">Colors, pauses and gifts inside a text</h2>
+<p>A code is a backslash with a number, typed right into the text. Most codes need more numbers, each with its own backslash. The player doesn't see any of it. A space after a code belongs to the text, and he does see that.</p>
+<p>This one writes a word in red and then goes back to white:</p>
+<pre><code>TAKE THE \1\8\1RED \1\0\1ROAD.</code></pre>
+<p>The first number after <code>\1</code> is the <a href="words.html#cset">CSet</a>, the second the color in it, counted from 0. Here 8 and 1 are red, and 0 and 1 are the normal white. The others are on the page <a href="colors.html#csets">Colors</a>. The preview shows the result.</p>
+<div class="scroll"><table>
+<thead><tr><th>Type this</th><th>And this happens</th></tr></thead>
+<tbody>
+<tr><td><code>\25</code></td><td>A new line begins</td></tr>
+<tr><td><code>\1\cset\color</code></td><td>The next letters have this color</td></tr>
+<tr><td><code>\2\speed</code></td><td>The next letters come slower or faster. 5 is normal, 20 is slow.</td></tr>
+<tr><td><code>\20\sound</code></td><td>Plays a <a href="sound.html#sfx">sound</a>. The numbers are in <span class="menu">Quest <i>&gt;</i> Audio <i>&gt;</i> SFX Data</span>.</td></tr>
+<tr><td><code>\21\midi</code></td><td>Plays a MIDI you put into the quest, by its number in <span class="menu">Quest <i>&gt;</i> Audio <i>&gt;</i> MIDIs</span>. 0 stops the music.</td></tr>
+<tr><td><code>\10\1\20</code></td><td>Gives Link 20 rupees</td></tr>
+<tr><td><code>\11\1\20</code></td><td>Takes 20 rupees</td></tr>
+<tr><td><code>\16\item</code></td><td>Gives Link an item, without him holding it up</td></tr>
+<tr><td><code>\5\item\string</code></td><td>If Link has this item, goes to that string instead</td></tr>
+<tr><td><code>\6\1\50\string</code></td><td>If Link has at least 50 rupees, goes to that string</td></tr>
+<tr><td><code>\8\level\string</code></td><td>If Link has the Triforce piece of this level, goes to that string</td></tr>
+</tbody></table></div>
+<p>In <code>\10</code>, <code>\11</code> and <code>\6</code> the first number says what is counted: 1 rupees, 2 bombs, 3 arrows, 5 keys. Some item numbers: 5 wooden sword, 6 white sword, 10 blue candle, 15 bow, 23 boomerang, 26 raft, 31 whistle. The Help button in the String Editor lists all codes.</p>
+<h3>Somebody who notices your sword</h3>
+<ol class="steps">
+<li><b>Write "A FINE SWORD!" as a new string and look at its number in the list</b>
+<p>Let's say it's 40.</p></li>
+<li><b>Write a second one: <code>\5\5\40COME BACK WITH A SWORD.</code></b>
+<p>Use your number instead of 40. Codes that go to another string belong at the very beginning of a text.</p></li>
+<li><b>Give the second string to a person, with <kbd>G</kbd> and <kbd>S</kbd></b>
+<p>Use another cave than the one with the sword.</p></li>
+</ol>
+<p>In the game, go to this person without the sword, and you're asked to come back. Fetch it, go in again, and the other text appears.</p>
+<div class="tip"><p><b>Does a digit follow the code?</b> Put a space between them, or the digit counts as part of the code. And use the backslash for codes only: one without a number ends the text right there.</p></div>
+
+<h2 id="guys">Who can stand in a cave</h2>
+<p><kbd>G</kbd> chooses the <a href="words.html#guy">person</a>:</p>
+<div class="scroll"><table>
+<thead><tr><th>Name</th><th>Who it is</th></tr></thead>
+<tbody>
+<tr><td>Abei, Abei 2</td><td>Two old men</td></tr>
+<tr><td>Ama</td><td>The old woman</td></tr>
+<tr><td>Merchant</td><td>The man who sells things</td></tr>
+<tr><td>Moblin, Goriya</td><td>Monsters who talk or want something</td></tr>
+<tr><td>Zelda</td><td>The princess</td></tr>
+<tr><td>Fairy</td><td>A fairy</td></tr>
+<tr><td>Fire</td><td>A flame</td></tr>
+<tr><td>Empty</td><td>Nobody to see, but the text still comes</td></tr>
+</tbody></table></div>
+<p>Choose somebody even if you only want a text or a shop. With (None), nothing appears.</p>
+<p>In dungeon rooms people can stand in the room itself, without a cave. That depends on the DMap's flag "Special Rooms And Guys Are In Caves Only". Your land has it ticked, the dungeons don't. If you take the tick away, people stand on the screens themselves and no longer in the caves, for this whole DMap.</p>
+
+<h2 id="info">A person who sells information</h2>
+<p>Link sees up to three prices and walks onto one. The more he pays, the more he learns.</p>
+<figure><img src="assets/img/zq-info-type.png" width="800" height="600" alt="The window Info Data with a name and three lines, each with a price and a text: 5, 10 and 20 rupees." loading="lazy"><figcaption>The first quest's hint: only the highest price buys the way.</figcaption></figure>
+<ol class="steps">
+<li><b>Write the answers as strings</b>
+<p>For example the way through your <a href="warps.html#maze">maze</a>. "THIS AIN'T ENOUGH TO TALK." is there already, as number 12.</p></li>
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Misc Data <i>&gt;</i> Info Types</span></b></li>
+<li><b>Click line 2, the first one without a name, then Edit</b></li>
+<li><b>Type a name, then a price and a string for each line</b>
+<p>The name is only for you. Fill the lines from the top: at the first line without a string, the list ends. Click OK, then Done.</p></li>
+<li><b>Go to a free screen with a cave entrance and press <kbd>R</kbd></b>
+<p>Click Pay for Info, then OK.</p></li>
+<li><b>Press <kbd>A</kbd>, click your new line, then OK</b></li>
+<li><b>Press <kbd>G</kbd>, choose a person, for example Ama, then OK</b></li>
+<li><b>Press <kbd>S</kbd>, click "11: PAY ME AND I'LL TALK.", then OK</b></li>
+</ol>
+<p>In the game, wait for the text and press <kbd>Z</kbd>. Then walk onto a rupee. The price is taken, and the answer appears. Give Link some rupees <a href="quest-setup.html#init">for the start</a> to try it.</p>
+<p>He gets one answer for each visit. When he comes back, he can pay for another one.</p>
+
+<h2>What goes wrong with texts</h2>
+<div class="tip"><p><b>The end is missing?</b> There isn't enough room. Shorten it, or continue in a second string.</p>
+<p><b>Words are cut in two?</b> Tick "Text wraps around bounding box", or set line breaks with <code>\25</code>.</p>
+<p><b>Nobody is in the cave?</b> Person and text belong to the screen with the entrance. Look there whether both are listed.</p>
+<p><b>Nothing happens on the rupee?</b> Link doesn't have enough money.</p>
+<p><b>A number appears in the text, or letters are missing?</b> Count the numbers of the code. If one is missing, the code swallows what follows.</p>
+<p><b>Should nobody skip a text?</b> In your quest, <kbd>Z</kbd> speeds a text up and <kbd>X</kbd> shows it all at once. Two lines in <span class="menu">Quest <i>&gt;</i> Rules <i>&gt;</i> Other</span> switch that off: "Messages Can Be Sped Up With The A Button" and "Messages Can Be Bypassed With The B Button".</p></div>

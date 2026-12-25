@@ -1,0 +1,148 @@
+Your first script
+Write two small scripts for your quest, a sword that heals and a bush that follows Link, and learn how scripts get into the game.
+<h1>Your first script</h1>
+<p class="lead">A script is a small program that teaches your quest something new. Here you write two: a sword that gives Link a bit of life with every swing, and a bush that follows him.</p>
+
+<div class="box">
+<p class="t">You need</p>
+<ul>
+<li>The quest from the lessons, or any quest for ZC 2.53</li>
+<li>A text editor: Notepad on Windows, TextEdit on a Mac (choose Format &gt; Make Plain Text), any editor on Linux</li>
+<li>No experience with programming</li>
+</ul>
+</div>
+<p>Quests for 2.55 and 3.0 have another window for this. The two scripts are the same, but the steps below differ: see <a href="newer-quests.html">Quests for 2.55 and 3.0</a>.</p>
+
+<h2>How it works</h2>
+<ol>
+<li>You write the script as a text file.</li>
+<li>ZQuest reads it in and turns it into something the game can run. That's called <b>compiling</b>.</li>
+<li>You put it into a <b>slot</b>, a numbered place in your quest.</li>
+<li>You tell an item or a screen to use it.</li>
+</ol>
+
+<h2 id="write">Write it</h2>
+<ol class="steps">
+<li><b>Save a copy of your quest first</b>
+<p>With <span class="menu">File <i>&gt;</i> Save as...</span>, under a name like <code>script-test</code>. Try scripts in the copy.</p></li>
+<li><b>Open your text editor and copy this into it</b>
+<pre><code>import "std.zh"
+
+item script HealingSword{
+    void run(int amount){
+        Link-&gt;HP += amount;
+    }
+}
+
+ffc script Follower{
+    void run(int speed){
+        while(true){
+            if(this-&gt;X &lt; Link-&gt;X) this-&gt;X += speed;
+            if(this-&gt;X &gt; Link-&gt;X) this-&gt;X -= speed;
+            if(this-&gt;Y &lt; Link-&gt;Y) this-&gt;Y += speed;
+            if(this-&gt;Y &gt; Link-&gt;Y) this-&gt;Y -= speed;
+            Waitframe();
+        }
+    }
+}</code></pre></li>
+<li><b>Save it as <code>my-scripts.z</code></b>
+<p>Put it where you find it again, in your documents for example. In Notepad, choose "All files" at "Save as type". Otherwise the name ends in <code>.z.txt</code>, and ZQuest doesn't show the file.</p></li>
+</ol>
+
+<h3>What it says</h3>
+<div class="scroll"><table>
+<thead><tr><th>In the text</th><th>What it means</th></tr></thead>
+<tbody>
+<tr><td><code>import "std.zh"</code></td><td>Adds a list of ready-made commands and names that comes with ZQuest. Once, at the top of the file.</td></tr>
+<tr><td><code>item script HealingSword</code></td><td>A script for an item. The name is up to you, in one word.</td></tr>
+<tr><td><code>void run(int amount)</code></td><td>Here it begins. <code>amount</code> is a number that you fill in later, in the item's window.</td></tr>
+<tr><td><code>Link-&gt;HP += amount;</code></td><td>Adds that number to Link's life. A heart is 16. Each instruction ends with a semicolon.</td></tr>
+<tr><td><code>ffc script Follower</code></td><td>A script for a <a href="words.html#ffc">freeform combo</a>, a combo that can move freely</td></tr>
+<tr><td><code>while(true){ ... }</code></td><td>Repeats what's between the braces for as long as Link is on the screen</td></tr>
+<tr><td><code>if(this-&gt;X &lt; Link-&gt;X)</code></td><td>If this thing is further left than Link, then go right. <code>X</code> counts from the left edge, <code>Y</code> from the top.</td></tr>
+<tr><td><code>Waitframe();</code></td><td>Waits for the next picture of the game. There are 60 each second.</td></tr>
+</tbody></table></div>
+<div class="warn"><p><b>Never leave out <code>Waitframe();</code> in a <code>while(true)</code>.</b> The script would then never let go, and the game stands still.</p></div>
+
+<h2 id="compile">Compile it</h2>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Scripts <i>&gt;</i> Compile ZScript...</span></b>
+<figure><img src="assets/img/zq-compile.png" width="800" height="600" alt="The window Compile ZScript with the buttons Edit, Import, Export, Compile! and Cancel." loading="lazy"><figcaption>"Buffer" is the place where the quest keeps the text of its scripts.</figcaption></figure></li>
+<li><b>Click Import, then Yes, and pick your file</b>
+<p>ZQuest asks because the text in the buffer gets replaced. In a new quest that's one line you don't need.</p></li>
+<li><b>Click Compile!</b>
+<p>A list of steps appears. The last word has to be "Success!". Press any key.</p>
+<figure><img src="assets/img/zq-script-compiled.png" width="800" height="600" alt="The box Compile Progress with six passes and the word Success! below them." loading="lazy"><figcaption>All six steps went well.</figcaption></figure></li>
+</ol>
+<h3>If there's an error</h3>
+<p>The box names a line, such as "line 5: syntax error". Count the lines from the top of your file and look at that one and the one above it. These are the usual reasons:</p>
+<ul>
+<li>A semicolon, a bracket or a brace is missing. Every <code>{</code> needs its <code>}</code>.</li>
+<li>A capital letter is wrong: <code>link</code> isn't <code>Link</code>.</li>
+<li>"lexical error '#'" in line 1: you clicked Compile! without importing your file. The line that's in a new quest is meant for newer versions of ZC.</li>
+<li>"Failure to parse imported file": the script needs another file that isn't there. Put it beside ZQuest.</li>
+</ul>
+<p>Correct the text in your editor, save it, and import it again. As long as there's an error, nothing in the quest changes.</p>
+
+<h2 id="slots">Put it into a slot</h2>
+<p>After "Success!" the window "Assign Compiled Script" opens. On the left are the quest's slots, on the right the scripts from your file.</p>
+<ol class="steps">
+<li><b>On the tab FFC, click the first slot with &lt;none&gt; on the left</b>
+<p>In the quest from the lessons it's Slot 13. Scroll down a little.</p></li>
+<li><b>Click Follower on the right, then the button &lt;&lt;</b>
+<figure><img src="assets/img/zq-script-slot.png" width="800" height="600" alt="The window Assign Compiled Script. Red frames are around Slot 13: Follower on the left, the button with two arrows, and Follower on the right." loading="lazy"><figcaption>Slot 13 now holds Follower.</figcaption></figure></li>
+<li><b>Click the tab Item and do the same with HealingSword</b>
+<p>The first free one is Slot 10.</p></li>
+<li><b>Click OK, and OK again at "ZScripts successfully loaded into script slots"</b></li>
+</ol>
+<div class="warn"><p><b>Names with ** around them stop working when you click OK.</b> Their text isn't in your file. A new quest comes with about twenty such scripts, SignPost and MagicMap for example, and nothing in the lessons needs them. But if a quest already has scripts that you use, keep the text of all of them together in one file with the new ones.</p></div>
+
+<h2>Use the healing sword</h2>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Items</span>, click "Sword 1 (Wooden)", then Edit</b></li>
+<li><b>Click the tab Scripts and choose HealingSword at "Action Script:"</b>
+<p>An action script runs each time the item is used. A pickup script runs once, when Link gets it.</p></li>
+<li><b>Put 4 at "D0:"</b>
+<p>D0 is the first number behind <code>run</code>, so it's <code>amount</code>. 4 is a quarter of a heart. If the old 0.0000 stays, delete it with <kbd>Backspace</kbd>.</p>
+<figure><img src="assets/img/zq-script-item.png" width="800" height="600" alt="The sword's window, tab Scripts: 4 at D0 and HealingSword at Action Script, both in red frames." loading="lazy"><figcaption>The number behind the name is the slot.</figcaption></figure></li>
+<li><b>Click OK, then Done</b></li>
+</ol>
+
+<h2>Use the follower</h2>
+<ol class="steps">
+<li><b>Go to map 4, screen 77, and click the bush in the combo list</b></li>
+<li><b>Click the sand with the right mouse button and choose "Place + Edit FFC 1"</b>
+<p>If you have used that one already, the menu offers the next free number.</p></li>
+<li><b>Choose Follower at "Script:"</b>
+<figure><img src="assets/img/zq-script-ffc.png" width="800" height="600" alt="The window Edit Freeform Combo (#1) with a bush as its combo and Follower in a red frame at Script." loading="lazy"><figcaption>The list is sorted by name.</figcaption></figure></li>
+<li><b>Click the tab Arguments and put 0.5 at "D0:"</b>
+<p>That's <code>speed</code>: half a dot for each picture, so 30 dots a second. Link is about three times as fast.</p></li>
+<li><b>Click OK and save with <kbd>F2</kbd></b></li>
+</ol>
+
+<h2>Try it</h2>
+<p>Choose <span class="menu">Quest <i>&gt;</i> Test...</span> and click Test.</p>
+<ol class="steps">
+<li><b>Walk around on the first screen</b>
+<p>The bush comes after you, but slower than you are.</p>
+<figure><img src="assets/img/follower.png" width="640" height="480" alt="Link on the sand, and behind him a bush that isn't in line with the others." loading="lazy"><figcaption>It catches up when you stand still.</figcaption></figure></li>
+<li><b>Get the sword, let an Octorok on the next screen hurt you, then swing the sword a few times</b>
+<div class="pair"><figure><img src="assets/img/sword-hurt.png" width="640" height="480" alt="Link with two full hearts and an empty one." loading="lazy"><figcaption>One heart is missing.</figcaption></figure><figure><img src="assets/img/sword-healed.png" width="640" height="480" alt="Link with nearly three full hearts." loading="lazy"><figcaption>After three swings.</figcaption></figure></div></li>
+</ol>
+
+<h2>Change something</h2>
+<p>Change the text in your editor, save, then Import and Compile! again. In the slot window you only click OK: slots whose names are in your file are updated by themselves.</p>
+<div class="scroll"><table>
+<thead><tr><th>Change</th><th>What happens</th></tr></thead>
+<tbody>
+<tr><td>Put 16 at the sword's D0</td><td>A whole heart with every swing. For this you don't need to compile.</td></tr>
+<tr><td><code>Game-&gt;Counter[CR_RUPEES] += amount;</code> in place of <code>Link-&gt;HP += amount;</code></td><td>The sword makes money: with 4 at D0, four rupees each time</td></tr>
+<tr><td>Another combo for the freeform combo</td><td>Something else follows Link. Its black parts are see-through.</td></tr>
+</tbody></table></div>
+
+<h2>Where to go from here</h2>
+<ul>
+<li><code>zscript.txt</code>, beside ZQuest, lists every command. <code>std.txt</code> explains what <code>std.zh</code> adds.</li>
+<li>On <a href="https://www.purezc.net">PureZC</a> people share scripts with instructions. <a href="what-next.html#scripts">What next</a> says how to put one into your quest.</li>
+<li>Read other scripts and change one thing at a time. That's how most people learn it.</li>
+</ul>

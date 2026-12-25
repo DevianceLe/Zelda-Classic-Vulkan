@@ -1,0 +1,96 @@
+Quests for 2.55 and 3.0
+Which version to choose for a new ZQuest quest, what quests for 2.55 and 3.0 can do, how to save an older quest as a newer one, and where things are in the newer menus.
+<h1>Quests for 2.55 and 3.0</h1>
+<p class="lead">A quest is always made for one version of Zelda Classic, ZC for short. Newer versions can do more, such as areas that scroll as one big screen. Here you find out whether you want that, how to switch a quest over, and how to find your way in the newer menus.</p>
+
+<h2 id="choose">Which version to choose</h2>
+<p>When you choose <span class="menu">File <i>&gt;</i> New</span>, ZQuest asks "Which version of ZC is this quest for?" The list goes from very old versions to "3.0 Nightly". That one is there many times, each with a date, and the last line is the newest.</p>
+<figure><img src="assets/img/zq-version.png" width="800" height="600" alt="The window that asks which version of ZC the quest is for, with a list of versions. 2.53.1 is chosen." loading="lazy"><figcaption>2.53.1 is chosen when the list opens.</figcaption></figure>
+<div class="scroll"><table>
+<thead><tr><th>Version</th><th>Choose it when</th></tr></thead>
+<tbody>
+<tr><td>2.53.1</td><td>This is your first quest, or you aren't sure. The lessons and pictures of this guide are made with it. The quest comes with the land, dungeons, texts and items of the first quest, so you can copy from them. You can still switch to a newer version later.</td></tr>
+<tr><td>2.55.19</td><td>You want something from the <a href="#features">list below</a>, and your players may have the original ZC 2.55.</td></tr>
+<tr><td>3.0 Nightly</td><td>You want scrolling areas or another thing that only 3.0 has. Nightly means that this version isn't finished yet.</td></tr>
+<tr><td>Anything older</td><td>You have a reason to, such as players who only have that old version.</td></tr>
+</tbody></table></div>
+<p>The player that comes with this ZQuest plays all of them. People with another Zelda Classic need one that is at least as new as your quest.</p>
+<p>For 2.55 and 3.0, a second window, "New Quest: Choose a tileset", asks for the <a href="words.html#tileset">tileset</a>, the pictures you build with. "Cambria" is marked as recommended, and "Classic" has the look of the lessons. Leave "Apply bug fixes" and "Apply script bug fixes" ticked. With Classic, map 1 is there but empty: draw on it as in <a href="lesson-2.html">lesson 2</a>, and set up a <a href="warps.html#dmap">DMap</a> for it.</p>
+
+<h2 id="convert">Turn your quest into a newer one</h2>
+<div class="warn"><p><b>There's no way back.</b> A quest saved for a newer version can't be saved for an older one again. Always use a new file name, so that the old quest stays as it is.</p></div>
+<ol class="steps">
+<li><b>Save your quest with <kbd>F2</kbd>, then choose <span class="menu">File <i>&gt;</i> Save as...</span></b></li>
+<li><b>Click into the line "Path", change the name to <code>my-first-quest-30</code> and click OK</b>
+<p>Leave the folder's name in front of it, as in <a href="lesson-1.html">lesson 1</a>.</p></li>
+<li><b>Choose the version</b>
+<p>ZQuest asks "Which version of ZC should this file be for?" At the top is the version it was made in. Below it are only newer ones. For 3.0 Nightly, take the last line of the list.</p>
+<figure><img src="assets/img/zq-save-version.png" width="800" height="600" alt="The window Save Quest As with the question which version the file should be for. The first line is 2.53.1 (made in), followed by 2.55.0 and later versions." loading="lazy"><figcaption>"Made in" marks the version your quest has now.</figcaption></figure></li>
+<li><b>Click Yes when it says that older versions can't open the file</b>
+<p>A box tells you that it's saved. From now on you work in the new file.</p></li>
+<li><b>Play through it once</b>
+<p>Use <span class="menu">Quest <i>&gt;</i> Test...</span> and visit your caves, doors and shops. If something behaves differently, you still have the old file.</p></li>
+</ol>
+<p>The menus may look the same as before. They change when you open the quest the next time, or when you choose <span class="menu">Interface <i>&gt;</i> Match the Quest's Build</span>.</p>
+
+<h2 id="features">What the newer versions add</h2>
+<div class="scroll"><table>
+<thead><tr><th>What</th><th>What it's good for</th><th>From</th></tr></thead>
+<tbody>
+<tr><td>Combo pools</td><td>A group of <a href="words.html#combo">combos</a> from which ZQuest picks one at random while you draw. Good for grass with a few flowers.</td><td>2.55</td></tr>
+<tr><td>Autocombos</td><td>You draw a lake or a wall, and ZQuest sets the edges and corners.</td><td>2.55</td></tr>
+<tr><td>Combo triggers</td><td>A combo can say for itself what sets it off, such as a sword or a bomb, and what happens then. Many puzzles need no script any more.</td><td>2.55</td></tr>
+<tr><td>Bottles</td><td>Link can carry potions and fairies in them, and there are shops that fill them.</td><td>2.55</td></tr>
+<tr><td>Text boxes</td><td>A picture of the one who speaks, margins and shadows under the letters.</td><td>2.55</td></tr>
+<tr><td>Screen notes</td><td>Write down on a screen what you still have to do there.</td><td>2.55</td></tr>
+<tr><td>Scrolling areas</td><td>Several screens become one, and the picture moves along with Link.</td><td>3.0</td></tr>
+</tbody></table></div>
+<p>There's more, above all for <a href="scripts.html">scripts</a>. In a quest for 2.53 most of these things have a line in the menus too, but it opens a box: "Its file format has no combo pools", for example, with the buttons Save As... and Cancel. Click Cancel, and nothing has happened.</p>
+<p>In the menus of a newer quest, combo pools and autocombos are in <span class="menu">Quest <i>&gt;</i> Graphics</span>, bottles in <span class="menu">Quest <i>&gt;</i> Misc Data <i>&gt;</i> Bottle Types</span>, text boxes in <span class="menu">Quest <i>&gt;</i> Strings</span> and notes in <span class="menu">Screen <i>&gt;</i> Notes</span>. The triggers have a tab of their own in the window where you <a href="tiles-combos.html#types">edit a combo</a>.</p>
+
+<h3>Make two screens scroll as one</h3>
+<p>This uses the copy for 3.0 from the steps above, and the two screens side by side from <a href="lesson-2.html">lesson 2</a>.</p>
+<ol class="steps">
+<li><b>Go to map 4, screen 77</b></li>
+<li><b>Choose <span class="menu">Edit <i>&gt;</i> Maps <i>&gt;</i> Scrolling Regions...</span></b>
+<p>If you already have the newer menus, it's <span class="menu">Quest <i>&gt;</i> Map Settings</span>. The tab Regions has a square for each screen of the map. The numbers at the left are the rows, those at the top the columns. Only screens that you've used have a number.</p></li>
+<li><b>Click 1 under "Select Region ID"</b></li>
+<li><b>Click the squares for screens 77 and 78</b>
+<p>Both show a 1 now. A line below says "Region id 1: screens 77 to 78 (2 x 1 screens)".</p>
+<figure><img src="screenshots/zquest-scrolling-regions.png" width="944" height="726" alt="A map as a grid of 16 by 8 squares. Neighboring screens that belong together have the same number and color." loading="lazy"><figcaption>A finished quest with many areas. Neighbors with the same number scroll as one. Your window is called Edit Map Settings and looks a little different.</figcaption></figure></li>
+<li><b>Click OK, then test the quest</b>
+<p>Walk to the right. The picture moves along with Link, with no jump between the screens.</p></li>
+</ol>
+<div class="tip"><p><b>It says that regions must be rectangular?</b> The screens with one number have to fill a rectangle, such as two side by side or two rows of three. An L doesn't work. To take a screen out, click "0 (no scrolling)" and then its square.</p></div>
+<p>Does something behave oddly in such an area? Click "Problematic QRs" in the same window. It lists the <a href="words.html#rules">quest rules</a> that can cause trouble there, and a quest from an older version has many of them. They count for the whole quest, so test it again after a change.</p>
+
+<h2 id="interface">Choose how ZQuest looks</h2>
+<p>ZC 2.55 and 3.0 came with a ZQuest of their own, with other menus and keys. This ZQuest can look like them. The menu Interface, the last one at the top, has the choices:</p>
+<ul>
+<li><b>Match the Quest's Build</b>: the look that belongs to the open quest. That's how it's set at first.</li>
+<li><b>Newest Build</b>: always the newest look.</li>
+<li><b>Choose a Build...</b>: pick one from a list.</li>
+</ul>
+<p>This only changes the looks, the menus and the keys, never your quest. ZQuest remembers it for the next time. A newer quest is never shown in an older look, because its settings would be missing there.</p>
+<figure><img src="assets/img/zq-30-window.png" width="800" height="600" alt="ZQuest with the 3.0 look: dark, with one wide list of combos at the right and an empty blue screen." loading="lazy"><figcaption>The look of 3.0 with a new, empty quest. The parts are the same as in the <a href="zquest.html">tour of ZQuest</a>.</figcaption></figure>
+<h3>Where things are in 3.0's menus</h3>
+<div class="scroll"><table>
+<thead><tr><th>You know it as</th><th>In the 3.0 look it's</th></tr></thead>
+<tbody>
+<tr><td>Quest: Rules, Header, Cheats, Map Count</td><td><span class="menu">Quest <i>&gt;</i> Options</span>, then pick one from the list</td></tr>
+<tr><td>Quest: Graphics, Sprites, Link</td><td><span class="menu">Quest <i>&gt;</i> Hero</span></td></tr>
+<tr><td>Quest: Scripts</td><td>The menu ZScript</td></tr>
+<tr><td>Screen: Room Type, Guy, Message String, Catch All</td><td><span class="menu">Screen <i>&gt;</i> Room Data</span>, or <kbd>R</kbd></td></tr>
+<tr><td>Tools: Color Set Fix</td><td><span class="menu">Tools <i>&gt;</i> Fix Tools</span></td></tr>
+<tr><td>File: Open</td><td><span class="menu">File <i>&gt;</i> Open File...</span> The line Open shows a list of quests instead.</td></tr>
+<tr><td>File: Import and Export of tiles, combos and palettes</td><td>In the same places, under Graphics</td></tr>
+<tr><td>Three columns of combos</td><td>One wide column</td></tr>
+</tbody></table></div>
+<p>The keys that differ are in <a href="zquest-keys.html#newer">ZQuest keys and menus</a>. <span class="menu">Etc <i>&gt;</i> List Hotkeys...</span> shows them in ZQuest itself.</p>
+
+<h2>When something goes wrong</h2>
+<ul>
+<li><b>Everything looks different from this guide.</b> With a quest for 2.53, choose <span class="menu">Interface <i>&gt;</i> Match the Quest's Build</span>. With a newer quest, the newer look stays.</li>
+<li><b>A friend can't open your quest.</b> Their Zelda Classic is older than the quest. Give them the older file, or make a <a href="what-next.html#share">package</a>, which has the player in it.</li>
+<li><b>You saved over the old file.</b> ZQuest made a backup of it first. It's in the folder for the <a href="zquest-help.html#backups">backups</a> of 2.55 and 3.0 quests, because the file is one of them now.</li>
+</ul>

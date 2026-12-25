@@ -1,0 +1,97 @@
+Top bar and inventory
+Change the bar at the top of the game and the inventory: move things, write your own words, and choose which place uses them.
+<h1>Top bar and inventory</h1>
+<p class="lead">Give your quest its own bar at the top and its own inventory. You move a word, write another one, and choose where in the quest it's used.</p>
+
+<p>ZQuest calls both of them <a href="words.html#subscreen">subscreens</a>, and it has a name for each kind:</p>
+<ul>
+<li><b>Passive</b> is the bar at the top. It's always there while you play: the small map, the A and B buttons, rupees, hearts.</li>
+<li><b>Active</b> is the inventory. It comes down when you press <kbd>Enter</kbd>, and Link can choose an item in it.</li>
+</ul>
+<figure><img src="assets/img/inventory.png" width="640" height="480" alt="The open inventory: the word INVENTORY, a frame for the B button, a frame for the items and the Triforce. Below it is the bar with the small map, the counters, A, B and the hearts." loading="lazy"><figcaption>The active subscreen is open. The passive one has moved to the bottom.</figcaption></figure>
+<p>A quest can have many of both. Each <a href="words.html#dmap">DMap</a> says which two it uses, so a dungeon can have another inventory than the land outside.</p>
+
+<figure><img src="assets/img/zq-subscreen-list.png" width="800" height="600" alt="The window Select Subscreen with names such as Active (New, B) and Passive (New, B), the line &lt;New&gt; at the end, and the buttons Edit, Delete and Done." loading="lazy"><figcaption>All subscreens of the quest. &lt;New&gt; at the end makes another one.</figcaption></figure>
+<p>The list has no command to copy one. You start a new one from a template instead, a finished subscreen that ZQuest fills in for you. The ones that are there stay as they are, and so does your quest until you choose the new one.</p>
+
+<h2 id="edit">Make your own top bar</h2>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Misc Data <i>&gt;</i> Subscreens</span></b></li>
+<li><b>Click &lt;New&gt; at the end of the list, then Edit</b></li>
+<li><b>Choose what to start from</b>
+<p>Type: Passive. Template: New Subscreen (Bottom, Magic). Click OK. The editor opens with a finished bar.</p></li>
+<li><b>Click the word -LIFE-</b>
+<p>A frame shows what is chosen. Its number and kind stand below the picture: 12: Text. Something else there? Click the word again.</p></li>
+<li><b>Click it with the right mouse button and choose Properties</b></li>
+<li><b>Click the tab Attributes and change "Text:" to HEARTS</b>
+<p>Delete -LIFE- with <kbd>Backspace</kbd> first. Click OK. The word has changed.</p></li>
+<li><b>In the second group of arrows at the right, click the left arrow eight times</b>
+<p>Each click moves the word by one dot. Now it begins right above the first heart. You can't drag things with the mouse here, and the arrow keys don't move them either.</p>
+<figure><img src="assets/img/zq-subscreen-move.png" width="800" height="600" alt="The Subscreen Editor with a bar at the top. The word -LIFE- has a white frame. At the right are four groups of arrow buttons, the second one is marked." loading="lazy"><figcaption>The arrows for moving. The word with the white frame is chosen.</figcaption></figure></li>
+<li><b>Type a name of your own at "Name:"</b>
+<p>The name of the template is there now. Delete it and type My bar, for example. You need the name to find it again.</p></li>
+<li><b>Click OK, then Done</b></li>
+</ol>
+<div class="tip"><p><b>Moved the wrong thing?</b> There's no undo in this window. Move it back with the arrows, or click Cancel: that throws away everything since you opened the editor. A new subscreen stays in the list then, as the template made it.</p></div>
+
+<h2>Make your own inventory</h2>
+<p>It works the same way, and the picture is bigger.</p>
+<ol class="steps">
+<li><b>Click &lt;New&gt; again, then Edit</b>
+<p>Type: Active. Template: New Subscreen (Top, Triforce).</p></li>
+<li><b>Click the word INVENTORY and change it to BACKPACK</b>
+<p>Right mouse button, Properties, Attributes, as before.</p></li>
+<li><b>Give it a name, click OK, then Done</b></li>
+</ol>
+<figure><img src="assets/img/zq-subscreen-editor.png" width="800" height="600" alt="The Subscreen Editor with an inventory full of items, the Triforce and a map. At the right are four groups of arrow buttons, at the bottom the field Name and the buttons OK and Cancel." loading="lazy"><figcaption>The editor with another inventory. It shows all items, so you see where each one will be. In the game Link sees only what he has.</figcaption></figure>
+
+<h2 id="use">Use it in the game</h2>
+<p>Until now, no place uses what you made.</p>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> DMaps</span>, click 0-Overworld, then Edit</b></li>
+<li><b>Click the tab Appearance</b>
+<figure><img src="assets/img/zq-dmap-look.png" width="800" height="600" alt="The window Edit DMap (0), tab Appearance. In the box Subscreens are two lists, Active and Passive." loading="lazy"><figcaption>The box Subscreens has a list for each kind.</figcaption></figure></li>
+<li><b>Choose your inventory at "Active:" and your bar at "Passive:"</b>
+<p>New ones are at the end of the lists.</p></li>
+<li><b>Click OK, then Done</b></li>
+<li><b>Go to map 4, screen 77, and choose <span class="menu">Quest <i>&gt;</i> Test...</span></b>
+<p>The bar says HEARTS. Press <kbd>Enter</kbd>, and the inventory says BACKPACK.</p></li>
+</ol>
+<p>In your dungeon nothing has changed, because it's a DMap of its own. Do the same for 1-Lv. 1 Eagle if you want the bar there too. For its inventory, make one from a template that says "Map" instead of "Triforce". That one shows the dungeon's map.</p>
+
+<h2>What the templates are good for</h2>
+<div class="scroll"><table>
+<thead><tr><th>Template</th><th>What you get</th></tr></thead>
+<tbody>
+<tr><td>Blank</td><td>Nothing. You put in everything yourself</td></tr>
+<tr><td>Original</td><td>The inventory of the first <i>Legend of Zelda</i>, with room for eight things to use</td></tr>
+<tr><td>New Subscreen</td><td>The same look with more room, for example for the hookshot, the hammer and the lens</td></tr>
+<tr><td>Revision 2</td><td>Room for still more items, such as Din's Fire</td></tr>
+<tr><td>BS Zelda, Zelda 3</td><td>The look of other games</td></tr>
+</tbody>
+</table></div>
+<p>"Magic" and "No Magic" in a bar's name say if it has the magic bar. That one only shows up in the game when Link has magic.</p>
+
+<h2>Buttons and menus worth knowing</h2>
+<div class="scroll"><table>
+<thead><tr><th>What you want</th><th>How</th></tr></thead>
+<tbody>
+<tr><td>Choose the next thing in a direction</td><td>The first group of arrows at the right</td></tr>
+<tr><td>Move the chosen thing</td><td>The second group of arrows</td></tr>
+<tr><td>Make a frame bigger or smaller</td><td>The third group</td></tr>
+<tr><td>Move a thing far, or to an exact place</td><td><span class="menu">Edit <i>&gt;</i> Properties</span>, tab Location: X counts from the left, Y from the top</td></tr>
+<tr><td>Put in a new thing</td><td><span class="menu">Edit <i>&gt;</i> New</span>, for example Text or Counter</td></tr>
+<tr><td>Make a second one of a thing</td><td><span class="menu">Edit <i>&gt;</i> Duplicate</span></td></tr>
+<tr><td>Take something out</td><td><span class="menu">Edit <i>&gt;</i> Delete</span></td></tr>
+</tbody>
+</table></div>
+<p>The menus have more, for lining things up and for the order in which they lie on each other. You don't need that for small changes.</p>
+
+<h2>When something goes wrong</h2>
+<ul>
+<li><b>The game looks the same as before.</b> The DMap still uses the old ones. Check the tab Appearance of the place where Link is.</li>
+<li><b>Link has an item, but it isn't in the inventory.</b> That inventory has no place for its class. Choose one with more room, such as New Subscreen.</li>
+<li><b>After you deleted a subscreen, a place shows a wrong one.</b> A DMap remembers the number in the list, not the name. After Delete or "Switch Active/Passive", look at the tab Appearance of each DMap you use.</li>
+<li><b>The color of a word is wrong.</b> Properties, tab Color. The colors with names there are set for the whole quest, see <a href="colors.html#misc">Colors</a>.</li>
+</ul>
+<div class="warn"><p><b>Leave <span class="menu">Quest <i>&gt;</i> Misc Data <i>&gt;</i> Master Subscreen Type</span> alone.</b> If you choose anything but Custom there, all your own subscreens are deleted. ZQuest asks first. Click Cancel.</p></div>

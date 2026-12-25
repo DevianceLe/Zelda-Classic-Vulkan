@@ -1,0 +1,90 @@
+Rules and quest setup
+How to change the way your ZQuest game behaves with quest rules, what Link starts with, the title and password, cheats, the Triforce and the ending.
+<h1>Rules and quest setup</h1>
+<p class="lead">Some settings belong to the whole quest and not to one screen: whether Link walks diagonally, how many bombs he can carry, what the quest is called and how it ends. They're all in the Quest menu.</p>
+
+<h2 id="rules">Change how the game behaves</h2>
+<p><a href="words.html#rules">Quest rules</a> are switches. When you started your quest, you chose a whole set of them, Zelda 3-esque. You can't choose another set for this quest any more, but you can change every single rule. Try one that you notice at once:</p>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Rules <i>&gt;</i> Animation</span></b>
+<figure><img src="assets/img/zq-rules-animation.png" width="800" height="600" alt="The window with the animation rules, a long list of names with a square to tick in front of each, and the tabs 1 and 2 at the top." loading="lazy"><figcaption>One group of rules. Most groups have two tabs, 1 and 2.</figcaption></figure></li>
+<li><b>Tick "No Screen Scrolling" and click OK</b></li>
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Test...</span> and walk to the next screen</b>
+<p>The new screen is there at once and doesn't slide in any more. If you liked the sliding better, take the tick out again.</p></li>
+</ol>
+
+<h3>Find the rule for your wish</h3>
+<p>The last column says how it's set in a quest made with Zelda 3-esque. This is a selection; the windows hold many more.</p>
+<div class="scroll"><table>
+<thead><tr><th>You want</th><th>Rule, and its group in <span class="menu">Quest <i>&gt;</i> Rules</span></th><th>What it does</th><th>Now</th></tr></thead>
+<tbody>
+<tr><td>Link walks diagonally</td><td>"Diagonal Movement". It's not with the rules but in <span class="menu">Quest <i>&gt;</i> Graphics <i>&gt;</i> Sprites <i>&gt;</i> Link</span></td><td>Two arrow keys together move him at an angle.</td><td>on</td></tr>
+<tr><td>Link drowns in deep water</td><td>"Link Drowns in Walkable Water" (Combos)</td><td>Without flippers he sinks, loses a quarter of a heart and is back where he came onto the screen.</td><td>on</td></tr>
+<tr><td>Blocks don't slide by accident</td><td>"Push Blocks Don't Move When Bumped" (Combos)</td><td>Link has to push for a moment.</td><td>on</td></tr>
+<tr><td>Bushes burn at once</td><td>"Burn Flags Are Triggered Instantly" (Combos)</td><td>Off: the secret opens only when the flame has gone out.</td><td>on</td></tr>
+<tr><td>Magic</td><td>"Enable Magic" (Items)</td><td>Items with a magic cost use it up. Link also needs some, see <a href="#init">below</a>.</td><td>on</td></tr>
+<tr><td>Arrows are counted</td><td>"True Arrows" (Items)</td><td>Off: each shot costs a rupee, as in the first game.</td><td>on</td></tr>
+<tr><td>His own bombs hurt Link</td><td>"Link's Bombs Hurt Link" (Items)</td><td>He has to step back in time.</td><td>off</td></tr>
+<tr><td>His own fire doesn't hurt him</td><td>"Link Isn't Hurt By Own Fire Weapons" (Items)</td><td>He can walk through the flame of his candle.</td><td>off</td></tr>
+<tr><td>Faster sword</td><td>"Quick Sword" (Items)</td><td>The next stroke can start before the last one is over.</td><td>off</td></tr>
+<tr><td>Something else than the sword on A</td><td>"Can Select A-Button Weapon On Subscreen" (Other)</td><td>In the inventory, the A button puts the chosen item on A. The sword then needs a place there too, so <a href="subscreens.html#use">give the DMap an inventory</a> such as Active (New, B+A).</td><td>off</td></tr>
+<tr><td>Beaten enemies are back every time</td><td>"Enemies Always Return" (Enemies)</td><td>Off: a cleared screen stays empty until Link has been to six other screens.</td><td>off</td></tr>
+<tr><td>Players can hurry a text along</td><td>"Messages Can Be Sped Up With The A Button" and "Messages Can Be Bypassed With The B Button" (Other)</td><td>Hold A for faster letters, press B to skip.</td><td>on</td></tr>
+<tr><td>Hearts fill up faster</td><td>"Fast Heart Refill" (Other)</td><td>Fairies and potions take less time.</td><td>off</td></tr>
+<tr><td>Saving only at certain places</td><td>"No Saving When Continuing" (Other)</td><td>The screen after a game over or <kbd>F6</kbd> has no SAVE. Players can then save only on a screen with <a href="screens.html#flags">"Save Game On Entry"</a> or on a combo of the <a href="tiles-combos.html#types">type</a> "Save Point". Make at least one.</td><td>off</td></tr>
+</tbody></table></div>
+<div class="tip"><p><b>"Bushes should fall when Link cuts them", "this wall should break"?</b> Those aren't rules. A bush that can be cut is a <a href="tiles-combos.html#types">combo type</a>, and a wall that opens is a <a href="secrets.html#flags">flag</a> with a secret.</p></div>
+<p>Two groups are best left alone. "NES Fixes" repairs mistakes of the very first version of the game and is all on. "Backward compatibility" is for old quests, and its window warns you about switching anything on there.</p>
+
+<h2 id="init">What a new game begins with</h2>
+<p><span class="menu">Quest <i>&gt;</i> Init Data</span> holds the <a href="words.html#init-data">init data</a>: everything Link has when somebody starts your quest. It has five tabs.</p>
+<div class="pair"><figure><img src="assets/img/zq-init-equipment.png" width="800" height="600" alt="Init Data, tab Equipment: groups such as Arrows and Bombs on the left, the items of the chosen group with squares to tick on the right." loading="lazy"><figcaption>Equipment: pick a group on the left, tick items on the right.</figcaption></figure><figure><img src="assets/img/zq-init-counts.png" width="800" height="600" alt="Init Data, tab Items: fields for bombs, arrows, rupees and keys, each with a start number and a maximum." loading="lazy"><figcaption>Items: how many of each, and the most he can carry.</figcaption></figure></div>
+<div class="scroll"><table>
+<thead><tr><th>Tab</th><th>What you set there</th></tr></thead>
+<tbody>
+<tr><td>Equipment</td><td>The <a href="words.html#item">items</a> Link owns: sword, shield, candle, boomerang. Tick as many as you like.</td></tr>
+<tr><td>Items</td><td>Things that are counted: bombs, arrows, rupees and keys. "Start" is what he has, "Max" the most he can carry. With 0 as the most, he can't carry any until an item such as a bag or a quiver raises it. The keys here open locked doors in every dungeon.</td></tr>
+<tr><td>Level Items</td><td>Map (M), compass (C), boss key (B) and keys (K) for one dungeon each, by the level number of its <a href="words.html#dmap">DMap</a>.</td></tr>
+<tr><td>Misc</td><td>"Starting DMap" is the place where the game begins. "Heart Containers" is how many hearts Link has, "Starting HP" how many of them are full, "Continue HP" how many are full after a game over. "Magic" has a start and a most as well, and 32 is one block of the meter. The Triforce pieces he already owns are here too.</td></tr>
+<tr><td>Constants</td><td>Gravity and falling speed. Leave them.</td></tr>
+</tbody></table></div>
+<p>To try it, open the tab Items. Under "Normal", replace the 0 at "Start" with 8, click OK and choose <span class="menu">Quest <i>&gt;</i> Test...</span> The number beside the bomb at the top is 8, and the B button lays one. A game that somebody has already begun doesn't change.</p>
+
+<h2 id="header">Title, author and password</h2>
+<p>Choose <span class="menu">Quest <i>&gt;</i> Header</span>. Players see the title and the author when they pick your quest.</p>
+<figure><img src="assets/img/zq-header.png" width="800" height="600" alt="The window Quest Header with fields for Title, Author, Quest Rev and Min. Rev and the button Change Password." loading="lazy"><figcaption>The question marks explain the two revision numbers.</figcaption></figure>
+<ul>
+<li>"Quest Rev" is your own number for this edition of the quest, such as 1.0.</li>
+<li>"Min. Rev" shuts out saved games that were begun in an edition older than the number you type. The player reads "New quest version; please restart game". Leave it empty unless you changed so much that old saves can't work. It compares sign by sign, so 1.10 counts as older than 1.9.</li>
+<li>"Change Password" sets a word that ZQuest asks for before it opens the quest. Playing needs no password.</li>
+</ul>
+<div class="warn"><p><b>Settle the title before you give the quest away.</b> A saved game remembers it. If you change the title later, the player says "Doesn't match saved game" and doesn't load the old save. And if you set a password, write it down.</p></div>
+
+<h2 id="cheats">Cheats</h2>
+<p>Look at <span class="menu">Quest <i>&gt;</i> Cheats</span> before you share your quest. In the quest from the lessons, "Enable Cheats" is already ticked, and the code for level 4, which allows everything, is 4. Take the tick out if nobody should cheat, or type codes of your own. The <a href="what-next.html#cheats">recipe for cheats</a> has the steps, and <a href="saving.html#cheats">Saving, replays, cheats</a> says what each level can do.</p>
+
+<h2 id="triforce">The Triforce and the ending</h2>
+<p>Each dungeon can give one piece of the Triforce. Its number is the level of the DMap where Link picks up the item "Triforce (Fragment)", from 1 to 8. So two dungeons with the same level give the same piece. After the pickup, Link leaves by the screen's side warp A, so that <a href="words.html#warp">warp</a> has to lead outside. <a href="lesson-5.html">Lesson 5</a> builds such a dungeon.</p>
+<p>To make a last dungeon that needs all eight pieces, give a room in it the <a href="words.html#room-type">room type</a> "Level 9 Entrance", a guy and a message. He blocks the way until Link has them all.</p>
+<h3>See your ending</h3>
+<p>The quest is won when Link steps on a square with a certain <a href="words.html#flag">flag</a>. You can try that on any screen.</p>
+<ol class="steps">
+<li><b>Go to map 4, screen 78</b></li>
+<li><b>Press <kbd>F8</kbd>, pick "15 Zelda (Win Game)" and click OK</b></li>
+<li><b>Click a square where Link can walk</b>
+<p>Then click the right mouse button to stop placing flags.</p></li>
+<li><b>Test the quest and step on that square</b>
+<p>The ending begins, with the thanks and the credits.</p></li>
+<li><b>Take the flag away again</b>
+<p>Press <kbd>F8</kbd>, choose "0 (None)" and click the square. Put the real one where your quest ends, for example behind the last boss.</p></li>
+</ol>
+<p>The words of the ending are yours to choose. Write two <a href="texts.html#write">texts</a>, one right after the other, and look at their numbers in the list: the second has to be the next number. Then choose <span class="menu">Quest <i>&gt;</i> Misc Data <i>&gt;</i> End String</span> and pick the first. The game shows it, and after it the one with the next number, whatever that is. There's room for three lines of 24 letters in each.</p>
+<figure><img src="assets/img/zq-end-string.png" width="800" height="600" alt="The window Select Ending String with a list of the quest's texts." loading="lazy"><figcaption>Pick the first of the two texts.</figcaption></figure>
+
+<h2>When it doesn't work</h2>
+<ul>
+<li><b>Link walks on water, or it stops him like a wall.</b> Drowning needs the rule and water he can walk into. Choose <span class="menu">Tools <i>&gt;</i> Fix Tools <i>&gt;</i> Liquid Solidity Fix</span> and click "Non-Solid". That opens all water of the quest.</li>
+<li><b>The magic meter is missing.</b> Tick "Enable Magic" and give Link a "Max" above 0 in Init Data.</li>
+<li><b>Nothing changed in a saved game.</b> Rules count as soon as the player loads the quest again, but init data is only for new games.</li>
+<li><b>The Triforce piece doesn't count.</b> The level of its DMap has to be 1 to 8.</li>
+</ul>

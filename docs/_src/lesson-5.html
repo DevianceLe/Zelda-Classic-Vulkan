@@ -1,0 +1,156 @@
+Lesson 5: your own dungeon
+Build a small dungeon of four rooms with a key, a locked door, a boss and a piece of the Triforce, and connect it with your land.
+<h1>Lesson 5: your own dungeon</h1>
+<p class="lead">In lesson 4 your entrance led into a dungeon from the first quest. Now you make one that belongs to you: four rooms, a key, a locked door, a boss and a piece of the Triforce.</p>
+
+<div class="box">
+<p class="t">You need</p>
+<ul>
+<li>The quest from <a href="lesson-4.html">lesson 4</a>, open in ZQuest</li>
+<li>About an hour, with testing</li>
+</ul>
+</div>
+
+<h2>The plan</h2>
+<p>Every dungeon is a small map. Draw it on paper first. This one is a square of four rooms:</p>
+<div class="scroll"><table>
+<thead><tr><th></th><th>Left</th><th>Right</th></tr></thead>
+<tbody>
+<tr><td><b>Top</b></td><td>Screen 63: the boss</td><td>Screen 64: the Triforce</td></tr>
+<tr><td><b>Bottom</b></td><td>Screen 73: the entrance</td><td>Screen 74: the key</td></tr>
+</tbody></table></div>
+<p>Link comes in at 73. The door up to the boss is locked, so he has to fetch the key from the right first. The boss guards the way to the Triforce.</p>
+<p>You could draw every wall yourself. It's quicker to copy rooms that are there already and change what's in them. That's how many dungeons are made.</p>
+
+<h2>Four rooms on a new map</h2>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Map Count</span>, click 5, then OK</b>
+<p>That gives your quest one more map, as in lesson 2.</p></li>
+<li><b>Go to map 2, screen 73, and press <kbd>C</kbd></b>
+<p><span class="menu">Edit <i>&gt;</i> Maps <i>&gt;</i> Goto Map...</span>, 2, OK, then the last full row of the small map, fourth square from the left. <kbd>C</kbd> copies the room.</p></li>
+<li><b>Go to map 5, screen 73, and choose <span class="menu">Edit <i>&gt;</i> Paste All</span></b>
+<p>The room is there with everything in it, even the way out to your land that you set in lesson 4.</p>
+<figure><img src="assets/img/zq-own-room.png" width="800" height="600" alt="The blue-green entrance room on map 5, screen 73. At the bottom right stands Side Warp A (South): 0-Overworld, 78." loading="lazy"><figcaption>The line at the bottom right has to end with 78. The small text at the top left belongs to the first quest. Leave it.</figcaption></figure></li>
+<li><b>Copy three more rooms in the same way</b>
+<div class="scroll"><table>
+<thead><tr><th>Copy this one</th><th>To this place</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td>Map 2, screen 35 (fourth row, sixth square)</td><td>Map 5, screen 63</td><td>A room with a boss</td></tr>
+<tr><td>Map 2, screen 36 (the one beside it)</td><td>Map 5, screen 64</td><td>A room with a Triforce piece</td></tr>
+<tr><td>Map 5, screen 73</td><td>Map 5, screen 74</td><td>Becomes the room with the key</td></tr>
+</tbody></table></div>
+<p>Remember: <kbd>C</kbd> on the first screen, then <span class="menu">Edit <i>&gt;</i> Paste All</span> on the second. <kbd>V</kbd> isn't enough here, because it leaves out enemies and items.</p></li>
+</ol>
+
+<h2>The doors</h2>
+<p>A door has two sides, one in each room, and you set both. The boss room and the Triforce room fit together already. The two rooms at the bottom don't.</p>
+<ol class="steps">
+<li><b>Go to map 5, screen 74, and press <kbd>F6</kbd></b>
+<p>The window "Select Door" has one button for each side of the room.</p></li>
+<li><b>Set the top, right and bottom to Wall</b>
+<p>Click a button, click Wall, then OK. The left one stays Open.</p>
+<figure><img src="assets/img/zq-door-types.png" width="800" height="600" alt="The window Select Top Door Type with a list: Wall, Open, Locked, Shutter, Bombable, Walk-through, 1-Way Shutter, Boss." loading="lazy"><figcaption>The kinds of doors. Locked needs a key, a Shutter opens when all enemies are beaten.</figcaption></figure></li>
+<li><b>Click OK in the first window too</b>
+<p>The room has one door left, the one on the left.</p></li>
+<li><b>Go to screen 73, press <kbd>F6</kbd> and set the left side to Wall</b>
+<p>Now the top is Locked, the right and the bottom are Open.</p></li>
+</ol>
+
+<h2>The key</h2>
+<ol class="steps">
+<li><b>Go to screen 74, press <kbd>E</kbd> and add two of "Stalfos (L1)"</b>
+<p>Double click the first line, type <kbd>S</kbd>, scroll down to Stalfos (L1), OK. The same with the second line, then OK. Stalfos are the skeletons.</p></li>
+<li><b>Press <kbd>I</kbd>, choose "Key (Normal)", then OK</b>
+<p>There are several keys in the list. This is the one that opens locked doors.</p></li>
+<li><b>Press <kbd>F9</kbd>, click the tab E.Flags and tick "Enemies-&gt;Item", then OK</b>
+<p>Now the key only appears when both Stalfos are beaten.</p>
+<figure><img src="assets/img/zq-own-flags.png" width="800" height="600" alt="The window Screen Data, tab E.Flags, with a red frame around the tick at Enemies-&gt;Item." loading="lazy"><figcaption>The boss room has the same tick, and "Dungeon Boss (Don't Return)" too.</figcaption></figure></li>
+<li><b>Drag the key from the top left corner to the middle of the room</b>
+<p>Put it on the floor, not on a statue: Link has to reach it.</p>
+<figure><img src="assets/img/zq-own-key-room.png" width="800" height="600" alt="The key room: one door on the left, a key in the middle of the floor, and two Stalfos in the black box at the bottom." loading="lazy"><figcaption>One door, two Stalfos, one key.</figcaption></figure></li>
+</ol>
+
+<h2>The boss and the Triforce</h2>
+<p>These two rooms are nearly finished, because they came with everything in them. Have a look at screen 63: in the black box is Aquamentus, a dragon. The heart container appears when it's beaten, and the shutter on the right opens at the same moment.</p>
+<figure><img src="assets/img/zq-own-boss-room.png" width="800" height="600" alt="The boss room with blocks on the right side, a heart container between them and a shutter behind it." loading="lazy"><figcaption>The heart container stands right in the way to the next room.</figcaption></figure>
+<p>In the Triforce room, only the way home is still wrong. Whoever takes a Triforce piece leaves the dungeon through the screen's side warp A.</p>
+<ol class="steps">
+<li><b>Go to screen 64 and press <kbd>F11</kbd></b></li>
+<li><b>Double click the 37 at "Screen", type 78, then click OK</b>
+<p>As in lesson 4: 78 is your screen with the entrance.</p></li>
+</ol>
+
+<h2>Turn the map into a dungeon</h2>
+<p>So far it's four rooms on a map. A <a href="words.html#dmap">DMap</a> makes a dungeon of them.</p>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> DMaps</span>, click line 10, then Edit</b>
+<p>It's the first one that has no name yet.</p></li>
+<li><b>Click into Name and type <code>My Dungeon</code></b></li>
+<li><b>Fill in the tab Mechanics</b>
+<ul>
+<li>Map: 5</li>
+<li>Type: NES Dungeon</li>
+<li>Level: 10</li>
+<li>Compass: 64, the room the compass points to</li>
+<li>Continue: 73, where Link starts again when he dies in here</li>
+</ul>
+<p>Double click a number to replace it. If the old one stays, delete it with <kbd>Backspace</kbd>.</p>
+<figure><img src="assets/img/zq-own-dmap.png" width="800" height="600" alt="The window Edit DMap (10), filled in. Red frames are around Map 5, NES Dungeon, Level 10, Compass 64 and Continue 73." loading="lazy"><figcaption>Your four rooms show up in the left picture.</figcaption></figure></li>
+<li><b>Click the tab Appearance and choose "001 - Zelda1 Level-1" at Color</b>
+<p>The <a href="words.html#palette">palette</a> comes from here, not from the rooms. Level-1 is the blue-green you see in ZQuest. The lines below have other colors. Try them later.</p>
+<figure><img src="assets/img/zq-own-dmap-look.png" width="800" height="600" alt="The tab Appearance with a red frame around the color 001 - Zelda1 Level-1." loading="lazy"><figcaption>With 000 the dungeon would have the colors of the land: yellow floor, green walls.</figcaption></figure></li>
+<li><b>Click the tab Music and choose Dungeon at "Midi:"</b>
+<p>Without it, your dungeon is silent. <a href="sound.html">Music and sound</a> has more.</p></li>
+<li><b>Click OK, then Done</b></li>
+</ol>
+<div class="tip"><p><b>Why level 10?</b> Everything that belongs to one dungeon is kept under its level: which boss is beaten, map, compass, Triforce piece. 1 to 9 are taken by the dungeons of the first quest. If you want your Triforce piece to show up in the inventory, though, the level has to be from 1 to 8. Take one whose old dungeon isn't in your quest.</p></div>
+
+<h2>The way in</h2>
+<ol class="steps">
+<li><b>Go to map 4, screen 78, and press <kbd>F10</kbd></b>
+<p>It's your screen with the Octoroks. The entrance still leads to the first quest's dungeon.</p></li>
+<li><b>Choose "10-My Dungeon" at DMap</b>
+<p>The type stays Entrance/Exit. The screen has to be 73.</p>
+<figure><img src="assets/img/zq-own-entrance.png" width="800" height="600" alt="The Tile Warp window: Entrance/Exit, DMap 10-My Dungeon in a red frame, screen 73." loading="lazy"><figcaption>Only the DMap changes.</figcaption></figure></li>
+<li><b>Click OK, then press <kbd>F2</kbd> to save</b></li>
+</ol>
+
+<h2>Play it</h2>
+<p>Go to map 4, screen 77, choose <span class="menu">Quest <i>&gt;</i> Test...</span> and click Test. Get the sword, go to the right and into the entrance.</p>
+<ol class="steps">
+<li><b>Take the door on the right and beat the two Stalfos</b>
+<p>The key appears. Take it.</p>
+<figure><img src="assets/img/own-key.png" width="640" height="480" alt="Link in the door of the key room. The key lies in the middle of the floor." loading="lazy"><figcaption>Both Stalfos are gone, the key is there.</figcaption></figure></li>
+<li><b>Go back and walk up against the locked door</b>
+<p>It opens, and the key is used up.</p></li>
+<li><b>Beat the dragon</b>
+<p>It stays on the right side and spits fireballs. Hit it when it comes closer.</p>
+<div class="pair"><figure><img src="assets/img/own-boss.png" width="640" height="480" alt="Link enters the boss room from below. The green dragon stands on the right in front of a shutter and spits fireballs." loading="lazy"><figcaption>The way on is closed.</figcaption></figure><figure><img src="assets/img/own-container.png" width="640" height="480" alt="The same room without the dragon. A heart container lies on the right, and the door behind it is open." loading="lazy"><figcaption>The dragon is beaten, the shutter is open.</figcaption></figure></div></li>
+<li><b>Take the heart container and go on to the right</b></li>
+<li><b>Walk around the blocks and take the Triforce piece from below</b>
+<figure><img src="assets/img/own-triforce.png" width="640" height="480" alt="Link in the last room. The Triforce piece lies in the middle, surrounded by blocks that are open at the bottom." loading="lazy"><figcaption>The blocks have a gap at the bottom.</figcaption></figure>
+<p>Link holds it up, his hearts fill, and he stands in front of your entrance again.</p></li>
+</ol>
+<div class="tip"><p><b>Too hard for a quick test?</b> In a test all cheats are on. Hold <kbd>Ctrl</kbd> and <kbd>Shift</kbd> and press <kbd>K</kbd> to beat every enemy in the room, or <kbd>H</kbd> to fill your hearts.</p></div>
+
+<h2>If something is different</h2>
+<div class="scroll"><table>
+<thead><tr><th>What you see</th><th>What to look at</th></tr></thead>
+<tbody>
+<tr><td>You're in the old dungeon with more rooms</td><td>Map 4, screen 78, <kbd>F10</kbd>: the DMap has to be 10-My Dungeon</td></tr>
+<tr><td>The colors are those of the land</td><td>DMap 10, tab Appearance: Color</td></tr>
+<tr><td>The key is there before the fight</td><td>Screen 74, <kbd>F9</kbd>, tab E.Flags: "Enemies-&gt;Item"</td></tr>
+<tr><td>A door is open on one side and a wall on the other</td><td><kbd>F6</kbd> in both rooms</td></tr>
+<tr><td>The dragon isn't there, and no heart container either</td><td>DMap 10: a level that another dungeon has too. When its boss is beaten, yours is gone as well.</td></tr>
+<tr><td>After the Triforce you come out in the wrong place</td><td>Screen 64, <kbd>F11</kbd>: DMap 0-Overworld, screen 78</td></tr>
+</tbody></table></div>
+
+<h2>Make it yours</h2>
+<ul>
+<li>Another color: DMap 10, tab Appearance. More on <a href="colors.html">Colors</a>.</li>
+<li>A door that closes behind Link until the fight is over: <a href="secrets.html#kill-all">Secrets and puzzles</a></li>
+<li>Another boss, or a stronger one: <a href="enemies.html#boss">Enemies and bosses</a></li>
+<li>Stairs to a hidden room: <a href="warps.html#stairs">Warps and DMaps</a></li>
+<li>More rooms: copy one, set its doors, and it belongs to the dungeon at once, because it's on map 5</li>
+</ul>
+<p>All other editors have a page of their own in the part <b>ZQuest in depth</b>. Start with <a href="tiles-combos.html">Tiles and combos</a>, or read <a href="what-next.html">What next</a> for short recipes.</p>

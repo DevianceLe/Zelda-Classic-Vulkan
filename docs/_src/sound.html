@@ -1,0 +1,103 @@
+Music and sound
+Choose the music for each place and for single screens, use music files and their tracks, and exchange the sounds of the game.
+<h1>Music and sound</h1>
+<p class="lead">Give your land, your dungeon and the room of your boss different music, play your own files, and exchange any sound of the game for one of yours.</p>
+
+<p>There are two kinds of music in a quest:</p>
+<div class="scroll"><table>
+<thead><tr><th></th><th>MIDI</th><th>Music file</th></tr></thead>
+<tbody>
+<tr><td>What it is</td><td>Only the notes. The game plays them with its own instruments</td><td>A recording, or music from an old console: <code>.mp3</code>, <code>.ogg</code>, <code>.nsf</code> and others</td></tr>
+<tr><td>Where it is</td><td>Inside the <code>.qst</code></td><td>Beside the <code>.qst</code>. You have to give it away with your quest</td></tr>
+<tr><td>Where you choose it</td><td>For a place or for one screen</td><td>For a place only</td></tr>
+</tbody>
+</table></div>
+<p>The game looks for music in this order: first the MIDI of the screen, then the music file of the place, then the MIDI of the place.</p>
+
+<h2 id="dmap">Music for a place</h2>
+<p>A place is a <a href="words.html#dmap">DMap</a>. Your land is one, each dungeon is another.</p>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> DMaps</span>, click 0-Overworld, then Edit</b></li>
+<li><b>Click the tab Music</b>
+<figure><img src="assets/img/zq-dmap-music.png" width="800" height="600" alt="The window Edit DMap (0), tab Music. Midi is Overworld. In the box Enhanced Music are the file zelda.nsf, the track 03 and the buttons Load and Clear." loading="lazy"><figcaption>"Enhanced Music" is the music file. "Midi:" is what plays if the file is missing.</figcaption></figure></li>
+<li><b>Choose 01 at "Track:"</b>
+<p>The file <code>zelda.nsf</code> comes with ZC and has several pieces of music in it. 03 is the one of the overworld, 01 is the title music.</p></li>
+<li><b>Click OK, then Done</b></li>
+<li><b>Go to map 4, screen 77, and choose <span class="menu">Quest <i>&gt;</i> Test...</span></b>
+<p>Your land now has the title music. Go into the dungeon, and its own music plays.</p></li>
+</ol>
+<p>Clear takes the file out, and the place plays its MIDI. For a silent place, click Clear and choose (None) at "Midi:".</p>
+
+<h3>Other music on one screen</h3>
+<p>Good for a boss, or for a village in the middle of your land.</p>
+<ol class="steps">
+<li><b>Go to the screen, press <kbd>F9</kbd> and click the tab S.Data 1</b></li>
+<li><b>Choose Level 9 at "Screen MIDI:"</b>
+<p>"Use DMap MIDI" means that the screen has nothing of its own. (None) makes it silent. Your own MIDIs are at the end of the list. Music files aren't in it.</p>
+<figure><img src="assets/img/zq-screen-data-1.png" width="800" height="600" alt="The window Screen Data, tab S.Data 1. At Screen MIDI it says Use DMap MIDI." loading="lazy"><figcaption>"Screen MIDI:" is at the left.</figcaption></figure></li>
+<li><b>Click OK and test</b>
+<p>The music changes when Link comes in, and changes back when he leaves.</p></li>
+</ol>
+
+<h2 id="files">Your own music</h2>
+<h3>A music file</h3>
+<ol class="steps">
+<li><b>Save your quest and copy the music file into the same folder</b>
+<p>Do that first. ZQuest looks beside your quest to see how many tracks the file has.</p></li>
+<li><b>On the DMap's tab Music, click Load and pick the file</b></li>
+<li><b>Choose a track, if there's more than one</b>
+<p>Only <code>.nsf</code> and <code>.gbs</code> files have several. For others the list stays gray.</p></li>
+<li><b>Click OK, then Done, and test</b></li>
+</ol>
+<p>To hear what's in a file before you choose, use <span class="menu">Etc <i>&gt;</i> Play music</span> and pick it. <span class="menu">Etc <i>&gt;</i> Change track</span> goes to another track, <span class="menu">Etc <i>&gt;</i> Stop tunes</span> ends it.</p>
+<div class="tip"><p><b>Give the file a name nobody else uses.</b> The game looks in the folder of the player first, and beside the quest after that. If your file is called <code>zelda.nsf</code> as well, the one that comes with ZC plays.</p></div>
+
+<h3>A MIDI inside the quest</h3>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Audio <i>&gt;</i> MIDIs</span>, click a line that says (Empty), then Edit</b></li>
+<li><b>Click Load and pick a <code>.mid</code> file</b>
+<figure><img src="assets/img/zq-midi-editor.png" width="800" height="600" alt="The window MIDI Specs with the button Load, four buttons to stop and play, and the fields Name, Volume, Loop, Start, Loop Start and Loop End." loading="lazy"><figcaption>The square stops the music, one triangle plays it, two and three jump ahead.</figcaption></figure></li>
+<li><b>Type -1 at "Loop Start:" and -1 at "Loop End:"</b>
+<p>Then the whole piece plays again and again. If you edit the same music another day, a long number like the one in the picture may stand there. Type -1 in both again before you click OK. Otherwise only the last notes repeat.</p></li>
+<li><b>Type a name you'll know again, click OK, then Done</b></li>
+<li><b>Choose it at "Midi:" on a DMap, or at "Screen MIDI:" on a screen</b>
+<p>On the DMap, also click Clear. Otherwise the music file plays and not your MIDI.</p></li>
+</ol>
+
+<h2 id="sfx">Exchange a sound</h2>
+<p>Every sound of the game has a number, and all of them are in the quest. If you exchange number 10, you hear yours each time an enemy dies.</p>
+<ol class="steps">
+<li><b>Choose <span class="menu">Quest <i>&gt;</i> Audio <i>&gt;</i> SFX Data</span></b>
+<figure><img src="assets/img/zq-sfx-list.png" width="800" height="600" alt="The window Select SFX with a numbered list: 1 Arrow, 2 Sword beam, 3 Bomb blast, 4 Boomerang and so on." loading="lazy"><figcaption>SFX is short for sound effects.</figcaption></figure></li>
+<li><b>Click "10: Enemy dies", then Edit</b>
+<p>Click Play to hear what is there now.</p></li>
+<li><b>Click Load and pick a <code>.wav</code> file</b>
+<p>Other kinds don't work here. Take a short sound.</p></li>
+<li><b>Click Play to hear it, then OK, then Done</b></li>
+<li><b>Test it: beat an enemy</b></li>
+</ol>
+<div class="tip"><p><b>Want the old sound back?</b> Edit the same line, click Default, then OK.</p></div>
+<h3>Add a sound without losing one</h3>
+<p>The game itself uses the numbers 1 to 60. After them the list has free places with names like s061. Load your sound there, give it a name, and choose it in one of these places:</p>
+<div class="scroll"><table>
+<thead><tr><th>Where</th><th>When you hear it</th></tr></thead>
+<tbody>
+<tr><td><kbd>F9</kbd>, S.Data 2, "Ambient Sound:"</td><td>All the time on this screen, again and again: the sea, the wind</td></tr>
+<tr><td><kbd>F9</kbd>, S.Data 2, "Boss Roar Sound:"</td><td>The same, until the <a href="enemies.html#boss">boss of the dungeon</a> is beaten</td></tr>
+<tr><td><kbd>F9</kbd>, S.Data 2, "Hold Up Item Sound:"</td><td>When Link holds up an item he found here</td></tr>
+<tr><td><kbd>F9</kbd>, S.Data 2, "Secret Sound:"</td><td>When a <a href="secrets.html">secret</a> opens on this screen</td></tr>
+<tr><td>An <a href="items.html#edit">item</a>, tab Pickup</td><td>When Link picks it up. You type the number of the sound</td></tr>
+<tr><td>An item, tab Action</td><td>When Link uses it. You type the number here too</td></tr>
+<tr><td>An <a href="enemies.html#edit">enemy</a>, tab Data 2</td><td>While it's there, when it's hit, and when it dies</td></tr>
+</tbody>
+</table></div>
+<figure><img src="assets/img/zq-screen-data-2.png" width="800" height="600" alt="The window Screen Data, tab S.Data 2, with the fields Ambient Sound, Boss Roar Sound, Hold Up Item Sound and Secret Sound." loading="lazy"><figcaption>The sounds of a screen. 0 means none.</figcaption></figure>
+
+<h2>When you don't hear what you expect</h2>
+<ul>
+<li><b>The wrong music plays.</b> Go through the order from the top of this page: the screen's MIDI first, then the file, then the MIDI of the place. Check too that Link is in the DMap you changed.</li>
+<li><b>Your friend hears other music than you.</b> The music file isn't beside the quest there. It has to have the same name as in ZQuest, and that includes capital letters.</li>
+<li><b>The list "Track:" is gray, but the file has several.</b> The file wasn't beside your quest when you clicked Load. Copy it there and load it again.</li>
+<li><b>ZQuest says "Could not open file" for a sound.</b> The <code>.wav</code> has to be uncompressed, with 8 or 16 bits. Most sound programs call that PCM when you export.</li>
+<li><b>There's no sound at all.</b> See <a href="problems.html#no-sound">There's no sound, or no music</a>.</li>
+</ul>
