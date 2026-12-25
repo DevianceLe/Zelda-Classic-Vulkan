@@ -1182,6 +1182,8 @@ void handle_event(const SDL_Event &ev)
       return;   // ... which has been closed since: the game's window hasn't lost the keyboard
    if (zcport_sdl::display_event(ev))
       return;   // Alt+Enter (platform_display.cpp)
+   if (zcport_touch::own_click(ev))
+      return;   // a finger on MENU is no click beside the menu it opens
    if (zcui_platform::event(ev))
       return;   // input for an open menu or dialog, not for the game
    if (zcport_touch::event(ev))

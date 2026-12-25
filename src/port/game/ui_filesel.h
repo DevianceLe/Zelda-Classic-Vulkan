@@ -64,7 +64,8 @@ enum RequestKind
     REQ_UP,                 // the parent folder
     REQ_OK,                 // the OK button (text = the path field)
     REQ_CANCEL,             // Cancel, Esc, B, the close button (text = the path field)
-    REQ_FILTER              // a filter was chosen (index)
+    REQ_FILTER,             // a filter was chosen (index)
+    REQ_ADD                 // the "Add quests" button (Android): the device's file picker
 };
 
 struct Request
@@ -90,6 +91,7 @@ struct State
     std::vector<zcui_fs::Place> places; // game folder and user folders
     std::vector<zcui_fs::Place> drives;
     size_t path_capacity;               // bytes for the path field (UTF-8)
+    bool can_add;                       // Android: show "Add quests"
 
     // Updated by the game thread.
     int filter;                         // MODE_BROWSE
@@ -110,7 +112,7 @@ struct State
     // Updated by the view.
     std::vector<Request> requests;
 
-    State() : active(false), serial(0), mode(MODE_FILE), path_capacity(0), filter(0), at_root(false),
+    State() : active(false), serial(0), mode(MODE_FILE), path_capacity(0), can_add(false), filter(0), at_root(false),
               unreadable(false), loading(false), list_serial(0), path_serial(0), sel(-1), scroll_to_sel(false), focus_sel(false) {}
 };
 

@@ -99,11 +99,26 @@ jobs:
           Copy-Item packaging\android\soundfont.sf2 android-data
           "ZPLAYER_DATA_DIR=$PWD\android-data" >> $env:GITHUB_ENV
 
+      # The key every published APK is signed with: Android refuses to install an update
+      # that is signed with another one. (ANDROID_KEYSTORE: the keystore file in base64.)
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          if ($env:KEYSTORE) {
+            [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\zc.keystore", [Convert]::FromBase64String($env:KEYSTORE))
+            "ZC_ANDROID_KEYSTORE=$env:RUNNER_TEMP\zc.keystore" >> $env:GITHUB_ENV
+          } else {
+            Write-Output "::warning::No ANDROID_KEYSTORE secret: this APK can't be installed over another build's."
+          }
+
       - name: Build
-        run: android\gradlew.bat -p android assembleDebug --no-daemon
+        env:
+          ZC_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: android\gradlew.bat -p android assembleRelease --no-daemon
 
       - name: Name the APK
-        run: Copy-Item android\app\build\outputs\apk\debug\app-debug.apk "ZC-$env:VERSION-Vulkan-Android.apk"
+        run: Copy-Item android\app\build\outputs\apk\release\app-release.apk "ZC-$env:VERSION-Vulkan-Android.apk"
 
       - uses: actions/upload-artifact@v4
         with:

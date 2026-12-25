@@ -51,14 +51,31 @@ android {
         }
     }
 
+    // Android installs an update only over an app signed with the same key, and removing the
+    // app removes its saves and quests: published builds need one key that stays. GitHub
+    // passes it in (.github/workflows/build.yml). Without it, this computer's debug key is used.
+    signingConfigs {
+        if (System.getenv('ZC_ANDROID_KEYSTORE')) {
+            zc {
+                storeFile file(System.getenv('ZC_ANDROID_KEYSTORE'))
+                storePassword System.getenv('ZC_ANDROID_KEYSTORE_PASSWORD')
+                keyAlias 'zc'
+                keyPassword System.getenv('ZC_ANDROID_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    // Publish "release": "debug" compiles the game without any optimization.
     buildTypes {
         release {
             minifyEnabled false
+            signingConfig signingConfigs.findByName('zc') ?: signingConfigs.debug
         }
     }
 
     lint {
         abortOnError = false
+        checkReleaseBuilds = false
     }
 }
 

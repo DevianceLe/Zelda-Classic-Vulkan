@@ -254,7 +254,13 @@ cmake --build build --target zplayer zqeditor
 
 They need the same game data and `soundfont.sf2` beside them, plus `libMoltenVK.dylib` from the [MoltenVK releases](https://github.com/KhronosGroup/MoltenVK/releases).
 
-The Android player is a Gradle project in [`android/`](android/). It targets `arm64-v8a` and `x86_64`.
+The Android player is a Gradle project in [`android/`](android/). It targets `arm64-v8a` and `x86_64`. Build it with the JDK 17 and Android's SDK; `ZPLAYER_DATA_DIR` names the folder with the game data (the files of `packaging/windows` and `packaging/android`):
+
+```bash
+ANDROID_HOME=~/Android/Sdk ZPLAYER_DATA_DIR=~/zc-data android/gradlew -p android assembleRelease
+```
+
+Take `assembleRelease`, not `assembleDebug`, which compiles the game without optimization and runs about three times slower. An APK is signed with your computer's debug key unless `ZC_ANDROID_KEYSTORE` (a keystore file with a key named `zc`) and `ZC_ANDROID_KEYSTORE_PASSWORD` are set. GitHub takes both from the repository's secrets `ANDROID_KEYSTORE` (the file in base64) and `ANDROID_KEYSTORE_PASSWORD`. Published versions need the same key each time: Android doesn't install an update that is signed with another one.
 
 To build the player and ZQuest on Linux, install the tools and libraries (these are the Debian 13 names):
 

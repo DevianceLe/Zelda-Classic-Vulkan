@@ -121,7 +121,8 @@ void press(int logical)
     int k = keys[logical];
     g_down_key[logical] = k;
     if (k > 0 && k < KEY_MAX)
-        zcport_key_down(k, ascii_for(k));
+        // (MENU without a typed key: held down, that one repeats and closes the menu again)
+        zcport_key_down(k, logical == ZCPORT_TOUCH_MENU ? -1 : ascii_for(k));
 }
 
 void release(int logical)
@@ -446,6 +447,25 @@ void physical_input()
         return;
     if (setting_mode() == zcdisplay::TOUCH_AUTO && g_seen_touch && g_fingers.empty())
         g_seen_touch = false;
+}
+
+bool own_click(const SDL_Event &ev)
+{
+    if (!g_window || !enabled() || zcui::session_active())
+        return false;
+    float x, y;
+    if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.which == SDL_TOUCH_MOUSEID) {
+        x = ev.button.x;
+        y = ev.button.y;
+    }
+    else if (ev.type == SDL_EVENT_MOUSE_MOTION && ev.motion.which == SDL_TOUCH_MOUSEID) {
+        x = ev.motion.x;
+        y = ev.motion.y;
+    }
+    else
+        return false;
+    layout();
+    return g_layout_ok && hit(x, y) != C_NONE;
 }
 
 bool event(const SDL_Event &ev)

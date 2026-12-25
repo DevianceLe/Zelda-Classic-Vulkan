@@ -53,6 +53,10 @@
 #if defined(__SWITCH__)
 extern bool close_button_quit;   // src/zelda.cpp
 #endif
+#if defined(__ANDROID__)
+#include "zcport/android_quests.h"
+#include <sys/stat.h>
+#endif
 
 #include <algorithm>
 #include <cctype>
@@ -245,8 +249,24 @@ std::string format_size(uint64_t n)
     return b;
 }
 
+#if defined(__ANDROID__)
+/* The game's folder, ending with a separator. */
+std::string game_folder()
+{
+    char cwd[1024];
+    _al_getdcwd(_al_getdrive(), cwd, sizeof(cwd) - 1);
+    put_backslash(cwd);
+    return canonical(cwd);
+}
+#endif
+
 bool is_root(const std::string &dir)
 {
+#if defined(__ANDROID__)
+    // An app sees nothing but its own files: the game's folder is the top of what there is.
+    if(dir == game_folder())
+        return true;
+#endif
 #ifdef _WIN32
     return dir.size() <= 3 && dir.size() >= 2 && dir[1] == DEVICE_SEPARATOR;
 #elif defined(__SWITCH__)
@@ -261,6 +281,20 @@ std::vector<Crumb> make_crumbs(const std::string &dir)
 {
     std::vector<Crumb> out;
     size_t start = 0;
+#if defined(__ANDROID__)
+    const std::string game = game_folder();
+    const bool inside = dir.compare(0, game.size(), game) == 0;
+    if(inside)
+    {
+        Crumb c;
+        c.label = "Game folder";
+        c.path = game;
+        out.push_back(c);
+        start = game.size();
+    }
+#else
+    const bool inside = false;
+#endif
 #ifdef _WIN32
     if(dir.size() >= 2 && dir[1] == DEVICE_SEPARATOR)
     {
@@ -271,7 +305,7 @@ std::vector<Crumb> make_crumbs(const std::string &dir)
         start = dir.size() >= 3 ? 3 : 2;
     }
 #else
-    if(!dir.empty() && dir[0] == '/')
+    if(!inside && !dir.empty() && dir[0] == '/')
     {
         Crumb c;
         c.label = "/";
@@ -592,6 +626,11 @@ void handle(Session &se, const Request &r)
     case REQ_FILTER:
         change_filter(se, r.index);
         break;
+    case REQ_ADD:
+#if defined(__ANDROID__)
+        zcport_android_pick_quests();
+#endif
+        break;
     }
 }
 
@@ -623,6 +662,16 @@ std::vector<zcui_fs::Place> make_places()
     std::string name = game.path.substr(0, game.path.size() - 1);
     game.detail = zcui_fs::native_to_utf8(get_filename(name.c_str()));
     out.push_back(game);
+#if defined(__ANDROID__)
+    // (the user's folders aren't open to an app: what it was given is here)
+    mkdir(ZCPORT_ANDROID_QUEST_DIR, 0755);
+    zcui_fs::Place quests;
+    quests.drive = false;
+    quests.label = "Your quests";
+    quests.path = game.path + ZCPORT_ANDROID_QUEST_DIR "/";
+    out.push_back(quests);
+    return out;
+#endif
     std::vector<zcui_fs::Place> user = zcui_fs::user_folders();
     for(size_t i = 0; i < user.size(); ++i)
     {
@@ -668,7 +717,11 @@ Result run(Session &se, const char *message, const std::vector<std::string> &fil
     }
 
     std::vector<zcui_fs::Place> places = make_places();
+#if defined(__ANDROID__)
+    std::vector<zcui_fs::Place> drives;
+#else
     std::vector<zcui_fs::Place> drives = zcui_fs::drives();
+#endif
     for(size_t i = 0; i < drives.size(); ++i)
         drives[i].path = canonical(drives[i].path);
     const char *ok = get_config_text("OK");
@@ -691,6 +744,9 @@ Result run(Session &se, const char *message, const std::vector<std::string> &fil
         st.places = places;
         st.drives = drives;
         st.path_capacity = (size_t)se.size * 3 + 16;
+#if defined(__ANDROID__)
+        st.can_add = se.tokens.size() == 1 && same_ci(se.tokens[0], "qst");
+#endif
         st.path_utf8 = zcui_fs::native_to_utf8(se.edit.c_str());
         st.path_serial = 1;
         st.loading = true;
@@ -710,6 +766,15 @@ Result run(Session &se, const char *message, const std::vector<std::string> &fil
             handle(se, reqs[i]);
         if(se.done)
             break;
+#if defined(__ANDROID__)
+        char added[1024];
+        if(state().can_add && zcport_android_take_added(added, sizeof(added)))
+        {
+            se.edit = clip(canonical(added), se.size);
+            publish_edit(se);
+            show_folder(se, get_filename(se.edit.c_str()), false);
+        }
+#endif
 #if defined(__SWITCH__)
         if(close_button_quit)   // HOME is closing the software
         {

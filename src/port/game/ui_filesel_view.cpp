@@ -202,8 +202,27 @@ void draw_toolbar(State &st, float s)
     ImGui::EndDisabled();
     ImGui::SameLine();
 
+    // "Add quests" (Android), at the right end of the row
+    float add_w = 0.0f;
+    if(st.can_add)
+    {
+        static const char *const label = "Add quests...";
+        const ImVec2 at = ImGui::GetCursorPos();
+        const float w = ImGui::CalcTextSize(label).x + style.FramePadding.x * 4.0f;
+        add_w = w + style.ItemSpacing.x;
+        ImGui::SetCursorPosX(at.x + std::max(0.0f, ImGui::GetContentRegionAvail().x - w));
+        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_HeaderActive));
+        ImGui::BeginDisabled(st.loading);
+        if(ImGui::Button(label, ImVec2(w, 0.0f)))
+            push(st, REQ_ADD, 0, std::string(), io.NavVisible);
+        ImGui::EndDisabled();
+        ImGui::PopStyleColor();
+        ImGui::SameLine();
+        ImGui::SetCursorPos(at);
+    }
+
     // Breadcrumbs: the last ones that fit.
-    const float avail = ImGui::GetContentRegionAvail().x;
+    const float avail = ImGui::GetContentRegionAvail().x - add_w;
     const float sep_w = fh * 0.55f;
     std::vector<float> widths;
     float total = 0.0f;
@@ -303,6 +322,8 @@ void draw_places(State &st, float s)
     ImGui::PopStyleColor();
     for(size_t i = 0; i < st.places.size(); ++i)
         place_item(st, st.places[i], s);
+    if(st.drives.empty())
+        return;                         // Android
     ImGui::Spacing();
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     ImGui::TextUnformatted("Drives");
