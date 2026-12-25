@@ -1,3 +1,20 @@
+## What's new in X.17.1
+
+The Android app plays your own quests now, and runs about three times faster.
+
+**Android**
+
+- Add your own quests: Browse > Add quests... opens Android's file picker. Take one or several `.qst` files, or the `.zip` a quest was downloaded as: it is unpacked, with the quest's music. From another app, use Open with or Share and choose ZC. No permissions are needed
+- About three times faster. Earlier versions were compiled without optimization by mistake
+- Runs on devices without Vulkan too
+- The MENU button opens the menu every time. Before, the menu often closed again at once
+- No green frame around the picture when a gamepad or keyboard is used
+- **Remove the old app before you install this one.** Every version until now was signed with a different key, and Android doesn't install over those. Removing the app deletes its saved games
+
+**Fixes**
+
+- Accented letters in a quest's file name are shown right when you choose a custom quest (Linux, macOS, Android and Nintendo Switch)
+
 ## What's new in X.17
 
 3.0's script debugger, replays and control schemes in the player, and the last big pieces of 3.0's editor in ZQuest. 2.53 quests are unchanged.

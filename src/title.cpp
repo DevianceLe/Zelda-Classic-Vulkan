@@ -45,6 +45,7 @@
 
 #include "port/game/zcmusic_port.h"
 #include "port/game/save_backups.h"
+#include "zcport/android_quests.h"
 
 
 inline bool quest_exists(const char *filename) 
@@ -3281,6 +3282,43 @@ bool load_custom_game(int file)
     return false;
 }
 
+/* The chosen quest's file name for the window below, whose text is Latin-1: file names are
+ * UTF-8 everywhere but in Windows ("Legende" with an accent came out as two odd letters). */
+static char *quest_file_label()
+{
+#ifdef _WIN32
+    return get_filename(qstpath);
+#else
+    static char label[2048];
+    const unsigned char *p = (const unsigned char *)get_filename(qstpath);
+    size_t n = 0;
+
+    while(*p && n + 1 < sizeof(label))
+    {
+        unsigned c = *p++;
+
+        if(c >= 0xC0)
+        {
+            c = c < 0xE0 ? c & 0x1F : c < 0xF0 ? c & 0x0F : c & 0x07;
+
+            while((*p & 0xC0) == 0x80)
+                c = (c << 6) | (*p++ & 0x3F);
+
+            if(c == 0x2019)
+                c = '\'';
+
+            if(c > 0xFF)
+                c = '?';
+        }
+
+        label[n++] = (char)c;
+    }
+
+    label[n] = 0;
+    return label;
+#endif
+}
+
 int custom_game(int file)
 {
     if(!zc_only_quest.empty())
@@ -3304,9 +3342,15 @@ int custom_game(int file)
     {
         sprintf(qstpath,"%s", saves[file].qstpath);
     }
+#if defined(__ANDROID__)
+    // Nothing chosen for this save yet: the quest that was added last, or where such quests are
+    char added[1024];
+    if(!saves[file].qstpath[0] && zcport_android_start_path(added, sizeof(added)))
+        canonicalize_filename(qstpath, added, 2048);
+#endif
     
     gamemode_dlg[0].dp2 = lfont;
-    gamemode_dlg[2].dp = get_filename(qstpath);
+    gamemode_dlg[2].dp = quest_file_label();
     
     if(get_quest_info(&h,infostr)==0)
     {
@@ -3349,7 +3393,7 @@ int custom_game(int file)
         {
             //      strcpy(qstpath, path);
             replace_extension(qstpath,path,"qst",2047);
-            gamemode_dlg[2].dp = get_filename(qstpath);
+            gamemode_dlg[2].dp = quest_file_label();
             
             if(get_quest_info(&h,infostr)==0)
             {

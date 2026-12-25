@@ -3,7 +3,7 @@
 [![Build](https://github.com/DevianceLe/Zelda-Classic-Vulkan/actions/workflows/build.yml/badge.svg)](https://github.com/DevianceLe/Zelda-Classic-Vulkan/actions/workflows/build.yml)
 
 > [!NOTE]
-> **X.17 is the first stable release.** Take it from the [Releases page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest). Its updates will be X.17.1, X.17.2 and so on. New features go into X.18-PRE, the development version (see [Versions](#versions)).
+> **X.17 is the first stable release.** Take it from the [Releases page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest). Its updates will be X.17.1, X.17.2 and so on. New features go into X.18-PRE, the development version, which has [builds of its own](#x18-pre-the-development-version).
 >
 > Keep copies of your quests and saved games all the same: a quest saved in a newer build can't be opened by older versions of Zelda Classic.
 
@@ -46,9 +46,26 @@ Zelda Classic is a game engine and quest editor for making and playing custom ad
 
 ## Downloads
 
-Get the latest Windows zips (x86, x64, ARM64), Linux `.tar.gz` (x86_64, aarch64), Switch zip and Android APK from the [Releases page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest).
+### X.17, the stable release
 
-The macOS download is one program for Apple Silicon and Intel. If the latest release has none, take the one from [X.15](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/tag/vX.15). The first builds of this port are in [`downloads/`](downloads/).
+| System | Download |
+|---|---|
+| Windows 10/11, 64-bit (most computers) | [ZCZQ-X.17-Vulkan-Windows-x64.zip](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17/ZCZQ-X.17-Vulkan-Windows-x64.zip) |
+| Windows 10, 32-bit | [ZCZQ-X.17-Vulkan-Windows-x86.zip](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17/ZCZQ-X.17-Vulkan-Windows-x86.zip) |
+| Windows on ARM | [ZCZQ-X.17-Vulkan-Windows-arm64.zip](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17/ZCZQ-X.17-Vulkan-Windows-arm64.zip) |
+| Linux, x86_64 (most computers) | [ZC-X.17-Vulkan-Linux-x86_64.tar.gz](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17/ZC-X.17-Vulkan-Linux-x86_64.tar.gz) |
+| Linux, ARM64 | [ZC-X.17-Vulkan-Linux-aarch64.tar.gz](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17/ZC-X.17-Vulkan-Linux-aarch64.tar.gz) |
+| macOS 11+, Apple Silicon and Intel | [ZC-X.17-Vulkan-macOS.tar.gz](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17/ZC-X.17-Vulkan-macOS.tar.gz) |
+| Nintendo Switch (homebrew) | [ZC-X.17-Vulkan-Switch.zip](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17/ZC-X.17-Vulkan-Switch.zip) |
+| Android 8.0+ (in progress) | [ZC-X.17-Vulkan-Android.apk](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/download/vX.17/ZC-X.17-Vulkan-Android.apk) |
+
+Once there is an update, such as X.17.1, it is on the [Releases page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/latest), together with the source code. The first builds of this port are in [`downloads/`](downloads/).
+
+### X.18-PRE, the development version
+
+GitHub builds it for every system after each change: **[X.18-PRE builds](https://github.com/DevianceLe/Zelda-Classic-Vulkan/actions/workflows/build.yml?query=branch%3Ax18-pre)**. Sign in to GitHub first, because it gives these files only to people who are signed in. Then open the newest build in the list that has finished and take the file for your system from **Artifacts** at the bottom of its page. The files are kept for 90 days.
+
+X.18-PRE can break. Keep copies of your quests and saved games, and use X.17 for a quest you care about.
 
 Want to know if a quest works? See the **[quest compatibility list](COMPATIBILITY.md)**.
 
@@ -56,9 +73,9 @@ Want to know if a quest works? See the **[quest compatibility list](COMPATIBILIT
 
 | Version | What it is | Where it is |
 |---|---|---|
-| **X.17** | The first stable release | [Releases page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/tag/vX.17) |
+| **X.17** | The first stable release | [X.17 on the Releases page](https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases/tag/vX.17) |
 | **X.17.1, X.17.2, ...** | Stable updates: fixes to X.17 | The `main` branch, and the Releases page once each is out |
-| **X.18-PRE** | The development version, where new features go. It can break, and it has no downloads on the Releases page | The [`x18-pre`](https://github.com/DevianceLe/Zelda-Classic-Vulkan/tree/x18-pre) branch |
+| **X.18-PRE** | The development version, where new features go. It can break, and it isn't on the Releases page | [X.18-PRE builds](https://github.com/DevianceLe/Zelda-Classic-Vulkan/actions/workflows/build.yml?query=branch%3Ax18-pre), from the [`x18-pre`](https://github.com/DevianceLe/Zelda-Classic-Vulkan/tree/x18-pre) branch |
 
 ## New in X.17
 
@@ -237,7 +254,13 @@ cmake --build build --target zplayer zqeditor
 
 They need the same game data and `soundfont.sf2` beside them, plus `libMoltenVK.dylib` from the [MoltenVK releases](https://github.com/KhronosGroup/MoltenVK/releases).
 
-The Android player is a Gradle project in [`android/`](android/). It targets `arm64-v8a` and `x86_64`.
+The Android player is a Gradle project in [`android/`](android/). It targets `arm64-v8a` and `x86_64`. Build it with the JDK 17 and Android's SDK; `ZPLAYER_DATA_DIR` names the folder with the game data (the files of `packaging/windows` and `packaging/android`):
+
+```bash
+ANDROID_HOME=~/Android/Sdk ZPLAYER_DATA_DIR=~/zc-data android/gradlew -p android assembleRelease
+```
+
+Take `assembleRelease`, not `assembleDebug`, which compiles the game without optimization and runs about three times slower. An APK is signed with your computer's debug key unless `ZC_ANDROID_KEYSTORE` (a keystore file with a key named `zc`) and `ZC_ANDROID_KEYSTORE_PASSWORD` are set. GitHub takes both from the repository's secrets `ANDROID_KEYSTORE` (the file in base64) and `ANDROID_KEYSTORE_PASSWORD`. Published versions need the same key each time: Android doesn't install an update that is signed with another one.
 
 To build the player and ZQuest on Linux, install the tools and libraries (these are the Debian 13 names):
 
