@@ -74,16 +74,16 @@
 <div class="scroll"><table>
 <thead><tr><th>Your device</th><th>The file</th><th>What's in it</th></tr></thead>
 <tbody>
-<tr><td><a href="#windows">Windows 10 or 11</a>, most PCs</td><td><code>ZCZQ-X.17-Vulkan-Windows-x64.zip</code></td><td>Player and ZQuest</td></tr>
-<tr><td>Windows on an ARM processor</td><td><code>ZCZQ-X.17-Vulkan-Windows-arm64.zip</code></td><td>Player and ZQuest</td></tr>
-<tr><td>Windows, 32-bit</td><td><code>ZCZQ-X.17-Vulkan-Windows-x86.zip</code></td><td>Player and ZQuest</td></tr>
-<tr><td><a href="#linux">Linux</a>, most PCs</td><td><code>ZC-X.17-Vulkan-Linux-x86_64.tar.gz</code></td><td>Player and ZQuest</td></tr>
-<tr><td>Linux on an ARM processor</td><td><code>ZC-X.17-Vulkan-Linux-aarch64.tar.gz</code></td><td>Player and ZQuest</td></tr>
-<tr><td><a href="#mac">Mac</a>, Apple Silicon or Intel</td><td><code>ZC-X.17-Vulkan-macOS.tar.gz</code></td><td>Player and ZQuest</td></tr>
-<tr><td><a href="#switch">Nintendo Switch</a> with homebrew</td><td><code>ZC-X.17-Vulkan-Switch.zip</code></td><td>Player</td></tr>
-<tr><td><a href="#android">Android</a> phone or tablet</td><td><code>ZC-X.17-Vulkan-Android.apk</code></td><td>Player</td></tr>
+<tr><td><a href="#windows">Windows 10 or 11</a>, most PCs</td><td><code>ZCZQ-X.17.1-Vulkan-Windows-x64.zip</code></td><td>Player and ZQuest</td></tr>
+<tr><td>Windows on an ARM processor</td><td><code>ZCZQ-X.17.1-Vulkan-Windows-arm64.zip</code></td><td>Player and ZQuest</td></tr>
+<tr><td>Windows, 32-bit</td><td><code>ZCZQ-X.17.1-Vulkan-Windows-x86.zip</code></td><td>Player and ZQuest</td></tr>
+<tr><td><a href="#linux">Linux</a>, most PCs</td><td><code>ZC-X.17.1-Vulkan-Linux-x86_64.tar.gz</code></td><td>Player and ZQuest</td></tr>
+<tr><td>Linux on an ARM processor</td><td><code>ZC-X.17.1-Vulkan-Linux-aarch64.tar.gz</code></td><td>Player and ZQuest</td></tr>
+<tr><td><a href="#mac">Mac</a>, Apple Silicon or Intel</td><td><code>ZC-X.17.1-Vulkan-macOS.tar.gz</code></td><td>Player and ZQuest</td></tr>
+<tr><td><a href="#switch">Nintendo Switch</a> with homebrew</td><td><code>ZC-X.17.1-Vulkan-Switch.zip</code></td><td>Player</td></tr>
+<tr><td><a href="#android">Android</a> phone or tablet</td><td><code>ZC-X.17.1-Vulkan-Android.apk</code></td><td>Player</td></tr>
 </tbody></table></div>
-<p>X.17 is the version. If there's a newer one, its number stands there instead. The files with "Source" in their name are for programmers and don't contain a game you can start.</p>
+<p>X.17.1 is the version. If there's a newer one, its number stands there instead. The files with "Source" in their name are for programmers and don't contain a game you can start.</p>
 <div class="tip"><p><b>Not sure which Windows you have?</b> Open the Windows settings, then <span class="menu">System <i>&gt;</i> About</span>, and read the line "System type". "x64-based processor" means the x64 file, "ARM-based processor" the arm64 file. If it says "32-bit operating system", take x86.</p></div>
 
 <h2 id="windows">Windows</h2>
@@ -91,7 +91,7 @@
 <li><b>Download the zip file</b>
 <p>Click its name in the list. Your browser may say that the file isn't commonly downloaded. That happens with programs few people have. Choose to keep it.</p></li>
 <li><b>Unpack it</b>
-<p>Open your Downloads folder, right click the file and choose <b>Extract All...</b>, then <b>Extract</b>. A normal folder opens, with a folder named <code>ZC-X.17-Vulkan</code> in it.</p></li>
+<p>Open your Downloads folder, right click the file and choose <b>Extract All...</b>, then <b>Extract</b>. A normal folder opens, with a folder named <code>ZC-X.17.1-Vulkan</code> in it.</p></li>
 <li><b>Move that folder to a place that's yours</b>
 <p>Documents or the desktop are fine. Don't use <code>Program Files</code>: Windows doesn't let programs write there, and your saved games are kept in this folder.</p></li>
 <li><b>Open the folder and double click <code>zplayer.exe</code></b>
@@ -108,11 +108,11 @@
 <li><b>Download the file and unpack it</b>
 <p>In most file managers: right click it and choose the entry for extracting. Or in a terminal:</p>
 <pre><code>cd ~/Downloads
-tar -xzf ZC-X.17-Vulkan-Linux-x86_64.tar.gz</code></pre>
-<p>For an ARM processor, write <code>aarch64</code> in place of <code>x86_64</code>. You get a folder named <code>ZC-X.17-Vulkan-Linux</code>. Keep it somewhere in your home folder, because your saved games go in it.</p></li>
+tar -xzf ZC-X.17.1-Vulkan-Linux-x86_64.tar.gz</code></pre>
+<p>For an ARM processor, write <code>aarch64</code> in place of <code>x86_64</code>. You get a folder named <code>ZC-X.17.1-Vulkan-Linux</code>. Keep it somewhere in your home folder, because your saved games go in it.</p></li>
 <li><b>Start <code>zplayer</code></b>
 <p>Double click it in the folder. If your file manager doesn't start programs that way, use the terminal:</p>
-<pre><code>cd ~/Downloads/ZC-X.17-Vulkan-Linux
+<pre><code>cd ~/Downloads/ZC-X.17.1-Vulkan-Linux
 ./zplayer</code></pre>
 <p>If you keep the folder somewhere else, write that place after <code>cd</code>.</p></li>
 </ol>
@@ -124,7 +124,7 @@ tar -xzf ZC-X.17-Vulkan-Linux-x86_64.tar.gz</code></pre>
 <p>You need macOS 11 or newer. The same file works on Apple Silicon and Intel. The Mac version has been tried less than the ones for Windows and Linux, so keep copies of your quests and saved games. If the newest version has no file for the Mac, take the one from an older version in the <a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/releases">list of all versions</a>.</p>
 <ol class="steps">
 <li><b>Download the file and double click it</b>
-<p>It unpacks into a folder named <code>ZC-X.17-Vulkan-macOS</code>.</p></li>
+<p>It unpacks into a folder named <code>ZC-X.17.1-Vulkan-macOS</code>.</p></li>
 <li><b>Move the folder to Documents</b>
 <p>Not to Applications: the program writes your saved games into its own folder.</p></li>
 <li><b>Open Terminal</b>
@@ -152,7 +152,7 @@ tar -xzf ZC-X.17-Vulkan-Linux-x86_64.tar.gz</code></pre>
 <p>When you make a saved game, the letters for your name are on the screen. Choose one with the D-pad and press A. Plus finishes the name. The other buttons are in <a href="controls.html#switch">Keys and gamepads</a>. Quests you download later go in the same folder, <code>/switch/zplayer/</code>.</p>
 
 <h2 id="android">Android</h2>
-<p>You need Android 8 or newer. For X.17, the graphics chip also has to be able to use Vulkan, which most devices of the last years can. From X.17.1 on it doesn't matter. The Android version is still being worked on.</p>
+<p>You need Android 8 or newer. The Android version is still being worked on.</p>
 <ol class="steps">
 <li><b>Download the <code>.apk</code> file on the phone or tablet</b>
 <p>Your browser may warn that this kind of file can be harmful. It says so for every app that doesn't come from the store.</p></li>
@@ -161,9 +161,9 @@ tar -xzf ZC-X.17-Vulkan-Linux-x86_64.tar.gz</code></pre>
 <li><b>Open the app</b>
 <p>The picture is always sideways. A box about a saved game file comes first: tap <b>OK</b>. After that the game's buttons are on the screen. If you don't see them, tap the screen once.</p></li>
 </ol>
-<p>To type a name, tap <b>ABC</b> on the screen: it opens the keyboard. <b>MENU</b> opens the game's menu. The app plays the quests that are built into it. From X.17.1 on, you can <a href="more-quests.html#android">add quests you've downloaded</a>.</p>
+<p>To type a name, tap <b>ABC</b> on the screen: it opens the keyboard. <b>MENU</b> opens the game's menu. The first quests are built into the app, and you can <a href="more-quests.html#android">add quests you've downloaded</a>.</p>
 <div class="warn"><p><b>Don't uninstall the app if you want to keep your saved games.</b> They are stored inside it and go with it.</p>
-<p><b>From X.17 or older to X.17.1, there's no way around it.</b> The new version can't be installed over the old one, so you have to uninstall that first. If you're in the middle of a quest, finish it before you change over.</p></div>
+<p><b>You have X.17 or an older version?</b> Then there's no way around it, this once. Android doesn't install newer versions over those, so you have to uninstall the old app first. If you're in the middle of a quest, finish it before you change over.</p></div>
 
 <h2 id="started">It's running</h2>
 <figure><img src="assets/img/no-save-yet.png" width="640" height="480" alt="A box titled Can't Find Saved Game File. It asks whether to create a new file from scratch and has the buttons OK and Cancel." loading="lazy"><figcaption>The first window on every system. With no saved games yet, OK is right.</figcaption></figure>
@@ -175,7 +175,7 @@ tar -xzf ZC-X.17-Vulkan-Linux-x86_64.tar.gz</code></pre>
 </main>
 </div>
 <footer><div>
-<p>Written for version X.17. Something here wrong or unclear? <a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/issues">Tell us on GitHub</a>.</p>
+<p>Written for version X.17.1. Something here wrong or unclear? <a href="https://github.com/DevianceLe/Zelda-Classic-Vulkan/issues">Tell us on GitHub</a>.</p>
 <p>Zelda Classic is a fan project, not affiliated with or endorsed by Nintendo.</p>
 </div></footer>
 <script src="assets/site.js"></script>

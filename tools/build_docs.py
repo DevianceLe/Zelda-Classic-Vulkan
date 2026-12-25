@@ -8,6 +8,7 @@ ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 if len(sys.argv) > 1:
     ROOT = sys.argv[1]
 REPO = 'https://github.com/DevianceLe/Zelda-Classic-Vulkan'
+RELEASE = 'X.17.1'   # the newest published version: change it at each release. @RELEASE@ in a page's text becomes this
 NAV = [
     ('Start here', [('index', 'Welcome'), ('download', 'Download and start')]),
     ('Play', [('first-game', 'Your first game'), ('controls', 'Keys and gamepads'), ('more-quests', 'Play more quests'),
@@ -39,7 +40,7 @@ for k, (name, label) in enumerate(ORDER):
     src = os.path.join(ROOT, '_src', name + '.html')
     if not os.path.exists(src):
         print('missing page: %s' % name); bad += 1; continue
-    title, about, body = open(src, encoding='utf-8').read().split('\n', 2)
+    title, about, body = open(src, encoding='utf-8').read().replace('@RELEASE@', RELEASE).split('\n', 2)
     nxt = ''
     if k:
         nxt += '<a href="%s.html"><span>Back</span>%s</a>' % ORDER[k - 1]
@@ -73,7 +74,7 @@ for k, (name, label) in enumerate(ORDER):
 </main>
 </div>
 <footer><div>
-<p>Written for version X.17. Something here wrong or unclear? <a href="{REPO}/issues">Tell us on GitHub</a>.</p>
+<p>Written for version {RELEASE}. Something here wrong or unclear? <a href="{REPO}/issues">Tell us on GitHub</a>.</p>
 <p>Zelda Classic is a fan project, not affiliated with or endorsed by Nintendo.</p>
 </div></footer>
 <script src="assets/site.js"></script>
