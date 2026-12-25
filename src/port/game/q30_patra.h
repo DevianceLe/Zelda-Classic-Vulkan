@@ -15,7 +15,7 @@ static bool q30_patra_rule(int qr)
     return q30_quest_rule(qr) || q255_compat_rule_version < 9;
 }
 
-static bool q30_patra_reworked(int id)
+bool q30_patra_reworked(int id)
 {
     // (upstream makes every Patra this one, but the big one under qr_HARDCODED_BS_PATRA)
     return q30_active() && !(guysbuf[id & 0xFFF].misc10 == 1 && q30_patra_rule(288));    // qr_HARDCODED_BS_PATRA
@@ -62,34 +62,7 @@ static inline long q30_safemod(long a, long b)
     return b == 0 ? 0 : a % b;
 }
 
-// an orbiter of the reworked Patra (upstream's esPatra: its own fire clocks)
-class esPatra30 : public esPatra
-{
-public:
-    int clk4, clk5;
-    esPatra30(fix X, fix Y, int Id, int Clk) : esPatra(X, Y, Id, Clk), clk4(0), clk5(0) {}
-};
 
-class ePatra30 : public ePatra
-{
-public:
-    long dmisc16, dmisc17, dmisc18, dmisc19, dmisc20, dmisc21, dmisc22, dmisc23, dmisc24, dmisc25, dmisc26,
-         dmisc27, dmisc28, dmisc29, dmisc30, dmisc31, dmisc32;
-    int clk4, clk5, clk6, clk7;
-
-    ePatra30(fix X, fix Y, int Id, int Clk);
-    virtual bool animate(int index);
-    virtual void draw(BITMAP *dest);
-    void FirePatraWeapon();
-    bool IsBigAnim() const { return anim == a4FRM8DIRB || anim == a2FRMB; }
-    weapon *last_ewpn() { return Ewpns.Count() > 0 ? (weapon *)Ewpns.spr(Ewpns.Count() - 1) : NULL; }
-    bool add_ewpn(int ax, int ay, int az, int adir)
-    {
-        const int before = Ewpns.Count();
-        addEwpn(ax, ay, az, wpn, 3, wdp, adir, getUID(), q30_fz_px());
-        return Ewpns.Count() > before;
-    }
-};
 
 ePatra30::ePatra30(fix X, fix Y, int Id, int Clk) : ePatra(X, Y, Id, Clk)
 {
