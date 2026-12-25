@@ -8,6 +8,11 @@ src/zc_sprite.cpp
 src/guys.cpp
 src/weapons.cpp
 src/link.cpp
+src/link_draw.cpp
+src/link_combat.cpp
+src/link_move.cpp
+src/link_warp.cpp
+src/link_items.cpp
 src/particles.cpp
 src/items.cpp
 src/sprite.cpp
